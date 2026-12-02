@@ -139,15 +139,17 @@ function renderRT(ts){
   var txt;try{txt=pos.format_currency(-sum);}catch(e){txt=null;}
   if(!txt)txt=fnum(-sum)+' '+(pos.currency&&pos.currency.name||'');
   var e=document.getElementById('posx-rt');
-  if(!e||e.previousElementSibling!==tot){
+  var tax=tot.querySelector(':scope > .subentry');
+  if(!e||e.parentNode!==tot||(tax&&e.nextElementSibling!==tax)){
    removeRT();
-   e=document.createElement('div');e.id='posx-rt';e.className=tot.className;
+   e=document.createElement('div');e.id='posx-rt';
    var b=document.createElement('span');b.className='badge';b.textContent='المرتجع: ';
    var v=document.createElement('span');v.className='value';
    e.appendChild(b);e.appendChild(v);
+   var bv=tot.querySelector(':scope > .badge');
    e.style.color='#d9261c';e.style.marginTop='4px';
-   var bv=tot.querySelector(':scope > .badge');if(bv){var cs=getComputedStyle(bv);e.style.fontSize=cs.fontSize;e.style.fontWeight=cs.fontWeight;}
-   tot.parentNode.insertBefore(e,tot.nextSibling);
+   if(bv){var cs=getComputedStyle(bv);e.style.fontSize=cs.fontSize;e.style.fontWeight=cs.fontWeight;}
+   if(tax)tot.insertBefore(e,tax);else tot.appendChild(e);
   }
   var val=e.querySelector('.value');if(val.textContent!==txt)val.textContent=txt;
   e.querySelectorAll('span').forEach(function(x){x.style.color='#d9261c';});
