@@ -1,0 +1,204 @@
+(function(){
+// Unit refund: on the POS refund screen, refund a returned strip / pill of a box that was sold.
+// Options come from the item card (master / non-master variants + ratio). Nothing is hardcoded.
+// Price = the chosen variant's own price from the item card. The refund line is the chosen variant,
+// so stock comes back as that variant in the warehouse of the open session.
+// The refunded amount of the sold line is counted in "sold-unit equivalents" (1 strip = 0.5 box) so a
+// second refund can never go over what was sold. Switch: popup row "unit".
+if(window.__posxUnitLoader)return;window.__posxUnitLoader=1;
+if(location.pathname.indexOf('/pos')!==0)return;
+var ATTR='data-posx-unit',EVT='posx-unit',on=true,mo=null,box=null,choice={},fixed={},fixing={},CSSID='__posxUnitCss',busy=false;
+function L(){try{console.log.apply(console,['[POS unit]'].concat([].slice.call(arguments)));}catch(e){}}
+function env(){try{var found=null,root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root;
+ function walk(n,d){if(!n||found||d>40)return;var c=n.component;if(c&&c._state&&c._state.syncedOrders&&c.env&&c.env.pos){found=c;return;}var ch=n.children||{};for(var k in ch)walk(ch[k],d+1);}
+ if(root)walk(root.__owl__,0);return found;}catch(e){return null;}}
+function NB(){try{return window.odoo.loader.modules.get('point_of_sale.NumberBuffer');}catch(e){return null;}}
+function fnum(v){var n=Math.round(v*100)/100;return String(n);}
+function label(p){var m=/\(([^()]*)\)\s*$/.exec(String(p.display_name||p.name||''));return m?m[1]:String(p.display_name||'');}
+function prod(pos,id){return pos.db.get_product_by_id(id);}
+function ratioOf(p){var r=Number(p&&p.ratio);return r>0?r:1;}
+// all variants of the item card's family that are the same size or smaller than the sold one
+function options(pos,sold){
+ if(!sold)return [];
+ var fam={},ids=[];
+ var mid=sold.master_variant_id;mid=Array.isArray(mid)?mid[0]:mid;
+ if(sold.is_master_variant||!mid){mid=sold.id;}
+ ids.push(mid);(sold.non_master_variant_ids||[]).forEach(function(i){ids.push(i);});
+ var sm=prod(pos,mid);if(sm&&sm.non_master_variant_ids&&sm.non_master_variant_ids.length){ids=[mid].concat(sm.non_master_variant_ids);}
+ var out=[],seen={};
+ ids.forEach(function(i){if(seen[i])return;seen[i]=1;var p=prod(pos,i);if(p&&ratioOf(p)>=ratioOf(sold))out.push(p);});
+ out.sort(function(a,b){return ratioOf(a)-ratioOf(b);});
+ return out.length>1?out:[];
+}
+function price(pos,p){
+ try{var o=pos.get_order();var pl=(o&&o.pricelist)||pos.default_pricelist;if(pl&&p.get_price){var v=p.get_price(pl,1);if(typeof v==='number'&&isFinite(v))return v;}}catch(e){}
+ return p.lst_price;
+}
+function css(){
+ if(document.getElementById(CSSID))return;
+ var st=document.createElement('style');st.id=CSSID;
+ st.textContent='#posx-unit-box{padding:10px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}'+
+ '#posx-unit-box .pu-t{font-size:13px;margin-bottom:8px;opacity:.75}'+
+ '#posx-unit-box .pu-r{display:flex;gap:6px;flex-wrap:wrap}'+
+ '#posx-unit-box .pu-b{flex:1 1 0;min-width:70px;padding:9px 6px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;text-align:center;font:inherit;line-height:1.25}'+
+ '#posx-unit-box .pu-b small{display:block;opacity:.7;font-size:11px}'+
+ '#posx-unit-box .pu-b.sel{background:var(--pu-bg,#337ab7);color:var(--pu-fg,#fff);border-color:var(--pu-bg,#337ab7)}'+
+ '#posx-unit-box .pu-i{margin-top:8px;font-size:13px;line-height:1.6}';
+ (document.head||document.documentElement).appendChild(st);
+}
+function paintColors(){
+ try{var s=document.querySelector('.ticket-screen .mode-button.selected-mode');if(!s)return;var c=getComputedStyle(s);
+  box.style.setProperty('--pu-bg',c.backgroundColor);box.style.setProperty('--pu-fg',c.color);}catch(e){}
+}
+function removeBox(){if(box&&box.parentNode)box.parentNode.removeChild(box);box=null;}
+function selected(ts){
+ try{var order=ts.getSelectedSyncedOrder();if(!order)return null;var id=ts.getSelectedOrderlineId();
+  var line=order.orderlines.find(function(l){return l.id==id;});if(!line)return null;return {order:order,line:line};}catch(e){return null;}
+}
+// make the sold line's refunded amount count in sold-unit equivalents
+async function fixRefunded(ts,order){
+ var key=order.backendId;if(!key||fixing[key])return;
+ fixing[key]=1;
+ try{
+  var pos=ts.env.pos,ids=order.orderlines.map(function(l){return l.id;}).filter(Boolean);
+  if(!ids.length)return;
+  var r=await fetch('/web/dataset/call_kw/pos.order.line/search_read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:'pos.order.line',method:'search_read',args:[[['refunded_orderline_id','in',ids]]],kwargs:{fields:['refunded_orderline_id','product_id','qty']}}})});
+  var j=await r.json();var rows=j.result||[];
+  order.orderlines.forEach(function(l){
+   var sp=l.product;if(!sp)return;
+   var fam=options(pos,sp);var any=(sp.non_master_variant_ids&&sp.non_master_variant_ids.length)||sp.is_master_variant||sp.master_variant_id;
+   if(!any)return;
+   var eq=0;
+   rows.forEach(function(x){if(x.refunded_orderline_id&&x.refunded_orderline_id[0]===l.id){var vp=prod(pos,x.product_id[0]);var rv=vp?ratioOf(vp):ratioOf(sp);eq+=(-x.qty)*ratioOf(sp)/rv;}});
+   eq=Math.round(eq*10000)/10000;
+   l.refunded_qty=eq;
+   var d=pos.toRefundLines&&pos.toRefundLines[l.id];
+   if(d&&!d.destinationOrderUid)d.orderline.refundedQty=eq;
+  });
+  fixed[key]=Date.now();
+ }catch(e){L('fix failed',e&&e.message);}
+ fixing[key]=0;
+}
+function detailOf(ts,line){return ts._getToRefundDetail(line);}
+function renderBox(ts,sel){
+ var pos=ts.env.pos,line=sel.line,sold=line.product,opts=options(pos,sold);
+ if(!opts.length){removeBox();return;}
+ css();
+ var host=document.querySelector('.ticket-screen .order-container .order');
+ var anchor=host&&host.querySelector('.summary');
+ if(!host||!anchor){removeBox();return;}
+ if(!box||!box.parentNode||box.parentNode!==host){removeBox();box=document.createElement('div');box.id='posx-unit-box';host.insertBefore(box,anchor);}
+ paintColors();
+ var cur=choice[line.id];if(!cur||!opts.some(function(p){return p.id===cur;}))cur=choice[line.id]=sold.id;
+ var d=detailOf(ts,line),rs=ratioOf(sold);
+ var remainSold=line.quantity-(line.refunded_qty||0);
+ var cp=prod(pos,cur),rc=ratioOf(cp),remainUnits=remainSold*rc/rs,pr=price(pos,cp);
+ var sig=[line.id,cur,d.qty,fnum(remainUnits),pr,d.destinationOrderUid].join('|');
+ if(box.dataset.sig===sig)return;box.dataset.sig=sig;
+ box.innerHTML='';
+ var t=document.createElement('div');t.className='pu-t';t.textContent='اختار وحدة الاسترداد';box.appendChild(t);
+ var row=document.createElement('div');row.className='pu-r';box.appendChild(row);
+ opts.forEach(function(p){
+  var b=document.createElement('button');b.type='button';b.className='pu-b'+(p.id===cur?' sel':'');
+  b.appendChild(document.createTextNode(label(p)));
+  var sm=document.createElement('small');sm.textContent=fnum(price(pos,p))+' '+(pos.currency&&pos.currency.name||'');b.appendChild(sm);
+  b.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();pick(ts,line,p.id);});
+  row.appendChild(b);
+ });
+ var inf=document.createElement('div');inf.className='pu-i';
+ var q=d.qty||0;
+ var s='المتاح للاسترداد: '+fnum(remainUnits)+' '+label(cp);
+ if(cur!==sold.id&&q>0){s+='\nالكمية المطلوبة: '+fnum(q)+' '+label(cp)+'\nقيمة الاسترداد: '+fnum(q*pr)+' '+(pos.currency&&pos.currency.name||'');}
+ inf.style.whiteSpace='pre-line';inf.textContent=s;box.appendChild(inf);
+}
+function pick(ts,line,pid){
+ var d=detailOf(ts,line);
+ if(d.destinationOrderUid)return;
+ choice[line.id]=pid;d.qty=0;
+ var nb=NB();try{if(nb&&nb.reset)nb.reset();}catch(e){}
+ if(box)box.dataset.sig='';
+ refresh();
+}
+function refresh(){
+ if(!on||busy)return;busy=true;
+ try{
+  var sc=document.querySelector('.ticket-screen');
+  if(!sc){removeBox();return;}
+  var ts=env();if(!ts){return;}
+  var sel=selected(ts);
+  if(!sel){removeBox();return;}
+  var key=sel.order.backendId;
+  if(!fixed[key]&&!fixing[key]){fixRefunded(ts,sel.order).then(function(){if(box)box.dataset.sig='';refresh();});}
+  renderBox(ts,sel);
+ }catch(e){L('refresh',e&&e.message);}
+ finally{busy=false;}
+}
+// capture-phase handlers on the screen root: they run before the screen's own handlers
+function onUpdate(ev){
+ if(!on)return;
+ try{
+  var ts=env();if(!ts)return;var sel=selected(ts);if(!sel)return;
+  var cur=choice[sel.line.id],sold=sel.line.product;
+  if(!cur||cur===sold.id)return;
+  ev.stopPropagation();
+  var pos=ts.env.pos,d=detailOf(ts,sel.line);
+  if(d.destinationOrderUid){var nb0=NB();if(nb0)nb0.reset();return;}
+  var rc=ratioOf(prod(pos,cur)),rs=ratioOf(sold);
+  var remain=(sel.line.quantity-(sel.line.refunded_qty||0))*rc/rs;
+  remain=Math.round(remain*10000)/10000;
+  var buffer=ev.detail&&ev.detail.buffer,nb=NB();
+  if(buffer==null||buffer===''){d.qty=0;}
+  else{
+   var q=Math.abs(parseFloat(String(buffer).replace(',','.')));
+   if(!isFinite(q)){d.qty=0;}
+   else if(q>remain+1e-9){
+    if(nb)nb.reset();d.qty=0;
+    ts.showPopup('ErrorPopup',{title:'الكمية أكبر من المتاح',body:'المطلوب '+fnum(q)+' والمتاح للاسترداد '+fnum(remain)+' '+label(prod(pos,cur))+'.'});
+   }else{d.qty=q;}
+  }
+  if(box)box.dataset.sig='';refresh();
+ }catch(e){L('update',e&&e.message);}
+}
+function onRefund(ev){
+ if(!on)return;
+ try{
+  var ts=env();if(!ts)return;var pos=ts.env.pos;var sel=selected(ts);if(!sel)return;
+  var order=sel.order,any=false;
+  order.orderlines.forEach(function(l){
+   var cur=choice[l.id];if(!cur||cur===l.product.id)return;
+   var d=pos.toRefundLines&&pos.toRefundLines[l.id];if(!d||d.destinationOrderUid)return;
+   if(!(d.qty>0))return;
+   var cp=prod(pos,cur);if(!cp)return;
+   d.orderline.productId=cur;d.orderline.price=price(pos,cp);any=true;
+  });
+  // the selected line is in unit mode and nothing typed: do not let the one-item shortcut refund a whole box
+  var cs=choice[sel.line.id];
+  if(cs&&cs!==sel.line.product.id){
+   var d0=pos.toRefundLines&&pos.toRefundLines[sel.line.id];
+   if(!d0||!(d0.qty>0)){
+    if(!any){ev.stopPropagation();try{ts._state.ui.highlightHeaderNote=!ts._state.ui.highlightHeaderNote;}catch(e){}return;}
+   }
+  }
+ }catch(e){L('refund',e&&e.message);}
+}
+var bound=null;
+function bind(){
+ var sc=document.querySelector('.ticket-screen');
+ if(!sc||bound===sc)return;
+ fixed={};choice={};window.__posxUnit&&(window.__posxUnit.choice=choice);
+ if(bound){try{bound.removeEventListener('update-selected-orderline',onUpdate,true);bound.removeEventListener('do-refund',onRefund,true);}catch(e){}}
+ sc.addEventListener('update-selected-orderline',onUpdate,true);
+ sc.addEventListener('do-refund',onRefund,true);
+ bound=sc;
+}
+function tick(){if(!on)return;bind();refresh();}
+function stop(){if(mo){try{mo.disconnect();}catch(e){}mo=null;}removeBox();var st=document.getElementById(CSSID);if(st&&st.parentNode)st.parentNode.removeChild(st);if(bound){try{bound.removeEventListener('update-selected-orderline',onUpdate,true);bound.removeEventListener('do-refund',onRefund,true);}catch(e){}bound=null;}}
+function start(){
+ if(mo||!on)return;
+ var go=function(){if(!document.body){return setTimeout(go,300);}if(mo||!on)return;var t=null;mo=new MutationObserver(function(){if(t)return;t=setTimeout(function(){t=null;if(box&&document.querySelector('.ticket-screen')&&box.contains&&false)return;tick();},120);});mo.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});tick();};go();
+}
+function sync(v){on=(v!=='off');if(on){start();}else{stop();}}
+window.addEventListener(EVT,function(e){sync(e&&e.detail);});
+sync(document.documentElement.getAttribute(ATTR)||'on');
+window.__posxUnit={refresh:refresh,choice:choice};
+})();
