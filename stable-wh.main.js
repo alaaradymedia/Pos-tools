@@ -196,14 +196,8 @@ function decorate(row){
  ic.addEventListener('mouseleave',function(){ic.style.opacity='.8';hide();});
  ic.addEventListener('click',function(e){e.stopPropagation();});
  var txt=(host.textContent||'').trim();
- var hd=window.getComputedStyle(host).direction;
- if(strongDir(txt)===hd)host.insertBefore(ic,host.firstChild);else host.appendChild(ic);
- if(row.tagName!=='TR'&&(host.scrollHeight>host.clientHeight+1||host.scrollWidth>host.clientWidth+1)){
-  // card name is clipped on one line: pin the icon at the visual start (left edge) of the name box
-  if(window.getComputedStyle(host).position==='static')host.style.setProperty('position','relative','important');
-  ic.style.setProperty('position','absolute','important');ic.style.setProperty('left','2px','important');
-  ic.style.setProperty('top','50%','important');ic.style.setProperty('margin','-5px 0 0 0','important');
- }
+ // Always before the item name (his standing rule), whatever the name's language or direction.
+ host.insertBefore(ic,host.firstChild);
 }
 function scan(){
  W.mt=null;W.ls=performance.now();if(!W.on)return;
