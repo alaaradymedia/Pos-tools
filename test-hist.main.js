@@ -1,32 +1,38 @@
 if(!window.__posxHistLoader&&location.pathname.indexOf('/pos')===0){window.__posxHistLoader=1;
-// Return to Order History after saving, while orders remain.
-// When an order is opened from the history list (TicketScreen) and then paid, the POS normally
-// lands on the product screen. This tool sends the cashier back to the history list instead,
-// as long as the list still holds more than the one order that was just saved. When nothing is
-// left, the POS behaves exactly as before. No order, payment or money data is touched: the only
-// thing changed is which screen the POS shows next.
-// Toggle: data-posx-hist ('off' = tool inactive). Unset means ON.
-// Mechanism: PosComponent.showScreen is the single funnel for every main-screen change
-// (TicketButton, PaymentScreen after validate, ReceiptScreen "next order" all call it), so it is
-// wrapped once. Nothing else is patched, and no listeners or DOM are added.
+// Return to Order History (تاريخ الطلب) after saving an order that came from it, while orders remain.
+// Order History here is the sh_pos_order_list temp screen (OrderListScreen), opened with
+// showTempScreen('OrderListScreen'). Paying a row loads that order into the current order
+// (is_edit = true) and goes Payment -> Receipt -> showScreen('ProductScreen') (receipt "next order").
+// At that last step, when the order came from Order History and other draft orders are still waiting,
+// the same Order History screen is opened again. Only which screen shows next changes: nothing is
+// written, no order or payment data is touched. No listeners and no DOM are added.
+// Toggle: data-posx-hist ('off' = inactive, unset = ON). Status for the popup: data-posx-hist-status.
+// Debug build: the last 5 screen calls are kept in data-posx-hist-trace and window.__posxHist.trace,
+// and after a receipt that followed Order History a normal POS notification says what was decided.
 (function(){
-var S={cur:null,count:-1,from:false,receipt:false,patched:false,last:''};
+var S={patched:false,listOpened:false,rcpt:false,rname:null,redit:false,last:''};
+var T=[];
 function st(v){try{document.documentElement.setAttribute('data-posx-hist-status',v);}catch(e){}}
 st('wait');
 function L(){try{console.log.apply(console,['[POS hist]'].concat([].slice.call(arguments)));}catch(e){}}
 function on(){try{return document.documentElement.getAttribute('data-posx-hist')!=='off';}catch(e){return true;}}
-// how many orders the history list is showing right now (all pages are not counted: only the
-// page on screen; anything above one means there is still something to go back to)
-function countRows(){try{return document.querySelectorAll('.ticket-screen .order-row').length;}catch(e){return -1;}}
-// orders still waiting in the POS (not counting the new empty order the receipt screen just opened)
-function remaining(comp){
+function hms(d){function z(n){return (n<10?'0':'')+n;}return z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds());}
+function trace(k,n){try{T.push(hms(new Date())+' '+k+' '+n);if(T.length>5)T.shift();document.documentElement.setAttribute('data-posx-hist-trace',T.join(' | '));}catch(e){}}
+function curOrder(comp){try{return comp.env.pos.get_order();}catch(e){return null;}}
+// draft orders still waiting in Order History, not counting the order that was just paid
+function remaining(comp,paidRef){
  try{
-  var pos=comp.env&&comp.env.pos;if(!pos||typeof pos.get_order_list!=='function')return -1;
-  var cur=pos.get_order(),n=0,l=pos.get_order_list();
-  for(var i=0;i<l.length;i++){var o=l[i];if(o===cur)continue;var ln=o.get_orderlines?o.get_orderlines():[];if(ln&&ln.length>0)n++;}
+  var db=comp.env.pos.db,seen={},n=0,lists=[db.all_display_order||[],db.all_order||[]];
+  for(var a=0;a<lists.length;a++)for(var i=0;i<lists[a].length;i++){
+   var o=lists[a][i];if(!o||o.state!=='draft')continue;
+   var key=o.id||o.pos_reference||o.name;if(seen[key])continue;seen[key]=1;
+   if(paidRef&&(o.pos_reference===paidRef||o.name===paidRef))continue;
+   n++;
+  }
   return n;
  }catch(e){return -1;}
 }
+function note(comp,msg){try{setTimeout(function(){try{comp.showNotification(msg,5000);}catch(e){}},60);}catch(e){}}
 function findChrome(){
  try{
   var root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root;
@@ -42,40 +48,45 @@ function findChrome(){
   return found;
  }catch(e){return null;}
 }
-// Chrome extends PosComponent; showScreen lives on PosComponent.prototype, found by walking up
+function protoWith(comp,fn){var p=Object.getPrototypeOf(comp),g=0;while(p&&g++<20&&!Object.prototype.hasOwnProperty.call(p,fn))p=Object.getPrototypeOf(p);return p;}
 function patch(comp){
  try{
-  var p=Object.getPrototypeOf(comp),guard=0;
-  while(p&&guard++<20&&!Object.prototype.hasOwnProperty.call(p,'showScreen'))p=Object.getPrototypeOf(p);
+  var p=protoWith(comp,'showScreen');
   if(!p)return false;
   if(p.__posxHistPatched){S.patched=true;st('ok');return true;}
-  var orig=p.showScreen;
-  if(typeof orig!=='function')return false;
+  var origS=p.showScreen;
+  if(typeof origS!=='function')return false;
   p.showScreen=function(name,props){
+   var go=false,rem=-1;
    try{
+    trace('screen',name);
     if(on()){
-     var prev=(comp.mainScreen&&comp.mainScreen.name)||S.cur;
-     if(prev==='TicketScreen'&&name!=='TicketScreen'){
-      // leaving the list: remember how many orders it held, and whether an order was opened
-      S.count=countRows();
-      S.from=(name==='ProductScreen'||name==='PaymentScreen');
-      L('leave list',name,'rows',S.count);
+     if(name==='ReceiptScreen'){
+      var o=curOrder(comp);S.rcpt=true;S.rname=o&&o.name||null;S.redit=!!(o&&o.is_edit);
+     }else if(name==='ProductScreen'&&S.rcpt){
+      S.rcpt=false;
+      if(S.redit||S.listOpened){
+       rem=remaining(comp,S.rname);
+       go=S.redit&&rem>0;
+       S.last='after receipt: edit='+(S.redit?1:0)+' list='+(S.listOpened?1:0)+' remaining='+rem+(go?' -> history':' -> POS');
+       L(S.last);
+       note(comp,rem<0?'hist: مش قادر أعرف الطلبات الباقية':(go?'hist: باقي '+rem+' طلب، رجوع لتاريخ الطلب':(S.redit?'hist: مفيش طلبات باقية، شاشة البيع':'hist: الطلب مش جاي من تاريخ الطلب')));
+      }
+      S.listOpened=false;S.redit=false;S.rname=null;
      }
-     if(name==='TicketScreen'){S.from=false;S.receipt=false;}
-     else if(name==='ReceiptScreen'){S.receipt=true;}
-     else if(name==='ProductScreen'&&S.receipt&&S.from){
-      S.receipt=false;S.from=false;
-      var rem=remaining(comp);
-      var go=rem>=0?rem>0:S.count>1;
-      L('after receipt','remaining',rem,'rowsWhenLeft',S.count,go?'-> list':'-> POS');
-      S.last='after receipt: remaining '+rem+(go?' -> list':' -> POS');
-      if(go){name='TicketScreen';props=undefined;}
-     }
-     S.cur=name;
     }
    }catch(e){}
-   return orig.call(this,name,props);
+   var r=origS.call(this,name,props);
+   if(go){try{setTimeout(function(){try{trace('tempscreen','OrderListScreen(auto)');comp.showTempScreen('OrderListScreen');}catch(e){L('reopen failed',e&&e.message);}},120);}catch(e){}}
+   return r;
   };
+  var origT=p.showTempScreen;
+  if(typeof origT==='function'){
+   p.showTempScreen=function(name,props){
+    try{trace('temp',name);if(name==='OrderListScreen')S.listOpened=true;}catch(e){}
+    return origT.call(this,name,props);
+   };
+  }
   p.__posxHistPatched=1;
   S.patched=true;st('ok');
   L('patched');
@@ -94,6 +105,6 @@ function boot(i){
 }
 var go=function(){if(!document.body)return setTimeout(go,300);boot(0);};
 go();
-window.__posxHist={state:S,patched:function(){return S.patched;}};
+window.__posxHist={state:S,trace:T,patched:function(){return S.patched;}};
 })();
 }
