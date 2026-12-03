@@ -120,13 +120,21 @@ function receiptOpen(){
  }catch(e){}
  return false;
 }
+function visEl(e){
+ try{
+  if(e.checkVisibility)return e.checkVisibility({checkVisibilityCSS:true,checkOpacity:true});
+  if(!(e.offsetWidth||e.offsetHeight))return false;
+  var cs=getComputedStyle(e);
+  return cs.display!=='none'&&cs.visibility!=='hidden'&&cs.opacity!=='0';
+ }catch(x){return false;}
+}
 function dimCheck(){
  if(!box)return;
  var open=false;
  try{
   var sels=['.modal','.o_dialog','.popup','.cash-move','.modal-backdrop','.payment-screen','.o-overlay','.overlay','.side-panel','.o_main_side_panel'];
   for(var i=0;i<sels.length&&!open;i++){var els=document.querySelectorAll(sels[i]);
-   for(var j=0;j<els.length;j++){if(els[j].offsetWidth||els[j].offsetHeight){open=true;break;}}}
+   for(var j=0;j<els.length;j++){if(visEl(els[j])){open=true;break;}}}
  }catch(e){}
  box.classList.toggle('posx-dim',open);
  if(open)hideTip();
