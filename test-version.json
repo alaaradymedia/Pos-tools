@@ -1,15 +1,15 @@
 {
- "version": "2.2.7",
- "files": [
-  "img.main.js",
-  "search.main.js",
-  "rec.main.js",
-  "refresh.main.js",
-  "wh.main.js",
-  "lv.main.js",
-  "po.main.js",
-  "unit.main.js",
-  "pin.main.js",
-  "shift.main.js"
- ]
+  "version": "2.2.8",
+  "files": [
+    "img.main.js",
+    "search.main.js",
+    "rec.main.js",
+    "refresh.main.js",
+    "wh.main.js",
+    "lv.main.js",
+    "po.main.js",
+    "unit.main.js",
+    "pin.main.js",
+    "shift.main.js"
+  ]
 }
