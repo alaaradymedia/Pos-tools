@@ -1,5 +1,5 @@
 {
- "version": "2.3.9",
+ "version": "2.4.0",
  "files": [
   "img.main.js",
   "search.main.js",
@@ -13,6 +13,7 @@
   "shift.main.js",
   "print.main.js",
   "refund.main.js",
-  "hist.main.js"
+  "hist.main.js",
+  "xdisc.main.js"
  ]
 }
