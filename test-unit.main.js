@@ -100,6 +100,54 @@ async function fixRefunded(ts,order){
  fixing[key]=0;
 }
 function detailOf(ts,line){return ts._getToRefundDetail(line);}
+// Auto card refresh (popup row "sync"): when the refund screen shows an order, re-read its
+// item cards from the server (read-only), so a card edit (Box+Unit -> Box only, price, ratio)
+// is already applied when the screen opens. No F5, no button. Same in-place update the
+// manual refresh button uses, so every open order and line keeps working.
+var KEEP=['has_bom_lines','is_master','is_master_variant','master_variant_id','non_master_variant_ids','ratio','lst_price','tracking','taxes_id','is_pack','max_qty_for_sell','barcode','default_code','multi_barcodes','display_name','name'];
+var syncLast={key:'',t:0},syncBusy=false;
+function syncOn(){try{return document.documentElement.getAttribute('data-posx-sync')!=='off';}catch(e){return true;}}
+async function syncCards(ts,order){
+ if(!syncOn()||syncBusy)return;
+ try{
+  var pos=ts.env.pos,ids={};
+  order.orderlines.forEach(function(l){var p=l.product;if(!p)return;ids[p.id]=1;
+   var mv=p.master_variant_id;mv=Array.isArray(mv)?mv[0]:mv;if(mv)ids[mv]=1;
+   (p.non_master_variant_ids||[]).forEach(function(i){ids[i]=1;});
+   var mp=mv&&prod(pos,mv);if(mp)(mp.non_master_variant_ids||[]).forEach(function(i){ids[i]=1;});
+  });
+  var list=Object.keys(ids).map(Number);if(!list.length)return;
+  var key=String(order.backendId||order.uid)+':'+list.join(','),now=Date.now();
+  if(syncLast.key===key&&now-syncLast.t<3000)return;
+  syncLast={key:key,t:now};syncBusy=true;
+  var sess=window.odoo&&window.odoo.pos_session_id;
+  var r=await fetch('/web/dataset/call_kw/pos.session/get_pos_ui_product_product_by_params',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:'pos.session',method:'get_pos_ui_product_product_by_params',args:[sess,{domain:[['id','in',list]]}],kwargs:{}}})});
+  var j=await r.json();var rows=(j&&j.result)||[];var upd=0,add=0;
+  rows.forEach(function(rp){var ex=pos.db.product_by_id[rp.id];
+   if(ex){KEEP.forEach(function(k){if(k in rp){try{ex[k]=rp[k];}catch(e){}}});upd++;}
+   else{try{if(typeof pos._loadProductProduct==='function'){pos._loadProductProduct([rp]);add++;}}catch(e){L('sync add',e&&e.message);}}
+  });
+  // second pass: siblings discovered only after the master updated (e.g. Unit added back to the card)
+  var had={};list.forEach(function(i){had[i]=1;});
+  var extra={};
+  rows.forEach(function(rp){(rp.non_master_variant_ids||[]).forEach(function(i){if(!had[i])extra[i]=1;});
+   var mv=rp.master_variant_id;mv=Array.isArray(mv)?mv[0]:mv;if(mv&&!had[mv])extra[mv]=1;});
+  var exList=Object.keys(extra).map(Number);
+  if(exList.length){
+   var r2=await fetch('/web/dataset/call_kw/pos.session/get_pos_ui_product_product_by_params',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:'pos.session',method:'get_pos_ui_product_product_by_params',args:[sess,{domain:[['id','in',exList]]}],kwargs:{}}})});
+   var j2=await r2.json();var rows2=(j2&&j2.result)||[];
+   rows2.forEach(function(rp){var ex=pos.db.product_by_id[rp.id];
+    if(ex){KEEP.forEach(function(k){if(k in rp){try{ex[k]=rp[k];}catch(e){}}});upd++;}
+    else{try{if(typeof pos._loadProductProduct==='function'){pos._loadProductProduct([rp]);add++;}}catch(e){L('sync add2',e&&e.message);}}
+   });
+   rows=rows.concat(rows2);
+  }
+  window.__posxSyncLast={t:Date.now(),ids:list.length,got:rows.length,upd:upd,add:add};
+  L('cards synced',upd,'upd',add,'add');
+  if(upd||add){if(box)box.dataset.sig='';refresh();}
+ }catch(e){L('sync failed',e&&e.message);}
+ syncBusy=false;
+}
 function ensureBox(){
  css();
  var host=document.querySelector('.ticket-screen .order-container .order');
@@ -276,7 +324,8 @@ function refresh(){
   lastPos=ts.env.pos;
   renderRT(ts);renderNotes(ts);
   var sel=selected(ts);
-  if(!sel){if(ts.getSelectedSyncedOrder&&ts.getSelectedSyncedOrder())blankBox();else removeBox();return;}
+  if(!sel){var o0=ts.getSelectedSyncedOrder&&ts.getSelectedSyncedOrder();if(o0){syncCards(ts,o0);blankBox();}else removeBox();return;}
+  syncCards(ts,sel.order);
   var key=sel.order.backendId;
   if(!fixed[key]&&!fixing[key]){fixRefunded(ts,sel.order).then(function(){if(box)box.dataset.sig='';refresh();});}
   renderBox(ts,sel);
