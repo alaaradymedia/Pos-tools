@@ -130,10 +130,10 @@ var CSSID='__posxShiftCss';
 function css(){
  if(document.getElementById(CSSID))return;
  var st=document.createElement('style');st.id=CSSID;
- st.textContent='#posx-shift-box{display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;height:22px;line-height:22px;padding:0 10px;margin:0 6px;border-radius:6px;'+
+ st.textContent='#posx-shift-box{display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;box-sizing:border-box;width:122px;min-width:122px;max-width:122px;height:22px;line-height:22px;padding:0 10px;margin:0 6px;border-radius:6px;contain:layout style;overflow:hidden;'+
   'background:#fff;color:#4a4f5c;box-shadow:0 0 0 1px #dee2e6,0 1px 0 rgba(0,0,0,.08);white-space:nowrap;cursor:default;'+
   'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}'+
-  '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;min-width:70px;display:inline-block;text-align:left}';
+  '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;width:70px;min-width:70px;max-width:70px;display:inline-block;text-align:left;overflow:hidden;white-space:nowrap}';
  (document.head||document.documentElement).appendChild(st);
 }
 // The box is a normal inline child of the native top bar, in the same container as the
@@ -177,7 +177,17 @@ function inPlace(bar){
   return true;
  }catch(e){return true;}
 }
+function settled(){
+ // cheap check, no layout read: the box is attached right after the native commissions
+ // button inside the bar. When true there is nothing to do at all.
+ try{
+  if(!box||!box.isConnected)return false;
+  var p=box.previousSibling;
+  return !!(p&&p.classList&&p.classList.contains('commissions_button')&&box.closest('.pos-topheader'));
+ }catch(e){return false;}
+}
 function mount(){
+ if(settled()){paint();return true;}
  var bar=barEl();
  if(!bar){
   if(box&&box.isConnected){hideTip();box.parentNode.removeChild(box);}
