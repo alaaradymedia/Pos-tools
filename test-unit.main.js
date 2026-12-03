@@ -60,7 +60,8 @@ function css(){
  '#posx-unit-box .pu-n{display:flex;gap:4px;margin-top:4px;height:30px;direction:ltr}'+
  '#posx-unit-box .pu-n button{flex:1 1 0;min-width:0;padding:0 2px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;font:inherit;font-size:15px;line-height:1}'+
  '#posx-unit-box .pu-n button.sel{background:var(--pu-bg,#337ab7);color:var(--pu-fg,#fff);border-color:var(--pu-bg,#337ab7)}'+
- '#posx-unit-box .pu-n .pu-q{flex:1.4 1 0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold}'+
+ '#posx-unit-box .pu-n .pu-q{flex:1.4 1 0;min-width:0;box-sizing:border-box;height:100%;margin:0;padding:0 4px;text-align:center;font:inherit;font-size:16px;font-weight:bold;color:inherit;background:#fff;border:1px solid #cfcfcf;border-radius:4px;outline:none;direction:ltr}'+
+ '#posx-unit-box .pu-n .pu-q:focus{border-color:var(--pu-bg,#337ab7);box-shadow:0 0 0 1px var(--pu-bg,#337ab7)}'+
  '#posx-unit-box .pu-i{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;height:28px;font-size:12px;line-height:1.3}'+
  '#posx-unit-box .pu-it{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
  (document.head||document.documentElement).appendChild(st);
@@ -120,6 +121,7 @@ function renderBox(ts,sel){
  var cp=prod(pos,cur||sold.id),rc=ratioOf(cp),remainUnits=remainSold*rc/rs,pr=price(pos,cp);
  var sig=[line.id,cur||'-',d.qty,fnum(remainUnits),pr,d.destinationOrderUid].join('|');
  if(box.dataset.sig===sig)return;box.dataset.sig=sig;
+ var hadFocus=!!(document.activeElement&&document.activeElement.classList&&document.activeElement.classList.contains('pu-q')&&box.contains(document.activeElement));
  box.innerHTML='';
  var t=document.createElement('div');t.className='pu-t';var tt=document.createElement('span');tt.textContent='اختار وحدة الاسترداد';t.appendChild(tt);
  var tr=document.createElement('button');tr.type='button';tr.className='pu-x';tr.title='مسح الاختيار';tr.setAttribute('aria-label','مسح الاختيار');tr.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
@@ -142,7 +144,16 @@ box.appendChild(t);
   if(maxN<=10){for(var i=1;i<=maxN;i++)mk(String(i),(q0===i?0:i),q0===i?'sel':'');}
   else{
    mk('\u2212',Math.max(0,Math.floor(q0)-1));
-   var qs=document.createElement('span');qs.className='pu-q';qs.textContent=fnum(q0);nr.appendChild(qs);
+   var qs=document.createElement('input');qs.type='text';qs.className='pu-q';qs.setAttribute('inputmode','numeric');qs.setAttribute('autocomplete','off');qs.setAttribute('aria-label','الكمية');qs.maxLength=4;qs.value=fnum(q0);
+   ['keydown','keypress','keyup'].forEach(function(k){qs.addEventListener(k,function(ev){ev.stopPropagation();});});
+   qs.addEventListener('focus',function(){try{qs.select();}catch(e){}});
+   qs.addEventListener('input',function(){
+    var v=qs.value.replace(/[\u0660-\u0669]/g,function(c){return String(c.charCodeAt(0)-0x660);}).replace(/\D/g,'');
+    var n=v===''?0:Math.min(maxN,parseInt(v,10)||0);
+    if(v!==''&&String(n)!==v)qs.value=String(n);else if(v!=='')qs.value=v;else qs.value='';
+    if(n!==(detailOf(ts,line).qty||0))setQty(ts,line,n);
+   });
+   nr.appendChild(qs);if(hadFocus)qs.dataset.keepfocus='1';
    mk('+',Math.min(maxN,Math.floor(q0)+1));
    mk('10',Math.min(maxN,Math.floor(q0)+10));
    mk('\u0627\u0644\u0643\u0644',(q0===maxN?0:maxN),q0===maxN?'sel':'');
@@ -153,6 +164,7 @@ box.appendChild(t);
  var s=cur?('المتاح للاسترداد: '+fnum(remainUnits)+' '+label(cp)):'اختار الوحدة الأول، وبعدين اختار الكمية';
  if(cur&&q>0){s+='  |  المطلوب: '+fnum(q)+' '+label(cp)+'  |  القيمة: '+fnum(q*pr)+' جنيه';}
  var it=document.createElement('span');it.className='pu-it';it.textContent=s;inf.appendChild(it);inf.appendChild(tr);box.appendChild(inf);
+ var kf=box.querySelector('.pu-q[data-keepfocus]');if(kf){try{kf.focus({preventScroll:true});var L2=kf.value.length;if(kf.value==='0')kf.select();else kf.setSelectionRange(L2,L2);}catch(e){}}
 }
 function clearSel(ts,line){
  try{
