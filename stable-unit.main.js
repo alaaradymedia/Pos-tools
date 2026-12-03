@@ -128,8 +128,11 @@ async function syncCards(ts,order){
   var r=await fetch('/web/dataset/call_kw/pos.session/get_pos_ui_product_product_by_params',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:'pos.session',method:'get_pos_ui_product_product_by_params',args:[sess,{domain:[['id','in',list]]}],kwargs:{}}})});
   var j=await r.json();var rows=(j&&j.result)||[];var upd=0,add=0;
   rows.forEach(function(rp){var ex=pos.db.product_by_id[rp.id];
-   if(ex){KEEP.forEach(function(k){if(k in rp){try{ex[k]=rp[k];}catch(e){}}});upd++;}
-   else{try{if(typeof pos._loadProductProduct==='function'){pos._loadProductProduct([rp]);add++;}}catch(e){L('sync add',e&&e.message);}}
+   if(ex){var oldN=ex.display_name;KEEP.forEach(function(k){if(k in rp){try{ex[k]=rp[k];}catch(e){}}});
+    try{if(typeof ex.display_name==='string'&&typeof oldN==='string'&&!/^\s*\[/.test(oldN))ex.display_name=ex.display_name.replace(/^\s*\[[^\]]*\]\s*/,'');}catch(e){}
+    upd++;}
+   else{try{if(typeof rp.display_name==='string')rp.display_name=rp.display_name.replace(/^\s*\[[^\]]*\]\s*/,'');}catch(e){}
+    try{if(typeof pos._loadProductProduct==='function'){pos._loadProductProduct([rp]);add++;}}catch(e){L('sync add',e&&e.message);}}
   });
   // second pass: siblings discovered only after the master updated (e.g. Unit added back to the card)
   var had={};list.forEach(function(i){had[i]=1;});
@@ -141,8 +144,11 @@ async function syncCards(ts,order){
    var r2=await fetch('/web/dataset/call_kw/pos.session/get_pos_ui_product_product_by_params',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:'pos.session',method:'get_pos_ui_product_product_by_params',args:[sess,{domain:[['id','in',exList]]}],kwargs:{}}})});
    var j2=await r2.json();var rows2=(j2&&j2.result)||[];
    rows2.forEach(function(rp){var ex=pos.db.product_by_id[rp.id];
-    if(ex){KEEP.forEach(function(k){if(k in rp){try{ex[k]=rp[k];}catch(e){}}});upd++;}
-    else{try{if(typeof pos._loadProductProduct==='function'){pos._loadProductProduct([rp]);add++;}}catch(e){L('sync add2',e&&e.message);}}
+    if(ex){var oldN2=ex.display_name;KEEP.forEach(function(k){if(k in rp){try{ex[k]=rp[k];}catch(e){}}});
+     try{if(typeof ex.display_name==='string'&&typeof oldN2==='string'&&!/^\s*\[/.test(oldN2))ex.display_name=ex.display_name.replace(/^\s*\[[^\]]*\]\s*/,'');}catch(e){}
+     upd++;}
+    else{try{if(typeof rp.display_name==='string')rp.display_name=rp.display_name.replace(/^\s*\[[^\]]*\]\s*/,'');}catch(e){}
+     try{if(typeof pos._loadProductProduct==='function'){pos._loadProductProduct([rp]);add++;}}catch(e){L('sync add2',e&&e.message);}}
    });
    rows=rows.concat(rows2);
   }
