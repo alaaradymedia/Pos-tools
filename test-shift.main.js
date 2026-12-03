@@ -122,6 +122,8 @@ function css(){
 }
 function place(){
  if(!box)return;
+ if(document.querySelector('.screen-login')){box.style.display='none';return;}
+ box.style.display='';
  var header=document.querySelector('.pos-topheader');
  if(!header||!header.getBoundingClientRect)return;
  var hr=header.getBoundingClientRect();if(!hr.width)return;
