@@ -185,24 +185,17 @@ function ensureBox(){
 }
 function schedule(){if(timer)clearInterval(timer);timer=setInterval(function(){if(document.hidden)return;refresh(false);},POLL);}
 // refetch right after local actions that change the total. The number must move only after
-// the server has the record (sale confirmed, cash move confirmed) - never optimistically on click,
-// so a cancelled flow never shows a bump-and-revert.
+// the server has the record (cash move confirmed, repayment confirmed) - never optimistically,
+// so a cancelled flow never shows a bump-and-revert. The validate -> receipt -> new-order flow
+// has NO listener of ours at all: sale payments are picked up by the 12s poll and by the
+// passive receipt-close DOM observation in the observer, nothing hooked into that path.
 function bindInstant(){
  document.addEventListener('click',function(ev){
   if(!on)return;
   try{
    var t=ev.target;if(!t||!t.closest)return;
    var hit=false;
-   if(t.closest('.payment-screen .button.next, .payment-screen .validate')){
-    setTimeout(function(){if(!receiptOpen())refresh(false);},1500);
-    setTimeout(function(){if(!receiptOpen())refresh(false);},4000);
-    setTimeout(function(){if(!receiptOpen())refresh(false);},8000);
-   }else if(t.closest('.receipt-screen .button.print, .receipt-screen .print-button, .receipt-screen .button.next')){
-    setTimeout(function(){refresh(false,true);},1000);
-    setTimeout(function(){refresh(false,true);},3000);
-    setTimeout(function(){refresh(false,true);},6000);
-    setTimeout(function(){refresh(false,true);},10000);
-   }else if(t.closest('.footer.cash-move .button.confirm, .cash-move .button.confirm'))hit=true;
+   if(t.closest('.footer.cash-move .button.confirm, .cash-move .button.confirm'))hit=true;
    else if((t.textContent||'').trim()==='Create'){
     var anc=t.closest('div');var hops=0;
     while(anc&&hops<8){if((anc.innerText||'').indexOf('Register Payment')>=0){hit=true;break;}anc=anc.parentElement;hops++;}
