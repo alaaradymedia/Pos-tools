@@ -12,6 +12,7 @@ if(!window.__posxShiftLoader&&location.pathname.indexOf('/pos')===0){window.__po
 var ATTR='data-posx-shift',EVT='posx-shift',on=true;
 var POLL=12000;
 var box=null,tip=null,timer=null,mo=null;
+var anchorEl=null,lastGeo=0;
 var cur={sid:0,cfg:0,total:0,txt:'',stmt:[],reps:[],loading:false};
 function L(){try{console.log.apply(console,['[POS shift]'].concat([].slice.call(arguments)));}catch(e){}}
 function kw(model,method,args,kwargs){
@@ -129,7 +130,8 @@ function visEl(e){
  }catch(x){return false;}
 }
 function dimCheck(){
- if(!box)return;
+ if(!box||box.style.display==='none')return;
+ if(!tip||tip.style.display!=='block')return;
  var open=false;
  try{
   var sels=['.modal','.o_dialog','.popup','.cash-move','.modal-backdrop','.payment-screen','.o-overlay','.overlay','.side-panel','.o_main_side_panel'];
@@ -150,10 +152,24 @@ function css(){
   '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;min-width:70px;display:inline-block;text-align:left}';
  (document.head||document.documentElement).appendChild(st);
 }
-function place(){
- if(!box)return;
- if(document.querySelector('.screen-login')){box.style.display='none';return;}
- box.style.display='';
+// Box belongs to the selling screen only: hidden on the loading page, login,
+// payment, receipt, ticket and every other screen.
+function onSaleScreen(){
+ try{
+  if(document.querySelector('.screen-login'))return false;
+  var sc=document.querySelectorAll('.pos .screen');
+  for(var i=0;i<sc.length;i++){var e=sc[i];
+   if(e.offsetWidth||e.offsetHeight)return e.classList.contains('product-screen');}
+ }catch(e){}
+ return false;
+}
+function visApply(){
+ if(!box)return false;
+ if(!onSaleScreen()){if(box.style.display!=='none'){box.style.display='none';hideTip();}return false;}
+ if(box.style.display==='none')box.style.display='';
+ return true;
+}
+function geo(){
  var header=document.querySelector('.pos-topheader');
  if(!header||!header.getBoundingClientRect)return;
  var hr=header.getBoundingClientRect();if(!hr.width)return;
@@ -161,7 +177,9 @@ function place(){
  var top=Math.round(hr.top+(hr.height-h)/2);
  var left=null;
  try{
-  var ic=[].slice.call(header.querySelectorAll('*')).filter(function(e){return e.children.length===0&&(e.textContent||'').trim()==='العمولات'})[0];
+  var ic=null;
+  if(anchorEl&&anchorEl.isConnected)ic=anchorEl;
+  else{ic=[].slice.call(header.querySelectorAll('*')).filter(function(e){return e.children.length===0&&(e.textContent||'').trim()==='العمولات'})[0]||null;anchorEl=ic;}
   if(ic){var host=ic.closest('button,a,div')||ic;var ir=host.getBoundingClientRect();
    if(ir.width)left=Math.round(ir.right+10);}
  }catch(e){}
@@ -176,6 +194,11 @@ function place(){
  if(left<hr.left+4)left=Math.round(hr.left)+4;
  if(left+w>hr.right-4)left=Math.max(Math.round(hr.left)+4,Math.round(hr.right-w-4));
  box.style.left=left+'px';box.style.top=top+'px';
+}
+function place(){
+ if(!box)return;
+ lastGeo=performance.now();
+ if(visApply())geo();
 }
 function ensureBox(){
  if(box&&box.isConnected)return box;
@@ -230,6 +253,14 @@ function refresh(reResolve,force){
  if(reResolve||!cur.cfg){
   if(resolving)return;resolving=true;
   resolveSession().then(function(){resolving=false;fetchTotal();}).catch(function(){resolving=false;});
+ }else if(!cur.sid){
+  // No session bound (lookup failed or none open at load): keep retrying the light
+  // session search on every poll until one binds, instead of sitting at "—" forever.
+  if(resolving)return;resolving=true;
+  kw('pos.session','search_read',[[['config_id','=',cur.cfg],['state','=','opened']]],{fields:['id','name'],limit:1,order:'id desc'})
+   .then(function(ss){resolving=false;var s=ss&&ss[0];var sid=s?s.id:0;
+    if(sid!==cur.sid){cur.sid=sid;cur.total=0;cur.stmt=[];cur.reps=[];cur.txt='';}
+    fetchTotal();}).catch(function(){resolving=false;});
  }else fetchTotal();
 }
 function start(){
@@ -237,7 +268,9 @@ function start(){
  var t=null;var receiptSeen=false;
  mo=new MutationObserver(function(){
   if(box&&(!box.isConnected)){if(document.querySelector('.pos .pos-topheader')){if(t){clearTimeout(t);t=null;}ensureBox();dimCheck();return;}}
-  if(t)return;t=setTimeout(function(){t=null;ensureBox();place();dimCheck();
+  if(t)return;t=setTimeout(function(){t=null;ensureBox();
+  if(visApply()){var np=performance.now();if(np-lastGeo>300){lastGeo=np;geo();}}
+  dimCheck();
   var rs=receiptOpen();
   if(rs)receiptSeen=true;
   else if(receiptSeen){receiptSeen=false;
