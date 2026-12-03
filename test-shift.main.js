@@ -1,3 +1,4 @@
+if(!window.__posxShiftLoader&&location.pathname.indexOf('/pos')===0){window.__posxShiftLoader=1;
 // Shift total: a small chip at the top of the POS showing the live cash total of this branch's
 // cashier (POS1 / "receive") session - same number on every station of the branch.
 // total = POS payments in cash methods (Cash-Suzan/Matafy/Oscar) of the open POS1 session
@@ -7,8 +8,6 @@
 // Poll: one small aggregated read every 12s, plus an instant refetch right after a local payment /
 // cash-in-out / repayment. Hover shows the expense/revenue lines and the customers who paid.
 // Switch: popup row "shift".
-if(window.__posxShiftLoader)return;window.__posxShiftLoader=1;
-if(location.pathname.indexOf('/pos')!==0)return;
 (function(){
 var ATTR='data-posx-shift',EVT='posx-shift',on=true;
 var POLL=12000;
@@ -199,3 +198,5 @@ var go=function(){if(!document.body)return setTimeout(go,300);sync(document.docu
 go();
 window.__posxShift={refresh:function(){refresh(true);}};
 })();
+
+}
