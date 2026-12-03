@@ -11,6 +11,7 @@
   "unit.main.js",
   "pin.main.js",
   "shift.main.js",
+  "print.main.js",
   "refund.main.js"
  ]
 }
