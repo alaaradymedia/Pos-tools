@@ -10,12 +10,23 @@ if(!window.__posxHistLoader&&location.pathname.indexOf('/pos')===0){window.__pos
 // (TicketButton, PaymentScreen after validate, ReceiptScreen "next order" all call it), so it is
 // wrapped once. Nothing else is patched, and no listeners or DOM are added.
 (function(){
-var S={cur:null,count:-1,from:false,receipt:false,patched:false};
+var S={cur:null,count:-1,from:false,receipt:false,patched:false,last:''};
+function st(v){try{document.documentElement.setAttribute('data-posx-hist-status',v);}catch(e){}}
+st('wait');
 function L(){try{console.log.apply(console,['[POS hist]'].concat([].slice.call(arguments)));}catch(e){}}
 function on(){try{return document.documentElement.getAttribute('data-posx-hist')!=='off';}catch(e){return true;}}
 // how many orders the history list is showing right now (all pages are not counted: only the
 // page on screen; anything above one means there is still something to go back to)
 function countRows(){try{return document.querySelectorAll('.ticket-screen .order-row').length;}catch(e){return -1;}}
+// orders still waiting in the POS (not counting the new empty order the receipt screen just opened)
+function remaining(comp){
+ try{
+  var pos=comp.env&&comp.env.pos;if(!pos||typeof pos.get_order_list!=='function')return -1;
+  var cur=pos.get_order(),n=0,l=pos.get_order_list();
+  for(var i=0;i<l.length;i++){var o=l[i];if(o===cur)continue;var ln=o.get_orderlines?o.get_orderlines():[];if(ln&&ln.length>0)n++;}
+  return n;
+ }catch(e){return -1;}
+}
 function findChrome(){
  try{
   var root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root;
@@ -37,7 +48,7 @@ function patch(comp){
   var p=Object.getPrototypeOf(comp),guard=0;
   while(p&&guard++<20&&!Object.prototype.hasOwnProperty.call(p,'showScreen'))p=Object.getPrototypeOf(p);
   if(!p)return false;
-  if(p.__posxHistPatched){S.patched=true;return true;}
+  if(p.__posxHistPatched){S.patched=true;st('ok');return true;}
   var orig=p.showScreen;
   if(typeof orig!=='function')return false;
   p.showScreen=function(name,props){
@@ -54,7 +65,11 @@ function patch(comp){
      else if(name==='ReceiptScreen'){S.receipt=true;}
      else if(name==='ProductScreen'&&S.receipt&&S.from){
       S.receipt=false;S.from=false;
-      if(S.count>1){L('back to list');name='TicketScreen';props=undefined;}
+      var rem=remaining(comp);
+      var go=rem>=0?rem>0:S.count>1;
+      L('after receipt','remaining',rem,'rowsWhenLeft',S.count,go?'-> list':'-> POS');
+      S.last='after receipt: remaining '+rem+(go?' -> list':' -> POS');
+      if(go){name='TicketScreen';props=undefined;}
      }
      S.cur=name;
     }
@@ -62,7 +77,7 @@ function patch(comp){
    return orig.call(this,name,props);
   };
   p.__posxHistPatched=1;
-  S.patched=true;
+  S.patched=true;st('ok');
   L('patched');
   return true;
  }catch(e){L('patch failed',e&&e.message);return false;}
