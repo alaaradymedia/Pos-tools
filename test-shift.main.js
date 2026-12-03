@@ -153,14 +153,39 @@ function ensureBox(){
 }
 function schedule(){if(timer)clearInterval(timer);timer=setInterval(function(){if(document.hidden)return;refresh(false);},POLL);}
 // instant refetch after local actions that change the total
+function parseNum(t){var m=String(t||'').replace(/,/g,'').match(/-?[0-9]+(\.[0-9]+)?/);return m?+m[0]:null;}
+function optimistic(delta){
+ if(!delta||!cur.sid)return;
+ cur.total=(+cur.total||0)+delta;
+ paint();
+}
 function bindInstant(){
  document.addEventListener('click',function(ev){
   if(!on)return;
   try{
    var t=ev.target;if(!t||!t.closest)return;
-   if(t.closest('.payment-screen .button.next, .payment-screen .validate, .pos .popup .button.confirm, .pos .popup .button.highlight')){
-    setTimeout(function(){refresh(false);},2000);
-    setTimeout(function(){refresh(false);},5000);
+   var delta=null,hit=false;
+   if(t.closest('.payment-screen .button.next, .payment-screen .validate')){
+    hit=true;
+    var sel=document.querySelector('.payment-screen .paymentmethod.selected, .payment-screen .paymentmethod.elected, .payment-screen .paymentmethod.active');
+    var isCash=sel&&/^Cash-/.test((sel.innerText||'').trim());
+    if(isCash){var tot=document.querySelector('.payment-screen .total');var v=tot?parseNum(tot.textContent):null;if(v&&v>0)delta=v;}
+   }else if(t.closest('.footer.cash-move .button.confirm, .cash-move .button.confirm')){
+    hit=true;
+    var dlg=[].slice.call(document.querySelectorAll('.cash-move')).filter(function(d){return d.offsetParent})[0];
+    var inp=dlg&&dlg.querySelector('input');var v2=inp?parseNum(inp.value):null;
+    if(v2)delta=v2;
+   }else if((t.textContent||'').trim()==='Create'){
+    var anc=t.closest('div');var hops=0;
+    while(anc&&hops<8){if((anc.innerText||'').indexOf('Register Payment')>=0){var ai=anc.querySelector('input');var v3=ai?parseNum(ai.value):null;if(v3&&v3>0){delta=v3;hit=true;}break;}anc=anc.parentElement;hops++;}
+   }else if(t.closest('.pos .popup .button.confirm, .pos .popup .button.highlight')){
+    hit=true;
+   }
+   if(hit){
+    if(delta)optimistic(delta);
+    setTimeout(function(){refresh(false);},1500);
+    setTimeout(function(){refresh(false);},4000);
+    setTimeout(function(){refresh(false);},8000);
    }
   }catch(e){}
  },true);
