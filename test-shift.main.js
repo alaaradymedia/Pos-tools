@@ -80,10 +80,10 @@ function paint(){
 }
 function buildTip(){
  if(!tip){tip=document.createElement('div');tip.id='posx-shift-tip';
-  tip.style.cssText='position:fixed;display:none;z-index:9999;background:#fff;color:#4a4f5c;border-radius:8px;'+
+  tip.style.cssText='position:fixed;display:none;z-index:999;background:#fff;color:#4a4f5c;border-radius:8px;'+
    'box-shadow:0 4px 16px rgba(0,0,0,.25);padding:8px 12px;max-width:320px;max-height:300px;overflow-y:auto;'+
    'font:12px/1.6 Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl;text-align:right';
-  document.body.appendChild(tip);}
+  host().appendChild(tip);}
  var h='';
  if(!cur.stmt.length&&!cur.reps.length)h+='<div style="opacity:.6">لا توجد حركات بعد</div>';
  cur.stmt.forEach(function(x){
@@ -136,19 +136,18 @@ function dimCheck(){
   for(var i=0;i<sels.length&&!open;i++){var els=document.querySelectorAll(sels[i]);
    for(var j=0;j<els.length;j++){if(visEl(els[j])){open=true;break;}}}
  }catch(e){}
- box.classList.toggle('posx-dim',open);
  if(open)hideTip();
 }
 
+function host(){return document.querySelector('.pos')||document.body;}
 var CSSID='__posxShiftCss';
 function css(){
  if(document.getElementById(CSSID))return;
  var st=document.createElement('style');st.id=CSSID;
- st.textContent='#posx-shift-box{position:fixed;z-index:60;height:22px;line-height:22px;padding:0 10px;border-radius:6px;'+
+ st.textContent='#posx-shift-box{position:fixed;z-index:3;height:22px;line-height:22px;padding:0 10px;border-radius:6px;'+
   'background:#fff;color:#4a4f5c;box-shadow:0 0 0 1px #dee2e6,0 1px 0 rgba(0,0,0,.08);white-space:nowrap;cursor:default;'+
   'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}'+
-  '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;min-width:70px;display:inline-block;text-align:left}'+
-  '#posx-shift-box.posx-dim{opacity:.45;pointer-events:none}';
+  '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;min-width:70px;display:inline-block;text-align:left}';
  (document.head||document.documentElement).appendChild(st);
 }
 function place(){
@@ -187,7 +186,7 @@ function ensureBox(){
  box.addEventListener('mouseenter',showTip);
  box.addEventListener('mouseleave',hideTip);
  box.addEventListener('click',function(){fetchTotal();});
- document.body.appendChild(box);
+ host().appendChild(box);
  cur.txt='';paint();place();
  return box;
 }
