@@ -17,7 +17,15 @@ function cmpName(a,b){var x=a.display_name||'',y=b.display_name||'';return COL?C
 // db: {P:{id:product}, list:[products sorted by display_name]}
 function makeDb(prods){var P={},list=[];for(var i=0;i<prods.length;i++){var p=prods[i];P[p.id]=p;list.push(p);}var tmp=list.map(function(p){return {p:p,d:p.display_name||''};});tmp.sort(function(x,y){return COL?COL.compare(x.d,y.d):x.d.localeCompare(y.d);});return {P:P,list:tmp.map(function(x){return x.p;})};}
 // Same matching as the POS search (mode "all"): name from the start, * and % pieces in order, code/barcode/extra barcodes for one plain word.
-function search(db,query,limit){var q=ps(norm(query));if(!q||q.replace(/[*%]/g,'')==='')return [];var lead=/^[*%]/.test(q);var parts=q.split(/[*%]/).filter(Boolean);var out=[],list=db.list;for(var i=0;i<list.length;i++){var p=list[i];if(!p||!p.active)continue;if(!match(nname(p),parts,lead)&&!codeMatch(p,q,parts,lead))continue;out.push(p);if(limit&&out.length>=limit)break;}return out;}
+// Scanned barcode (one plain code-like word): products whose code/barcode/extra barcode EQUALS it come first,
+// and among those the Box record comes before the others (so Enter on the dropdown picks Box). Nothing is removed from the list.
+function isBox(p){return /(^|[^a-z0-9])box(?![a-z0-9])/i.test(String(p.display_name||p.name||''));}
+function exactCode(p,t){var c=cmInfo(p);if(c.lc===t||c.lb===t)return true;var a=c.arr;if(a){for(var i=0;i<a.length;i++){if(a[i]&&a[i].trim()===t)return true;}}return false;}
+function codeLike(q){return q.length>=6&&q.length<=40&&/^[a-z0-9._\-]+$/.test(q);}
+function searchScan(db,q,limit){var list=db.list,all=[],t=q;for(var i=0;i<list.length;i++){var p=list[i];if(!p||!p.active)continue;if(!match(nname(p),[q],false)&&!codeMatch(p,q,[q],false))continue;all.push(p);}
+var a=[],b=[],c=[];for(var j=0;j<all.length;j++){var x=all[j];if(exactCode(x,t)){if(isBox(x))a.push(x);else b.push(x);}else c.push(x);}
+var out=a.concat(b,c);return limit?out.slice(0,limit):out;}
+function search(db,query,limit){var q=ps(norm(query));if(!q||q.replace(/[*%]/g,'')==='')return [];var lead=/^[*%]/.test(q);var parts=q.split(/[*%]/).filter(Boolean);if(!lead&&parts.length===1&&parts[0]===q&&codeLike(q))return searchScan(db,q,limit);var out=[],list=db.list;for(var i=0;i<list.length;i++){var p=list[i];if(!p||!p.active)continue;if(!match(nname(p),parts,lead)&&!codeMatch(p,q,parts,lead))continue;out.push(p);if(limit&&out.length>=limit)break;}return out;}
 window.__posxPO={makeDb:makeDb,search:search,state:function(){return ST;}};
 if(location.pathname.indexOf('/pos')===0)return;
 // ---- backend part ----
