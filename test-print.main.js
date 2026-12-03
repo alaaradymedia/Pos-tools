@@ -1,19 +1,18 @@
 if(!window.__posxPrintLoader&&location.pathname.indexOf('/pos')===0){window.__posxPrintLoader=1;
-// Auto-print suppression toggle: a small chip in the native top bar that turns the
-// automatic Chrome print dialog after payment/refund validation on or off.
-// ON (default from first load) = the auto dialog after save/refund is suppressed; OFF = original
-// behavior, untouched. The manual "طباعة الإيصال" button calls ReceiptScreen.printReceipt
-// directly and works in both states. State is remembered per browser (localStorage posx_printauto).
-// Mechanism: patch ReceiptScreen.prototype.handleAutoPrint once, the single native entry point
-// for auto printing both sale and refund receipts; nothing else on the payment/receipt path
-// is touched and no listeners are added to it.
+// Auto-print suppression: stops the automatic Chrome print dialog after payment/refund
+// validation. Controlled from the extension popup (row "الطباعة التلقائية"): the bridge
+// mirrors the switch to the data-posx-print attribute on <html> ('on'/'off'). Anything
+// except an explicit 'off' means suppression is active, so it defaults ON from first load.
+// The manual "طباعة الإيصال" button calls ReceiptScreen.printReceipt directly and works
+// in both states. Mechanism: patch ReceiptScreen.prototype.handleAutoPrint once, the single
+// native entry point for auto printing both sale and refund receipts; nothing else on the
+// payment/receipt path is touched, and the tool adds no listeners and no DOM anywhere.
 (function(){
-var KEY='posx_printauto',CSSID='__posxPrintCss';
-var box=null,mo=null,patched=false,curTxt='';
+var patched=false;
 function L(){try{console.log.apply(console,['[POS print]'].concat([].slice.call(arguments)));}catch(e){}}
 function suppress(){
- // default ON from first load: anything except an explicit '0' means suppression is active
- try{return localStorage.getItem(KEY)!=='0';}catch(e){return true;}
+ // default ON: anything except an explicit 'off' means suppression is active
+ try{return document.documentElement.getAttribute('data-posx-print')!=='off';}catch(e){return true;}
 }
 // --- one-time patch of the native auto-print entry point -------------------------
 // ReceiptScreen only exists once a receipt mounts. Its handleAutoPrint runs inside a
@@ -56,6 +55,7 @@ function hasReceipt(n){
  }catch(e){}
  return false;
 }
+var mo=null;
 function watch(){
  if(mo||patched)return;
  mo=new MutationObserver(function(muts){
@@ -69,98 +69,7 @@ function watch(){
  });
  mo.observe(document.body,{childList:true,subtree:true});
 }
-// --- top-bar chip -----------------------------------------------------------------
-// Same design rule as the shift box: a normal inline child of the native top bar, mounted
-// right after the shift box (or after العمولات when the shift box is absent). No fixed
-// positioning, no z-index, no overlay handling: the bar's own native show/hide carries it.
-function css(){
- if(document.getElementById(CSSID))return;
- var st=document.createElement('style');st.id=CSSID;
- st.textContent='#posx-print-box{display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;height:22px;line-height:22px;padding:0 10px;margin:0 6px;border-radius:6px;'+
-  'background:#fff;color:#4a4f5c;box-shadow:0 0 0 1px #dee2e6,0 1px 0 rgba(0,0,0,.08);white-space:nowrap;cursor:pointer;'+
-  'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}'+
-  '#posx-print-box b{font-weight:700;font-variant-numeric:tabular-nums;display:inline-block;margin-inline-start:5px}';
- (document.head||document.documentElement).appendChild(st);
-}
-function barEl(){
- try{
-  var hs=document.querySelectorAll('.pos-topheader');
-  for(var i=0;i<hs.length;i++){var h=hs[i];
-   if(!h.isConnected)continue;
-   if(h.checkVisibility){if(h.checkVisibility({checkVisibilityCSS:true}))return h;}
-   else if(h.offsetWidth||h.offsetHeight)return h;}
- }catch(e){}
- return null;
-}
-function anchorIn(bar){
- try{
-  var sh=bar.querySelector('#posx-shift-box');
-  if(sh&&sh.parentNode)return {p:sh.parentNode,next:sh.nextSibling};
-  var cm=bar.querySelector('.commissions_button');
-  if(cm&&cm.parentNode)return {p:cm.parentNode,next:cm.nextSibling};
-  var rf=bar.querySelector('#__posxRefresh');
-  if(rf&&rf.parentNode)return {p:rf.parentNode,next:rf.nextSibling};
-  var sb=bar.querySelector('.status-buttons');
-  if(sb)return {p:sb,next:null};
- }catch(e){}
- return {p:bar,next:bar.firstChild};
-}
-function inPlace(bar){
- if(!box||!box.isConnected)return false;
- var a=anchorIn(bar);
- return box.parentNode===a.p&&box.nextSibling===a.next;
-}
-function paint(){
- if(!box)return;
- var on=suppress();
- var txt=on?'موقوفة':'شغالة';
- if(curTxt!==txt){curTxt=txt;
-  var b=box.lastChild;
-  b.textContent=txt;
-  b.style.color=on?'#c0392b':'#1e8e5a';
- }
-}
-function mount(){
- var bar=barEl();
- if(!bar){
-  if(box&&box.isConnected)box.parentNode.removeChild(box);
-  return false;
- }
- if(!box){
-  css();
-  box=document.createElement('div');box.id='posx-print-box';
-  box.appendChild(document.createTextNode('الطباعة التلقائية '));
-  box.appendChild(document.createElement('b'));
-  box.addEventListener('click',function(){
-   try{localStorage.setItem(KEY,suppress()?'0':'1');}catch(e){}
-   paint();
-  });
-  curTxt='';
- }
- if(!inPlace(bar)){var a=anchorIn(bar);a.p.insertBefore(box,a.next);}
- paint();
- return true;
-}
-function start(){
- watch();tryPatch();
- var t=null;
- var mnt=new MutationObserver(function(){
-  // fast path, every batch, no layout reads: re-mount the moment the bar (re)appears
-  // or the chip loses its place. Microtasks run before paint, so no flicker.
-  if(!box||!box.isConnected||!box.closest('.pos-topheader')){
-   if(t){clearTimeout(t);t=null;}
-   mount();
-  }
-  if(t)return;t=setTimeout(function(){t=null;mount();},120);
- });
- mnt.observe(document.body,{childList:true,subtree:true});
- // first paint: retry until the bar exists so the chip renders with the bar's first paint
- var tries=0;
- (function firstMount(){
-  if(mount())return;
-  if(++tries<900)setTimeout(firstMount,100);
- })();
-}
+function start(){watch();tryPatch();}
 var go=function(){if(!document.body)return setTimeout(go,300);start();};
 go();
 window.__posxPrint={suppressed:suppress,patched:function(){return patched;}};
