@@ -219,7 +219,9 @@ function schedule(){if(timer)clearInterval(timer);timer=setInterval(function(){i
 // so a cancelled flow never shows a bump-and-revert. The validate -> receipt -> new-order flow
 // has NO listener of ours at all: sale payments are picked up by the 12s poll and by the
 // passive receipt-close DOM observation in the observer, nothing hooked into that path.
+var clickBound=false;
 function bindInstant(){
+ if(clickBound)return;clickBound=true;
  document.addEventListener('click',function(ev){
   if(!on)return;
   try{
@@ -258,8 +260,12 @@ function refresh(reResolve,force){
 }
 function start(){
  if(mo)return;
+ // The popup/bridge event can arrive before <body> exists (the script runs at document start).
+ // Do nothing then: go() calls sync() again as soon as the body is there. Never leave a
+ // half-started state behind (an observer that was created but is not observing).
+ if(!document.body)return;
  var receiptSeen=false;
- mo=new MutationObserver(function(){
+ var mo0=new MutationObserver(function(){
   if(!on)return;
   // fast path, every batch, no layout reads: re-mount the moment the bar (re)appears
   // or the box loses its bar. MutationObserver callbacks are microtasks that run before
@@ -276,7 +282,8 @@ function start(){
    later(function(){refresh(false);},2500);}
  },120);
  });
- mo.observe(document.body,{childList:true,subtree:true});
+ try{mo0.observe(document.body,{childList:true,subtree:true});}catch(e){return;}
+ mo=mo0;
  schedule();bindInstant();refresh(true);
  // first paint: retry mounting until the bar exists so the box renders with the bar's
  // first paint at session open; once mounted, bind the session immediately if the early
@@ -296,14 +303,14 @@ function stop(){
  var st=document.getElementById(CSSID);if(st&&st.parentNode)st.parentNode.removeChild(st);
  cur.sid=0;cur.cfg=0;cur.total=0;cur.txt='';
 }
-function sync(v){var was=on;on=(v!=='off');if(on){css();start();ensureBox();}else if(was||box||mo)stop();}
+function sync(v){var was=on;on=(v!=='off');if(on){css();if(!document.body)return;start();ensureBox();}else if(was||box||mo)stop();}
 window.addEventListener(EVT,function(e){sync(e&&e.detail);});
 var go=function(){if(!document.body)return setTimeout(go,300);
  var v=document.documentElement.getAttribute(ATTR)||'on';
  // one-time migration: show the box on open even when an older stored state says off; after
  // this flag exists the popup switch is honoured as usual.
  try{if(!localStorage.getItem('posx_shift_on_v235')){localStorage.setItem('posx_shift_on_v235','1');v='on';}}catch(e){}
- try{document.documentElement.setAttribute('data-posx-shift-v','2.3.5');}catch(e){}
+ try{document.documentElement.setAttribute('data-posx-shift-v','2.3.6');}catch(e){}
  sync(v);};
 go();
 window.__posxShift={refresh:function(){refresh(true);}};
