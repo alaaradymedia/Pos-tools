@@ -80,7 +80,7 @@ function paint(){
 }
 function buildTip(){
  if(!tip){tip=document.createElement('div');tip.id='posx-shift-tip';
-  tip.style.cssText='position:fixed;display:none;z-index:999;background:#fff;color:#4a4f5c;border-radius:8px;'+
+  tip.style.cssText='position:fixed;display:none;z-index:1;background:#fff;color:#4a4f5c;border-radius:8px;'+
    'box-shadow:0 4px 16px rgba(0,0,0,.25);padding:8px 12px;max-width:320px;max-height:300px;overflow-y:auto;'+
    'font:12px/1.6 Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl;text-align:right';
   host().appendChild(tip);}
@@ -129,14 +129,8 @@ function visEl(e){
  }catch(x){return false;}
 }
 function dimCheck(){
- if(!box)return;
- var open=false;
- try{
-  var sels=['.modal','.o_dialog','.popup','.cash-move','.modal-backdrop','.payment-screen','.o-overlay','.overlay','.side-panel','.o_main_side_panel'];
-  for(var i=0;i<sels.length&&!open;i++){var els=document.querySelectorAll(sels[i]);
-   for(var j=0;j<els.length;j++){if(visEl(els[j])){open=true;break;}}}
- }catch(e){}
- if(open)hideTip();
+ // removed: no dimming/detection of overlays of our own. The box and its tip sit at
+ // z-index 1 as the first child of .pos, so every native popup layer paints above them.
 }
 
 function host(){return document.querySelector('.pos')||document.body;}
@@ -144,38 +138,35 @@ var CSSID='__posxShiftCss';
 function css(){
  if(document.getElementById(CSSID))return;
  var st=document.createElement('style');st.id=CSSID;
- st.textContent='#posx-shift-box{position:fixed;z-index:3;height:22px;line-height:22px;padding:0 10px;border-radius:6px;'+
+ st.textContent='#posx-shift-box{display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;height:22px;line-height:22px;padding:0 10px;margin:0 6px;border-radius:6px;'+
   'background:#fff;color:#4a4f5c;box-shadow:0 0 0 1px #dee2e6,0 1px 0 rgba(0,0,0,.08);white-space:nowrap;cursor:default;'+
   'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}'+
   '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;min-width:70px;display:inline-block;text-align:left}';
  (document.head||document.documentElement).appendChild(st);
 }
-function place(){
- if(!box)return;
- if(document.querySelector('.screen-login')){box.style.display='none';return;}
- box.style.display='';
- var header=document.querySelector('.pos-topheader');
- if(!header||!header.getBoundingClientRect)return;
- var hr=header.getBoundingClientRect();if(!hr.width)return;
- var w=box.offsetWidth||120,h=box.offsetHeight||22;
- var top=Math.round(hr.top+(hr.height-h)/2);
- var left=null;
+// Box belongs to the selling screen only: hidden on the loading page, login,
+// payment, receipt, ticket and every other screen.
+function onSaleScreen(){
  try{
-  var ic=[].slice.call(header.querySelectorAll('*')).filter(function(e){return e.children.length===0&&(e.textContent||'').trim()==='العمولات'})[0];
-  if(ic){var host=ic.closest('button,a,div')||ic;var ir=host.getBoundingClientRect();
-   if(ir.width)left=Math.round(ir.right+10);}
+  if(document.querySelector('.screen-login'))return false;
+  var sc=document.querySelectorAll('.pos .screen');
+  for(var i=0;i<sc.length;i++){var e=sc[i];
+   if(e.offsetWidth||e.offsetHeight)return e.classList.contains('product-screen');}
  }catch(e){}
- if(left===null){
-  left=Math.round(hr.left+(hr.width-w)/2);
-  try{
-   var rec=document.getElementById('__pos_capture_panel');
-   if(rec&&rec.offsetParent){var rr=rec.getBoundingClientRect();
-    if(rr.width){left=Math.round(rr.left-w-10);if(left<hr.left+4)left=Math.round(rr.right+10);}}
-  }catch(e){}
- }
- if(left<hr.left+4)left=Math.round(hr.left)+4;
- if(left+w>hr.right-4)left=Math.max(Math.round(hr.left)+4,Math.round(hr.right-w-4));
- box.style.left=left+'px';box.style.top=top+'px';
+ return false;
+}
+function visApply(){
+ if(!box)return false;
+ if(!onSaleScreen()){if(box.style.display!=='none'){box.style.display='none';hideTip();}return false;}
+ if(box.style.display==='none')box.style.display='';
+ return true;
+}
+function place(){
+ // The box is a normal inline child of the native top bar, right after the العمولات
+ // button (same container as the refresh button). Native stacking and native dimming
+ // handle every popup automatically; there is no positioning of our own.
+ if(!box)return;
+ visApply();
 }
 function ensureBox(){
  if(box&&box.isConnected)return box;
@@ -186,30 +177,25 @@ function ensureBox(){
  box.addEventListener('mouseenter',showTip);
  box.addEventListener('mouseleave',hideTip);
  box.addEventListener('click',function(){fetchTotal();});
- host().appendChild(box);
+ var cm=document.querySelector('.pos-topheader .status-buttons .commissions_button');
+ if(cm&&cm.parentNode)cm.parentNode.insertBefore(box,cm.nextSibling);
+ else{var hst=host();hst.insertBefore(box,hst.firstChild);}
  cur.txt='';paint();place();
  return box;
 }
 function schedule(){if(timer)clearInterval(timer);timer=setInterval(function(){if(document.hidden)return;refresh(false);},POLL);}
 // refetch right after local actions that change the total. The number must move only after
-// the server has the record (sale confirmed, cash move confirmed) - never optimistically on click,
-// so a cancelled flow never shows a bump-and-revert.
+// the server has the record (cash move confirmed, repayment confirmed) - never optimistically,
+// so a cancelled flow never shows a bump-and-revert. The validate -> receipt -> new-order flow
+// has NO listener of ours at all: sale payments are picked up by the 12s poll and by the
+// passive receipt-close DOM observation in the observer, nothing hooked into that path.
 function bindInstant(){
  document.addEventListener('click',function(ev){
   if(!on)return;
   try{
    var t=ev.target;if(!t||!t.closest)return;
    var hit=false;
-   if(t.closest('.payment-screen .button.next, .payment-screen .validate')){
-    setTimeout(function(){if(!receiptOpen())refresh(false);},1500);
-    setTimeout(function(){if(!receiptOpen())refresh(false);},4000);
-    setTimeout(function(){if(!receiptOpen())refresh(false);},8000);
-   }else if(t.closest('.receipt-screen .button.print, .receipt-screen .print-button, .receipt-screen .button.next')){
-    setTimeout(function(){refresh(false,true);},1000);
-    setTimeout(function(){refresh(false,true);},3000);
-    setTimeout(function(){refresh(false,true);},6000);
-    setTimeout(function(){refresh(false,true);},10000);
-   }else if(t.closest('.footer.cash-move .button.confirm, .cash-move .button.confirm'))hit=true;
+   if(t.closest('.footer.cash-move .button.confirm, .cash-move .button.confirm'))hit=true;
    else if((t.textContent||'').trim()==='Create'){
     var anc=t.closest('div');var hops=0;
     while(anc&&hops<8){if((anc.innerText||'').indexOf('Register Payment')>=0){hit=true;break;}anc=anc.parentElement;hops++;}
@@ -230,14 +216,22 @@ function refresh(reResolve,force){
  if(reResolve||!cur.cfg){
   if(resolving)return;resolving=true;
   resolveSession().then(function(){resolving=false;fetchTotal();}).catch(function(){resolving=false;});
+ }else if(!cur.sid){
+  // No session bound (lookup failed or none open at load): keep retrying the light
+  // session search on every poll until one binds, instead of sitting at "—" forever.
+  if(resolving)return;resolving=true;
+  kw('pos.session','search_read',[[['config_id','=',cur.cfg],['state','=','opened']]],{fields:['id','name'],limit:1,order:'id desc'})
+   .then(function(ss){resolving=false;var s=ss&&ss[0];var sid=s?s.id:0;
+    if(sid!==cur.sid){cur.sid=sid;cur.total=0;cur.stmt=[];cur.reps=[];cur.txt='';}
+    fetchTotal();}).catch(function(){resolving=false;});
  }else fetchTotal();
 }
 function start(){
  if(mo)return;
  var t=null;var receiptSeen=false;
  mo=new MutationObserver(function(){
-  if(box&&(!box.isConnected)){if(document.querySelector('.pos .pos-topheader')){if(t){clearTimeout(t);t=null;}ensureBox();dimCheck();return;}}
-  if(t)return;t=setTimeout(function(){t=null;ensureBox();place();dimCheck();
+  if(box&&!box.isConnected){if(document.querySelector('.pos .pos-topheader')){if(t){clearTimeout(t);t=null;}var old=box;box=null;ensureBox();return;}}
+  if(t)return;t=setTimeout(function(){t=null;ensureBox();place();
   var rs=receiptOpen();
   if(rs)receiptSeen=true;
   else if(receiptSeen){receiptSeen=false;
