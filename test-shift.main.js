@@ -259,7 +259,7 @@ function start(){
  var tries=0;
  (function firstMount(){
   if(mount()){if(!cur.sid&&!resolving)refresh(true);return;}
-  if(++tries<200)setTimeout(firstMount,50);
+  if(++tries<900)setTimeout(firstMount,100);
  })();
 }
 function stop(){
