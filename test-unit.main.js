@@ -42,12 +42,16 @@ function css(){
 '.ticket-screen .order-container .order{display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;height:100%!important;overflow:hidden!important}'+
  '.ticket-screen .order-container .order .orderlines{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}'+
  '.ticket-screen .order-container .order>:not(.orderlines){flex:0 0 auto!important}'+
- '#posx-unit-box{box-sizing:border-box;height:124px;overflow:hidden;padding:6px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}'+
+ '#posx-unit-box{box-sizing:border-box;height:160px;overflow:hidden;padding:6px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}'+
  '#posx-unit-box .pu-t{font-size:12px;line-height:1.2;margin-bottom:4px;opacity:.75}'+
  '#posx-unit-box .pu-r{display:flex;gap:6px;flex-wrap:wrap}'+
  '#posx-unit-box .pu-b{flex:1 1 0;min-width:70px;padding:4px 6px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;text-align:center;font:inherit;line-height:1.25}'+
  '#posx-unit-box .pu-b small{display:block;opacity:.7;font-size:11px}'+
  '#posx-unit-box .pu-b.sel{background:var(--pu-bg,#337ab7);color:var(--pu-fg,#fff);border-color:var(--pu-bg,#337ab7)}'+
+ '#posx-unit-box .pu-n{display:flex;gap:4px;margin-top:5px;height:34px;direction:ltr}'+
+ '#posx-unit-box .pu-n button{flex:1 1 0;min-width:0;padding:0 2px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;font:inherit;font-size:15px;line-height:1}'+
+ '#posx-unit-box .pu-n button.sel{background:var(--pu-bg,#337ab7);color:var(--pu-fg,#fff);border-color:var(--pu-bg,#337ab7)}'+
+ '#posx-unit-box .pu-n .pu-q{flex:1.4 1 0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold}'+
  '#posx-unit-box .pu-i{margin-top:4px;font-size:12px;line-height:1.45}';
  (document.head||document.documentElement).appendChild(st);
 }
@@ -116,17 +120,41 @@ function renderBox(ts,sel){
   b.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();pick(ts,line,p.id);});
   row.appendChild(b);
  });
+ var nr=document.createElement('div');nr.className='pu-n';box.appendChild(nr);
+ var maxN=Math.floor(remainUnits+1e-9),q0=d.qty||0;
+ function mk(txt,n,cls){var b=document.createElement('button');b.type='button';b.textContent=txt;if(cls)b.className=cls;
+  b.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();setQty(ts,line,n);});nr.appendChild(b);return b;}
+ if(cur&&!d.destinationOrderUid&&maxN>=1){
+  if(maxN<=10){for(var i=1;i<=maxN;i++)mk(String(i),(q0===i?0:i),q0===i?'sel':'');}
+  else{
+   mk('\u2212',Math.max(0,Math.floor(q0)-1));
+   var qs=document.createElement('span');qs.className='pu-q';qs.textContent=fnum(q0);nr.appendChild(qs);
+   mk('+',Math.min(maxN,Math.floor(q0)+1));
+   mk('10',Math.min(maxN,Math.floor(q0)+10));
+   mk('\u0627\u0644\u0643\u0644',(q0===maxN?0:maxN),q0===maxN?'sel':'');
+  }
+ }
  var inf=document.createElement('div');inf.className='pu-i';
  var q=d.qty||0;
- var s=cur?('المتاح للاسترداد: '+fnum(remainUnits)+' '+label(cp)):'اختار الوحدة الأول، وبعدين اكتب الكمية';
+ var s=cur?('المتاح للاسترداد: '+fnum(remainUnits)+' '+label(cp)):'اختار الوحدة الأول، وبعدين اختار الكمية';
  if(cur&&q>0){s+='  |  المطلوب: '+fnum(q)+' '+label(cp)+'\nقيمة الاسترداد: '+fnum(q*pr)+' '+(pos.currency&&pos.currency.name||'');}
  inf.style.whiteSpace='pre-line';inf.textContent=s;box.appendChild(inf);
+}
+function setQty(ts,line,n){
+ try{
+  var d=detailOf(ts,line);if(d.destinationOrderUid)return;
+  d.qty=n;lastKey={};
+  var nb=NB();try{if(nb&&nb.reset)nb.reset();}catch(e){}
+  if(box)box.dataset.sig='';
+  try{ts.render(true);}catch(e){}
+  refresh();
+ }catch(e){L('setQty',e&&e.message);}
 }
 function pick(ts,line,pid){
  var d=detailOf(ts,line);
  if(d.destinationOrderUid)return;
  if(choice[line.id]===pid)return;
- choice[line.id]=pid;d.qty=0;
+ choice[line.id]=pid;d.qty=0;lastKey={};
  var nb=NB();try{if(nb&&nb.reset)nb.reset();}catch(e){}
  if(box)box.dataset.sig='';
  refresh();
@@ -176,7 +204,7 @@ function clearStale(){
   var ts=env();var pos=(ts&&ts.env&&ts.env.pos)||lastPos;if(!pos||!pos.toRefundLines)return;
   var n=0;Object.keys(pos.toRefundLines).forEach(function(k){var d=pos.toRefundLines[k];if(d&&!d.destinationOrderUid){delete pos.toRefundLines[k];n++;}});
   if(n&&pos.db&&pos.db.save)pos.db.save('TO_REFUND_LINES',pos.toRefundLines);
-  choice={};window.__posxUnit&&(window.__posxUnit.choice=choice);
+  choice={};lastKey={};window.__posxUnit&&(window.__posxUnit.choice=choice);
   if(box)box.dataset.sig='';
  }catch(e){L('clear',e&&e.message);}
 }
@@ -197,10 +225,30 @@ function refresh(){
  finally{busy=false;}
 }
 // capture-phase handlers on the screen root: they run before the screen's own handlers
+// Keys typed quickly build one number (1 then 2 = 12). A key after a pause (over KEYGAP ms) starts a new number (1, pause, 2 = 2).
+// Backspace and the decimal point never start a new number.
+var KEYGAP=1500,lastKey={};
+function newNumber(ev,line){
+ try{
+  var buf=ev.detail&&ev.detail.buffer;buf=buf==null?'':String(buf);
+  var st=lastKey[line.id]||{b:'',t:0},now=Date.now();
+  if(buf&&st.b&&buf.length===st.b.length+1&&buf.indexOf(st.b)===0&&now-st.t>KEYGAP){
+   var ch=buf.charAt(buf.length-1);
+   if(/[0-9]/.test(ch)&&st.b.slice(-1)!=='.'&&st.b!=='-'){
+    var nb=NB();if(nb&&nb.set){nb.set(ch);ev.detail.buffer=ch;buf=ch;}
+   }
+  }
+  lastKey[line.id]={b:buf,t:now};
+ }catch(e){L('keygap',e&&e.message);}
+}
 function onUpdate(ev){
  if(!on)return;
  try{
   var ts=env();if(!ts)return;var sel=selected(ts);if(!sel)return;
+  // unit mode: the quantity comes only from the number buttons in the bottom panel. The native keypad can't put a refund quantity on a line.
+  ev.stopPropagation();
+  try{var nbk=NB();if(nbk&&nbk.reset)nbk.reset();}catch(e){}
+  return;
   var cur=choice[sel.line.id],sold=sel.line.product;
   if(cur===sold.id)return;
   ev.stopPropagation();
