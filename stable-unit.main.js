@@ -162,7 +162,7 @@ function ensureBox(){
  return box;
 }
 // same space always reserved, so the bottom block never moves
-function blankBox(){var b=ensureBox();if(!b)return;if(b.dataset.sig==='blank')return;b.dataset.sig='blank';b.innerHTML='';}
+function blankBox(){var b=ensureBox();if(!b)return;if(b.dataset.sig==='blank')return;b.dataset.sig='blank';b.style.pointerEvents='';b.innerHTML='';}
 function renderBox(ts,sel){
  var pos=ts.env.pos,line=sel.line,sold=line.product,opts=options(pos,sold);
  if(!opts.length)opts=[sold];
@@ -172,7 +172,7 @@ function renderBox(ts,sel){
  var remainSold=line.quantity-(line.refunded_qty||0);
  var cp=prod(pos,cur||sold.id),rc=ratioOf(cp),remainUnits=snapU(remainSold*rc/rs),pr=price(pos,cp);
  var sig=[line.id,cur||'-',d.qty,fnum(remainUnits),pr,d.destinationOrderUid].join('|');
- if(box.dataset.sig===sig)return;box.dataset.sig=sig;
+ if(box.dataset.sig===sig)return;box.dataset.sig=sig;box.style.pointerEvents='';
  var hadFocus=!!(document.activeElement&&document.activeElement.classList&&document.activeElement.classList.contains('pu-q')&&box.contains(document.activeElement));
  box.innerHTML='';
  var t=document.createElement('div');t.className='pu-t';var tt=document.createElement('span');tt.textContent='اختار وحدة الاسترداد';t.appendChild(tt);
@@ -335,7 +335,7 @@ function refresh(){
   var sel=selected(ts);
   if(!sel){var o0=ts.getSelectedSyncedOrder&&ts.getSelectedSyncedOrder();if(o0){syncCards(ts,o0);blankBox();}else removeBox();return;}
   prepare(ts,sel.order);
-  if(!prepDone){blankBox();return;}
+  if(!prepDone){if(!box||!box.dataset.sig||box.dataset.sig==='blank'){blankBox();}else{box.style.pointerEvents='none';}return;}
   renderBox(ts,sel);
  }catch(e){L('refresh',e&&e.message);}
  finally{busy=false;}
@@ -435,7 +435,7 @@ function tick(){if(!on)return;bind();refresh();}
 function stop(){clearStale();removeRT();removeNotes();if(mo){try{mo.disconnect();}catch(e){}mo=null;}removeBox();var st=document.getElementById(CSSID);if(st&&st.parentNode)st.parentNode.removeChild(st);if(bound){try{bound.removeEventListener('update-selected-orderline',onUpdate,true);bound.removeEventListener('do-refund',onRefund,true);}catch(e){}bound=null;}}
 function start(){
  if(mo||!on)return;
- var go=function(){if(!document.body){return setTimeout(go,300);}if(mo||!on)return;var t=null;mo=new MutationObserver(function(){if(t)return;t=setTimeout(function(){t=null;if(box&&document.querySelector('.ticket-screen')&&box.contains&&false)return;tick();},120);});mo.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});tick();};go();
+ var go=function(){if(!document.body){return setTimeout(go,300);}if(mo||!on)return;var t=null;mo=new MutationObserver(function(){if(box&&(!box.isConnected||!box.parentNode||!box.parentNode.matches('.ticket-screen .order-container .order'))){if(document.querySelector('.ticket-screen')){if(t){clearTimeout(t);t=null;}tick();return;}}if(t)return;t=setTimeout(function(){t=null;tick();},120);});mo.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});tick();};go();
 }
 function sync(v){on=(v!=='off');if(on){css();start();}else{stop();}}
 window.addEventListener(EVT,function(e){sync(e&&e.detail);});
