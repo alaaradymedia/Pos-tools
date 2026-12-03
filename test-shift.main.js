@@ -120,14 +120,6 @@ function receiptOpen(){
  }catch(e){}
  return false;
 }
-function visEl(e){
- try{
-  if(e.checkVisibility)return e.checkVisibility({checkVisibilityCSS:true,checkOpacity:true});
-  if(!(e.offsetWidth||e.offsetHeight))return false;
-  var cs=getComputedStyle(e);
-  return cs.display!=='none'&&cs.visibility!=='hidden'&&cs.opacity!=='0';
- }catch(x){return false;}
-}
 function dimCheck(){
  // removed: no dimming/detection of overlays of our own. The box and its tip sit at
  // z-index 1 as the first child of .pos, so every native popup layer paints above them.
@@ -144,45 +136,59 @@ function css(){
   '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;min-width:70px;display:inline-block;text-align:left}';
  (document.head||document.documentElement).appendChild(st);
 }
-// Box belongs to the selling screen only: hidden on the loading page, login,
-// payment, receipt, ticket and every other screen.
-function onSaleScreen(){
+// The box is a normal inline child of the native top bar, in the same container as the
+// العمولات button, on EVERY screen that shows the bar (product, orders list, payment,
+// receipt, ticket). It is never hidden per-screen: the bar's own native show/hide carries
+// the box with it, so where the page has no bar (loading, login) the box has no host and
+// stays out of the DOM. Native stacking and native dimming handle every popup
+// automatically; there is no positioning, z-index or dimming of our own.
+function barEl(){
  try{
-  if(document.querySelector('.screen-login'))return false;
-  var sc=document.querySelectorAll('.pos .screen');
-  for(var i=0;i<sc.length;i++){var e=sc[i];
-   if(e.offsetWidth||e.offsetHeight)return e.classList.contains('product-screen');}
+  var hs=document.querySelectorAll('.pos-topheader');
+  for(var i=0;i<hs.length;i++){var h=hs[i];
+   if(!h.isConnected)continue;
+   if(h.checkVisibility){if(h.checkVisibility({checkVisibilityCSS:true}))return h;}
+   else if(h.offsetWidth||h.offsetHeight)return h;}
  }catch(e){}
- return false;
+ return null;
 }
-function visApply(){
- if(!box)return false;
- if(!onSaleScreen()){if(box.style.display!=='none'){box.style.display='none';hideTip();}return false;}
- if(box.style.display==='none')box.style.display='';
+function anchorIn(bar){
+ try{
+  var cm=bar.querySelector('.commissions_button');
+  if(cm&&cm.parentNode)return {p:cm.parentNode,next:cm.nextSibling};
+  var rf=bar.querySelector('#__posxRefresh');
+  if(rf&&rf.parentNode)return {p:rf.parentNode,next:rf.nextSibling};
+  var sb=bar.querySelector('.status-buttons');
+  if(sb)return {p:sb,next:null};
+ }catch(e){}
+ return {p:bar,next:bar.firstChild};
+}
+function inPlace(bar){
+ if(!box||!box.isConnected)return false;
+ var a=anchorIn(bar);
+ return box.parentNode===a.p&&box.nextSibling===a.next;
+}
+function mount(){
+ var bar=barEl();
+ if(!bar){
+  if(box&&box.isConnected){hideTip();box.parentNode.removeChild(box);}
+  return false;
+ }
+ if(!box){
+  css();
+  box=document.createElement('div');box.id='posx-shift-box';
+  box.appendChild(document.createTextNode('الشيفت '));
+  var b=document.createElement('b');b.textContent=cur.sid?fmt(cur.total):'—';box.appendChild(b);
+  box.addEventListener('mouseenter',showTip);
+  box.addEventListener('mouseleave',hideTip);
+  box.addEventListener('click',function(){fetchTotal();});
+  cur.txt='';
+ }
+ if(!inPlace(bar)){var a=anchorIn(bar);a.p.insertBefore(box,a.next);} // move keeps node+listeners: no flicker
+ paint();
  return true;
 }
-function place(){
- // The box is a normal inline child of the native top bar, right after the العمولات
- // button (same container as the refresh button). Native stacking and native dimming
- // handle every popup automatically; there is no positioning of our own.
- if(!box)return;
- visApply();
-}
-function ensureBox(){
- if(box&&box.isConnected)return box;
- css();
- box=document.createElement('div');box.id='posx-shift-box';
- box.appendChild(document.createTextNode('الشيفت '));
- var b=document.createElement('b');b.textContent=cur.sid?fmt(cur.total):'—';box.appendChild(b);
- box.addEventListener('mouseenter',showTip);
- box.addEventListener('mouseleave',hideTip);
- box.addEventListener('click',function(){fetchTotal();});
- var cm=document.querySelector('.pos-topheader .status-buttons .commissions_button');
- if(cm&&cm.parentNode)cm.parentNode.insertBefore(box,cm.nextSibling);
- else{var hst=host();hst.insertBefore(box,hst.firstChild);}
- cur.txt='';paint();place();
- return box;
-}
+function ensureBox(){mount();return box;}
 function schedule(){if(timer)clearInterval(timer);timer=setInterval(function(){if(document.hidden)return;refresh(false);},POLL);}
 // refetch right after local actions that change the total. The number must move only after
 // the server has the record (cash move confirmed, repayment confirmed) - never optimistically,
@@ -230,8 +236,14 @@ function start(){
  if(mo)return;
  var t=null;var receiptSeen=false;
  mo=new MutationObserver(function(){
-  if(box&&!box.isConnected){if(document.querySelector('.pos .pos-topheader')){if(t){clearTimeout(t);t=null;}var old=box;box=null;ensureBox();return;}}
-  if(t)return;t=setTimeout(function(){t=null;ensureBox();place();
+  // fast path, every batch, no layout reads: re-mount the moment the bar (re)appears
+  // or the box loses its bar. MutationObserver callbacks are microtasks that run before
+  // paint, so the box lands with the bar's first paint and never flickers.
+  if(!box||!box.isConnected||!box.closest('.pos-topheader')){
+   if(t){clearTimeout(t);t=null;}
+   mount();
+  }
+  if(t)return;t=setTimeout(function(){t=null;mount();
   var rs=receiptOpen();
   if(rs)receiptSeen=true;
   else if(receiptSeen){receiptSeen=false;
@@ -240,8 +252,15 @@ function start(){
  },120);
  });
  mo.observe(document.body,{childList:true,subtree:true});
- window.addEventListener('resize',place);
  schedule();bindInstant();refresh(true);
+ // first paint: retry mounting until the bar exists so the box renders with the bar's
+ // first paint at session open; once mounted, bind the session immediately if the early
+ // resolve came back empty.
+ var tries=0;
+ (function firstMount(){
+  if(mount()){if(!cur.sid&&!resolving)refresh(true);return;}
+  if(++tries<200)setTimeout(firstMount,50);
+ })();
 }
 function stop(){
  if(mo){try{mo.disconnect();}catch(e){}mo=null;}
@@ -249,7 +268,6 @@ function stop(){
  if(box&&box.parentNode)box.parentNode.removeChild(box);box=null;
  if(tip&&tip.parentNode)tip.parentNode.removeChild(tip);tip=null;
  var st=document.getElementById(CSSID);if(st&&st.parentNode)st.parentNode.removeChild(st);
- window.removeEventListener('resize',place);
  cur.sid=0;cur.cfg=0;cur.total=0;cur.txt='';
 }
 function sync(v){on=(v!=='off');if(on){css();start();ensureBox();}else stop();}
