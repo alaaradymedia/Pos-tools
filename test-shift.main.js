@@ -11,7 +11,10 @@ if(!window.__posxShiftLoader&&location.pathname.indexOf('/pos')===0){window.__po
 (function(){
 var ATTR='data-posx-shift',EVT='posx-shift',on=true;
 var POLL=12000;
-var box=null,tip=null,timer=null,mo=null;
+var box=null,tip=null,timer=null,mo=null,gen=0,tDeb=null;
+// every delayed job belongs to one on-cycle: switching the tool off bumps gen, so nothing
+// scheduled earlier can mount or fetch afterwards (no late re-mount after off, none doubled after on).
+function later(fn,ms){var g=gen;return setTimeout(function(){if(g!==gen||!on)return;fn();},ms);}
 var cur={sid:0,cfg:0,total:0,txt:'',stmt:[],reps:[],loading:false};
 function L(){try{console.log.apply(console,['[POS shift]'].concat([].slice.call(arguments)));}catch(e){}}
 function kw(model,method,args,kwargs){
@@ -187,6 +190,7 @@ function settled(){
  }catch(e){return false;}
 }
 function mount(){
+ if(!on)return false;
  if(settled()){paint();return true;}
  var bar=barEl();
  if(!bar){
@@ -226,9 +230,9 @@ function bindInstant(){
     while(anc&&hops<8){if((anc.innerText||'').indexOf('Register Payment')>=0){hit=true;break;}anc=anc.parentElement;hops++;}
    }else if(t.closest('.pos .popup .button.confirm, .pos .popup .button.highlight'))hit=true;
    if(hit){
-    setTimeout(function(){refresh(false);},1500);
-    setTimeout(function(){refresh(false);},4000);
-    setTimeout(function(){refresh(false);},8000);
+    later(function(){refresh(false);},1500);
+    later(function(){refresh(false);},4000);
+    later(function(){refresh(false);},8000);
    }
   }catch(e){}
  },true);
@@ -253,21 +257,22 @@ function refresh(reResolve,force){
 }
 function start(){
  if(mo)return;
- var t=null;var receiptSeen=false;
+ var receiptSeen=false;
  mo=new MutationObserver(function(){
+  if(!on)return;
   // fast path, every batch, no layout reads: re-mount the moment the bar (re)appears
   // or the box loses its bar. MutationObserver callbacks are microtasks that run before
   // paint, so the box lands with the bar's first paint and never flickers.
   if(!box||!box.isConnected||!box.closest('.pos-topheader')){
-   if(t){clearTimeout(t);t=null;}
+   if(tDeb){clearTimeout(tDeb);tDeb=null;}
    mount();
   }
-  if(t)return;t=setTimeout(function(){t=null;mount();
+  if(tDeb)return;tDeb=later(function(){tDeb=null;mount();
   var rs=receiptOpen();
   if(rs)receiptSeen=true;
   else if(receiptSeen){receiptSeen=false;
-   setTimeout(function(){refresh(false);},500);
-   setTimeout(function(){refresh(false);},2500);}
+   later(function(){refresh(false);},500);
+   later(function(){refresh(false);},2500);}
  },120);
  });
  mo.observe(document.body,{childList:true,subtree:true});
@@ -278,10 +283,11 @@ function start(){
  var tries=0;
  (function firstMount(){
   if(mount()){if(!cur.sid&&!resolving)refresh(true);return;}
-  if(++tries<900)setTimeout(firstMount,100);
+  if(++tries<900)later(firstMount,100);
  })();
 }
 function stop(){
+ gen++;if(tDeb){clearTimeout(tDeb);tDeb=null;}resolving=false;cur.loading=false;
  if(mo){try{mo.disconnect();}catch(e){}mo=null;}
  if(timer){clearInterval(timer);timer=null;}
  if(box&&box.parentNode)box.parentNode.removeChild(box);box=null;
@@ -289,7 +295,7 @@ function stop(){
  var st=document.getElementById(CSSID);if(st&&st.parentNode)st.parentNode.removeChild(st);
  cur.sid=0;cur.cfg=0;cur.total=0;cur.txt='';
 }
-function sync(v){on=(v!=='off');if(on){css();start();ensureBox();}else stop();}
+function sync(v){var was=on;on=(v!=='off');if(on){css();start();ensureBox();}else if(was||box||mo)stop();}
 window.addEventListener(EVT,function(e){sync(e&&e.detail);});
 var go=function(){if(!document.body)return setTimeout(go,300);sync(document.documentElement.getAttribute(ATTR)||'on');};
 go();
