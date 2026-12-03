@@ -79,7 +79,7 @@ function css(){
  st.textContent='#posx-print-box{display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;height:22px;line-height:22px;padding:0 10px;margin:0 6px;border-radius:6px;'+
   'background:#fff;color:#4a4f5c;box-shadow:0 0 0 1px #dee2e6,0 1px 0 rgba(0,0,0,.08);white-space:nowrap;cursor:pointer;'+
   'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}'+
-  '#posx-print-box b{font-weight:700;font-variant-numeric:tabular-nums;display:inline-block}';
+  '#posx-print-box b{font-weight:700;font-variant-numeric:tabular-nums;display:inline-block;margin-inline-start:5px}';
  (document.head||document.documentElement).appendChild(st);
 }
 function barEl(){
