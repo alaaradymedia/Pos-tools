@@ -60,7 +60,7 @@ function fetchTotal(){
  var sid=cur.sid;
  var pPay=kw('pos.payment','read_group',[[['session_id','=',sid],['payment_method_id','in',[1,5,6]]],['amount:sum'],[]],{});
  var pStmt=kw('account.bank.statement.line','search_read',[[['pos_cash_in_out','=',true],['pos_session_id','=',sid]]],{fields:['amount','cash_in_out_reason','payment_ref'],limit:200,order:'id asc'});
- var pRep=kw('cash.customer.payment','search_read',[[['pos_session_id','=',sid],['journal_id','in',[7,12,13]]]],{fields:['amount','partner_id'],limit:200,order:'id asc'});
+ var pRep=kw('cash.customer.payment','search_read',[[['pos_session_id','=',sid],['journal_id','in',[7,12,13]]]],{fields:['amount','partner_id','reference'],limit:200,order:'id asc'});
  return Promise.all([pPay,pStmt,pRep]).then(function(rs){
   cur.loading=false;
   if(sid!==cur.sid)return; // session changed mid-flight
@@ -75,7 +75,7 @@ function fetchTotal(){
 function paint(){
  if(!box)return;
  var label=cur.sid?fmt(cur.total):'—';
- var txt='الشيفت: '+label;
+ var txt='الشيفت '+label;
  if(cur.txt!==txt){cur.txt=txt;box.lastChild.textContent=label;}
 }
 function buildTip(){
@@ -88,13 +88,15 @@ function buildTip(){
  if(!cur.stmt.length&&!cur.reps.length)h+='<div style="opacity:.6">لا توجد حركات بعد</div>';
  cur.stmt.forEach(function(x){
   var amt=+x.amount||0,reason=x.cash_in_out_reason||x.payment_ref||'';
-  h+='<div style="display:flex;justify-content:space-between;gap:12px"><span style="font-weight:600;color:'+(amt<0?'#c0392b':'#1e8e5a')+'">'+fmt(amt)+'</span><span style="opacity:.8">('+String(reason).replace(/\n/g,' ')+')</span></div>';
+  var kind=amt<0?'نفقات':'إيرادات';
+  h+='<div style="display:flex;justify-content:space-between;gap:12px"><span style="white-space:nowrap"><span style="font-weight:600;color:'+(amt<0?'#c0392b':'#1e8e5a')+'">'+fmt(amt)+'</span> <span style="opacity:.55;font-size:11px">'+kind+'</span></span><span style="opacity:.8">('+String(reason).replace(/\n/g,' ')+')</span></div>';
  });
  if(cur.reps.length){
   h+='<div style="border-top:1px solid #eee;margin:4px 0 2px;padding-top:4px;font-weight:600">العملاء:</div>';
   cur.reps.forEach(function(x){
    var nm=x.partner_id?x.partner_id[1]:'?';
-   h+='<div style="display:flex;justify-content:space-between;gap:12px"><span style="font-weight:600;color:#1e8e5a">'+fmt(+x.amount||0)+'</span><span style="opacity:.8">'+nm+'</span></div>';
+   var rr='';var m=/\s-\s(.+)$/.exec(x.reference||'');if(m)rr=m[1].trim();
+   h+='<div style="display:flex;justify-content:space-between;gap:12px"><span style="font-weight:600;color:#1e8e5a">'+fmt(+x.amount||0)+'</span><span style="opacity:.8">'+nm+(rr?' ('+rr+')':'')+'</span></div>';
   });
  }
  tip.innerHTML=h;
@@ -110,6 +112,26 @@ function showTip(){
  t.style.left=left+'px';t.style.top=top+'px';
 }
 function hideTip(){if(tip)tip.style.display='none';}
+
+function receiptOpen(){
+ try{
+  var els=document.querySelectorAll('.receipt-screen');
+  for(var i=0;i<els.length;i++){if(els[i].offsetWidth||els[i].offsetHeight)return true;}
+ }catch(e){}
+ return false;
+}
+function dimCheck(){
+ if(!box)return;
+ var open=false;
+ try{
+  var sels=['.modal','.o_dialog','.popup','.cash-move','.modal-backdrop','.payment-screen','.o-overlay','.overlay','.side-panel','.o_main_side_panel'];
+  for(var i=0;i<sels.length&&!open;i++){var els=document.querySelectorAll(sels[i]);
+   for(var j=0;j<els.length;j++){if(els[j].offsetWidth||els[j].offsetHeight){open=true;break;}}}
+ }catch(e){}
+ box.classList.toggle('posx-dim',open);
+ if(open)hideTip();
+}
+
 var CSSID='__posxShiftCss';
 function css(){
  if(document.getElementById(CSSID))return;
@@ -117,7 +139,8 @@ function css(){
  st.textContent='#posx-shift-box{position:fixed;z-index:60;height:22px;line-height:22px;padding:0 10px;border-radius:6px;'+
   'background:#fff;color:#4a4f5c;box-shadow:0 0 0 1px #dee2e6,0 1px 0 rgba(0,0,0,.08);white-space:nowrap;cursor:default;'+
   'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}'+
-  '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;min-width:70px;display:inline-block;text-align:left}';
+  '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;min-width:70px;display:inline-block;text-align:left}'+
+  '#posx-shift-box.posx-dim{opacity:.45;pointer-events:none}';
  (document.head||document.documentElement).appendChild(st);
 }
 function place(){
@@ -129,20 +152,29 @@ function place(){
  var hr=header.getBoundingClientRect();if(!hr.width)return;
  var w=box.offsetWidth||120,h=box.offsetHeight||22;
  var top=Math.round(hr.top+(hr.height-h)/2);
- var left=Math.round(hr.left+(hr.width-w)/2);
+ var left=null;
  try{
-  var rec=document.getElementById('__pos_capture_panel');
-  if(rec&&rec.offsetParent){var rr=rec.getBoundingClientRect();
-   if(rr.width){left=Math.round(rr.left-w-10);if(left<hr.left+4)left=Math.round(rr.right+10);}}
+  var ic=[].slice.call(header.querySelectorAll('*')).filter(function(e){return e.children.length===0&&(e.textContent||'').trim()==='العمولات'})[0];
+  if(ic){var host=ic.closest('button,a,div')||ic;var ir=host.getBoundingClientRect();
+   if(ir.width)left=Math.round(ir.right+10);}
  }catch(e){}
+ if(left===null){
+  left=Math.round(hr.left+(hr.width-w)/2);
+  try{
+   var rec=document.getElementById('__pos_capture_panel');
+   if(rec&&rec.offsetParent){var rr=rec.getBoundingClientRect();
+    if(rr.width){left=Math.round(rr.left-w-10);if(left<hr.left+4)left=Math.round(rr.right+10);}}
+  }catch(e){}
+ }
  if(left<hr.left+4)left=Math.round(hr.left)+4;
+ if(left+w>hr.right-4)left=Math.max(Math.round(hr.left)+4,Math.round(hr.right-w-4));
  box.style.left=left+'px';box.style.top=top+'px';
 }
 function ensureBox(){
  if(box&&box.isConnected)return box;
  css();
  box=document.createElement('div');box.id='posx-shift-box';
- box.appendChild(document.createTextNode('الشيفت: '));
+ box.appendChild(document.createTextNode('الشيفت '));
  var b=document.createElement('b');b.textContent=cur.sid?fmt(cur.total):'—';box.appendChild(b);
  box.addEventListener('mouseenter',showTip);
  box.addEventListener('mouseleave',hideTip);
@@ -152,37 +184,28 @@ function ensureBox(){
  return box;
 }
 function schedule(){if(timer)clearInterval(timer);timer=setInterval(function(){if(document.hidden)return;refresh(false);},POLL);}
-// instant refetch after local actions that change the total
-function parseNum(t){var m=String(t||'').replace(/,/g,'').match(/-?[0-9]+(\.[0-9]+)?/);return m?+m[0]:null;}
-function optimistic(delta){
- if(!delta||!cur.sid)return;
- cur.total=(+cur.total||0)+delta;
- paint();
-}
+// refetch right after local actions that change the total. The number must move only after
+// the server has the record (sale confirmed, cash move confirmed) - never optimistically on click,
+// so a cancelled flow never shows a bump-and-revert.
 function bindInstant(){
  document.addEventListener('click',function(ev){
   if(!on)return;
   try{
    var t=ev.target;if(!t||!t.closest)return;
-   var delta=null,hit=false;
+   var hit=false;
    if(t.closest('.payment-screen .button.next, .payment-screen .validate')){
-    hit=true;
-    var line=document.querySelector('.payment-screen .paymentline.selected, .payment-screen .paymentline.elected');
-    var isCash=line&&/^Cash-/.test((line.innerText||'').trim());
-    if(isCash){var amtEl=line.querySelector('[class*=amount]');var v=amtEl?parseNum(amtEl.textContent):null;if(!v){var tot=document.querySelector('.payment-screen .total');v=tot?parseNum(tot.textContent):null;}if(v&&v>0)delta=v;}
-   }else if(t.closest('.footer.cash-move .button.confirm, .cash-move .button.confirm')){
-    hit=true;
-    var dlg=[].slice.call(document.querySelectorAll('.cash-move')).filter(function(d){return d.offsetParent})[0];
-    var inp=dlg&&dlg.querySelector('input');var v2=inp?parseNum(inp.value):null;
-    if(v2)delta=v2;
-   }else if((t.textContent||'').trim()==='Create'){
+    setTimeout(function(){if(!receiptOpen())refresh(false);},1500);
+    setTimeout(function(){if(!receiptOpen())refresh(false);},4000);
+    setTimeout(function(){if(!receiptOpen())refresh(false);},8000);
+   }else if(t.closest('.receipt-screen .button.print, .receipt-screen .print-button, .receipt-screen .button.next')){
+    setTimeout(function(){refresh(false);},1000);
+    setTimeout(function(){refresh(false);},3000);
+   }else if(t.closest('.footer.cash-move .button.confirm, .cash-move .button.confirm'))hit=true;
+   else if((t.textContent||'').trim()==='Create'){
     var anc=t.closest('div');var hops=0;
-    while(anc&&hops<8){if((anc.innerText||'').indexOf('Register Payment')>=0){var ai=anc.querySelector('input');var v3=ai?parseNum(ai.value):null;if(v3&&v3>0){delta=v3;hit=true;}break;}anc=anc.parentElement;hops++;}
-   }else if(t.closest('.pos .popup .button.confirm, .pos .popup .button.highlight')){
-    hit=true;
-   }
+    while(anc&&hops<8){if((anc.innerText||'').indexOf('Register Payment')>=0){hit=true;break;}anc=anc.parentElement;hops++;}
+   }else if(t.closest('.pos .popup .button.confirm, .pos .popup .button.highlight'))hit=true;
    if(hit){
-    if(delta)optimistic(delta);
     setTimeout(function(){refresh(false);},1500);
     setTimeout(function(){refresh(false);},4000);
     setTimeout(function(){refresh(false);},8000);
@@ -193,6 +216,7 @@ function bindInstant(){
 var resolving=false;
 function refresh(reResolve){
  if(!on)return;
+ if(receiptOpen())return;
  if(document.hidden)return;
  if(reResolve||!cur.cfg){
   if(resolving)return;resolving=true;
@@ -201,10 +225,16 @@ function refresh(reResolve){
 }
 function start(){
  if(mo)return;
- var t=null;
+ var t=null;var receiptSeen=false;
  mo=new MutationObserver(function(){
-  if(box&&(!box.isConnected)){if(document.querySelector('.pos .pos-topheader')){if(t){clearTimeout(t);t=null;}ensureBox();return;}}
-  if(t)return;t=setTimeout(function(){t=null;ensureBox();place();},120);
+  if(box&&(!box.isConnected)){if(document.querySelector('.pos .pos-topheader')){if(t){clearTimeout(t);t=null;}ensureBox();dimCheck();return;}}
+  if(t)return;t=setTimeout(function(){t=null;ensureBox();place();dimCheck();
+  var rs=receiptOpen();
+  if(rs)receiptSeen=true;
+  else if(receiptSeen){receiptSeen=false;
+   setTimeout(function(){refresh(false);},500);
+   setTimeout(function(){refresh(false);},2500);}
+ },120);
  });
  mo.observe(document.body,{childList:true,subtree:true});
  window.addEventListener('resize',place);
