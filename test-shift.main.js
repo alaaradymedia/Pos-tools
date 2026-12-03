@@ -207,6 +207,8 @@ function bindInstant(){
    }else if(t.closest('.receipt-screen .button.print, .receipt-screen .print-button, .receipt-screen .button.next')){
     setTimeout(function(){refresh(false,true);},1000);
     setTimeout(function(){refresh(false,true);},3000);
+    setTimeout(function(){refresh(false,true);},6000);
+    setTimeout(function(){refresh(false,true);},10000);
    }else if(t.closest('.footer.cash-move .button.confirm, .cash-move .button.confirm'))hit=true;
    else if((t.textContent||'').trim()==='Create'){
     var anc=t.closest('div');var hops=0;
