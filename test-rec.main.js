@@ -1370,7 +1370,21 @@ function go(){timer=null;if(!want||loaded)return;
  if(!loaded&&++tries<200)timer=setTimeout(go,1000);}
 function off(){want=false;window.__posxRecOn=false;if(timer){clearTimeout(timer);timer=null;}
  if(loaded&&window.__posCapture){try{window.__posCapture.stop();}catch(e){}var b=bar();if(b)b.style.display='none';}}
-function apply(v){if(v==='on')on();else off();}
+// Default OFF (Alaa, 2.2.8): the recorder must not start just because the extension is on.
+// It runs only after he explicitly enables it (popup toggle off->on), remembered in page storage.
+var ARM='posx_rec_armed',sawOff=false;
+function armed(){try{return window.localStorage.getItem(ARM)==='1';}catch(e){return false;}}
+function arm(v){try{if(v)window.localStorage.setItem(ARM,'1');else window.localStorage.removeItem(ARM);}catch(e){}}
+function stat(v){try{if(v)document.documentElement.removeAttribute('data-posx-rec-status');else document.documentElement.setAttribute('data-posx-rec-status','off');}catch(e){}}
+function apply(v){
+ if(v==='off'){sawOff=true;arm(false);stat(false);off();return;}
+ if(v==='on'){
+  if(armed()){stat(true);on();return;}
+  if(sawOff){arm(true);stat(true);on();return;}
+  stat(false);off();return;
+ }
+ stat(false);off();
+}
 window.addEventListener(EVT,function(e){apply(e.detail);});
 apply(document.documentElement.getAttribute(ATTR));
 })();
