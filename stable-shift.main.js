@@ -164,9 +164,18 @@ function anchorIn(bar){
  return {p:bar,next:bar.firstChild};
 }
 function inPlace(bar){
+ // true when the box already sits right after its anchor. Compare against the anchor's
+ // CURRENT next sibling only when that is not the box itself (once placed, anchor.nextSibling
+ // IS the box, so the old nextSibling test could never pass and the box was re-inserted
+ // about 8 times a second, forever). A placed box is never touched again.
  if(!box||!box.isConnected)return false;
- var a=anchorIn(bar);
- return box.parentNode===a.p&&box.nextSibling===a.next;
+ if(!box.closest||box.closest('.pos-topheader')!==bar)return false;
+ try{
+  var cm=bar.querySelector('.commissions_button');
+  if(cm&&cm.parentNode)return box.parentNode===cm.parentNode&&box.previousSibling===cm;
+  // anchor momentarily missing (native re-render): leave the box where it is, no jump
+  return true;
+ }catch(e){return true;}
 }
 function mount(){
  var bar=barEl();
