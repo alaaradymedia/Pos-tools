@@ -17,6 +17,9 @@ function fnum(v){var n=Math.round(v*100)/100;return String(n);}
 function label(p){var m=/\(([^()]*)\)\s*$/.exec(String(p.display_name||p.name||''));return m?m[1]:'وحدة';}
 function prod(pos,id){return pos.db.get_product_by_id(id);}
 function ratioOf(p){var r=Number(p&&p.ratio);return r>0?r:1;}
+// refunded_qty comes from the backend rounded to 4 decimals (2/3 becomes 0.6667), so a true whole
+// unit can come back as 0.9999. Snap to the nearest integer when very close; real fractions stay.
+function snapU(x){var r=Math.round(x);return Math.abs(x-r)<0.01?r:x;}
 // all variants of the item card's family that are the same size or smaller than the sold one
 function options(pos,sold){
  if(!sold)return [];
@@ -45,6 +48,8 @@ function css(){
  '.ticket-screen .pads .subpads .numpad{display:none!important}'+
  '.ticket-screen .orderline li.refund-note{display:none!important}'+
  '.ticket-screen .orderline li.posx-rn{display:flex!important;justify-content:space-between;align-items:center;color:#d9261c!important;font-weight:600;margin-top:2px}'+
+ '.ticket-screen .order-container .order .summary{margin-top:136px!important}'+
+ '.ticket-screen .order-container .order #posx-unit-box+.summary{margin-top:0!important}'+
  '#posx-unit-box{box-sizing:border-box;height:136px;overflow:hidden;padding:4px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}'+
  '#posx-unit-box .pu-t{display:flex;align-items:center;justify-content:space-between;height:18px;font-size:12px;line-height:1.2;margin-bottom:1px}'+
  '#posx-unit-box .pu-t span{opacity:.75}'+
@@ -106,9 +111,8 @@ function detailOf(ts,line){return ts._getToRefundDetail(line);}
 // manual refresh button uses, so every open order and line keeps working.
 var KEEP=['has_bom_lines','is_master','is_master_variant','master_variant_id','non_master_variant_ids','ratio','lst_price','tracking','taxes_id','is_pack','max_qty_for_sell','barcode','default_code','multi_barcodes','display_name','name'];
 var syncLast={key:'',t:0},syncBusy=false;
-function syncOn(){try{return document.documentElement.getAttribute('data-posx-sync')!=='off';}catch(e){return true;}}
 async function syncCards(ts,order){
- if(!syncOn()||syncBusy)return;
+ if(!on||syncBusy)return;
  try{
   var pos=ts.env.pos,ids={};
   order.orderlines.forEach(function(l){var p=l.product;if(!p)return;ids[p.id]=1;
@@ -166,7 +170,7 @@ function renderBox(ts,sel){
  var cur=choice[line.id];if(cur&&!opts.some(function(p){return p.id===cur;}))cur=choice[line.id]=null;
  var d=detailOf(ts,line),rs=ratioOf(sold);
  var remainSold=line.quantity-(line.refunded_qty||0);
- var cp=prod(pos,cur||sold.id),rc=ratioOf(cp),remainUnits=remainSold*rc/rs,pr=price(pos,cp);
+ var cp=prod(pos,cur||sold.id),rc=ratioOf(cp),remainUnits=snapU(remainSold*rc/rs),pr=price(pos,cp);
  var sig=[line.id,cur||'-',d.qty,fnum(remainUnits),pr,d.destinationOrderUid].join('|');
  if(box.dataset.sig===sig)return;box.dataset.sig=sig;
  var hadFocus=!!(document.activeElement&&document.activeElement.classList&&document.activeElement.classList.contains('pu-q')&&box.contains(document.activeElement));
@@ -203,7 +207,6 @@ box.appendChild(t);
    });
    nr.appendChild(qs);if(hadFocus)qs.dataset.keepfocus='1';
    mk('+',Math.min(maxN,Math.floor(q0)+1));
-   mk('10',Math.min(maxN,Math.floor(q0)+10));
    mk('\u0627\u0644\u0643\u0644',(q0===maxN?0:maxN),q0===maxN?'sel':'');
   }
  }
@@ -237,8 +240,14 @@ function setQty(ts,line,n){
 function pick(ts,line,pid){
  var d=detailOf(ts,line);
  if(d.destinationOrderUid)return;
- if(choice[line.id]===pid)return;
+ if(choice[line.id]===pid){clearSel(ts,line);return;}
  choice[line.id]=pid;d.qty=0;lastKey={};
+ try{
+  var pos=ts.env.pos,sold=line.product;
+  var rc=ratioOf(prod(pos,pid)),rs=ratioOf(sold);
+  var remainUnits=snapU((line.quantity-(line.refunded_qty||0))*rc/rs);
+  if(Math.floor(remainUnits+1e-9)===1)d.qty=1;
+ }catch(e){}
  var nb=NB();try{if(nb&&nb.reset)nb.reset();}catch(e){}
  if(box)box.dataset.sig='';
  refresh();
@@ -319,15 +328,14 @@ function refresh(){
  if(!on||busy)return;busy=true;
  try{
   var sc=document.querySelector('.ticket-screen');
-  if(!sc){if(bound){clearStale();bound=null;}removeBox();return;}
+  if(!sc){if(bound){clearStale();bound=null;prepKey=null;prepDone=false;prepBusy=false;}removeBox();return;}
   var ts=env();if(!ts){return;}
   lastPos=ts.env.pos;
   renderRT(ts);renderNotes(ts);
   var sel=selected(ts);
   if(!sel){var o0=ts.getSelectedSyncedOrder&&ts.getSelectedSyncedOrder();if(o0){syncCards(ts,o0);blankBox();}else removeBox();return;}
-  syncCards(ts,sel.order);
-  var key=sel.order.backendId;
-  if(!fixed[key]&&!fixing[key]){fixRefunded(ts,sel.order).then(function(){if(box)box.dataset.sig='';refresh();});}
+  prepare(ts,sel.order);
+  if(!prepDone){blankBox();return;}
   renderBox(ts,sel);
  }catch(e){L('refresh',e&&e.message);}
  finally{busy=false;}
@@ -364,7 +372,7 @@ function onUpdate(ev){
   if(!cur){var nb1=NB();if(nb1&&nb1.reset)nb1.reset();d.qty=0;if(box)box.dataset.sig='';refresh();return;}
   if(d.destinationOrderUid){var nb0=NB();if(nb0)nb0.reset();return;}
   var rc=ratioOf(prod(pos,cur)),rs=ratioOf(sold);
-  var remain=(sel.line.quantity-(sel.line.refunded_qty||0))*rc/rs;
+  var remain=snapU((sel.line.quantity-(sel.line.refunded_qty||0))*rc/rs);
   remain=Math.round(remain*10000)/10000;
   var buffer=ev.detail&&ev.detail.buffer,nb=NB();
   if(buffer==null||buffer===''){d.qty=0;}
@@ -401,11 +409,23 @@ function onRefund(ev){
   }
  }catch(e){L('refund',e&&e.message);}
 }
+var prepKey=null,prepDone=false,prepBusy=false;
+function prepare(ts,order){
+ var key=String(order.backendId||order.uid);
+ if(key===prepKey&&(prepDone||prepBusy))return;
+ if(key!==prepKey){prepKey=key;prepDone=false;}
+ prepBusy=true;
+ Promise.all([fixRefunded(ts,order),syncCards(ts,order)]).then(function(){
+  prepDone=true;prepBusy=false;
+  if(box)box.dataset.sig='';
+  refresh();
+ });
+}
 var bound=null;
 function bind(){
  var sc=document.querySelector('.ticket-screen');
  if(!sc||bound===sc)return;
- fixed={};choice={};window.__posxUnit&&(window.__posxUnit.choice=choice);clearStale();
+ fixed={};choice={};window.__posxUnit&&(window.__posxUnit.choice=choice);prepKey=null;prepDone=false;prepBusy=false;clearStale();
  if(bound){try{bound.removeEventListener('update-selected-orderline',onUpdate,true);bound.removeEventListener('do-refund',onRefund,true);}catch(e){}}
  sc.addEventListener('update-selected-orderline',onUpdate,true);
  sc.addEventListener('do-refund',onRefund,true);
@@ -417,7 +437,7 @@ function start(){
  if(mo||!on)return;
  var go=function(){if(!document.body){return setTimeout(go,300);}if(mo||!on)return;var t=null;mo=new MutationObserver(function(){if(t)return;t=setTimeout(function(){t=null;if(box&&document.querySelector('.ticket-screen')&&box.contains&&false)return;tick();},120);});mo.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});tick();};go();
 }
-function sync(v){on=(v!=='off');if(on){start();}else{stop();}}
+function sync(v){on=(v!=='off');if(on){css();start();}else{stop();}}
 window.addEventListener(EVT,function(e){sync(e&&e.detail);});
 sync(document.documentElement.getAttribute(ATTR)||'on');
 window.__posxUnit={refresh:refresh,choice:choice};
