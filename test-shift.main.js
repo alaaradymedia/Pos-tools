@@ -175,7 +175,7 @@ function inPlace(bar){
  if(!box.closest||box.closest('.pos-topheader')!==bar)return false;
  try{
   var cm=bar.querySelector('.commissions_button');
-  if(cm&&cm.parentNode)return box.parentNode===cm.parentNode&&box.previousSibling===cm;
+  if(cm&&cm.parentNode){var q=box.previousSibling;if(q&&q.id==='__posxRefresh')q=q.previousSibling;return box.parentNode===cm.parentNode&&q===cm;}
   // anchor momentarily missing (native re-render): leave the box where it is, no jump
   return true;
  }catch(e){return true;}
@@ -186,7 +186,8 @@ function settled(){
  try{
   if(!box||!box.isConnected)return false;
   var p=box.previousSibling;
-  return !!(p&&p.classList&&p.classList.contains('commissions_button')&&box.closest('.pos-topheader'));
+  var pp=p&&p.id==='__posxRefresh'?p.previousSibling:p;
+  return !!(pp&&pp.classList&&pp.classList.contains('commissions_button')&&box.closest('.pos-topheader'));
  }catch(e){return false;}
 }
 function mount(){
@@ -297,7 +298,13 @@ function stop(){
 }
 function sync(v){var was=on;on=(v!=='off');if(on){css();start();ensureBox();}else if(was||box||mo)stop();}
 window.addEventListener(EVT,function(e){sync(e&&e.detail);});
-var go=function(){if(!document.body)return setTimeout(go,300);sync(document.documentElement.getAttribute(ATTR)||'on');};
+var go=function(){if(!document.body)return setTimeout(go,300);
+ var v=document.documentElement.getAttribute(ATTR)||'on';
+ // one-time migration: show the box on open even when an older stored state says off; after
+ // this flag exists the popup switch is honoured as usual.
+ try{if(!localStorage.getItem('posx_shift_on_v235')){localStorage.setItem('posx_shift_on_v235','1');v='on';}}catch(e){}
+ try{document.documentElement.setAttribute('data-posx-shift-v','2.3.5');}catch(e){}
+ sync(v);};
 go();
 window.__posxShift={refresh:function(){refresh(true);}};
 })();
