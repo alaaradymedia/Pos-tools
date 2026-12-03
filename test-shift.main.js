@@ -12,7 +12,6 @@ if(!window.__posxShiftLoader&&location.pathname.indexOf('/pos')===0){window.__po
 var ATTR='data-posx-shift',EVT='posx-shift',on=true;
 var POLL=12000;
 var box=null,tip=null,timer=null,mo=null;
-var anchorEl=null,lastGeo=0;
 var cur={sid:0,cfg:0,total:0,txt:'',stmt:[],reps:[],loading:false};
 function L(){try{console.log.apply(console,['[POS shift]'].concat([].slice.call(arguments)));}catch(e){}}
 function kw(model,method,args,kwargs){
@@ -139,7 +138,7 @@ var CSSID='__posxShiftCss';
 function css(){
  if(document.getElementById(CSSID))return;
  var st=document.createElement('style');st.id=CSSID;
- st.textContent='#posx-shift-box{position:fixed;z-index:1;height:22px;line-height:22px;padding:0 10px;border-radius:6px;'+
+ st.textContent='#posx-shift-box{display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;height:22px;line-height:22px;padding:0 10px;margin:0 6px;border-radius:6px;'+
   'background:#fff;color:#4a4f5c;box-shadow:0 0 0 1px #dee2e6,0 1px 0 rgba(0,0,0,.08);white-space:nowrap;cursor:default;'+
   'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}'+
   '#posx-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;min-width:70px;display:inline-block;text-align:left}';
@@ -162,36 +161,12 @@ function visApply(){
  if(box.style.display==='none')box.style.display='';
  return true;
 }
-function geo(){
- var header=document.querySelector('.pos-topheader');
- if(!header||!header.getBoundingClientRect)return;
- var hr=header.getBoundingClientRect();if(!hr.width)return;
- var w=box.offsetWidth||120,h=box.offsetHeight||22;
- var top=Math.round(hr.top+(hr.height-h)/2);
- var left=null;
- try{
-  var ic=null;
-  if(anchorEl&&anchorEl.isConnected)ic=anchorEl;
-  else{ic=[].slice.call(header.querySelectorAll('*')).filter(function(e){return e.children.length===0&&(e.textContent||'').trim()==='العمولات'})[0]||null;anchorEl=ic;}
-  if(ic){var host=ic.closest('button,a,div')||ic;var ir=host.getBoundingClientRect();
-   if(ir.width)left=Math.round(ir.right+10);}
- }catch(e){}
- if(left===null){
-  left=Math.round(hr.left+(hr.width-w)/2);
-  try{
-   var rec=document.getElementById('__pos_capture_panel');
-   if(rec&&rec.offsetParent){var rr=rec.getBoundingClientRect();
-    if(rr.width){left=Math.round(rr.left-w-10);if(left<hr.left+4)left=Math.round(rr.right+10);}}
-  }catch(e){}
- }
- if(left<hr.left+4)left=Math.round(hr.left)+4;
- if(left+w>hr.right-4)left=Math.max(Math.round(hr.left)+4,Math.round(hr.right-w-4));
- box.style.left=left+'px';box.style.top=top+'px';
-}
 function place(){
+ // The box is a normal inline child of the native top bar, right after the العمولات
+ // button (same container as the refresh button). Native stacking and native dimming
+ // handle every popup automatically; there is no positioning of our own.
  if(!box)return;
- lastGeo=performance.now();
- if(visApply())geo();
+ visApply();
 }
 function ensureBox(){
  if(box&&box.isConnected)return box;
@@ -202,7 +177,9 @@ function ensureBox(){
  box.addEventListener('mouseenter',showTip);
  box.addEventListener('mouseleave',hideTip);
  box.addEventListener('click',function(){fetchTotal();});
- var hst=host();hst.insertBefore(box,hst.firstChild);
+ var cm=document.querySelector('.pos-topheader .status-buttons .commissions_button');
+ if(cm&&cm.parentNode)cm.parentNode.insertBefore(box,cm.nextSibling);
+ else{var hst=host();hst.insertBefore(box,hst.firstChild);}
  cur.txt='';paint();place();
  return box;
 }
@@ -260,9 +237,8 @@ function start(){
  if(mo)return;
  var t=null;var receiptSeen=false;
  mo=new MutationObserver(function(){
-  if(box&&(!box.isConnected)){if(document.querySelector('.pos .pos-topheader')){if(t){clearTimeout(t);t=null;}ensureBox();return;}}
-  if(t)return;t=setTimeout(function(){t=null;ensureBox();
-  if(visApply()){var np=performance.now();if(np-lastGeo>300){lastGeo=np;geo();}}
+  if(box&&!box.isConnected){if(document.querySelector('.pos .pos-topheader')){if(t){clearTimeout(t);t=null;}var old=box;box=null;ensureBox();return;}}
+  if(t)return;t=setTimeout(function(){t=null;ensureBox();place();
   var rs=receiptOpen();
   if(rs)receiptSeen=true;
   else if(receiptSeen){receiptSeen=false;
