@@ -158,7 +158,7 @@ function start(){
  var tries=0;
  (function firstMount(){
   if(mount())return;
-  if(++tries<200)setTimeout(firstMount,50);
+  if(++tries<900)setTimeout(firstMount,100);
  })();
 }
 var go=function(){if(!document.body)return setTimeout(go,300);start();};
