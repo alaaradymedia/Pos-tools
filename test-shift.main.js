@@ -167,9 +167,9 @@ function bindInstant(){
    var delta=null,hit=false;
    if(t.closest('.payment-screen .button.next, .payment-screen .validate')){
     hit=true;
-    var sel=document.querySelector('.payment-screen .paymentmethod.selected, .payment-screen .paymentmethod.elected, .payment-screen .paymentmethod.active');
-    var isCash=sel&&/^Cash-/.test((sel.innerText||'').trim());
-    if(isCash){var tot=document.querySelector('.payment-screen .total');var v=tot?parseNum(tot.textContent):null;if(v&&v>0)delta=v;}
+    var line=document.querySelector('.payment-screen .paymentline.selected, .payment-screen .paymentline.elected');
+    var isCash=line&&/^Cash-/.test((line.innerText||'').trim());
+    if(isCash){var amtEl=line.querySelector('[class*=amount]');var v=amtEl?parseNum(amtEl.textContent):null;if(!v){var tot=document.querySelector('.payment-screen .total');v=tot?parseNum(tot.textContent):null;}if(v&&v>0)delta=v;}
    }else if(t.closest('.footer.cash-move .button.confirm, .cash-move .button.confirm')){
     hit=true;
     var dlg=[].slice.call(document.querySelectorAll('.cash-move')).filter(function(d){return d.offsetParent})[0];
