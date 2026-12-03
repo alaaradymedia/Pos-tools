@@ -14,7 +14,7 @@ function env(){try{var found=null,root=window.odoo&&window.odoo.__WOWL_DEBUG__&&
  if(root)walk(root.__owl__,0);return found;}catch(e){return null;}}
 function NB(){try{return window.odoo.loader.modules.get('point_of_sale.NumberBuffer');}catch(e){return null;}}
 function fnum(v){var n=Math.round(v*100)/100;return String(n);}
-function label(p){var m=/\(([^()]*)\)\s*$/.exec(String(p.display_name||p.name||''));return m?m[1]:String(p.display_name||'');}
+function label(p){var m=/\(([^()]*)\)\s*$/.exec(String(p.display_name||p.name||''));return m?m[1]:'وحدة';}
 function prod(pos,id){return pos.db.get_product_by_id(id);}
 function ratioOf(p){var r=Number(p&&p.ratio);return r>0?r:1;}
 // all variants of the item card's family that are the same size or smaller than the sold one
@@ -37,13 +37,18 @@ function price(pos,p){
 function css(){
  if(document.getElementById(CSSID))return;
  var st=document.createElement('style');st.id=CSSID;
- st.textContent='#posx-unit-box{padding:10px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}'+
- '#posx-unit-box .pu-t{font-size:13px;margin-bottom:8px;opacity:.75}'+
+ st.textContent='.ticket-screen .order-container{display:flex!important;flex-direction:column!important;overflow:hidden!important}'+
+ '.ticket-screen .order-container .order-scroller{display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;height:100%!important;overflow:hidden!important}'+
+'.ticket-screen .order-container .order{display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;height:100%!important;overflow:hidden!important}'+
+ '.ticket-screen .order-container .order .orderlines{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}'+
+ '.ticket-screen .order-container .order>:not(.orderlines){flex:0 0 auto!important}'+
+ '#posx-unit-box{box-sizing:border-box;height:124px;overflow:hidden;padding:6px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}'+
+ '#posx-unit-box .pu-t{font-size:12px;line-height:1.2;margin-bottom:4px;opacity:.75}'+
  '#posx-unit-box .pu-r{display:flex;gap:6px;flex-wrap:wrap}'+
- '#posx-unit-box .pu-b{flex:1 1 0;min-width:70px;padding:9px 6px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;text-align:center;font:inherit;line-height:1.25}'+
+ '#posx-unit-box .pu-b{flex:1 1 0;min-width:70px;padding:4px 6px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;text-align:center;font:inherit;line-height:1.25}'+
  '#posx-unit-box .pu-b small{display:block;opacity:.7;font-size:11px}'+
  '#posx-unit-box .pu-b.sel{background:var(--pu-bg,#337ab7);color:var(--pu-fg,#fff);border-color:var(--pu-bg,#337ab7)}'+
- '#posx-unit-box .pu-i{margin-top:8px;font-size:13px;line-height:1.6}';
+ '#posx-unit-box .pu-i{margin-top:4px;font-size:12px;line-height:1.45}';
  (document.head||document.documentElement).appendChild(st);
 }
 function paintColors(){
@@ -80,26 +85,32 @@ async function fixRefunded(ts,order){
  fixing[key]=0;
 }
 function detailOf(ts,line){return ts._getToRefundDetail(line);}
-function renderBox(ts,sel){
- var pos=ts.env.pos,line=sel.line,sold=line.product,opts=options(pos,sold);
- if(!opts.length){removeBox();return;}
+function ensureBox(){
  css();
  var host=document.querySelector('.ticket-screen .order-container .order');
  var anchor=host&&host.querySelector('.summary');
- if(!host||!anchor){removeBox();return;}
+ if(!host||!anchor){removeBox();return null;}
  if(!box||!box.parentNode||box.parentNode!==host){removeBox();box=document.createElement('div');box.id='posx-unit-box';host.insertBefore(box,anchor);}
  paintColors();
- var cur=choice[line.id];if(!cur||!opts.some(function(p){return p.id===cur;}))cur=choice[line.id]=sold.id;
+ return box;
+}
+// same space always reserved, so the bottom block never moves
+function blankBox(){var b=ensureBox();if(!b)return;if(b.dataset.sig==='blank')return;b.dataset.sig='blank';b.innerHTML='';}
+function renderBox(ts,sel){
+ var pos=ts.env.pos,line=sel.line,sold=line.product,opts=options(pos,sold);
+ if(!opts.length)opts=[sold];
+ if(!ensureBox())return;
+ var cur=choice[line.id];if(cur&&!opts.some(function(p){return p.id===cur;}))cur=choice[line.id]=null;
  var d=detailOf(ts,line),rs=ratioOf(sold);
  var remainSold=line.quantity-(line.refunded_qty||0);
- var cp=prod(pos,cur),rc=ratioOf(cp),remainUnits=remainSold*rc/rs,pr=price(pos,cp);
- var sig=[line.id,cur,d.qty,fnum(remainUnits),pr,d.destinationOrderUid].join('|');
+ var cp=prod(pos,cur||sold.id),rc=ratioOf(cp),remainUnits=remainSold*rc/rs,pr=price(pos,cp);
+ var sig=[line.id,cur||'-',d.qty,fnum(remainUnits),pr,d.destinationOrderUid].join('|');
  if(box.dataset.sig===sig)return;box.dataset.sig=sig;
  box.innerHTML='';
  var t=document.createElement('div');t.className='pu-t';t.textContent='اختار وحدة الاسترداد';box.appendChild(t);
  var row=document.createElement('div');row.className='pu-r';box.appendChild(row);
  opts.forEach(function(p){
-  var b=document.createElement('button');b.type='button';b.className='pu-b'+(p.id===cur?' sel':'');
+  var b=document.createElement('button');b.type='button';b.className='pu-b'+(cur&&p.id===cur?' sel':'');
   b.appendChild(document.createTextNode(label(p)));
   var sm=document.createElement('small');sm.textContent=fnum(price(pos,p))+' '+(pos.currency&&pos.currency.name||'');b.appendChild(sm);
   b.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();pick(ts,line,p.id);});
@@ -107,13 +118,14 @@ function renderBox(ts,sel){
  });
  var inf=document.createElement('div');inf.className='pu-i';
  var q=d.qty||0;
- var s='المتاح للاسترداد: '+fnum(remainUnits)+' '+label(cp);
- if(cur!==sold.id&&q>0){s+='\nالكمية المطلوبة: '+fnum(q)+' '+label(cp)+'\nقيمة الاسترداد: '+fnum(q*pr)+' '+(pos.currency&&pos.currency.name||'');}
+ var s=cur?('المتاح للاسترداد: '+fnum(remainUnits)+' '+label(cp)):'اختار الوحدة الأول، وبعدين اكتب الكمية';
+ if(cur&&q>0){s+='  |  المطلوب: '+fnum(q)+' '+label(cp)+'\nقيمة الاسترداد: '+fnum(q*pr)+' '+(pos.currency&&pos.currency.name||'');}
  inf.style.whiteSpace='pre-line';inf.textContent=s;box.appendChild(inf);
 }
 function pick(ts,line,pid){
  var d=detailOf(ts,line);
  if(d.destinationOrderUid)return;
+ if(choice[line.id]===pid)return;
  choice[line.id]=pid;d.qty=0;
  var nb=NB();try{if(nb&&nb.reset)nb.reset();}catch(e){}
  if(box)box.dataset.sig='';
@@ -135,9 +147,9 @@ function renderRT(ts){
    sum+=d.qty*p*(1-(l.discount||0)/100);
   });
   sum=Math.round(sum*100)/100;
-  if(!(sum>0)){removeRT();return;}
-  var txt;try{txt=pos.format_currency(-sum);}catch(e){txt=null;}
-  if(!txt)txt=fnum(-sum)+' '+(pos.currency&&pos.currency.name||'');
+  var none=!(sum>0);
+  var txt;try{txt=pos.format_currency(none?0:-sum);}catch(e){txt=null;}
+  if(!txt)txt=fnum(none?0:-sum)+' '+(pos.currency&&pos.currency.name||'');
   var e=document.getElementById('posx-rt');
   var tax=tot.querySelector(':scope > .subentry');
   if(!e||e.parentNode!==tot||(tax&&e.nextElementSibling!==tax)){
@@ -151,19 +163,33 @@ function renderRT(ts){
    if(bv){var cs=getComputedStyle(bv);e.style.fontSize=cs.fontSize;e.style.fontWeight=cs.fontWeight;}
    if(tax)tot.insertBefore(e,tax);else tot.appendChild(e);
   }
+  e.style.visibility=none?'hidden':'visible';
   var val=e.querySelector('.value');if(val.textContent!==txt)val.textContent=txt;
   e.querySelectorAll('span').forEach(function(x){x.style.color='#d9261c';});
  }catch(err){L('rt',err&&err.message);}
+}
+// native Odoo keeps the to-refund selections in localStorage (TO_REFUND_LINES), so they survive going back and page refresh.
+// Selections that were never turned into a refund order are dropped when the refund screen is opened or left.
+var lastPos=null;
+function clearStale(){
+ try{
+  var ts=env();var pos=(ts&&ts.env&&ts.env.pos)||lastPos;if(!pos||!pos.toRefundLines)return;
+  var n=0;Object.keys(pos.toRefundLines).forEach(function(k){var d=pos.toRefundLines[k];if(d&&!d.destinationOrderUid){delete pos.toRefundLines[k];n++;}});
+  if(n&&pos.db&&pos.db.save)pos.db.save('TO_REFUND_LINES',pos.toRefundLines);
+  choice={};window.__posxUnit&&(window.__posxUnit.choice=choice);
+  if(box)box.dataset.sig='';
+ }catch(e){L('clear',e&&e.message);}
 }
 function refresh(){
  if(!on||busy)return;busy=true;
  try{
   var sc=document.querySelector('.ticket-screen');
-  if(!sc){removeBox();return;}
+  if(!sc){if(bound){clearStale();bound=null;}removeBox();return;}
   var ts=env();if(!ts){return;}
+  lastPos=ts.env.pos;
   renderRT(ts);
   var sel=selected(ts);
-  if(!sel){removeBox();return;}
+  if(!sel){if(ts.getSelectedSyncedOrder&&ts.getSelectedSyncedOrder())blankBox();else removeBox();return;}
   var key=sel.order.backendId;
   if(!fixed[key]&&!fixing[key]){fixRefunded(ts,sel.order).then(function(){if(box)box.dataset.sig='';refresh();});}
   renderBox(ts,sel);
@@ -176,9 +202,10 @@ function onUpdate(ev){
  try{
   var ts=env();if(!ts)return;var sel=selected(ts);if(!sel)return;
   var cur=choice[sel.line.id],sold=sel.line.product;
-  if(!cur||cur===sold.id)return;
+  if(cur===sold.id)return;
   ev.stopPropagation();
   var pos=ts.env.pos,d=detailOf(ts,sel.line);
+  if(!cur){var nb1=NB();if(nb1&&nb1.reset)nb1.reset();d.qty=0;if(box)box.dataset.sig='';refresh();return;}
   if(d.destinationOrderUid){var nb0=NB();if(nb0)nb0.reset();return;}
   var rc=ratioOf(prod(pos,cur)),rs=ratioOf(sold);
   var remain=(sel.line.quantity-(sel.line.refunded_qty||0))*rc/rs;
@@ -210,7 +237,7 @@ function onRefund(ev){
   });
   // the selected line is in unit mode and nothing typed: do not let the one-item shortcut refund a whole box
   var cs=choice[sel.line.id];
-  if(cs&&cs!==sel.line.product.id){
+  if(!cs||cs!==sel.line.product.id){
    var d0=pos.toRefundLines&&pos.toRefundLines[sel.line.id];
    if(!d0||!(d0.qty>0)){
     if(!any){ev.stopPropagation();try{ts._state.ui.highlightHeaderNote=!ts._state.ui.highlightHeaderNote;}catch(e){}return;}
@@ -222,7 +249,7 @@ var bound=null;
 function bind(){
  var sc=document.querySelector('.ticket-screen');
  if(!sc||bound===sc)return;
- fixed={};choice={};window.__posxUnit&&(window.__posxUnit.choice=choice);
+ fixed={};choice={};window.__posxUnit&&(window.__posxUnit.choice=choice);clearStale();
  if(bound){try{bound.removeEventListener('update-selected-orderline',onUpdate,true);bound.removeEventListener('do-refund',onRefund,true);}catch(e){}}
  sc.addEventListener('update-selected-orderline',onUpdate,true);
  sc.addEventListener('do-refund',onRefund,true);
