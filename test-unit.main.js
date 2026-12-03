@@ -42,17 +42,25 @@ function css(){
 '.ticket-screen .order-container .order{display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;height:100%!important;overflow:hidden!important}'+
  '.ticket-screen .order-container .order .orderlines{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}'+
  '.ticket-screen .order-container .order>:not(.orderlines){flex:0 0 auto!important}'+
- '#posx-unit-box{box-sizing:border-box;height:160px;overflow:hidden;padding:6px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}'+
- '#posx-unit-box .pu-t{font-size:12px;line-height:1.2;margin-bottom:4px;opacity:.75}'+
+ '.ticket-screen .pads .subpads .numpad{display:none!important}'+
+ '.ticket-screen .orderline li.refund-note{display:none!important}'+
+ '.ticket-screen .orderline li.posx-rn{display:flex!important;justify-content:space-between;align-items:center;color:#d9261c!important;font-weight:600;margin-top:2px}'+
+ '#posx-unit-box{box-sizing:border-box;height:132px;overflow:hidden;padding:4px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}'+
+ '#posx-unit-box .pu-t{display:flex;align-items:center;justify-content:space-between;height:24px;font-size:12px;line-height:1.2;margin-bottom:1px}'+
+ '#posx-unit-box .pu-t span{opacity:.75}'+
+ '#posx-unit-box .pu-x{display:inline-flex;align-items:center;justify-content:center;width:32px;height:24px;padding:0;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:#6c6c6c;cursor:pointer;transition:background .12s,color .12s}'+
+ '#posx-unit-box .pu-x:hover:not(:disabled){background:#fdecea;color:#c0392b;border-color:#e6b0aa}'+
+ '#posx-unit-box .pu-x:active:not(:disabled){background:#f5c6c0;color:#a93226}'+
+ '#posx-unit-box .pu-x:disabled{opacity:.35;cursor:default}'+
  '#posx-unit-box .pu-r{display:flex;gap:6px;flex-wrap:wrap}'+
- '#posx-unit-box .pu-b{flex:1 1 0;min-width:70px;padding:4px 6px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;text-align:center;font:inherit;line-height:1.25}'+
+ '#posx-unit-box .pu-b{flex:1 1 0;min-width:70px;padding:2px 6px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;text-align:center;font:inherit;line-height:1.25}'+
  '#posx-unit-box .pu-b small{display:block;opacity:.7;font-size:11px}'+
  '#posx-unit-box .pu-b.sel{background:var(--pu-bg,#337ab7);color:var(--pu-fg,#fff);border-color:var(--pu-bg,#337ab7)}'+
- '#posx-unit-box .pu-n{display:flex;gap:4px;margin-top:5px;height:34px;direction:ltr}'+
+ '#posx-unit-box .pu-n{display:flex;gap:4px;margin-top:4px;height:30px;direction:ltr}'+
  '#posx-unit-box .pu-n button{flex:1 1 0;min-width:0;padding:0 2px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;font:inherit;font-size:15px;line-height:1}'+
  '#posx-unit-box .pu-n button.sel{background:var(--pu-bg,#337ab7);color:var(--pu-fg,#fff);border-color:var(--pu-bg,#337ab7)}'+
  '#posx-unit-box .pu-n .pu-q{flex:1.4 1 0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:bold}'+
- '#posx-unit-box .pu-i{margin-top:4px;font-size:12px;line-height:1.45}';
+ '#posx-unit-box .pu-i{margin-top:4px;font-size:12px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
  (document.head||document.documentElement).appendChild(st);
 }
 function paintColors(){
@@ -111,7 +119,11 @@ function renderBox(ts,sel){
  var sig=[line.id,cur||'-',d.qty,fnum(remainUnits),pr,d.destinationOrderUid].join('|');
  if(box.dataset.sig===sig)return;box.dataset.sig=sig;
  box.innerHTML='';
- var t=document.createElement('div');t.className='pu-t';t.textContent='اختار وحدة الاسترداد';box.appendChild(t);
+ var t=document.createElement('div');t.className='pu-t';var tt=document.createElement('span');tt.textContent='اختار وحدة الاسترداد';t.appendChild(tt);
+ var tr=document.createElement('button');tr.type='button';tr.className='pu-x';tr.title='مسح الاختيار';tr.setAttribute('aria-label','مسح الاختيار');tr.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+ tr.disabled=!(cur||(d.qty||0)>0);
+ tr.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();clearSel(ts,line);});
+ t.appendChild(tr);box.appendChild(t);
  var row=document.createElement('div');row.className='pu-r';box.appendChild(row);
  opts.forEach(function(p){
   var b=document.createElement('button');b.type='button';b.className='pu-b'+(cur&&p.id===cur?' sel':'');
@@ -137,8 +149,18 @@ function renderBox(ts,sel){
  var inf=document.createElement('div');inf.className='pu-i';
  var q=d.qty||0;
  var s=cur?('المتاح للاسترداد: '+fnum(remainUnits)+' '+label(cp)):'اختار الوحدة الأول، وبعدين اختار الكمية';
- if(cur&&q>0){s+='  |  المطلوب: '+fnum(q)+' '+label(cp)+'\nقيمة الاسترداد: '+fnum(q*pr)+' '+(pos.currency&&pos.currency.name||'');}
- inf.style.whiteSpace='pre-line';inf.textContent=s;box.appendChild(inf);
+ if(cur&&q>0){s+='  |  المطلوب: '+fnum(q)+' '+label(cp)+'  |  القيمة: '+fnum(q*pr)+' جنيه';}
+ inf.textContent=s;box.appendChild(inf);
+}
+function clearSel(ts,line){
+ try{
+  var d=detailOf(ts,line);if(d.destinationOrderUid)return;
+  choice[line.id]=null;d.qty=0;lastKey={};
+  var nb=NB();try{if(nb&&nb.reset)nb.reset();}catch(e){}
+  if(box)box.dataset.sig='';
+  try{ts.render(true);}catch(e){}
+  refresh();
+ }catch(e){L('clearSel',e&&e.message);}
 }
 function setQty(ts,line,n){
  try{
@@ -161,6 +183,29 @@ function pick(ts,line,pid){
 }
 
 // Display only: a "المرتجع" line under the native total (and tax) = value of everything chosen to refund. Red, negative.
+function removeNotes(){document.querySelectorAll('.posx-rn').forEach(function(e){if(e.parentNode)e.parentNode.removeChild(e);});}
+function renderNotes(ts){
+ try{
+  var order=ts.getSelectedSyncedOrder();var pos=ts.env.pos;
+  var els=document.querySelectorAll('.ticket-screen .order-container .orderlines .orderline');
+  if(!order){removeNotes();return;}
+  order.orderlines.forEach(function(l,i){
+   var el=els[i];if(!el)return;
+   var d=pos.toRefundLines&&pos.toRefundLines[l.id];
+   var cur=choice[l.id];
+   var ok=d&&!d.destinationOrderUid&&d.qty>0&&cur;
+   var ex=el.querySelector('.posx-rn');
+   if(!ok){if(ex&&ex.parentNode)ex.parentNode.removeChild(ex);return;}
+   var cp=prod(pos,cur),pr=cp?price(pos,cp):l.price;
+   var left='مرتجع: '+fnum(d.qty)+' '+(cp?label(cp):'');
+   var right='-'+(Math.round(d.qty*pr*(1-(l.discount||0)/100)*100)/100).toFixed(2)+' جنيه';
+   var ul=el.querySelector('ul.info-list');if(!ul)return;
+   if(!ex||ex.parentNode!==ul){if(ex&&ex.parentNode)ex.parentNode.removeChild(ex);ex=document.createElement('li');ex.className='info posx-rn';ex.appendChild(document.createElement('span'));ex.appendChild(document.createElement('span'));ul.appendChild(ex);}
+   if(ex.children[0].textContent!==left)ex.children[0].textContent=left;
+   if(ex.children[1].textContent!==right)ex.children[1].textContent=right;
+  });
+ }catch(e){L('notes',e&&e.message);}
+}
 function removeRT(){var e=document.getElementById('posx-rt');if(e&&e.parentNode)e.parentNode.removeChild(e);}
 function renderRT(ts){
  try{
@@ -215,7 +260,7 @@ function refresh(){
   if(!sc){if(bound){clearStale();bound=null;}removeBox();return;}
   var ts=env();if(!ts){return;}
   lastPos=ts.env.pos;
-  renderRT(ts);
+  renderRT(ts);renderNotes(ts);
   var sel=selected(ts);
   if(!sel){if(ts.getSelectedSyncedOrder&&ts.getSelectedSyncedOrder())blankBox();else removeBox();return;}
   var key=sel.order.backendId;
@@ -304,7 +349,7 @@ function bind(){
  bound=sc;
 }
 function tick(){if(!on)return;bind();refresh();}
-function stop(){removeRT();if(mo){try{mo.disconnect();}catch(e){}mo=null;}removeBox();var st=document.getElementById(CSSID);if(st&&st.parentNode)st.parentNode.removeChild(st);if(bound){try{bound.removeEventListener('update-selected-orderline',onUpdate,true);bound.removeEventListener('do-refund',onRefund,true);}catch(e){}bound=null;}}
+function stop(){clearStale();removeRT();removeNotes();if(mo){try{mo.disconnect();}catch(e){}mo=null;}removeBox();var st=document.getElementById(CSSID);if(st&&st.parentNode)st.parentNode.removeChild(st);if(bound){try{bound.removeEventListener('update-selected-orderline',onUpdate,true);bound.removeEventListener('do-refund',onRefund,true);}catch(e){}bound=null;}}
 function start(){
  if(mo||!on)return;
  var go=function(){if(!document.body){return setTimeout(go,300);}if(mo||!on)return;var t=null;mo=new MutationObserver(function(){if(t)return;t=setTimeout(function(){t=null;if(box&&document.querySelector('.ticket-screen')&&box.contains&&false)return;tick();},120);});mo.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});tick();};go();
