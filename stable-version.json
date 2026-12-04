@@ -1,5 +1,5 @@
 {
- "version": "2.9.3",
+ "version": "2.10.0",
  "files": [
   "img.main.js",
   "search.main.js",
@@ -16,6 +16,7 @@
   "hist.main.js",
   "xdisc.main.js",
   "fast.main.js",
-  "sort.main.js"
+  "sort.main.js",
+  "qty.main.js"
  ]
 }
