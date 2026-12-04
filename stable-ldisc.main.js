@@ -1,6 +1,6 @@
 (function(){
 // Order line: on the line's own discount row (the one that already reads e.g. "10.00% خصم") one more piece of text is added on the same row:
-// the price before discount and the discount in pounds, e.g. "السعر الأصلي 243.00 · الخصم 24.30". Lines without a discount are not touched.
+// the price before discount and the discount in pounds, e.g. "الخصم 24.30 · السعر الأصلي 243.00". Lines without a discount are not touched.
 // Refund screen (استرداد): the invoice lines get the same information as one more small row under the line, because they have no discount row of their own.
 // The line price, the row layout and the row height stay as they are. Switch: popup row "ldisc".
 // No timer, no polling: one MutationObserver that only reacts to changes inside the order lines.
@@ -35,7 +35,7 @@ function findNode(name){
  try{if(root)walk(root.__owl__,0);}catch(e){}
  return found;
 }
-function label(a){return ' \u00B7 \u0627\u0644\u0633\u0639\u0631'+NB+'\u0627\u0644\u0623\u0635\u0644\u064A'+NB+f2(a[0])+' \u00B7 \u0627\u0644\u062E\u0635\u0645'+NB+f2(a[1]);}
+function label(a){return ' \u00B7 \u0627\u0644\u062E\u0635\u0645'+NB+f2(a[1])+' \u00B7 \u0627\u0644\u0633\u0639\u0631'+NB+'\u0627\u0644\u0623\u0635\u0644\u064A'+NB+f2(a[0]);}
 function applyRefund(){
  var lis=document.querySelectorAll('.ticket-screen li.orderline');
  if(!lis.length)return;
@@ -65,7 +65,7 @@ function apply(){
   var li=lis[i],a=amounts(ls[i]),old=li.querySelector('span.posx-ld');
   if(!a){if(old&&old.parentNode)old.parentNode.removeChild(old);continue;}
   var row=discRow(li);if(!row){if(old&&old.parentNode)old.parentNode.removeChild(old);continue;}
-  var t=' \u00B7 \u0627\u0644\u0633\u0639\u0631'+NB+'\u0627\u0644\u0623\u0635\u0644\u064A'+NB+f2(a[0])+' \u00B7 \u0627\u0644\u062E\u0635\u0645'+NB+f2(a[1]);
+  var t=' \u00B7 \u0627\u0644\u062E\u0635\u0645'+NB+f2(a[1])+' \u00B7 \u0627\u0644\u0633\u0639\u0631'+NB+'\u0627\u0644\u0623\u0635\u0644\u064A'+NB+f2(a[0]);
   if(old&&old.parentNode!==row){old.parentNode.removeChild(old);old=null;}
   if(!old){old=document.createElement('span');old.className='posx-ld';row.appendChild(old);}
   if(old.textContent!==t)old.textContent=t;
