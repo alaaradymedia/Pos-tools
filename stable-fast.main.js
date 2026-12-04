@@ -6,7 +6,13 @@
 //  3. In the background it asks what changed since the saved copy, adds those items to the POS and redraws.
 // If anything fails, the original request goes to the server untouched.
 (function(){
-if(window.__posxFast)return;window.__posxFast=1;
+if(window.__posxFastBoot)return;window.__posxFastBoot=1;
+// Nothing runs during page load. Wait until the POS has drawn its own login screen, then start.
+var __rt=0;
+function __ready(){try{return !!(document.body&&window.odoo&&odoo.pos_session_id);}catch(e){return false;}}
+(function __wait(){if(__ready()){__boot();return;}if(++__rt<12000)setTimeout(__wait,100);})();
+function __boot(){
+if(window.__posxFast)return;window.__posxFast=1;window.__posxReadyAt=performance.now();
 var H=document.documentElement,PM='/pos.session/get_pos_ui_product_product_by_params',QM='/pos.session/get_pos_ui_stock_quant_by_params';
 var MARGIN=10*60*1000,MAXAGE=7*864e5,T0=performance.now();
 var DOM=[['sale_ok','=',true],['available_in_pos','=',true]];
@@ -31,7 +37,7 @@ function needSid(){
   var tries=0;
   (function look(){
     var sid=window.odoo&&odoo.pos_session_id;
-    if(sid){S.sid=sid;quantGo();return;}
+    if(sid){S.sid=sid;return;}
     if(++tries<300)setTimeout(look,100);
   })();
 }
@@ -95,6 +101,10 @@ function fresh(o,quants,off,lim){
   for(var j=0;j<sl.length;j++)sl[j]=sl[j].replace(re,'"qty_available":'+(m[id[j]]||0));
   return sl;
 }
+function qApply(c,quants){try{var m={};for(var i=0;i<quants.length;i++){var q=quants[i];if(q.product_id)m[q.product_id[0]]=(m[q.product_id[0]]||0)+(q.available_quantity||0);}
+  var pos=findPos();if(!pos||!pos.db||!pos.db.product_by_id)return;var pb=pos.db.product_by_id,ch=0;
+  for(var j=0;j<c.ids.length;j++){var p=pb[c.ids[j]];if(p){var v=m[c.ids[j]]||0;if(p.qty_available!==v){p.qty_available=v;ch=1;}}}
+  if(ch){var w=findPW();if(w)w.render();}}catch(e){}}
 // ---- answer the POS requests
 var XO=XMLHttpRequest.prototype.open,XS=XMLHttpRequest.prototype.send;
 XMLHttpRequest.prototype.open=function(m,u){try{this.__pxu=(typeof u==='string'&&u.indexOf('/pos.session/get_pos_ui_')>0)?u:null;}catch(e){}return XO.apply(this,arguments);};
@@ -104,7 +114,7 @@ XMLHttpRequest.prototype.send=function(b){
   var x=this,a=arguments,d,ar,kind=null;
   try{d=JSON.parse(b);ar=d.params.args[1]||{};
     if(u.indexOf(PM)>0&&ar.offset!=null&&ar.limit&&!ar.domain)kind='p';
-    else if(u.indexOf(QM)>0&&ar.domain&&ar.domain.length)kind='q';}catch(e){kind=null;}
+    }catch(e){kind=null;}
   if(!kind)return XS.apply(this,arguments);
   var go=function(){
     if(!S.sid)S.sid=d.params.args[0];
@@ -113,7 +123,8 @@ XMLHttpRequest.prototype.send=function(b){
       if(S.sid!==d.params.args[0])return Promise.reject(1);
       return S.cacheP.then(function(c){
         if(c){if(!S.merged){S.merged=1;merge(c);}
-          return Promise.all([S.Q||quantGo()||Promise.reject(1)]).then(function(r){return fresh(c,r[0],off,lim);});}
+          if(!S.qMerged){S.qMerged=1;setTimeout(function(){var q=quantGo();if(q)q.then(function(all){qApply(c,all);}).catch(function(){});},0);}
+          return Promise.resolve(c.strs.slice(off,off+lim));}
         if(!S.all)S.all=fromServer();
         return S.pageFn(off/lim).then(function(x2){return x2.s;});
       });
@@ -154,4 +165,5 @@ function chunkInstall(){
 setTimeout(needSid,0);
 setInterval(function(){if(!CH.on)chunkInstall();},700);
 window.__posxFast={status:function(){return H.getAttribute('data-posx-fast-status');}};
+}
 })();
