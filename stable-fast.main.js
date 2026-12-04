@@ -1,81 +1,94 @@
 // Fast item load. Switch: data-posx-fast ("off" = original loader, nothing changed).
-// The POS asks the server for the item list page by page (5000 at a time, one page after the other)
-// and for the stock of each page. Here the SAME requests are answered faster:
-//  - items come from a saved copy on this device (IndexedDB) + only what changed since, or
-//    on the very first open all pages are requested at the same time;
-//  - stock comes from ONE request for the whole branch location, fresh on every open.
+// What it does, in the order the POS asks:
+//  1. At page start it already asks for the branch stock (one request) and reads the saved item list,
+//     so neither waits for the POS to finish its own start-up.
+//  2. The POS asks for the items page by page; every page is answered from the saved copy at once.
+//  3. In the background it asks what changed since the saved copy, adds those items to the POS and redraws.
 // If anything fails, the original request goes to the server untouched.
 (function(){
 if(window.__posxFast)return;window.__posxFast=1;
 var H=document.documentElement,PM='/pos.session/get_pos_ui_product_product_by_params',QM='/pos.session/get_pos_ui_stock_quant_by_params';
 var MARGIN=10*60*1000,MAXAGE=7*864e5,T0=performance.now();
+var DOM=[['sale_ok','=',true],['available_in_pos','=',true]];
+var CFG=+((location.search.match(/config_id=(\d+)/)||[])[1]||0),KEY='cfg'+CFG;
 function on(){return H.getAttribute('data-posx-fast')!=='off';}
 function st(s){try{H.setAttribute('data-posx-fast-status',s);}catch(e){}}
 function sec(){return ((performance.now()-T0)/1000).toFixed(1)+'s';}
-var KEY='cfg'+((location.search.match(/config_id=(\d+)/)||[])[1]||'0');
-// ---- IndexedDB
+// ---- saved copy on this device
 function idb(){return new Promise(function(res,rej){try{var r=indexedDB.open('posx_fast',1);r.onupgradeneeded=function(){r.result.createObjectStore('kv');};r.onsuccess=function(){res(r.result);};r.onerror=function(){rej(r.error);};}catch(e){rej(e);}});}
 function idbGet(k){return idb().then(function(d){return new Promise(function(res,rej){var q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=function(){res(q.result);};q.onerror=function(){rej(q.error);};});});}
 function idbSet(k,v){return idb().then(function(d){return new Promise(function(res,rej){var t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=function(){res();};t.onerror=function(){rej(t.error);};});});}
-// ---- server calls (same endpoints the POS uses)
+// ---- server calls, same endpoints the POS uses
 function rpc(model,method,args){return fetch('/web/dataset/call_kw/'+model+'/'+method,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:model,method:method,args:args,kwargs:{}}})}).then(function(r){var d=r.headers.get('Date');return r.json().then(function(j){if(j.error)throw new Error('rpc');return {res:j.result,date:d?new Date(d).getTime():Date.now()};});});}
 function utc(ms){return new Date(ms).toISOString().slice(0,19).replace('T',' ');}
-function pos(){try{var root=odoo.__WOWL_DEBUG__.root,found=null;(function w(n,d){if(!n||found||d>12)return;var c=n.component;if(c&&c.env&&c.env.pos&&c.env.pos.config){found=c.env.pos;return;}var ch=n.children||{};for(var k in ch)w(ch[k],d+1);})(root.__owl__,0);return found;}catch(e){return null;}}
-var S=null;
+function findPos(){try{var root=odoo.__WOWL_DEBUG__.root,found=null;(function w(n,d){if(!n||found||d>14)return;var c=n.component;if(c&&c.env&&c.env.pos&&c.env.pos.db){found=c.env.pos;return;}var ch=n.children||{};for(var k in ch)w(ch[k],d+1);})(root.__owl__,0);return found;}catch(e){return null;}}
+function findPW(){try{var root=odoo.__WOWL_DEBUG__.root,found=null;(function w(n,d){if(!n||found||d>30)return;var c=n.component;if(c&&('productsToDisplay' in c)){found=c;return;}var ch=n.children||{};for(var k in ch)w(ch[k],d+1);})(root.__owl__,0);return found;}catch(e){return null;}}
 function strs(arr){var o=new Array(arr.length);for(var i=0;i<arr.length;i++)o[i]=JSON.stringify(arr[i]);return o;}
-function start(sid,limit){
-  S={sid:sid,limit:limit,pages:{},all:null,Q:null,loc:null};
-  var p=pos();if(p&&p.config&&p.config.location_id){launchQ(p.config.location_id[0]);S.locP=Promise.resolve();}
-  else{var cid=+((location.search.match(/config_id=(\d+)/)||[])[1]||0);S.locP=cid?rpc('pos.config','read',[[cid],['location_id']]).then(function(r){var l=r.res&&r.res[0]&&r.res[0].location_id;if(l)launchQ(l[0]);}).catch(function(){}):Promise.resolve();}
-  S.cacheP=idbGet(KEY).catch(function(){return null;}).then(function(c){return (c&&c.v===2&&c.ids&&c.strs&&c.ids.length>1000&&c.ids.length===c.strs.length&&Date.now()-c.ts<MAXAGE)?c:null;});
-  S.all=S.cacheP.then(function(c){return c?fromCache(c):fromServer();});
-  S.all.catch(function(){});
+var S={sid:null,limit:5000,cacheP:null,Q:null,loc:null,done:0,pageFn:null,all:null};
+// ---- start both things immediately, before the POS asks for anything
+S.cacheP=idbGet(KEY).catch(function(){return null;}).then(function(c){return (c&&c.v===2&&c.ids&&c.strs&&c.ids.length>1000&&c.ids.length===c.strs.length&&Date.now()-c.ts<MAXAGE)?c:null;});
+function needSid(){
+  var tries=0;
+  (function look(){
+    var sid=window.odoo&&odoo.pos_session_id;
+    if(sid){S.sid=sid;quantGo();return;}
+    if(++tries<300)setTimeout(look,100);
+  })();
 }
-function launchQ(loc){if(S.Q)return;S.loc=loc;S.Q=rpc('pos.session','get_pos_ui_stock_quant_by_params',[S.sid,{domain:[['location_id','=',loc]]}]).then(function(r){return r.res;});S.Q.catch(function(){});}
-// first ever open: all pages at the same time
+function locGo(){
+  if(S.loc)return Promise.resolve(S.loc);
+  var p=findPos();if(p&&p.config&&p.config.location_id){S.loc=p.config.location_id[0];return Promise.resolve(S.loc);}
+  if(!CFG)return Promise.reject(1);
+  return rpc('pos.config','read',[[CFG],['location_id']]).then(function(r){var l=r.res&&r.res[0]&&r.res[0].location_id;if(!l)throw 1;S.loc=l[0];return S.loc;});
+}
+function quantGo(){
+  if(S.Q||!S.sid)return S.Q;
+  S.Q=locGo().then(function(loc){return rpc('pos.session','get_pos_ui_stock_quant_by_params',[S.sid,{domain:[['location_id','=',loc]]}]).then(function(r){return r.res;});});
+  S.Q.catch(function(){S.Q=null;});
+  return S.Q;
+}
+// ---- first ever open: all pages at the same time
 function fromServer(){
-  var mode='full';st('load');
-  var idsP=rpc('product.product','search',[[['sale_ok','=',true],['available_in_pos','=',true]]]);
+  st('load');
+  var idsP=rpc('product.product','search',[DOM]);
   var pg={};function page(i){if(!pg[i])pg[i]=rpc('pos.session','get_pos_ui_product_product_by_params',[S.sid,{offset:i*S.limit,limit:S.limit}]).then(function(r){return {s:strs(r.res),i:r.res.map(function(p){return p.id;})};});return pg[i];}
   S.pageFn=page;
   for(var i=0;i<4;i++)page(i);
-  idsP.then(function(r){var n=Math.ceil(r.res.length/S.limit);for(var i=4;i<n;i++)page(i);S.srv=r.date;});
+  idsP.then(function(r){var n=Math.ceil(r.res.length/S.limit);for(var i=4;i<n;i++)page(i);});
   return idsP.then(function(r){
     var n=Math.max(1,Math.ceil(r.res.length/S.limit)),ps=[];for(var i=0;i<n;i++)ps.push(page(i));
     return Promise.all(ps).then(function(all){
       var ss=[].concat.apply([],all.map(function(x){return x.s;})),ids=[].concat.apply([],all.map(function(x){return x.i;}));
-      var out={ids:ids,strs:ss,mode:mode};
-      setTimeout(function(){save(out,r.date);},4000);
+      var out={ids:ids,strs:ss};
+      setTimeout(function(){idbSet(KEY,{v:2,ids:ids,strs:ss,srv:r.date,ts:Date.now()}).catch(function(){});},4000);
       st('ok full '+ss.length+' '+sec());return out;
     });
   });
 }
-function save(o,srv){try{idbSet(KEY,{v:2,ids:o.ids,strs:o.strs,srv:srv,ts:Date.now()}).catch(function(){});}catch(e){}}
-// next opens: saved copy + what changed (item or its template) + removed items
-function fromCache(c){
-  st('delta');
+// ---- next opens: saved copy at once, changes merged behind it
+function merge(c){
   var t=utc(c.srv-MARGIN);
-  var dP=rpc('pos.session','get_pos_ui_product_product_by_params',[S.sid,{domain:[['sale_ok','=',true],['available_in_pos','=',true],'|',['write_date','>',t],['product_tmpl_id.write_date','>',t]]}]);
-  var iP=rpc('product.product','search',[[['sale_ok','=',true],['available_in_pos','=',true]]]);
-  return Promise.all([dP,iP]).then(function(r){
-    var ch=r[0].res,idl=r[1].res,have={},ids=c.ids.slice(),ss=c.strs.slice(),i;
-    for(i=0;i<ids.length;i++)have[ids[i]]=i;
-    var chS=strs(ch);
-    for(i=0;i<ch.length;i++){var id=ch[i].id;if(id in have)ss[have[id]]=chS[i];else{have[id]=ids.length;ids.push(id);ss.push(chS[i]);}}
+  var have={},ids=c.ids.slice(),ss=c.strs.slice(),i;
+  for(i=0;i<ids.length;i++)have[ids[i]]=i;
+  var dP=rpc('pos.session','get_pos_ui_product_product_by_params',[S.sid,{domain:DOM.concat(['|',['write_date','>',t],['product_tmpl_id.write_date','>',t]])}]);
+  var iP=rpc('product.product','search',[DOM]);
+  Promise.all([dP,iP]).then(function(r){
+    var ch=r[0].res,idl=r[1].res,chS=strs(ch),added=[];
+    for(i=0;i<ch.length;i++){var id=ch[i].id;if(id in have)ss[have[id]]=chS[i];else{have[id]=ids.length;ids.push(id);ss.push(chS[i]);added.push(ch[i]);}}
     var live={};for(i=0;i<idl.length;i++)live[idl[i]]=1;
     var miss=[];for(i=0;i<idl.length;i++)if(!(idl[i] in have))miss.push(idl[i]);
     var fin=function(extra){
-      if(extra){var es=strs(extra);for(var j=0;j<extra.length;j++){var id2=extra[j].id;if(!(id2 in have)){have[id2]=ids.length;ids.push(id2);ss.push(es[j]);}}}
+      if(extra)for(var j=0;j<extra.length;j++){var id2=extra[j].id;if(!(id2 in have)){have[id2]=ids.length;ids.push(id2);ss.push(JSON.stringify(extra[j]));added.push(extra[j]);}}
       var oi=[],os=[];for(var k=0;k<ids.length;k++){if(live[ids[k]]){oi.push(ids[k]);os.push(ss[k]);}}
-      var out={ids:oi,strs:os,mode:'delta',changed:ch.length,added:miss.length,removed:ids.length-oi.length};
-      var sv=Math.min(r[0].date,r[1].date);save(out,sv);
-      st('ok saved '+oi.length+' +'+ch.length+' '+sec());return out;
+      idbSet(KEY,{v:2,ids:oi,strs:os,srv:Math.min(r[0].date,r[1].date),ts:Date.now()}).catch(function(){});
+      if(added.length){try{var pos=findPos();if(pos&&pos._loadProductProduct){pos._loadProductProduct(added);var w=findPW();if(w)w.render();}}catch(e){}}
+      st('ok saved '+oi.length+' +'+ch.length+' '+sec());
     };
     if(!miss.length)return fin(null);
-    return rpc('pos.session','get_pos_ui_product_product_by_params',[S.sid,{domain:[['sale_ok','=',true],['available_in_pos','=',true],['id','in',miss]]}]).then(function(m){return fin(m.res);});
-  });
+    rpc('pos.session','get_pos_ui_product_product_by_params',[S.sid,{domain:DOM.concat([['id','in',miss]])}]).then(function(m){fin(m.res);}).catch(function(){fin(null);});
+  }).catch(function(){st('saved only');});
 }
-// saved copy: put today's stock figure into each item (the item record carries one)
+// ---- today's stock figure into each item (the item record carries one of its own)
 function fresh(o,quants,off,lim){
   var m={};for(var i=0;i<quants.length;i++){var q=quants[i];if(q.product_id)m[q.product_id[0]]=(m[q.product_id[0]]||0)+(q.available_quantity||0);}
   var sl=o.strs.slice(off,off+lim),id=o.ids.slice(off,off+lim),re=/"qty_available":-?[0-9.eE+-]+/;
@@ -87,31 +100,58 @@ var XO=XMLHttpRequest.prototype.open,XS=XMLHttpRequest.prototype.send;
 XMLHttpRequest.prototype.open=function(m,u){try{this.__pxu=(typeof u==='string'&&u.indexOf('/pos.session/get_pos_ui_')>0)?u:null;}catch(e){}return XO.apply(this,arguments);};
 function fake(x,text,u){var dp=Object.defineProperty;[['readyState',4],['status',200],['statusText','OK'],['response',text],['responseText',text],['responseURL',u]].forEach(function(p){dp(x,p[0],{value:p[1],configurable:true});});setTimeout(function(){try{x.dispatchEvent(new Event('readystatechange'));x.dispatchEvent(new Event('load'));x.dispatchEvent(new Event('loadend'));}catch(e){}},0);}
 XMLHttpRequest.prototype.send=function(b){
-  var u=this.__pxu;if(!u||typeof b!=='string'||!on()||(S&&S.done))return XS.apply(this,arguments);
+  var u=this.__pxu;if(!u||typeof b!=='string'||!on()||S.done)return XS.apply(this,arguments);
   var x=this,a=arguments,d,ar,kind=null;
   try{d=JSON.parse(b);ar=d.params.args[1]||{};
     if(u.indexOf(PM)>0&&ar.offset!=null&&ar.limit&&!ar.domain)kind='p';
     else if(u.indexOf(QM)>0&&ar.domain&&ar.domain.length)kind='q';}catch(e){kind=null;}
   if(!kind)return XS.apply(this,arguments);
-  var go=function(){try{
-    var sid=d.params.args[0];
-    if(!S||S.sid!==sid){start(sid,kind==='p'?ar.limit:5000);}
+  var go=function(){
+    if(!S.sid)S.sid=d.params.args[0];
     if(kind==='p'){
       var lim=ar.limit,off=ar.offset;
-      var pr=S.cacheP.then(function(c){
-        if(c)return Promise.all([S.all,S.locP.then(function(){return S.Q||Promise.reject(1);})]).then(function(r){return fresh(r[0],r[1],off,lim);});
-        S.all.catch(function(){});
-        return S.pageFn(off/lim).then(function(x){return x.s;});
+      if(S.sid!==d.params.args[0])return Promise.reject(1);
+      return S.cacheP.then(function(c){
+        if(c){if(!S.merged){S.merged=1;merge(c);}
+          return Promise.all([S.Q||quantGo()||Promise.reject(1)]).then(function(r){return fresh(c,r[0],off,lim);});}
+        if(!S.all)S.all=fromServer();
+        return S.pageFn(off/lim).then(function(x2){return x2.s;});
       });
-      return pr.then(function(sl){if(sl.length<lim)S.done=1;fake(x,'{"jsonrpc":"2.0","id":'+d.id+',"result":['+sl.join(',')+']}',u);});
     }
     var set=null,loc=null;
     for(var i=0;i<ar.domain.length;i++){var c=ar.domain[i];if(c[0]==='product_id'&&c[1]==='in')set=c[2];if(c[0]==='location_id'&&c[1]==='=')loc=c[2];}
     if(!set||loc==null)return Promise.reject(1);
-    launchQ(loc);if(S.loc!==loc)return Promise.reject(1);
-    return S.Q.then(function(all){var m={};for(var j=0;j<set.length;j++)m[set[j]]=1;var out=all.filter(function(q){return q.product_id&&m[q.product_id[0]];});fake(x,JSON.stringify({jsonrpc:'2.0',id:d.id,result:out}),u);});
-  }catch(e){return Promise.reject(e);}};
-  go().catch(function(){st('original');try{XS.apply(x,a);}catch(e){}});
+    if(!S.loc)S.loc=loc;
+    return quantGo().then(function(all){var m={};for(var j=0;j<set.length;j++)m[set[j]]=1;var out=all.filter(function(q){return q.product_id&&m[q.product_id[0]];});fake(x,JSON.stringify({jsonrpc:'2.0',id:d.id,result:out}),u);});
+  };
+  var ok=function(sl){if(sl.length<ar.limit)S.done=1;fake(x,'{"jsonrpc":"2.0","id":'+d.id+',"result":['+sl.join(',')+']}',u);};
+  try{
+    if(kind==='p'){go().then(ok).catch(function(){st('original');XS.apply(x,a);});}
+    else{go().catch(function(){st('original');try{XS.apply(x,a);}catch(e){}});}
+  }catch(e){try{XS.apply(x,a);}catch(e2){}}
 };
+// ---- show the first rows at once, grow the rest while the screen is idle
+var CH={on:0,first:300,step:1200,shown:0,timer:null,og:null,desc:null};
+function grow(){
+  var w=findPW();if(!w)return;
+  var n=0;try{n=CH.og?CH.og.call(w).length:0;}catch(e){}
+  if(CH.shown<n){CH.shown=Math.min(n,CH.shown+CH.step);try{w.render();}catch(e){}}
+  if(CH.shown<n)CH.timer=setTimeout(grow,120);else CH.timer=null;
+}
+function chunkInstall(){
+  if(CH.on)return;var w=findPW();if(!w)return;
+  var pr=Object.getPrototypeOf(w),d=Object.getOwnPropertyDescriptor(pr,'productsToDisplay');
+  if(!d||!d.get)return;
+  CH.og=d.get;CH.desc=d;CH.on=1;
+  Object.defineProperty(pr,'productsToDisplay',{configurable:true,enumerable:d.enumerable,get:function(){
+    var list=CH.og.call(this);
+    if(!on()||this.searchWord||!list||list.length<=CH.first)return list;
+    if(CH.shown>=list.length)return list;
+    if(!CH.shown){CH.shown=CH.first;if(!CH.timer)CH.timer=setTimeout(grow,150);}
+    return list.slice(0,CH.shown);
+  }});
+}
+setTimeout(needSid,0);
+setInterval(function(){if(!CH.on)chunkInstall();},700);
 window.__posxFast={status:function(){return H.getAttribute('data-posx-fast-status');}};
 })();
