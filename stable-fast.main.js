@@ -25,14 +25,14 @@ function idb(){return new Promise(function(res,rej){try{var r=indexedDB.open('po
 function idbGet(k){return idb().then(function(d){return new Promise(function(res,rej){var q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=function(){res(q.result);};q.onerror=function(){rej(q.error);};});});}
 function idbSet(k,v){return idb().then(function(d){return new Promise(function(res,rej){var t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=function(){res();};t.onerror=function(){rej(t.error);};});});}
 // ---- server calls, same endpoints the POS uses
-function rpc(model,method,args){return fetch('/web/dataset/call_kw/'+model+'/'+method,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:model,method:method,args:args,kwargs:{}}})}).then(function(r){var d=r.headers.get('Date');return r.json().then(function(j){if(j.error)throw new Error('rpc');return {res:j.result,date:d?new Date(d).getTime():Date.now()};});});}
+function rpc(model,method,args){return fetch('/web/dataset/call_kw/'+model+'/'+method,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:model,method:method,args:args,kwargs:S.kw}})}).then(function(r){var d=r.headers.get('Date');return r.json().then(function(j){if(j.error)throw new Error('rpc');return {res:j.result,date:d?new Date(d).getTime():Date.now()};});});}
 function utc(ms){return new Date(ms).toISOString().slice(0,19).replace('T',' ');}
 function findPos(){try{var root=odoo.__WOWL_DEBUG__.root,found=null;(function w(n,d){if(!n||found||d>14)return;var c=n.component;if(c&&c.env&&c.env.pos&&c.env.pos.db){found=c.env.pos;return;}var ch=n.children||{};for(var k in ch)w(ch[k],d+1);})(root.__owl__,0);return found;}catch(e){return null;}}
 function findPW(){try{var root=odoo.__WOWL_DEBUG__.root,found=null;(function w(n,d){if(!n||found||d>30)return;var c=n.component;if(c&&('productsToDisplay' in c)){found=c;return;}var ch=n.children||{};for(var k in ch)w(ch[k],d+1);})(root.__owl__,0);return found;}catch(e){return null;}}
 function strs(arr){var o=new Array(arr.length);for(var i=0;i<arr.length;i++)o[i]=JSON.stringify(arr[i]);return o;}
-var S={sid:null,limit:5000,cacheP:null,Q:null,loc:null,done:0,pageFn:null,all:null};
+var S={kw:{},sid:null,limit:5000,cacheP:null,Q:null,loc:null,done:0,pageFn:null,all:null};
 // ---- start both things immediately, before the POS asks for anything
-S.cacheP=idbGet(KEY).catch(function(){return null;}).then(function(c){return (c&&c.v===2&&c.ids&&c.strs&&c.ids.length>1000&&c.ids.length===c.strs.length&&Date.now()-c.ts<MAXAGE)?c:null;});
+S.cacheP=idbGet(KEY).catch(function(){return null;}).then(function(c){return (c&&c.v===3&&c.ids&&c.strs&&c.ids.length>1000&&c.ids.length===c.strs.length&&Date.now()-c.ts<MAXAGE)?c:null;});
 function needSid(){
   var tries=0;
   (function look(){
@@ -54,11 +54,21 @@ function quantGo(){
   return S.Q;
 }
 // ---- first ever open: all pages at the same time
-function fromServer(){
+function fromServer(pre){
   st('load');
   var idsP=rpc('product.product','search',[DOM]);
   var pg={};function page(i){if(!pg[i])pg[i]=rpc('pos.session','get_pos_ui_product_product_by_params',[S.sid,{offset:i*S.limit,limit:S.limit}]).then(function(r){return {s:strs(r.res),i:r.res.map(function(p){return p.id;})};});return pg[i];}
   S.pageFn=page;
+  if(pre){
+    pg[0]=Promise.resolve(pre);
+    var save=function(ids,ss,d){return idbSet(KEY,{v:3,ids:ids,strs:ss,srv:d,ts:Date.now()}).catch(function(){});};
+    return idsP.then(function(r){
+      save(pre.i,pre.s,r.date);
+      var n=Math.ceil(r.res.length/S.limit),ids=pre.i.slice(),ss=pre.s.slice(),seq=Promise.resolve();
+      for(var i=1;i<n;i++)(function(i){seq=seq.then(function(){return page(i).then(function(x){ids=ids.concat(x.i);ss=ss.concat(x.s);});});})(i);
+      return seq.then(function(){save(ids,ss,r.date);st('ok full '+ss.length+' '+sec());return {ids:ids,strs:ss};});
+    });
+  }
   for(var i=0;i<4;i++)page(i);
   idsP.then(function(r){var n=Math.ceil(r.res.length/S.limit);for(var i=4;i<n;i++)page(i);});
   return idsP.then(function(r){
@@ -66,9 +76,29 @@ function fromServer(){
     return Promise.all(ps).then(function(all){
       var ss=[].concat.apply([],all.map(function(x){return x.s;})),ids=[].concat.apply([],all.map(function(x){return x.i;}));
       var out={ids:ids,strs:ss};
-      setTimeout(function(){idbSet(KEY,{v:2,ids:ids,strs:ss,srv:r.date,ts:Date.now()}).catch(function(){});},4000);
+      setTimeout(function(){idbSet(KEY,{v:3,ids:ids,strs:ss,srv:r.date,ts:Date.now()}).catch(function(){});},4000);
       st('ok full '+ss.length+' '+sec());return out;
     });
+  });
+}
+// ---- no saved copy: give the POS a small first batch now, the rest of its page in the background
+var FIRST=300;
+function coldFirst(lim){
+  return rpc('pos.session','get_pos_ui_product_product_by_params',[S.sid,{offset:0,limit:FIRST}]).then(function(r){
+    var first=r.res;
+    var restP=rpc('pos.session','get_pos_ui_product_product_by_params',[S.sid,{offset:FIRST,limit:lim-FIRST}]);
+    var tries=0;
+    restP.then(function(r2){
+      var pre={s:strs(first).concat(strs(r2.res)),i:first.concat(r2.res).map(function(p){return p.id;})};
+      (function apply(){
+        var pos=findPos();
+        if(pos&&pos.db&&pos.db.product_by_id&&first.length&&pos.db.product_by_id[first[0].id]&&S.done){
+          try{pos._loadProductProduct(r2.res);var w=findPW();if(w)w.render();}catch(e){}
+          S.all=fromServer(pre);
+        }else if(++tries<600)setTimeout(apply,200);else S.all=fromServer(pre);
+      })();
+    }).catch(function(){});
+    return strs(first);
   });
 }
 // ---- next opens: saved copy at once, changes merged behind it
@@ -86,7 +116,7 @@ function merge(c){
     var fin=function(extra){
       if(extra)for(var j=0;j<extra.length;j++){var id2=extra[j].id;if(!(id2 in have)){have[id2]=ids.length;ids.push(id2);ss.push(JSON.stringify(extra[j]));added.push(extra[j]);}}
       var oi=[],os=[];for(var k=0;k<ids.length;k++){if(live[ids[k]]){oi.push(ids[k]);os.push(ss[k]);}}
-      idbSet(KEY,{v:2,ids:oi,strs:os,srv:Math.min(r[0].date,r[1].date),ts:Date.now()}).catch(function(){});
+      idbSet(KEY,{v:3,ids:oi,strs:os,srv:Math.min(r[0].date,r[1].date),ts:Date.now()}).catch(function(){});
       if(added.length){try{var pos=findPos();if(pos&&pos._loadProductProduct){pos._loadProductProduct(added);var w=findPW();if(w)w.render();}}catch(e){}}
       st('ok saved '+oi.length+' +'+ch.length+' '+sec());
     };
@@ -117,7 +147,7 @@ XMLHttpRequest.prototype.send=function(b){
     }catch(e){kind=null;}
   if(!kind)return XS.apply(this,arguments);
   var go=function(){
-    if(!S.sid)S.sid=d.params.args[0];
+    if(!S.sid)S.sid=d.params.args[0];if(d.params.kwargs&&!S.kwSet){S.kwSet=1;S.kw=d.params.kwargs;}
     if(kind==='p'){
       var lim=ar.limit,off=ar.offset;
       if(S.sid!==d.params.args[0])return Promise.reject(1);
@@ -125,6 +155,8 @@ XMLHttpRequest.prototype.send=function(b){
         if(c){if(!S.merged){S.merged=1;merge(c);}
           if(!S.qMerged){S.qMerged=1;setTimeout(function(){var q=quantGo();if(q)q.then(function(all){qApply(c,all);}).catch(function(){});},0);}
           return Promise.resolve(c.strs.slice(off,off+lim));}
+        if(!S.all&&!S.coldStarted&&off===0&&lim>FIRST){S.coldStarted=1;return coldFirst(lim);}
+        if(S.coldStarted)return Promise.reject(1);
         if(!S.all)S.all=fromServer();
         return S.pageFn(off/lim).then(function(x2){return x2.s;});
       });
