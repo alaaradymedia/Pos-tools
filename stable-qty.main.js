@@ -8,9 +8,9 @@ if(window.__posxQtyLoader)return;window.__posxQtyLoader=1;
 if(location.pathname.indexOf('/pos')!==0)return;
 var ATTR='data-posx-qty',EVT='posx-qty';
 var on=false,mo=null,env=null,gen=0,memo=Object.create(null);
-function B(n){return n===1?'\u0639\u0644\u0628\u0629':n===2?'\u0639\u0644\u0628\u062A\u064A\u0646':(n>=3&&n<=10)?n+' \u0639\u0644\u0628':n+' \u0639\u0644\u0628\u0629';}
-function S(n){return n===1?'\u0634\u0631\u064A\u0637':n===2?'\u0634\u0631\u064A\u0637\u064A\u0646':(n>=3&&n<=10)?n+' \u0634\u0631\u0627\u0626\u0637':n+' \u0634\u0631\u064A\u0637';}
-function P(n){return n===1?'\u0642\u0631\u0635':n===2?'\u0642\u0631\u0635\u064A\u0646':(n>=3&&n<=10)?n+' \u0627\u0642\u0631\u0627\u0635':n+' \u0642\u0631\u0635';}
+function B(n){return n===1?'\u0639\u0644\u0628\u0629':n===2?'\u0639\u0644\u0628\u062A\u064A\u0646':(n>=3&&n<=10)?n+'\u00A0\u0639\u0644\u0628':n+'\u00A0\u0639\u0644\u0628\u0629';}
+function S(n){return n===1?'\u0634\u0631\u064A\u0637':n===2?'\u0634\u0631\u064A\u0637\u064A\u0646':(n>=3&&n<=10)?n+'\u00A0\u0634\u0631\u0627\u0626\u0637':n+'\u00A0\u0634\u0631\u064A\u0637';}
+function P(n){return n===1?'\u0642\u0631\u0635':n===2?'\u0642\u0631\u0635\u064A\u0646':(n>=3&&n<=10)?n+'\u00A0\u0627\u0642\u0631\u0627\u0635':n+'\u00A0\u0642\u0631\u0635';}
 function findEnv(){
  if(env&&env.pos&&env.pos.db)return env;
  var found=null,root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root;
@@ -57,7 +57,7 @@ function fix(tr){
  var db=e.pos.db,p=db.product_by_id[tr.getAttribute('data-product-id')];if(!p)return;
  var t=textFor(p,db),d=td.querySelector(':scope > div.posx-qs');
  if(t===null){if(d)td.removeChild(d);return;}
- if(!d){d=document.createElement('div');d.className='posx-qs';d.style.cssText='font-size:11px;font-weight:400;color:#8a8f98;margin-top:2px;line-height:1.2;text-align:inherit';td.appendChild(d);}
+ if(!d){d=document.createElement('div');d.className='posx-qs';d.style.cssText='font-size:12px;font-weight:400;color:#8a8f98;margin-top:2px;line-height:1.2;text-align:inherit';td.appendChild(d);}
  if(d.textContent!==t)d.textContent=t;
 }
 function handle(recs){
