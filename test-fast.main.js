@@ -6,6 +6,12 @@
 //  3. In the background it asks what changed since the saved copy, adds those items to the POS and redraws.
 // If anything fails, the original request goes to the server untouched.
 (function(){
+if(window.__posxFastBoot)return;window.__posxFastBoot=1;
+// Nothing runs during page load. Wait until the POS has drawn its own login screen, then start.
+var __rt=0;
+function __ready(){try{if(!document.body||!window.odoo||!odoo.pos_session_id)return false;var t=document.body.innerText||'';return /\u062a\u062d\u062f\u064a\u062f \u0623\u0645\u064a\u0646 \u0627\u0644\u0635\u0646\u062f\u0648\u0642|\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062f\u062e\u0648\u0644/.test(t)||!!document.querySelector('.product-screen');}catch(e){return false;}}
+(function __wait(){if(__ready()){__boot();return;}if(++__rt<2400)setTimeout(__wait,500);})();
+function __boot(){
 if(window.__posxFast)return;window.__posxFast=1;
 var H=document.documentElement,PM='/pos.session/get_pos_ui_product_product_by_params',QM='/pos.session/get_pos_ui_stock_quant_by_params';
 var MARGIN=10*60*1000,MAXAGE=7*864e5,T0=performance.now();
@@ -159,4 +165,5 @@ function chunkInstall(){
 setTimeout(needSid,0);
 setInterval(function(){if(!CH.on)chunkInstall();},700);
 window.__posxFast={status:function(){return H.getAttribute('data-posx-fast-status');}};
+}
 })();
