@@ -87,7 +87,7 @@ var XO=XMLHttpRequest.prototype.open,XS=XMLHttpRequest.prototype.send;
 XMLHttpRequest.prototype.open=function(m,u){try{this.__pxu=(typeof u==='string'&&u.indexOf('/pos.session/get_pos_ui_')>0)?u:null;}catch(e){}return XO.apply(this,arguments);};
 function fake(x,text,u){var dp=Object.defineProperty;[['readyState',4],['status',200],['statusText','OK'],['response',text],['responseText',text],['responseURL',u]].forEach(function(p){dp(x,p[0],{value:p[1],configurable:true});});setTimeout(function(){try{x.dispatchEvent(new Event('readystatechange'));x.dispatchEvent(new Event('load'));x.dispatchEvent(new Event('loadend'));}catch(e){}},0);}
 XMLHttpRequest.prototype.send=function(b){
-  var u=this.__pxu;if(!u||typeof b!=='string'||!on())return XS.apply(this,arguments);
+  var u=this.__pxu;if(!u||typeof b!=='string'||!on()||(S&&S.done))return XS.apply(this,arguments);
   var x=this,a=arguments,d,ar,kind=null;
   try{d=JSON.parse(b);ar=d.params.args[1]||{};
     if(u.indexOf(PM)>0&&ar.offset!=null&&ar.limit&&!ar.domain)kind='p';
@@ -103,7 +103,7 @@ XMLHttpRequest.prototype.send=function(b){
         S.all.catch(function(){});
         return S.pageFn(off/lim).then(function(x){return x.s;});
       });
-      return pr.then(function(sl){fake(x,'{"jsonrpc":"2.0","id":'+d.id+',"result":['+sl.join(',')+']}',u);});
+      return pr.then(function(sl){if(sl.length<lim)S.done=1;fake(x,'{"jsonrpc":"2.0","id":'+d.id+',"result":['+sl.join(',')+']}',u);});
     }
     var set=null,loc=null;
     for(var i=0;i<ar.domain.length;i++){var c=ar.domain[i];if(c[0]==='product_id'&&c[1]==='in')set=c[2];if(c[0]==='location_id'&&c[1]==='=')loc=c[2];}
