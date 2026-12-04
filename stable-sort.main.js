@@ -99,7 +99,9 @@ STY.textContent='.product-list.sh_product_list_main table thead th[data-posx-sc]
 '.product-list.sh_product_list_main table thead th[data-posx-s="asc"]::after{content:"\\25B2";opacity:.95;font-size:.8em}'+
 '.product-list.sh_product_list_main table thead th[data-posx-s="desc"]::after{content:"\\25BC";opacity:.95;font-size:.8em}'+
 '#__posxStock{flex-wrap:wrap!important;max-width:100%!important;min-width:0!important}'+
-'.products-widget-control .rightpane-header::-webkit-scrollbar:horizontal,.products-widget-control .categories-header::-webkit-scrollbar:horizontal,.products-widget-control::-webkit-scrollbar:horizontal,.product-list-container::-webkit-scrollbar:horizontal,.product-list.sh_product_list_main::-webkit-scrollbar:horizontal,.products-widget::-webkit-scrollbar:horizontal{display:none!important;height:0!important;background:transparent!important}';
+'.products-widget-control .rightpane-header::-webkit-scrollbar:horizontal,.products-widget-control .categories-header::-webkit-scrollbar:horizontal,.products-widget-control::-webkit-scrollbar:horizontal,.product-list-container::-webkit-scrollbar:horizontal,.product-list.sh_product_list_main::-webkit-scrollbar:horizontal,.products-widget::-webkit-scrollbar:horizontal{display:none!important;height:0!important;background:transparent!important}'+
+'.product-list.sh_product_list_main table thead th[data-posx-sc]:nth-child(n+3){padding-left:20px!important;padding-right:6px!important;font-size:13px!important;position:relative}'+
+'.product-list.sh_product_list_main table thead th[data-posx-sc]:nth-child(n+3)::after{position:absolute;left:4px;top:50%;transform:translateY(-50%);width:14px;margin:0!important;text-align:center}';
 (document.head||document.documentElement).appendChild(STY);
 document.addEventListener('click',onClick,true);
 setInterval(function(){if(!on()){if(ST.col){ST.col=null;render();}mark();return;}if(!P)install();watch();mark();},700);
