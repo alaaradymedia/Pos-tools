@@ -114,7 +114,7 @@ XMLHttpRequest.prototype.send=function(b){
   var x=this,a=arguments,d,ar,kind=null;
   try{d=JSON.parse(b);ar=d.params.args[1]||{};
     if(u.indexOf(PM)>0&&ar.offset!=null&&ar.limit&&!ar.domain)kind='p';
-    else if(u.indexOf(QM)>0&&ar.domain&&ar.domain.length)kind='q';}catch(e){kind=null;}
+    }catch(e){kind=null;}
   if(!kind)return XS.apply(this,arguments);
   var go=function(){
     if(!S.sid)S.sid=d.params.args[0];
