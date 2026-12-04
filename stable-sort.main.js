@@ -1,12 +1,12 @@
-// Column sorting in the item list. Default (no header clicked) = name, A to Z, letter by letter over the whole name (v2.9.0). Switch: data-posx-sort ("off" = the original alphabetical list, nothing changed).
-// Click a header (name / code / quantity / price): first click ascending, second descending.
+// Column sorting in the item list. Default (no header clicked) = name, A to Z, letter by letter over the whole name (v2.9.1). Switch: data-posx-sort ("off" = the original alphabetical list, nothing changed).
+// Click a header (name / quantity / price; the code header does not sort): first click ascending, second descending.
 // Sorts the WHOLE result (all pages), also with the filters الكل / أصناف فيها رصيد / أصناف بدون رصيد.
 (function(){
 if(window.__posxSort&&window.__posxSort.stop){try{window.__posxSort.stop();}catch(e){}}
 var H=document.documentElement,ST={col:null,dir:1},P=null,D=null,MO=null,STY=null,COL=null,RA=null;
 try{COL=new Intl.Collator('en',{numeric:true});}catch(e){}
 function on(){return H.getAttribute('data-posx-sort')!=='off';}
-var MAP={1:'n',2:'c',3:'q',4:'p'};
+var MAP={1:'n',3:'q',4:'p'};// the code column (2) is not sortable
 var AR={'\u0623':'\u0627','\u0625':'\u0627','\u0622':'\u0627','\u0671':'\u0627','\u0649':'\u064A','\u0629':'\u0647'};
 function cmpS(a,b){return COL?COL.compare(a,b):(a<b?-1:a>b?1:0);}
 // Name key: lower case, Arabic letter forms unified (alef, ya, ta marbuta), diacritics and tatweel dropped, spaces collapsed.
@@ -16,7 +16,8 @@ function nkey(p){
   var raw=nameOf(p),c=NK[p.id];
   if(c&&c[0]===raw)return c[1];
   var k=raw.toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[\u0623\u0625\u0622\u0671\u0649\u0629]/g,function(ch){return AR[ch];}).replace(/\s+/g,' ').replace(/^\s+|\s+$/g,'');
-  if(!/^[0-9A-Za-z\u00C0-\u024F\u0600-\u06FF]/.test(k))k='\uFFFF'+k;// names that start with a symbol or punctuation go last
+  // group order: 1 = starts with an English letter, 2 = starts with an Arabic letter, last = starts with a digit, symbol or anything else
+  k=/^[A-Za-z\u00C0-\u024F]/.test(k)?'1'+k:/^[\u0621-\u064A\u066E-\u06FF]/.test(k)?'2'+k:'\uFFFF'+k;
   NK[p.id]=[raw,k];return k;
 }
 function cmpN(a,b){return a<b?-1:a>b?1:0;}
