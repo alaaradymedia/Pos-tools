@@ -1,5 +1,5 @@
 {
- "version": "2.12.10",
+ "version": "2.12.11",
  "files": [
   "img.main.js",
   "search.main.js",
@@ -19,7 +19,6 @@
   "sort.main.js",
   "qty.main.js",
   "ldisc.main.js",
-  "lguard.main.js",
-  "page.main.js"
+  "lguard.main.js"
  ]
 }
