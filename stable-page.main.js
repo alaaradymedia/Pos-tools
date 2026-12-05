@@ -1,22 +1,18 @@
 (function(){
-// Page size: how many products the screen loads and draws at once (50 by default, 100 on request).
-// One small chip next to the stock filter flips it; the choice is remembered in this browser.
+// Page size: how many products the screen loads and draws at once (50 when on, 100 when off).
+// No UI on the POS screen. The switch lives in the extension popup; the choice is remembered here.
 // Only the in-memory page size changes. Nothing is written to Odoo, nothing is sent anywhere.
 if(window.__posxPageLoader)return;window.__posxPageLoader=1;
 if(location.pathname.indexOf('/pos')!==0)return;
 var ATTR='data-posx-page',EVT='posx-page';
 var KEY='posx-page-size',DEF=50,SIZES=[50,100];
-var S={on:false,want:DEF,db:null,mo:null,ui:null,btn:null};
-var CSS='cursor:pointer;border:1px solid #b0bec5;border-radius:14px;padding:6px 10px;font:inherit;line-height:1.2;white-space:nowrap;background:#fff;color:#37474f';
-function L(){try{console.log.apply(console,['[POS page]'].concat([].slice.call(arguments)));}catch(e){}}
+var S={on:false,want:DEF,db:null,mo:null};
 function readSize(){
- try{var a=document.documentElement.getAttribute('data-posx-page');if(a==='off')return 100;if(a==='on')return 50;}catch(e){}
+ try{var a=document.documentElement.getAttribute(ATTR);if(a==='off')return 100;if(a==='on')return 50;}catch(e){}
  try{var t=document.documentElement.getAttribute('data-posx-page-size');var tv=parseInt(t,10);if(SIZES.indexOf(tv)>=0)return tv;}catch(e){}
  try{var v=parseInt(localStorage.getItem(KEY),10);return SIZES.indexOf(v)>=0?v:DEF;}catch(e){return DEF;}
 }
 function saveSize(v){try{localStorage.setItem(KEY,String(v));}catch(e){}}
-
-// ---- find the POS database (same walk the other tools use) ----------------
 function findDb(){
  try{
   if(S.db&&S.db.product_by_id&&S.db.product_by_category_id)return S.db;
@@ -48,7 +44,6 @@ function findPw(){
   return found;
  }catch(e){return null;}
 }
-// Set the size. Returns true when it actually changed the live value.
 function apply(){
  var db=findDb();
  if(!db)return false;
@@ -61,28 +56,16 @@ function redraw(){
  try{var c=findPw();if(c&&c.render){c.render();return true;}}catch(e){}
  return false;
 }
-
-// ---- the chip -------------------------------------------------------------
-function label(){return '';}
-function paint(){}
-function build(){return null;}
-function ensure(){}
-function setSize(v){
- if(SIZES.indexOf(v)<0)v=DEF;
- S.want=v;saveSize(v);apply();redraw();
-}
 function tick(){
  if(!S.on)return;
  var db=S.db;
  if(!db||!db.product_by_id||!db.product_by_category_id)db=findDb();
  if(db&&db.limit!==S.want)db.limit=S.want;
 }
-
-// ---- on / off -------------------------------------------------------------
 function start(){
  if(S.on)return;S.on=true;
  S.want=readSize();
- apply();ensure();
+ apply();
  try{
   if(!S.mo&&window.MutationObserver){
    var go=function(){if(!document.body)return setTimeout(go,300);S.mo=new MutationObserver(tick);S.mo.observe(document.body,{childList:true,subtree:true});tick();};
@@ -93,15 +76,12 @@ function start(){
 function stop(){
  S.on=false;
  if(S.mo){try{S.mo.disconnect();}catch(e){}S.mo=null;}
- try{var p=document.querySelectorAll('#__posxPage');for(var i=0;i<p.length;i++)if(p[i].parentNode)p[i].parentNode.removeChild(p[i]);}catch(e){}
- S.ui=null;S.btn=null;
  var db=S.db;if(db&&db.limit!==100){try{db.limit=100;}catch(e){}}
 }
-function fromSetting(){
+window.addEventListener('posx-page-size',function(){
  var v=readSize();
  if(v!==S.want){S.want=v;saveSize(v);apply();redraw();}
-}
-window.addEventListener('posx-page-size',fromSetting);
+});
 function sync(v){
  var nv=(v==='off')?100:50;
  S.want=nv;saveSize(nv);
@@ -109,5 +89,4 @@ function sync(v){
 }
 window.addEventListener(EVT,function(e){sync(e&&e.detail);});
 sync(document.documentElement.getAttribute(ATTR)||'on');
-window.__posxPage={set:setSize,size:function(){return S.want;},apply:apply,state:S};
 })();
