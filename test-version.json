@@ -19,6 +19,8 @@
   "sort.main.js",
   "qty.main.js",
   "ldisc.main.js",
+  "lguard.main.js",
+  "page.main.js",
   "autoupd.main.js"
  ]
 }
