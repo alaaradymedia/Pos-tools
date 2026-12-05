@@ -9,7 +9,10 @@ var KEY='posx-page-size',DEF=50,SIZES=[50,100];
 var S={on:false,want:DEF,db:null,mo:null,ui:null,btn:null};
 var CSS='cursor:pointer;border:1px solid #b0bec5;border-radius:14px;padding:6px 10px;font:inherit;line-height:1.2;white-space:nowrap;background:#fff;color:#37474f';
 function L(){try{console.log.apply(console,['[POS page]'].concat([].slice.call(arguments)));}catch(e){}}
-function readSize(){try{var v=parseInt(localStorage.getItem(KEY),10);return SIZES.indexOf(v)>=0?v:DEF;}catch(e){return DEF;}}
+function readSize(){
+ try{var a=document.documentElement.getAttribute('data-posx-page-size');var av=parseInt(a,10);if(SIZES.indexOf(av)>=0)return av;}catch(e){}
+ try{var v=parseInt(localStorage.getItem(KEY),10);return SIZES.indexOf(v)>=0?v:DEF;}catch(e){return DEF;}
+}
 function saveSize(v){try{localStorage.setItem(KEY,String(v));}catch(e){}}
 
 // ---- find the POS database (same walk the other tools use) ----------------
@@ -59,43 +62,19 @@ function redraw(){
 }
 
 // ---- the chip -------------------------------------------------------------
-function label(){return S.want===50?'50 \u0635\u0646\u0641':'100 \u0635\u0646\u0641';}
-function paint(){try{if(!S.btn)return;var t=label();if(S.btn.textContent!==t)S.btn.textContent=t;}catch(e){}}
-function build(){
- var d=document.createElement('div');
- d.id='__posxPage';
- d.setAttribute('dir','rtl');
- d.style.cssText='display:flex;flex:0 0 auto;gap:5px;align-items:center;margin:3px 10px 5px;justify-self:end;font:600 11.5px/1 Tahoma,Arial,sans-serif;box-sizing:border-box;position:relative;z-index:3';
- var b=document.createElement('button');
- b.type='button';b.setAttribute('data-p','1');b.style.cssText=CSS;
- b.title='\u0639\u062F\u062F \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u0641\u064A \u0627\u0644\u0635\u0641\u062D\u0629 \u2014 \u0627\u0636\u063A\u0637 \u0644\u0644\u062A\u0628\u062F\u064A\u0644';
- b.textContent=label();
- b.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();setSize(S.want===50?100:50);});
- d.appendChild(b);S.btn=b;
- return d;
-}
-function ensure(){
- try{
-  if(S.ui&&S.ui.isConnected){var p=document.querySelectorAll('#__posxPage');if(p.length>1){for(var i=1;i<p.length;i++)if(p[i].parentNode)p[i].parentNode.removeChild(p[i]);}return;}
-  var host=document.querySelector('.products-widget-control');
-  if(!host)return;
-  if(!S.ui)S.ui=document.getElementById('__posxPage')||build();
-  var dup=document.querySelectorAll('#__posxPage');
-  for(var j=1;j<dup.length;j++)if(dup[j].parentNode)dup[j].parentNode.removeChild(dup[j]);
-  host.appendChild(S.ui);
-  paint();
- }catch(e){}
-}
+function label(){return '';}
+function paint(){}
+function build(){return null;}
+function ensure(){}
 function setSize(v){
  if(SIZES.indexOf(v)<0)v=DEF;
- S.want=v;saveSize(v);apply();paint();ensure();redraw();
+ S.want=v;saveSize(v);apply();redraw();
 }
 function tick(){
  if(!S.on)return;
  var db=S.db;
  if(!db||!db.product_by_id||!db.product_by_category_id)db=findDb();
  if(db&&db.limit!==S.want)db.limit=S.want;
- if(!S.ui||!S.ui.isConnected)ensure();
 }
 
 // ---- on / off -------------------------------------------------------------
@@ -117,6 +96,11 @@ function stop(){
  S.ui=null;S.btn=null;
  var db=S.db;if(db&&db.limit!==100){try{db.limit=100;}catch(e){}}
 }
+function fromSetting(){
+ var v=readSize();
+ if(v!==S.want){S.want=v;saveSize(v);apply();redraw();}
+}
+window.addEventListener('posx-page-size',fromSetting);
 function sync(v){if(v==='off')stop();else start();}
 window.addEventListener(EVT,function(e){sync(e&&e.detail);});
 sync(document.documentElement.getAttribute(ATTR)||'on');
