@@ -12,6 +12,14 @@ function findStore(){
   }catch(e){return null;}
 }
 function modalOpen(){try{return !!(document.querySelector('.modal.show,.o_dialog,dialog[open],.o_dialog_container .modal,.popup'));}catch(e){return true;}}
+function orderAny(pos){
+  try{
+    if(pos.get_order&&pos.get_order())return 'cur';
+    var list=pos.get_order_list&&pos.get_order_list();
+    if(list&&list.length)return 'list';
+    return '';
+  }catch(e){return 'err';}
+}
 function cartBusy(pos){
   try{
     var cur=pos.get_order&&pos.get_order();
@@ -32,6 +40,7 @@ function decide(ver,pos){
   if(Date.now()-T0>60000){done=true;say('stop old');return Promise.resolve('old');}
   if(!pos)return Promise.resolve('nostore');
   if(modalOpen()){say('blocked modal');return Promise.resolve('modal');}
+  var ob=orderAny(pos);if(ob){say('blocked order '+ob);return Promise.resolve('order');}
   var cb=cartBusy(pos);if(cb){say('blocked cart '+cb);return Promise.resolve('cart');}
   return queueBusy(pos).then(function(q){
     if(q){say('blocked queue '+q);return q==='q'?'queue':'queueerr';}
