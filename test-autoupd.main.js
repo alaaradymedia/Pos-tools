@@ -1,19 +1,17 @@
 (function(){
 if(window.__posxAutoupd)return;window.__posxAutoupd=1;
 if(location.pathname.indexOf('/pos')!==0)return;
-var T0=Date.now(),LOG=[];
+var T0=Date.now(),LOG=[],tries=0,started=false,done=false;
 function say(m){try{LOG.push(Date.now()-T0+':'+m);console.log('[POS autoupd]',m);}catch(e){}}
 window.__posxAutoupdLog=LOG;
 function findStore(){
   try{
     var root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root,found=null;
-    function walk(n,d){if(!n||found||d>14)return;var c=n.component;if(c&&c.env&&c.env.pos)found=c.env.pos;if(n.children)for(var i=0;i<n.children.length&&!found;i++)walk(n.children[i],d+1);}
-    walk(root,0);return found;
+    function walk(n,d){if(!n||found||d>14)return;var c=n.component;if(c&&c.env&&c.env.pos&&c.env.pos.get_order){found=c.env;return;}var ch=n.children||{};for(var k in ch)walk(ch[k],d+1);}
+    walk(root,0);return found&&found.pos?found.pos:null;
   }catch(e){return null;}
 }
-function modalOpen(){
-  try{return !!(document.querySelector('.modal.show,.o_dialog,dialog[open],.o_dialog_container .modal,.popup'));}catch(e){return true;}
-}
+function modalOpen(){try{return !!(document.querySelector('.modal.show,.o_dialog,dialog[open],.o_dialog_container .modal,.popup'));}catch(e){return true;}}
 function cartBusy(pos){
   try{
     var cur=pos.get_order&&pos.get_order();
@@ -29,29 +27,37 @@ function queueBusy(pos){
     return Promise.resolve(pos.db.get_orders()).then(function(o){return (o&&o.length)?'q':'';}).catch(function(){return 'qerr';});
   }catch(e){return Promise.resolve('qerr');}
 }
-function decide(pos,ver){
-  if(Date.now()-T0>60000)return Promise.resolve('old');
+function decide(ver,pos){
+  if(done)return Promise.resolve('done');
+  if(Date.now()-T0>60000){done=true;say('stop old');return Promise.resolve('old');}
   if(!pos)return Promise.resolve('nostore');
-  if(modalOpen())return Promise.resolve('modal');
-  var cb=cartBusy(pos);if(cb)return Promise.resolve('cart');
+  if(modalOpen()){say('blocked modal');return Promise.resolve('modal');}
+  var cb=cartBusy(pos);if(cb){say('blocked cart '+cb);return Promise.resolve('cart');}
   return queueBusy(pos).then(function(q){
-    if(q)return q==='q'?'queue':'queueerr';
+    if(q){say('blocked queue '+q);return q==='q'?'queue':'queueerr';}
     var key='posx_autoupd_'+ver;
-    try{if(sessionStorage.getItem(key)==='1')return 'done';sessionStorage.setItem(key,'1');}catch(e){}
-    say('reload for '+ver);
+    try{if(sessionStorage.getItem(key)==='1'){done=true;return 'done';}sessionStorage.setItem(key,'1');}catch(e){}
+    done=true;say('reload for '+ver);
     try{location.reload();}catch(e){}
     return 'reload';
   });
 }
-function check(ver,pos){return decide(pos||findStore(),ver).then(function(r){say('verdict '+r);return r;});}
-window.__posxAutoupdCheck=check;
+function attempt(ver,pos){
+  return decide(ver,pos).then(function(r){
+    if(r==='nostore'&&!done&&tries<25){tries++;setTimeout(function(){attempt(ver);},2000);}
+    else if(r!=='nostore'){say('verdict '+r);}
+    return r;
+  });
+}
+function start(ver){
+  if(started||done)return;started=true;
+  attempt(ver,findStore());
+}
+window.__posxAutoupdCheck=function(ver,pos){return decide(ver,pos);};
 window.__posxAutoupdStore=findStore;
-var fired=false;
 function go(){
-  if(fired)return;
   var v=document.documentElement.getAttribute('data-posx-ver-next');
-  if(!v)return;
-  fired=true;check(v);
+  if(v)start(v);
 }
 function watch(){
   go();
