@@ -7,7 +7,7 @@ window.__posxAutoupdLog=LOG;
 function findStore(){
   try{
     var root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root,found=null;
-    function walk(n,d){if(!n||found||d>14)return;var c=n.component;if(c&&c.env&&c.env.pos&&c.env.pos.get_order){found=c.env;return;}var ch=n.children||{};for(var k in ch)walk(ch[k],d+1);}
+    function walk(n,d){if(!n||found||d>30)return;var c=n.component||n;if(c&&c.env&&c.env.pos&&c.env.pos.get_order){found=c.env;return;}var ch=(n.__owl__&&n.__owl__.children)||n.children||{};for(var k in ch)walk(ch[k],d+1);}
     walk(root,0);return found&&found.pos?found.pos:null;
   }catch(e){return null;}
 }
@@ -45,6 +45,7 @@ function decide(ver,pos){
 function attempt(ver,pos){
   return decide(ver,pos).then(function(r){
     if(r==='nostore'&&!done&&tries<25){tries++;setTimeout(function(){attempt(ver);},2000);}
+    else if(r==='nostore'){say('gave up nostore');}
     else if(r!=='nostore'){say('verdict '+r);}
     return r;
   });
