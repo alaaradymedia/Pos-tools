@@ -1,6 +1,24 @@
 {
- "version": "2.12.26",
+ "version": "2.14.0",
  "files": [
+  "img.main.js",
+  "search.main.js",
+  "rec.main.js",
+  "refresh.main.js",
+  "wh.main.js",
+  "lv.main.js",
+  "po.main.js",
+  "unit.main.js",
+  "pin.main.js",
+  "shift.main.js",
+  "print.main.js",
+  "refund.main.js",
+  "hist.main.js",
+  "xdisc.main.js",
+  "fast.main.js",
+  "sort.main.js",
+  "qty.main.js",
+  "ldisc.main.js",
   "autoupd.main.js"
  ]
 }
