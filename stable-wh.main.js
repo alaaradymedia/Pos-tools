@@ -187,9 +187,10 @@ function strongDir(s){
  return 'ltr';
 }
 function decorate(row){
+ var ci=row.__posxIc;if(ci&&ci.parentNode&&row.contains(ci))return;
  var host=nameHost(row);if(!host)return;
  var ex=host.querySelector('.posx-wh');
- if(ex)return;
+ if(ex){row.__posxIc=ex;return;}
  var pid=pidOf(row),tid=tmplOf(pid);if(!tid)return;
  var ic=document.createElement('span');ic.className='posx-wh';ic.textContent='!';ic.setAttribute('aria-hidden','true');ic.setAttribute('style',ICON_CSS);
  ic.addEventListener('mouseenter',function(){ic.style.opacity='1';show(ic,tid);});
@@ -198,6 +199,7 @@ function decorate(row){
  var txt=(host.textContent||'').trim();
  // Always before the item name (his standing rule), whatever the name's language or direction.
  host.insertBefore(ic,host.firstChild);
+ row.__posxIc=ic;
 }
 function scan(){
  W.mt=null;W.ls=performance.now();if(!W.on)return;
@@ -219,7 +221,7 @@ function start(){
   var ob=function(){if(!document.body)return setTimeout(ob,300);W.mo=new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var m=ms[i];if(m.target&&m.target.id==='__posxWhTip')continue;if(m.target&&m.target.classList&&m.target.classList.contains('posx-wh'))continue;fastW();return;}});W.mo.observe(document.body,{childList:true,subtree:true});sched();};
   ob();
  }catch(e){}
- if(!W.timer)W.timer=setInterval(function(){if(W.on)sched();},2000);
+
 }
 function stop(){
  W.on=false;
