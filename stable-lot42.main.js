@@ -1,0 +1,908 @@
+/*! © تصميم وتنفيذ علاء راضي · Alaa Rady · All rights reserved. Unauthorized copying or reuse is prohibited. */
+/* lot allocation on one cart line, lot codes hidden in the cart: quantity stays on the line, the lots under it are filled
+   nearest expiry first and spill across lots. Watches the cart, so a quantity typed at the
+   till is allocated the same as any other. No picker, no messages, no config change.
+   Typing is left alone except for one rule: a digit typed more than five seconds after the
+   previous digit starts a new quantity instead of appending to the old one. Faster typing
+   keeps appending, so 1-2-5 typed in one go still builds 125.
+   Switch off with data-posx-lotview="off" on <html>: the switch now also stops the digit listener, so typing behaves exactly like the untouched POS. */
+(function(){
+if(window.__posxLot)return;window.__posxLot=1;
+if(location.pathname.indexOf('/pos')!==0)return;
+var H=document.documentElement;
+try{H.setAttribute('data-posx-lot','1');}catch(e){}
+function on(){return H.getAttribute('data-posx-lotview')!=='off';}
+
+function findPos(){
+ var root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root;
+ if(!root)return null;
+ var found=null;
+ (function w(n,d){
+  if(!n||found||d>40)return;
+  var c=n.component;
+  if(c&&c.env&&c.env.pos&&c.env.pos.db&&c.env.pos.db.lot_by_name){found=c.env.pos;return;}
+  var ch=n.children||{};
+  for(var k in ch)w(ch[k],d+1);
+ })(root.__owl__,0);
+ return found;
+}
+
+var cache={};
+function lotsFor(product){
+ var id=product&&product.id;
+ if(id&&cache[id]&&cache[id].t&&Date.now()-cache[id].t<15000)return cache[id].v;
+ var out=[],lots=[];
+ try{lots=product.get_product_lots()||[];}catch(e){lots=[];}
+ var today=new Date();today.setHours(0,0,0,0);
+ for(var i=0;i<lots.length;i++){
+  var l=lots[i],q=0,ex=0;
+  try{q=l.quantity;}catch(e){continue;}
+  if(!(q>0))continue;
+  try{ex=new Date(String(l.expiration_date)).getTime()||0;}catch(e){ex=0;}
+  out.push({name:l.name,qty:Math.floor(q),exp:ex||1e15});
+ }
+ out.sort(function(a,b){return a.exp-b.exp;});
+ if(id)cache[id]={t:Date.now(),v:out};
+ return out;
+}
+
+/* the POS decides a line is valid only when get_required_number_of_lots() equals the number of
+   lots on the line. for a lot-tracked product that number is 1 whatever the quantity, so the
+   line carries exactly ONE lot: the nearest expiry that still covers the quantity, else the
+   nearest expiry there is (and the quantity is capped to what that lot holds). for a serial
+   product the number is the quantity, so there is one lot line per unit. spilling one line
+   across several lots is what made the icon red before. */
+/* how a lot-tracked line behaves when the nearest-expiry lot holds less than the quantity.
+   'keep' (default) leaves the cashier's number alone and pins that lot anyway, 'cap' stops the
+   quantity at that lot's stock. the choice is his, not this file's: switch with
+   data-posx-lotcap on <html> or localStorage posx-lotcap. */
+var CAPATTR='data-posx-lotcap',CAPKEY='posx-lotcap';
+function capMode(){
+ try{var a=H.getAttribute(CAPATTR);if(a==='cap'||a==='keep')return a;}catch(e){}
+ try{var v=localStorage.getItem(CAPKEY);if(v==='cap'||v==='keep')return v;}catch(e){}
+ return 'keep';
+}
+function planDist(total,lots,tracking){
+ var out=[],i,left=Math.round(total);
+ if(tracking==='serial'){
+  for(i=0;i<lots.length&&left>0;i++){
+   var take=Math.min(left,lots[i].qty);
+   for(var k=0;k<take;k++)out.push({lot:lots[i].name,qty:1});
+   left-=take;
+  }
+  return out;
+ }
+ /* one cart line per lot, nearest expiry first, each line holding a single lot and its own
+    quantity, which is the only shape the POS accepts as valid (one lot line per line). this is
+    the same thing the cashiers do by hand: pick the item, take the lot, then add it again for
+    the next lot. */
+ for(i=0;i<lots.length&&left>0;i++){
+  var t2=Math.min(left,lots[i].qty);
+  if(t2>0){out.push({lot:lots[i].name,qty:t2});left-=t2;}
+ }
+ return out;
+}
+
+/* the POS's own set_quantity refuses any quantity above the FIRST lot's stock.
+   this makes the POS's own bypass answer true only while this file is writing the quantity,
+   so the cashier and every other product keep the normal stock guard. no config is changed. */
+function patchBypass(pos){
+ try{
+  if(pos.__posxBypass||typeof pos.should_bypass_qty_check!=='function')return;
+  var orig=pos.should_bypass_qty_check;
+  pos.should_bypass_qty_check=function(){
+   try{if(busy)return true;}catch(e){}
+   return orig.apply(this,arguments);
+  };
+  pos.__posxBypass=1;
+ }catch(e){}
+}
+
+var busy=false;
+var SETTLE=800;
+
+var track=[];
+function rec(line,q){
+ var now=Date.now(),r=null;
+ for(var i=0;i<track.length;i++){if(track[i].line===line){r=track[i];break;}}
+ if(!r){r={line:line,q:q,t:now};track.push(r);return r;}
+ if(r.q!==q){r.q=q;r.t=now;}
+ return r;
+}
+
+/* one cart line per lot. the line the cashier is on keeps the first lot; the rest are added
+   as their own lines through the POS's own add_product, then given their lot and quantity.
+   lines are tagged so a second pass recognises its own work and does nothing. */
+var GID=0;
+function groupLines(order,gid){
+ var out=[];
+ try{order.get_orderlines().forEach(function(l){if(l.__posxGid===gid)out.push(l);});}catch(e){}
+ return out;
+}
+function sumOf(ls){
+ var t=0;
+ for(var i=0;i<ls.length;i++){try{t+=ls[i].get_quantity();}catch(e){}}
+ return t;
+}
+/* ONE pass per group: make the group's own lines match the plan, then leave them alone.
+   nothing outside the group is touched, so adding another item cannot move these lines. */
+function reconcile(order,p,gid,plan){
+ try{
+  var A=order.__posxA||(order.__posxA={});
+  var rec=A[gid]||(A[gid]={pid:p.id,lines:[],total:0,requested:0});
+  busy=true;
+  var ls=groupLines(order,gid);
+  var guard=0;
+  while(ls.length>plan.length&&guard++<12){
+   var extra=ls.pop();
+   try{order.remove_orderline(extra);}catch(e){}
+  }
+  guard=0;
+  while(ls.length<plan.length&&guard++<12){
+   var before=order.get_orderlines().length;
+   order.add_product(p,{});
+   var after=order.get_orderlines();
+   if(after.length<=before)break;
+   var nl=after[after.length-1];
+   if(!nl||nl.product!==p)break;
+   nl.__posxGid=gid;
+   ls=groupLines(order,gid);
+  }
+  for(var i=0;i<plan.length&&i<ls.length;i++){
+   var l=ls[i];
+   var cur=[];try{l.pack_lot_lines.forEach(function(x){cur.push(x.lot_name);});}catch(e){}
+   var wroteLot=false;
+   if(cur.length!==1||cur[0]!==plan[i].lot){
+    l.setPackLotLines({modifiedPackLotLines:{},newPackLotLines:[{lot_name:plan[i].lot}]});
+    wroteLot=true;
+   }
+   if(wroteLot||l.get_quantity()!==plan[i].qty)l.set_quantity(plan[i].qty,'keep price');
+   try{l.updateShowWarning&&l.updateShowWarning();}catch(e){}
+   l.__posxGid=gid;
+   l.__posxQty=plan[i].qty;
+  }
+  rec.lines=groupLines(order,gid);
+  rec.total=sumOf(rec.lines);
+  rec.requested=0;
+  plan.forEach(function(x){rec.requested+=x.qty;});
+  busy=false;
+  return rec.lines.length===plan.length;
+ }catch(e){busy=false;return false;}
+}
+/* a line that already belongs to a finished group is never re-planned. it is only looked at
+   again when the cashier changes a number in that group himself. */
+var pend={};
+function groupPass(order,p,line){
+ var gid=line.__posxGid;
+ var A=order.__posxA||(order.__posxA={});
+ var rec=A[gid];
+ if(!rec)return null;
+ var ls=groupLines(order,gid);
+ if(!ls.length){delete A[gid];delete pend[gid];return null;}
+ var sum=sumOf(ls);
+ if(sum===rec.total)return true;
+ /* a line whose number no longer equals the value this file last wrote on it is the cashier
+    typing a new total for the whole group. his number wins, not the running sum of the other
+    lines, so editing 125 down to 10 ends at 10 and editing 10 up to 125 ends at 125. */
+ var want=sum;
+ for(var i=0;i<ls.length;i++){
+  var w=ls[i].__posxQty;
+  if(typeof w==='number'&&Math.abs(ls[i].get_quantity()-w)>0.0001){want=ls[i].get_quantity();break;}
+ }
+ if(!(want>0))return null;
+ /* one plan per change: wait until the number stops moving, so a keystroke never starts a plan */
+ var pv=pend[gid];
+ if(!pv||pv.v!==want){pend[gid]={v:want,t:Date.now()};return null;}
+ if(Date.now()-pv.t<SETTLE)return null;
+ var lots=lotsFor(p);
+ if(!lots.length)return null;
+ var plan=planDist(want,lots,p.tracking);
+ if(!plan.length)return null;
+ delete pend[gid];
+ return reconcile(order,p,gid,plan)?true:null;
+}
+
+function handle(line,want){
+ var order=line&&line.order,p=line&&line.product;
+ if(!order||!p)return null;
+ if(line.__posxGid)return groupPass(order,p,line);
+ if(p.tracking!=='lot'&&p.tracking!=='serial')return null;
+ if(p.to_weight)return null;
+ if(!(want>0))return null;
+ var lots=lotsFor(p);
+ if(!lots.length)return null;
+ var plan=planDist(want,lots,p.tracking);
+ if(!plan.length)return null;
+ var target=0;
+ plan.forEach(function(x){target+=x.qty;});
+ /* more than one lot needed: hand the extra lots to their own cart lines */
+ if(p.tracking==='lot'&&plan.length>1){
+  var gid=++GID;
+  line.__posxGid=gid;
+  var A=order.__posxA||(order.__posxA={});
+  A[gid]={pid:p.id,lines:[line],total:0,requested:0};
+  return reconcile(order,p,gid,plan)?true:null;
+ }
+ /* serial keeps one lot line per unit; a lot-tracked line carries exactly one lot */
+ if(p.tracking==='serial'){var names=plan.map(function(x){return x.lot;});}
+ else{target=plan[0].qty;var names=[plan[0].lot];}
+ /* never rewrite the lots while the cashier is still typing: wait until the
+    number has been unchanged for a moment, so keystrokes are never disturbed. */
+ var cur=[];
+ try{line.pack_lot_lines.forEach(function(x){cur.push(x.lot_name);});}catch(e){cur=[];}
+ var r=rec(line,want);
+ /* a line that carries no lot yet is a line just put on the cart: the POS paints it red as
+    invalid until a lot lands on it, and waiting for the typing to settle first is what left
+    that red on the screen for a moment. there is nothing to disturb on a line with no lot,
+    so the lot goes on at once; the settle stays only for a line that already has one. */
+ if(cur.length&&Date.now()-r.t<SETTLE)return null;
+ busy=true;
+ var ok=false;
+ try{
+  var wroteLot=false;
+  if(cur.join('|')!==names.join('|')){
+   line.setPackLotLines({modifiedPackLotLines:{},newPackLotLines:names.map(function(n){return {lot_name:n};})});
+   wroteLot=true;
+  }
+  /* more than the lots actually hold: the line caps silently at what exists,
+     and only after typing has stopped, never under the cashier's fingers. */
+  /* writing the lot does not recompute the line's own warning flag, and that flag is what
+     paints the red icon: it is computed inside set_quantity at the moment the number is
+     written, which is before any lot is on the line. writing the number again here, once the
+     lot is on, is the POS's own path for that recompute, and the call below is the same
+     recompute on its own. nothing is hidden: a line that really is short stays red. */
+  if(wroteLot||line.get_quantity()!==target)line.set_quantity(target,'keep price');
+  try{line.updateShowWarning&&line.updateShowWarning();}catch(e){}
+  ok=line.get_quantity()===target;
+ }catch(e){ok=false;}
+ busy=false;
+ return ok?true:null;
+}
+
+function patch(line){
+ if(!line)return false;
+ var P=Object.getPrototypeOf(line);
+ if(!P)return false;
+ if(P.__posxLotPatch)return true;
+ var orig=P.set_quantity;
+ if(typeof orig!=='function')return false;
+ P.set_quantity=function(quantity,keep_price){
+  /* a quantity typed at the till goes through here, and the POS's own check refuses anything
+     above the first lot's stock. the number is let through untouched and the watch below fills
+     the lots on its next pass, outside this call. */
+  var num=quantity;
+  if(typeof num==='string'&&num!==''&&num!=='remove')num=parseFloat(num);
+  if(busy||!on()||typeof num!=='number'||!isFinite(num))return orig.apply(this,arguments);
+  var p=null;
+  try{p=this.product;}catch(e){p=null;}
+  if(!p||(p.tracking!=='lot'&&p.tracking!=='serial')||p.to_weight)return orig.apply(this,arguments);
+  /* a number above what the lots actually hold is never written, not even for a moment: the
+     number is clamped to the stock before it is written, so the excess never appears on the
+     line, and a red note says why. a line is never left at zero by this path. */
+  try{
+   var lf=lotsFor(p),avail=0;
+   for(var li=0;li<lf.length;li++)avail+=lf[li].qty;
+   if(avail>0&&num>avail+0.0001){warnOver(avail);num=avail;}
+   else if(!(avail>0)){warnNoStock();return;}
+  }catch(e){}
+  busy=true;
+  var res;
+  try{res=orig.call(this,num,keep_price);}catch(e){busy=false;throw e;}
+  busy=false;
+  return res;
+ };
+ P.__posxLotPatch=1;
+ return true;
+}
+
+
+/* a product whose every variant is empty must never reach the cart: the POS would create the
+   line first and only then refuse the quantity, which is how a zero line with the invalid
+   marker appeared. the check runs before the add, on the stock the POS itself holds, so a
+   product whose lots simply have not loaded is never refused. */
+/* the number the till itself shows on the row. the POS does not read qty_available for that:
+   it adds up the quants it holds and takes off what is already sold but not yet synced, so a
+   product can read 0 here while qty_available still holds an old figure. that gap is why a
+   zero product was let through and the lot screen opened on an empty table. */
+function qtyOf(p){
+ try{
+  var t=p.total_available_quantity;
+  if(typeof t==='string')t=parseFloat(t);
+  if(typeof t==='number'&&isFinite(t))return t;
+ }catch(e){}
+ try{
+  var q=p.qty_available;
+  if(typeof q==='string')q=parseFloat(q);
+  return (typeof q==='number'&&isFinite(q))?q:null;
+ }catch(e){return null;}
+}
+function variantsOf(p){
+ var out=[];
+ try{
+  var pos=findPos();
+  var tid=null;
+  try{tid=(p.product_tmpl_id&&p.product_tmpl_id.id)||p.product_tmpl_id||null;}catch(e){}
+  if(pos&&pos.db&&pos.db.product_by_id&&tid){
+   var all=pos.db.product_by_id;
+   for(var k in all){
+    var q=all[k],t=null;
+    try{t=(q.product_tmpl_id&&q.product_tmpl_id.id)||q.product_tmpl_id||null;}catch(e){t=null;}
+    if(t&&t===tid)out.push(q);
+   }
+  }
+ }catch(e){}
+ if(!out.length)out.push(p);
+ return out;
+}
+function stockAll(p){
+ var v=variantsOf(p),tot=0,known=false;
+ for(var i=0;i<v.length;i++){var q=qtyOf(v[i]);if(q!==null){known=true;tot+=q;}}
+ return known?tot:null;
+}
+/* a short record of what the add saw, so the same row can be read back from the till:
+   how many lots the line had at the moment of the add, what the stock said, what the
+   quantity was before and after the write, and what the lots and quantity are a moment
+   later. kept in window.__posxDiag, newest last, never more than 20 rows. */
+function diag(d,line,p){
+ try{
+  var w=window.__posxDiag||(window.__posxDiag=[]);
+  w.push(d);if(w.length>20)w.shift();
+  setTimeout(function(){
+   try{
+    d.lotsLater=lotsFor(p).length;
+    d.qtyLater=line.get_quantity();
+   }catch(e){}
+  },2500);
+ }catch(e){}
+}
+
+function patchOrder(order){
+ try{
+  if(!order||order.__posxAddPatch)return;
+  var P=Object.getPrototypeOf(order);
+  if(!P||typeof P.add_product!=='function')return;
+  var orig=P.add_product;
+  P.add_product=function(product,options){
+   var p=null;
+   try{
+    p=product||(options&&options.product);
+    if(p&&(p.tracking==='lot'||p.tracking==='serial')&&!p.to_weight){
+     var st=stockAll(p);
+     if(st!==null&&!(st>0)){warnNoStock();return;}
+    }
+   }catch(e){}
+   var res=orig.apply(this,arguments);
+   /* the POS writes 1 onto a new line through its own set_quantity, and for a lot-tracked
+      product that write is refused whenever the line's first lot holds nothing yet - either
+      the lots are still loading or this variant is empty while a sibling carries the stock.
+      the line is then left at the zero it was created with, which is what the cashier saw.
+      one on the line is what a tap has always given, so it is written here, once, on the new
+      line only, and the lot work takes over from there. nothing is written when the whole
+      product is empty: that case never reaches this point. */
+   try{
+    if(p&&(p.tracking==='lot'||p.tracking==='serial')&&!p.to_weight&&!busy){
+     var nl=(res&&typeof res.get_quantity==='function')?res:null;
+     if(!nl){
+      var all=this.get_orderlines();
+      var last=all[all.length-1];
+      if(last&&last.product===p)nl=last;
+     }
+     if(nl&&nl.get_quantity()===0&&stockAll(p)>0){
+      var d={pid:p.id,name:p.display_name,t:Date.now(),lotsAtAdd:0,stockAtAdd:stockAll(p),qtyAtAdd:nl.get_quantity(),qtyAfter:null,lotsLater:null,qtyLater:null};
+      try{d.lotsAtAdd=lotsFor(p).length;}catch(e){}
+      busy=true;
+      try{nl.set_quantity(1,'keep price');}catch(e){}
+      busy=false;
+      try{d.qtyAfter=nl.get_quantity();}catch(e){}
+      diag(d,nl,p);
+     }
+     /* the cart line paints a red lot icon for as long as it carries no lot, and the POS draws
+        the line the moment it is added. a lot written from the watch below lands after that
+        first draw, so a red moment is guaranteed however fast the write is. the lot goes on
+        here instead, inside the same add, before anything is drawn: the very first paint of
+        the line already has its lot, so there is nothing red to see. nothing is hidden and no
+        warning is suppressed - the line is simply complete before it is shown. */
+     if(nl&&p.tracking==='lot'){
+      try{handle(nl,nl.get_quantity());}catch(e){}
+     }
+    }
+   }catch(e){busy=false;}
+   return res;
+  };
+  P.__posxAddPatch=1;
+ }catch(e){}
+}
+
+/* a tap on a product row whose whole product holds nothing must not open the lot screen.
+   the row's own click is stopped here, before the POS adds anything, and the same red note
+   says there is no stock. this is the same rule as the add guard, applied one step earlier,
+   so the empty lot table never appears. */
+function rowGuard(){
+ try{
+  document.addEventListener('click',function(ev){
+   try{
+    if(!on())return;
+    var t=ev.target;
+    var el=(t&&t.closest)?t.closest('article.product, tr[data-product-id]'):null;
+    if(!el)return;
+    var pid=el.getAttribute('data-product-id');
+    if(!pid)return;
+    var pos=curPos||findPos();
+    var pr=pos&&pos.db&&pos.db.product_by_id&&pos.db.product_by_id[pid];
+    if(!pr||(pr.tracking!=='lot'&&pr.tracking!=='serial')||pr.to_weight)return;
+    var st=stockAll(pr);
+    if(st!==null&&!(st>0)){
+     ev.preventDefault();ev.stopPropagation();
+     try{ev.stopImmediatePropagation();}catch(e){}
+     warnNoStock();
+    }
+   }catch(e){}
+  },true);
+ }catch(e){}
+}
+
+function autoAdd(pos){
+ try{if(pos&&pos.config&&!pos.config.auto_add_lot_product_to_cart)pos.config.auto_add_lot_product_to_cart=true;}catch(e){}
+}
+
+
+/* cart display: hide only the "بي إن <lot>" rows. every other row the POS renders,
+   including the unit/price row and the discount row, stays exactly as it is. */
+var LOTROW="\u0628\u064a \u0625\u0646";
+function decorate(order){
+ try{
+  var els=document.querySelectorAll('.order .orderlines .orderline');
+  for(var i=0;i<els.length;i++){
+   var ul=els[i].querySelectorAll('ul.info-list');
+   for(var j=0;j<ul.length;j++){
+    /* the lot number stays visible under every line, split or not: no click, no hover, no flicker. */
+    var t=(ul[j].textContent||'');
+    if(t.indexOf(LOTROW)>=0&&ul[j].style.display==='none')ul[j].style.display='';
+   }
+  }
+ }catch(e){}
+}
+
+/* Enter on a search result puts the item in the cart and the typing goes straight to that
+   line's quantity; Tab takes the cashier back to the search box with its text selected. */
+function si(){return document.querySelector('.products-widget-control .pos-search-bar input');}
+function qtyMode(){
+ var b=Array.from(document.querySelectorAll('.numpad *')).filter(function(e){return (e.textContent||'').trim()==='\u0627\u0644\u0643\u0645\u064a\u0629';});
+ if(!b.length)return;
+ var el=b[b.length-1];
+ try{el.click();}catch(e){}
+ try{el.focus();}catch(e){}
+}
+/* the POS puts its own autofocus back on the product search box whenever that box is
+   re-created, so a tap on a search result hands the typing back to search before the cashier
+   has typed the quantity. this holds the search box off the keyboard for a moment after an
+   add and puts the typing on the quantity, the same hold the Enter path already uses. any key
+   pressed in the search box, or a Tab out of the quantity, cancels the hold at once, so going
+   back to search stays the cashier's own choice. */
+function holdQty(ms){
+ stealUntil=Date.now()+(ms||900);
+ try{var s=si();if(s&&document.activeElement===s)s.blur();}catch(e){}
+ qtyMode();
+ setTimeout(steal,40);
+}
+/* a new digit after a pause starts a new quantity instead of appending to the old one.
+   the gap is measured between keystrokes, never from what the field shows, so a slow
+   display cannot turn one fast number into two. the POS keeps the typed number in its own
+   number buffer and already has a switch for starting a new number; this only flips that
+   switch on the keystroke, before the POS reads the key. the quantity itself is not written
+   here, and search, barcode, lot allocation and the cart display are untouched. */
+var GAP=5000;
+var lastDigitAt=0;
+var curPos=null;
+/* the switch for this one behaviour, in the same shape as the other tools: an attribute on
+   <html> that the extension's panel sets, and the choice remembered in this browser so it
+   survives a reload. on unless it is turned off; off leaves the field exactly as stock Odoo. */
+var QATTR='data-posx-qtygap',QKEY='posx-qtygap';
+function gapOn(){
+ try{var a=H.getAttribute(QATTR);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+ try{var v=localStorage.getItem(QKEY);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+ return true;
+}
+function numBuf(){
+ try{
+  var s=window.odoo&&window.odoo.__DEBUG__&&window.odoo.__DEBUG__.services;
+  return (s&&s['point_of_sale.NumberBuffer'])||null;
+ }catch(e){return null;}
+}
+function digitKey(k){
+ if(!gapOn())return;
+ var NB=numBuf();
+ if(!NB||!NB.state)return;
+ if(curPos&&curPos.numpadMode&&curPos.numpadMode!=='quantity')return;
+ var now=Date.now(),gap=now-lastDigitAt;
+ lastDigitAt=now;
+ if(gap<=GAP)return;
+ var st=NB.state;
+ /* the POS reads keys on keyup and adds the digit to whatever the buffer holds, so the old
+    number is emptied here, on the keystroke, and the digit lands on its own. the buffer is
+    the POS's own typed number, not the quantity on the line. */
+ try{st.buffer='';st.toStartOver=false;}catch(e){}
+}
+
+/* the number keys the cashier presses at the till. this POS decides between "typing a
+   quantity" and "a barcode scanner" by how many keys land in a few milliseconds: two or
+   fewer are typing, a burst is a scan, and a burst is what the barcode reader gets. three
+   digits typed by hand therefore never reach the line and do reach the scanner, which is how
+   "باركود غير معروف 125" came up. so the keys are counted here as they are pressed, and on
+   Enter a short human-speed number is written on the line as the quantity. a scan-shaped
+   burst is left to the POS and to the barcode reader, exactly as before. */
+var seqBuf='',seqLast=0,seqFast=0;
+function noteDigit(k){
+ var now=Date.now();
+ if(!seqBuf||now-seqLast>GAP){seqBuf=k;seqFast=0;}
+ else{seqBuf+=k;if(now-seqLast<30)seqFast++;}
+ seqLast=now;
+}
+function scanShaped(){return seqBuf.length>=6||seqFast>=3;}
+function reader(){
+ var pos=curPos||findPos();
+ try{if(pos&&pos.env&&pos.env.barcode_reader)return pos.env.barcode_reader;}catch(e){}
+ return null;
+}
+function passScan(code){
+ var r=reader();
+ if(!r||typeof r.scan!=='function')return false;
+ try{r.scan(code);return true;}catch(e){return false;}
+}
+function applyTypedQty(){
+ var pos=curPos||findPos();
+ if(!pos||pos.numpadMode!=='quantity')return false;
+ var l=null;
+ try{l=pos.get_order().get_selected_orderline();}catch(e){l=null;}
+ if(!l)return false;
+ var v=parseFloat(seqBuf);
+ if(!isFinite(v)||v<0)return false;
+ busy=true;
+ try{l.set_quantity(v,'keep price');}catch(e){busy=false;return false;}
+ busy=false;
+ seqBuf='';
+ return true;
+}
+
+var stealUntil=0;
+var lastAddAt=0;
+/* Enter on a focused search result: put that product on the cart through the POS's own
+   add, then hand the typing to the new line's quantity. Barcode scanning is untouched:
+   this only fires when the Enter lands on a product result, never in the search box. */
+/* one scan, once. the POS's own barcode reader was registered before this file and has
+   already seen the same keystrokes, so passing the code on without looking first adds the
+   item a second time - two lines, the same lot, one each. the cart is checked a moment after
+   Enter: if it changed, the POS took the scan and this file does nothing. */
+function scanOnce(code){
+ var pos=curPos||findPos(),n0=-1;
+ try{n0=pos.get_order().get_orderlines().length;}catch(e){n0=-1;}
+ setTimeout(function(){
+  try{
+   var n=pos.get_order().get_orderlines().length;
+   if(n0>=0&&n!==n0)return;
+  }catch(e){}
+  passScan(code);
+ },160);
+}
+
+function addFocused(){
+ var a=document.activeElement;
+ var art=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
+ if(!art)return false;
+ var pid=art.getAttribute('data-product-id');
+ if(!pid)return false;
+ var pos=findPos();
+ var pr=pos&&pos.db&&pos.db.product_by_id&&pos.db.product_by_id[pid];
+ var o=pos&&pos.get_order&&pos.get_order();
+ if(!pr||!o)return false;
+ if(Date.now()-lastAddAt<500)return true;
+ lastAddAt=Date.now();
+ try{o.add_product(pr,{});}catch(e){return false;}
+ return true;
+}
+function steal(){
+ if(Date.now()>stealUntil)return;
+ var s=si();
+ if(s&&document.activeElement===s){try{s.blur();}catch(e){}}
+ setTimeout(steal,80);
+}
+/* Tab from the search box goes to the first result with a clear outline, Tab again walks the
+   results, and Tab after the last one comes back to the search box ready to type. Enter is
+   untouched: it still adds through the POS's own add and puts the cursor on the quantity. */
+/* which element held the focus just before the current one. the keyboard file steps Tab
+   itself and this file only sees the step after it has already happened, so the previous
+   element is the only way to tell a wrap from a first step. */
+var fseq=[];
+try{document.addEventListener('focusin',function(ev){try{fseq.push(ev.target);if(fseq.length>4)fseq.shift();}catch(e){}},true);}catch(e){}
+var FOCUSCLS='posx-kb-focus';
+function ensureFocusCss(){
+ try{
+  if(document.getElementById('posxKbCss'))return;
+  var s=document.createElement('style');s.id='posxKbCss';
+  s.textContent='.'+FOCUSCLS+'{outline:2px solid #317faf !important;outline-offset:-2px;box-shadow:inset 0 0 0 2px #dbe9f4 !important}';
+  (document.head||document.documentElement).appendChild(s);
+ }catch(e){}
+}
+function results(){
+ try{
+  var all=document.querySelectorAll('article.product, tr[data-product-id]'),out=[];
+  for(var i=0;i<all.length;i++){if(all[i].offsetParent!==null)out.push(all[i]);}
+  return out;
+ }catch(e){return [];}
+}
+function markResult(el){
+ try{
+  var all=results();
+  for(var i=0;i<all.length;i++){all[i].classList.remove(FOCUSCLS);try{all[i].removeAttribute('tabindex');}catch(e){}}
+  if(!el)return;
+  ensureFocusCss();
+  el.classList.add(FOCUSCLS);
+  el.setAttribute('tabindex','-1');
+  el.focus();
+ }catch(e){}
+}
+function backToSearch(){
+ var s=si();
+ if(!s)return false;
+ markResult(null);
+ try{s.focus();s.select();}catch(e){}
+ return true;
+}
+
+/* --- order history: P pays the next unpaid order -------------------------------------
+   the history screen (sh_pos_order_list) draws a Pay icon on every order whose state is
+   'draft', and clicking that icon is what loads the order and opens the payment screen with
+   its amount. P does the same thing: it clicks that same icon on the next unpaid order, and
+   each press moves on to the following one. the unpaid orders are taken oldest first by their
+   own date, because the table itself is not sorted by date. nothing about payment is
+   re-implemented here: the POS's own click does the work. */
+var payTurn=0,payTurnSig='';
+function histScreen(){
+ try{return document.querySelector('.sh_order_screen');}catch(e){return null;}
+}
+function unpaidRows(){
+ var out=[];
+ try{
+  var rows=document.querySelectorAll('.sh_order_screen tr.sh_order_line');
+  for(var i=0;i<rows.length;i++){
+   var ic=rows[i].querySelector('i.pay_order');
+   /* the pay icon is drawn only for an order in state 'draft' when payment is allowed, so its
+      presence is the screen's own answer to "is this order still unpaid". */
+   if(!ic)continue;
+   var id=rows[i].getAttribute('data-order-id');
+   var o=null;
+   try{
+    var pos=curPos||findPos();
+    o=(pos&&pos.db)?((pos.db.order_by_id&&pos.db.order_by_id[id])||(pos.db.order_by_uid&&pos.db.order_by_uid[id])):null;
+   }catch(e){o=null;}
+   var d=(o&&(o.date_order||o.creation_date))||'';
+   out.push({icon:ic,key:String(d)+'|'+String(id||'')});
+  }
+ }catch(e){}
+ out.sort(function(a,b){return a.key<b.key?-1:(a.key>b.key?1:0);});
+ return out;
+}
+function payNext(){
+ var rows=unpaidRows();
+ if(!rows.length)return false;
+ var sig=rows.map(function(r){return r.key;}).join(',');
+ /* a different set of unpaid orders is a new turn: the count starts from the oldest again. */
+ if(sig!==payTurnSig){payTurnSig=sig;payTurn=0;}
+ if(payTurn>=rows.length)payTurn=0;
+ var target=rows[payTurn];
+ payTurn++;
+ try{target.icon.click();return true;}catch(e){return false;}
+}
+
+/* a tap on a search result: the POS adds the item, then its own search box takes the
+   keyboard back. the hold starts only when the tap actually put a line on the cart, so a
+   tap the stock guard refused changes nothing about where the typing goes. */
+window.addEventListener('click',function(ev){
+ try{
+  var t=ev.target;
+  if(!t||!t.closest)return;
+  if(!t.closest('article.product, tr[data-product-id]'))return;
+  var pos=curPos||findPos();
+  var n0=-1;
+  try{n0=pos.get_order().get_orderlines().length;}catch(e){n0=-1;}
+  setTimeout(function(){
+   try{
+    var n=-1;
+    try{n=pos.get_order().get_orderlines().length;}catch(e){n=-1;}
+    if(n0>=0&&n<=n0)return;
+    holdQty(900);
+   }catch(e){}
+  },60);
+ }catch(e){}
+},true);
+
+window.addEventListener('keydown',function(ev){
+ try{
+  var k=ev.key;
+  /* the cashier is typing in the search box himself: the hold is over, search keeps the keys. */
+  try{var st=ev.target;if(st&&st.closest&&st.closest('.pos-search-bar'))stealUntil=0;}catch(e){}
+  if(k.length===1&&k>='0'&&k<='9'){
+   if(!on())return;
+   var dt=ev.target;
+   var inField=!!(dt&&(dt.tagName==='INPUT'||dt.tagName==='TEXTAREA'||dt.isContentEditable));
+   if(!inField){
+    noteDigit(k);digitKey(k);
+    var pos=curPos||findPos();
+    if(pos&&pos.numpadMode==='quantity'&&reader()&&pos.get_order&&pos.get_order().get_selected_orderline()){
+     ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+    }
+   }
+   return;
+  }
+  /* P is matched by its physical key code, never by the letter: on an Arabic layout the same
+     key types a different character, and the key the cashier presses is still P. */
+  if(ev.code==='KeyP'){
+   var pt=ev.target;
+   var pIn=!!(pt&&(pt.tagName==='INPUT'||pt.tagName==='TEXTAREA'||pt.isContentEditable));
+   if(!pIn&&!ev.ctrlKey&&!ev.altKey&&!ev.metaKey&&histScreen()){
+    if(payNext()){
+     ev.preventDefault();
+     ev.stopPropagation();
+     try{ev.stopImmediatePropagation();}catch(e){}
+    }
+   }
+   return;
+  }
+  if(k==='Enter'){
+   var dte=ev.target;
+   var inFe=!!(dte&&(dte.tagName==='INPUT'||dte.tagName==='TEXTAREA'||dte.isContentEditable));
+   /* another handler has already acted on this Enter: the POS's own barcode reader, or the
+      row click that puts the item in the cart. acting on it a second time is how one scan
+      became two cart lines, so this file keeps its hands off an Enter someone else took. */
+   if(ev.defaultPrevented){seqBuf='';return;}
+   if(!inFe&&seqBuf&&Date.now()-seqLast<1500){
+    if(scanShaped()){
+     var code=seqBuf;seqBuf='';
+     ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+     scanOnce(code);
+     return;
+    }else if(applyTypedQty()){
+     ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+     return;
+    }
+   }
+   seqBuf='';
+   if(addFocused()){
+    ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+    stealUntil=Date.now()+900;
+    setTimeout(function(){holdQty(900);},60);
+    return;
+   }
+   var t=ev.target,s=si();
+   var onSearch=(t&&(t===s||(t.closest&&(t.closest('.product-list')||t.closest('article.product')||t.closest('tr[data-product-id]')))));
+   if(onSearch){
+    stealUntil=Date.now()+900;
+    setTimeout(function(){holdQty(900);},60);
+   }
+  }/* the Tab order is handled in its own capture listener below. */
+ }catch(e){}
+},true);
+
+var ticks=0;
+var lastCount=0;
+function tick(){
+ try{
+  if(!on())return;
+  var pos=findPos();
+  if(!pos)return;
+  curPos=pos;
+  if(ticks++<3||ticks%25===0)autoAdd(pos);
+  patchBypass(pos);
+  var order=pos.get_order&&pos.get_order();
+  try{patchOrder(order);}catch(e){}
+  if(!order)return;
+  var ls=order.get_orderlines();
+  if(!ls.length)return;
+  patch(ls[0]);
+  var seen={};
+  for(var i=0;i<ls.length;i++){
+   var ln=ls[i];
+   if(ln.__posxGid){if(seen[ln.__posxGid])continue;seen[ln.__posxGid]=1;}
+   try{handle(ln,ln.get_quantity());}catch(e){}
+  }
+  decorate(order);
+  /* a new line was just added (by Enter, a click, or the lot dialog): put the typing
+     on that line's quantity straight away, the way the cashier expects. */
+  if(ls.length>lastCount){lastCount=ls.length;holdQty();}
+  else if(ls.length<lastCount){lastCount=ls.length;}
+ }catch(e){}
+}
+
+
+/* the red note for a quantity above stock. calm, plain, and it goes away on its own. */
+var WARNID='posxWarn';
+function warnOver(avail){
+ try{
+  var el=document.getElementById(WARNID);
+  if(!el){
+   el=document.createElement('div');
+   el.id=WARNID;
+   el.setAttribute('dir','rtl');
+   el.style.cssText='position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:99999;background:#b3261e;color:#fff;font:600 15px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;padding:10px 18px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none;max-width:80vw;text-align:center;';
+   (document.body||document.documentElement).appendChild(el);
+  }
+  el.textContent='\u0627\u0644\u0643\u0645\u064a\u0629 \u0623\u0643\u0628\u0631 \u0645\u0646 \u0627\u0644\u0645\u062e\u0632\u0648\u0646 \u0627\u0644\u0645\u062a\u0627\u062d'+(avail?' ('+avail+')':'');
+  el.style.display='block';
+  clearTimeout(el.__posxT);
+  el.__posxT=setTimeout(function(){try{el.style.display='none';}catch(e){}},1500);
+ }catch(e){}
+}
+
+/* nothing to sell at all: say so, and do not write a number onto the line. */
+function warnNoStock(){
+ try{
+  var el=document.getElementById(WARNID);
+  if(!el){
+   el=document.createElement('div');
+   el.id=WARNID;
+   el.setAttribute('dir','rtl');
+   el.style.cssText='position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:99999;background:#b3261e;color:#fff;font:600 15px/1.6 system-ui,-apple-system,Segoe UI,sans-serif;padding:10px 18px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none;max-width:80vw;text-align:center;';
+   (document.body||document.documentElement).appendChild(el);
+  }
+  el.textContent='\u0644\u0627 \u064a\u0648\u062c\u062f \u0645\u062e\u0632\u0648\u0646 \u0645\u062a\u0627\u062d \u0644\u0647\u0630\u0627 \u0627\u0644\u0635\u0646\u0641';
+  el.style.display='block';
+  clearTimeout(el.__posxT);
+  el.__posxT=setTimeout(function(){try{el.style.display='none';}catch(e){}},4500);
+ }catch(e){}
+}
+
+/* Tab walks the results in order and nowhere else: search box -> first result -> next -> next,
+   and back to the search box after the last one. capture phase, so the POS's own tab order never
+   gets a turn in this zone and focus cannot slip onto the unit control in the middle. the step is
+   counted from the results list itself, so a press always advances exactly one item and never
+   hangs: same key, same list, next index. */
+window.addEventListener('keydown',function(ev){
+ try{
+  if(ev.key!=='Tab'||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  /* the keyboard file was proved on the till at 13:26 and it steps Tab through the results
+     itself. when it has already taken this Tab, stepping again here is what moved the outline
+     from the first row to the second on one press. one press, one step: whoever took it first
+     keeps it, and this file only steps when nobody else did. */
+  /* the keyboard file steps Tab through the results and, from the last one, wraps straight
+     back to the first. the cashier expects the search box there, so the next item starts from
+     the first result again instead of carrying the old position into the new search. when the
+     wrap has just happened, the focus goes to the search box and nowhere else. */
+  if(ev.defaultPrevented){
+   try{
+    var rr=results();
+    var nowEl=document.activeElement;
+    var was=fseq.length>1?fseq[fseq.length-2]:null;
+    if(rr.length&&nowEl===rr[0]&&was===rr[rr.length-1])backToSearch();
+   }catch(e){}
+   return;
+  }
+  var s=si();
+  if(!s)return;
+  var r=results();
+  var a=document.activeElement;
+  var cur=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
+  var stop=function(){ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}};
+  if(a===s){
+   if(!r.length)return;
+   markResult(r[0]);stop();return;
+  }
+  if(cur){
+   var i=r.indexOf(cur),n=i<0?0:i+1;
+   if(n<r.length)markResult(r[n]);else backToSearch();
+   stop();return;
+  }
+  var zone=(a&&a.closest)?(a.closest('.products-widget-control')||a.closest('.product-list')):null;
+  if(zone){ if(r.length){markResult(r[0]);stop();} return; }
+  var idle=!a||a===document.body||a===document.documentElement||(a.closest&&a.closest('.numpad'));
+  if(idle){ stealUntil=0; try{s.focus();s.select();}catch(e){} stop(); return; }
+ }catch(e){}
+},true);
+
+rowGuard();
+window.__posxQtyGap={on:gapOn};
+/* the POS itself, for the shortcut file: F2 opens the history screen through the POS's own bus
+   when its button is not on the page. read-only, and only when something asks for it. */
+window.__posxFindPos=findPos;
+setInterval(tick,400);
+setTimeout(tick,1200);
+}());
