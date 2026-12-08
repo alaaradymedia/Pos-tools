@@ -1290,46 +1290,21 @@ try{
  else guard();
 }catch(e){}
 
-/* the cashier's own Backspace: back to the search box, with its text selected, so the next thing
-   typed replaces it and he does not have to reach for the mouse. this is a keyboard gesture, so
-   the guard lets that focus through: it only takes back a focus the screen makes by itself. */
-document.addEventListener('keydown',function(ev){
+/* 2.14.83: the Backspace gesture that pulled the caret into the search box is gone. the cashier
+   asked for it to be removed: the add cycle he uses every day (type, Tab, Enter, type the
+   quantity, Tab) must stay exactly as the till does it on its own. */
+/* the caret guard above refuses a focus the screen did not ask for, so a file that needs the
+   caret in the search box (the add cycle, after the quantity) asks for it the same way the
+   cashier's own gesture does: mark it as the cashier's, then focus. */
+window.__posxFocusSearch=function(){
  try{
-  if(!ev||ev.code!=='Backspace')return;
-  if(!on())return;
-  var t=ev.target;
-  if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
-  if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
-  /* only when the cart is empty: in the middle of an add (type, Tab, Enter, Tab) the Backspace
-     is the cashier's own and the focus stays where he is. and never inside a popup (a discount,
-     a lot picker, a session picker): there the key belongs to the popup. */
-  try{if(document.querySelectorAll('.orderline').length)return;}catch(e){}
-  try{if(document.querySelector('.popup, .modal-dialog'))return;}catch(e){}
-  var b=box();if(!b)return;
+  var b=box();if(!b)return false;
   hisBox=true;hisEl=b;gesture(b);
   try{b.focus();}catch(e){}
   try{if(b.select)b.select();else if(b.setSelectionRange)b.setSelectionRange(0,String(b.value||'').length);}catch(e){}
- }catch(e){}
-},true);
-/* the space bar, same rule as the Backspace: an empty cart outside any popup, and it is a request
-   for the search box. a space on a focused button stays that button's own press. */
-document.addEventListener('keydown',function(ev){
- try{
-  if(!ev||ev.code!=='Space')return;
-  if(!on())return;
-  var t=ev.target;
-  if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.tagName==='BUTTON'||t.isContentEditable))return;
-  if(t&&t.getAttribute&&t.getAttribute('role')==='button')return;
-  if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
-  try{if(document.querySelectorAll('.orderline').length)return;}catch(e){}
-  try{if(document.querySelector('.popup, .modal-dialog'))return;}catch(e){}
-  var b=box();if(!b)return;
-  ev.preventDefault();
-  hisBox=true;hisEl=b;gesture(b);
-  try{b.focus();}catch(e){}
-  try{if(b.select)b.select();else if(b.setSelectionRange)b.setSelectionRange(0,String(b.value||'').length);}catch(e){}
- }catch(e){}
-},true);
+  return document.activeElement===b;
+ }catch(e){return false;}
+};
 /* ---------- 2. a scanned code still reaches the cart with no cursor in the box ---------- */
 function productByBarcode(code){
  try{
@@ -1789,7 +1764,9 @@ window.__posxDiffApi={
 }catch(e){try{window.__posxErr=String((window.__posxErr?window.__posxErr+' | ':'')+'diff: '+e);}catch(_){}}
 
 
-/* 2.14.81: the customer screen's keys are read on window capture so Esc is not swallowed.
+/* 2.14.83: the Backspace and Space gestures that pulled the caret into the search box are gone,
+   and the add cycle gets the caret through the same gesture path.
+   2.14.81: the customer screen's keys are read on window capture so Esc is not swallowed.
    2.14.80: shop buttons are pressed with the pointer sequence (a bare .click() did nothing on the
    customer screen's back button), and Tab after an add returns to the search box.
    2.14.78: F4 sends the order through the shop's own Send Order button, and the customer screen
@@ -1974,4 +1951,4 @@ try{(function(){
 /* 2.14.74: the caret guard, the list-to-top and the payments-difference keys travel inside this
    file so they load with a name the extension already knows. Each block is wrapped on its own,
    so one of them failing cannot stop the others. */
-try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.81');}catch(e){}
+try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.83');}catch(e){}
