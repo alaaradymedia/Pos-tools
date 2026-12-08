@@ -1301,9 +1301,30 @@ document.addEventListener('keydown',function(ev){
   if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
   if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
   /* only when the cart is empty: in the middle of an add (type, Tab, Enter, Tab) the Backspace
-     is the cashier's own and the focus stays where he is. */
+     is the cashier's own and the focus stays where he is. and never inside a popup (a discount,
+     a lot picker, a session picker): there the key belongs to the popup. */
   try{if(document.querySelectorAll('.orderline').length)return;}catch(e){}
+  try{if(document.querySelector('.popup, .modal-dialog'))return;}catch(e){}
   var b=box();if(!b)return;
+  hisBox=true;hisEl=b;gesture(b);
+  try{b.focus();}catch(e){}
+  try{if(b.select)b.select();else if(b.setSelectionRange)b.setSelectionRange(0,String(b.value||'').length);}catch(e){}
+ }catch(e){}
+},true);
+/* the space bar, same rule as the Backspace: an empty cart outside any popup, and it is a request
+   for the search box. a space on a focused button stays that button's own press. */
+document.addEventListener('keydown',function(ev){
+ try{
+  if(!ev||ev.code!=='Space')return;
+  if(!on())return;
+  var t=ev.target;
+  if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.tagName==='BUTTON'||t.isContentEditable))return;
+  if(t&&t.getAttribute&&t.getAttribute('role')==='button')return;
+  if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  try{if(document.querySelectorAll('.orderline').length)return;}catch(e){}
+  try{if(document.querySelector('.popup, .modal-dialog'))return;}catch(e){}
+  var b=box();if(!b)return;
+  ev.preventDefault();
   hisBox=true;hisEl=b;gesture(b);
   try{b.focus();}catch(e){}
   try{if(b.select)b.select();else if(b.setSelectionRange)b.setSelectionRange(0,String(b.value||'').length);}catch(e){}
@@ -1767,7 +1788,157 @@ window.__posxDiffApi={
 }());
 }catch(e){try{window.__posxErr=String((window.__posxErr?window.__posxErr+' | ':'')+'diff: '+e);}catch(_){}}
 
+
+/* 2.14.78: F4 sends the order through the shop's own Send Order button, and the customer screen
+   takes the caret by itself. Both read the live page, so they follow whatever a config shows. */
+try{(function(){
+ if(window.__posxSendGuard)return;window.__posxSendGuard=1;
+ function sendBtn(){
+  try{
+   var a=document.querySelectorAll('.control-button');
+   for(var i=0;i<a.length;i++){
+    if(a[i].querySelector&&a[i].querySelector('.send_icon, .fa-paper-plane'))return a[i];
+   }
+  }catch(e){}
+  return null;
+ }
+ function recv(){
+  try{
+   var p=document.querySelector('.sh_select_receiver_popup');
+   if(p)return p;
+   var ps=document.querySelectorAll('.popup');
+   for(var i=0;i<ps.length;i++){
+    var h=ps[i].querySelector('header.title')||ps[i].querySelector('header');
+    if(h&&/Select Session|\u062d\u062f\u062f \u062c\u0644\u0633\u0629/.test(h.textContent||''))return ps[i];
+   }
+  }catch(e){}
+  return null;
+ }
+ function rows(p){try{return p.querySelectorAll('tr.session_row');}catch(e){return [];}}
+ function inBox(t){return !!(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable));}
+ document.addEventListener('keydown',function(ev){
+  try{
+   if(!ev||ev.key!=='F4')return;
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   if(inBox(ev.target))return;
+   if(recv())return;
+   if(document.querySelector('.popup, .modal-dialog'))return;
+   var b=sendBtn();if(!b)return;
+   ev.preventDefault();ev.stopPropagation();
+   b.click();
+   setTimeout(function(){
+    try{
+     var p=recv();if(!p)return;
+     var r=rows(p);
+     if(r.length===1)r[0].click();
+    }catch(e){}
+   },350);
+  }catch(e){}
+ },true);
+ document.addEventListener('keydown',function(ev){
+  try{
+   if(!ev)return;
+   var p=recv();if(!p)return;
+   var k=ev.key,code=ev.code;
+   var isEnter=(code==='Enter'||k==='Enter');
+   var isEsc=(code==='Escape'||k==='Esc');
+   if(!isEnter&&!isEsc)return;
+   if(inBox(ev.target))return;
+   ev.preventDefault();ev.stopPropagation();
+   if(isEsc){
+    var c=p.querySelector('.footer .button.cancel')||p.querySelector('.button.cancel');
+    if(c)c.click();
+    return;
+   }
+   var hi=p.querySelectorAll('tr.session_row.highlight');
+   if(hi.length){
+    var cf=p.querySelector('.footer .button.confirm')||p.querySelector('.button.confirm');
+    if(cf){cf.click();return;}
+   }
+   var r=rows(p);
+   if(r.length===1)r[0].click();
+  }catch(e){}
+ },true);
+ window.__posxSendApi={button:sendBtn,popup:recv};
+}());}catch(e){try{window.__posxErr=String((window.__posxErr?window.__posxErr+' | ':'')+'send: '+e);}catch(_){}}
+
+try{(function(){
+ if(window.__posxCustGuard)return;window.__posxCustGuard=1;
+ function pScreen(){
+  try{
+   var a=document.querySelectorAll('.partnerlist-screen, .clientlist-screen');
+   for(var i=0;i<a.length;i++){if(a[i].getBoundingClientRect().width>0)return a[i];}
+  }catch(e){}
+  return null;
+ }
+ function pInput(sc){try{return sc.querySelector('.search-bar-container input')||sc.querySelector('.pos-search-bar input')||sc.querySelector('input');}catch(e){return null;}}
+ function pRows(sc){try{return sc.querySelectorAll('.partner-line');}catch(e){return [];}}
+ var selIdx=-1,last=0;
+ function paint(sc){
+  var r=pRows(sc);
+  for(var i=0;i<r.length;i++){
+   if(i===selIdx){r[i].classList.add('__posxCustSel');try{r[i].style.outline='2px solid #1565c0';r[i].style.outlineOffset='-2px';}catch(e){}}
+   else{r[i].classList.remove('__posxCustSel');try{if(r[i].style)r[i].style.outline='';}catch(e){}}
+  }
+  if(selIdx>=0&&r[selIdx]){try{r[selIdx].scrollIntoView({block:'nearest'});}catch(e){}}
+ }
+ function focusInput(){
+  var sc=pScreen();if(!sc)return false;
+  var inp=pInput(sc);if(!inp)return false;
+  try{inp.focus();}catch(e){}
+  return true;
+ }
+ setInterval(function(){
+  try{
+   var sc=pScreen();
+   if(!sc){selIdx=-1;last=0;window.__posxCustSc=null;return;}
+   if(sc!==window.__posxCustSc){window.__posxCustSc=sc;selIdx=-1;last=0;}
+   var a=document.activeElement;
+   if(!a||a===document.body||a===document.documentElement){
+    var now=Date.now();
+    if(now-last>250){last=now;focusInput();}
+   }
+  }catch(e){}
+ },250);
+ document.addEventListener('keydown',function(ev){
+  try{
+   var sc=pScreen();if(!sc||!ev)return;
+   var isTab=(ev.key==='Tab'||ev.code==='Tab');
+   var isEnter=(ev.key==='Enter'||ev.code==='Enter');
+   var isBack=(ev.key==='Backspace'||ev.code==='Backspace');
+   if(isBack){
+    var tg=ev.target;
+    if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.isContentEditable))return;
+    ev.preventDefault();ev.stopPropagation();
+    focusInput();
+    return;
+   }
+   if(!isTab&&!isEnter)return;
+   var r=pRows(sc);if(!r.length)return;
+   ev.preventDefault();ev.stopPropagation();
+   if(isTab){
+    var step=ev.shiftKey?-1:1;
+    selIdx=(selIdx<0)?(step>0?0:r.length-1):((selIdx+step+r.length)%r.length);
+    paint(sc);
+    return;
+   }
+   if(selIdx<0)selIdx=0;
+   paint(sc);
+   r[selIdx].click();
+   selIdx=-1;
+  }catch(e){}
+ },true);
+ document.addEventListener('click',function(ev){
+  try{
+   var t=ev.target;if(!t)return;
+   var sc=pScreen();if(!sc||!sc.contains(t))return;
+   if(t.classList&&(t.classList.contains('fa-times')||t.classList.contains('clear'))){setTimeout(focusInput,60);}
+  }catch(e){}
+ },true);
+ window.__posxCustApi={focus:focusInput,screen:pScreen};
+}());}catch(e){try{window.__posxErr=String((window.__posxErr?window.__posxErr+' | ':'')+'cust: '+e);}catch(_){}}
+
 /* 2.14.74: the caret guard, the list-to-top and the payments-difference keys travel inside this
    file so they load with a name the extension already knows. Each block is wrapped on its own,
    so one of them failing cannot stop the others. */
-try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.76');}catch(e){}
+try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.78');}catch(e){}
