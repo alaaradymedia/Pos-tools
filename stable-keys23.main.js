@@ -1789,7 +1789,8 @@ window.__posxDiffApi={
 }catch(e){try{window.__posxErr=String((window.__posxErr?window.__posxErr+' | ':'')+'diff: '+e);}catch(_){}}
 
 
-/* 2.14.80: shop buttons are pressed with the pointer sequence (a bare .click() did nothing on the
+/* 2.14.81: the customer screen's keys are read on window capture so Esc is not swallowed.
+   2.14.80: shop buttons are pressed with the pointer sequence (a bare .click() did nothing on the
    customer screen's back button), and Tab after an add returns to the search box.
    2.14.78: F4 sends the order through the shop's own Send Order button, and the customer screen
    takes the caret by itself. Both read the live page, so they follow whatever a config shows. */
@@ -1920,7 +1921,11 @@ try{(function(){
    }
   }catch(e){}
  },250);
- document.addEventListener('keydown',function(ev){
+ /* 2.14.81: the customer screen's keys are read on window capture, not document capture. on the
+    till the Esc never reached the document listener: a handler above it took the key first, so
+    the screen stayed open while the same back button closed it when it was pressed with the
+    pointer. window capture runs before document capture, so this file now sees the key first. */
+ window.addEventListener('keydown',function(ev){
   try{
    var sc=pScreen();if(!sc||!ev)return;
    var isTab=(ev.key==='Tab'||ev.code==='Tab');
@@ -1969,4 +1974,4 @@ try{(function(){
 /* 2.14.74: the caret guard, the list-to-top and the payments-difference keys travel inside this
    file so they load with a name the extension already knows. Each block is wrapped on its own,
    so one of them failing cannot stop the others. */
-try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.80');}catch(e){}
+try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.81');}catch(e){}
