@@ -1426,7 +1426,9 @@ window.addEventListener('keydown',function(ev){
   }
   var zone=(a&&a.closest)?(a.closest('.products-widget-control')||a.closest('.product-list')||a.closest('#__posxStock')):null;
   if(zone){ if(r.length){markResult(r[0]);stop();} return; }
-  var idle=!a||a===document.body||a===document.documentElement||(a.closest&&a.closest('.numpad'));
+  var idle=!a||a===document.body||a===document.documentElement||(a.closest&&a.closest('.numpad'))||
+   (a.classList&&(a.classList.contains('mode-button')||a.classList.contains('control-button')))||
+   (a.closest&&(a.closest('.mode-buttons')||a.closest('.control-buttons')));
   if(idle){
    /* straight after an add the cashier is standing on the quantity: Tab takes him back to the
       search box, ready for the next item. this is the add cycle he asked for: type, Tab, Enter,
