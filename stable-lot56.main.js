@@ -922,7 +922,20 @@ function decorate(order){
 
 /* Enter on a search result puts the item in the cart and the typing goes straight to that
    line's quantity; Tab takes the cashier back to the search box with its text selected. */
-function si(){return document.querySelector('.products-widget-control .pos-search-bar input');}
+function si(){
+ var s=document.querySelector('.products-widget-control .pos-search-bar input');
+ if(s)return s;
+ /* not every config keeps the product search under the same wrapper: on the table view the
+    box sits in its own search bar. the field is the same field, so it is found by its place
+    or by its own label rather than by one config's wrapper. */
+ s=document.querySelector('.pos-search-bar input');
+ if(s)return s;
+ try{
+  var a=document.querySelectorAll('input');
+  for(var i=0;i<a.length;i++){var p=a[i].placeholder||'';if(p.indexOf('\u0627\u0644\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a')>=0)return a[i];}
+ }catch(e){}
+ return null;
+}
 function qtyMode(){
  var b=Array.from(document.querySelectorAll('.numpad *')).filter(function(e){return (e.textContent||'').trim()==='\u0627\u0644\u0643\u0645\u064a\u0629';});
  if(!b.length)return;
@@ -1138,6 +1151,31 @@ function focusSearchNoSelect(){
  }catch(e){return false;}
  return true;
 }
+/* the POS puts its own focus back on the page right after a Tab that this file took, so a
+   single focus() on the search box is undone before the cashier can type. this holds the box
+   for a moment: it asks for the caret again every 70ms until the box has it, and it never
+   touches what is typed. */
+var holdSearchUntil=0;
+function grabSearch(){
+ if(Date.now()>holdSearchUntil)return;
+ try{
+  var s=si();
+  if(s&&document.activeElement!==s){
+   s.focus();
+   var n=(s.value||'').length;
+   try{s.setSelectionRange(n,n);}catch(e){}
+  }
+ }catch(e){}
+ setTimeout(grabSearch,70);
+}
+function focusSearchHold(ms){
+ holdSearchUntil=Date.now()+(ms||800);
+ stealUntil=0;
+ try{var s=si();if(s){s.focus();}}catch(e){}
+ setTimeout(grabSearch,60);
+ return true;
+}
+
 function backToSearch(){
  markResult(null);
  return focusSearchNoSelect();
@@ -1314,7 +1352,15 @@ function tick(){
   syncIcons(order);
   /* a new line was just added (by Enter, a click, or the lot dialog): put the typing
      on that line's quantity straight away, the way the cashier expects. */
-  if(ls.length>lastCount){lastCount=ls.length;holdQty();}
+  if(ls.length>lastCount){
+   lastCount=ls.length;
+   /* the add is recorded here, whoever made it: the POS's own Enter, a click on the result,
+      or this file. the Enter path below only sees the keys it was allowed to act on, and the
+      POS takes its own Enter before that, so this is the one place that always knows a line
+      just landed. */
+   justAdded=Date.now();
+   holdQty();
+  }
   else if(ls.length<lastCount){lastCount=ls.length;}
  }catch(e){}
 }
@@ -1411,6 +1457,23 @@ window.addEventListener('keydown',function(ev){
   }
   var s=si();
   if(!s)return;
+  /* straight after an add the cashier is standing on the quantity: the next Tab belongs to the
+     search box, whatever the focus happens to be (body, the numpad, the mode buttons, a row).
+     this runs before the row and zone branches so nothing else takes the key first. */
+  if(justAdded&&Date.now()-justAdded<20000){
+   var a0=document.activeElement;
+   if(!(a0&&a0.closest&&a0.closest('.pos-search-bar'))){
+    justAdded=0;stealUntil=0;
+    ev.preventDefault();ev.stopPropagation();
+    try{ev.stopImmediatePropagation();}catch(e){}
+    /* the caret guard in the keyboard file refuses a focus nobody asked for, so the caret is
+       asked for through that file's own gesture path first, and this file's hold is only the
+       fallback. */
+    var gf=window.__posxFocusSearch;
+    if(!(gf&&gf()))focusSearchHold(800);
+    return;
+   }
+  }
   var r=results();
   var a=document.activeElement;
   var cur=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
@@ -1429,16 +1492,7 @@ window.addEventListener('keydown',function(ev){
   var idle=!a||a===document.body||a===document.documentElement||(a.closest&&a.closest('.numpad'))||
    (a.classList&&(a.classList.contains('mode-button')||a.classList.contains('control-button')))||
    (a.closest&&(a.closest('.mode-buttons')||a.closest('.control-buttons')));
-  if(idle){
-   /* straight after an add the cashier is standing on the quantity: Tab takes him back to the
-      search box, ready for the next item. this is the add cycle he asked for: type, Tab, Enter,
-      type the quantity, Tab. */
-   if(justAdded&&Date.now()-justAdded<20000){
-    justAdded=0;stealUntil=0;
-    focusSearchNoSelect();stop();return;
-   }
-   stealUntil=0; if(r.length)markResult(r[0]); else focusSearchNoSelect(); stop(); return;
-  }
+  if(idle){ stealUntil=0; if(r.length)markResult(r[0]); else focusSearchNoSelect(); stop(); return; }
  }catch(e){}
 },true);
 
