@@ -422,6 +422,35 @@ function cashierHl(){
  }catch(e){}
  return -1;
 }
+/* the row the walk is standing on stays on the screen. the list it lives in is scrolled just
+   enough to keep it inside, with a few rows of company under it, and nothing moves at all when
+   the row is already in view. the same helper is used on every list this till walks: the cashier
+   list, the customers, the search results and the orders on the refund screen. */
+function keepVisible(el){
+ try{
+  if(!el||!el.getBoundingClientRect)return false;
+  var r=el.getBoundingClientRect();
+  if(!r.height&&!r.width)return false;
+  var n=el.parentElement,moved=false;
+  while(n&&n.nodeType===1&&n!==document.body&&n!==document.documentElement){
+   var st=null;
+   try{st=window.getComputedStyle(n);}catch(e){st=null;}
+   var ov=st?String(st.overflowY||''):'';
+   var scrolls=(ov==='auto'||ov==='scroll'||ov==='overlay')&&(n.scrollHeight>n.clientHeight+1);
+   if(scrolls){
+    var cr=n.getBoundingClientRect(),pad=Math.max(24,Math.round(cr.height*0.25));
+    if(r.bottom>cr.bottom-pad){n.scrollTop=n.scrollTop+(r.bottom-cr.bottom)+pad;}
+    else if(r.top<cr.top+pad){n.scrollTop=n.scrollTop-(cr.top-r.top)-pad;}
+    moved=true;
+    break;
+   }
+   n=n.parentElement;
+  }
+  if(!moved){try{el.scrollIntoView({block:'nearest',inline:'nearest'});}catch(e){try{el.scrollIntoView(false);}catch(e2){}}}
+  return true;
+ }catch(e){}
+ return false;
+}
 function cashierMove(step){
  try{
   var it=cashierItems();
@@ -434,6 +463,7 @@ function cashierMove(step){
    if(i===next){it[i].classList.add('posx-cashier-hl');it[i].classList.add('selected');}
    else{it[i].classList.remove('posx-cashier-hl');it[i].classList.remove('selected');}
   }
+  keepVisible(it[next]);
   return true;
  }catch(e){}
  return false;
@@ -1305,6 +1335,65 @@ window.__posxFocusSearch=function(){
   return document.activeElement===b;
  }catch(e){return false;}
 };
+/* 2.14.86: Backspace puts the caret back in the search box, and only in the one case the cashier
+   asked for: the cart holds nothing and the caret is not already in a box. with a line on the
+   cart Backspace stays the box's own key and nothing is taken from it. the focus is asked for
+   through the same gesture path the add cycle uses (__posxFocusSearch), so the caret guard above
+   lets it through and the Tab cycle keeps working exactly as it does now. */
+function posNow(){
+ try{
+  var dbg=window.odoo&&window.odoo.__WOWL_DEBUG__,root=dbg&&dbg.root,found=null;
+  if(root&&root.__owl__){
+   var seen=0;
+   (function walk(f,d){
+    if(!f||found||d>60||seen>4000)return;
+    seen++;
+    var c=f.component,p=c&&c.env&&c.env.pos;
+    if(p&&p.get_order){found=p;return;}
+    var ch=f.children||{};
+    for(var k in ch)walk(ch[k],d+1);
+   })(root.__owl__,0);
+  }
+  return found;
+ }catch(e){}
+ return null;
+}
+function popupUp(){
+ try{
+  var d=document.querySelectorAll('.modal-dialog,.popup,.popup-selection'),i,el;
+  for(i=0;i<d.length;i++){
+   el=d[i];
+   if(el.classList&&el.classList.contains('oe_hidden'))continue;
+   if(el.getBoundingClientRect&&el.getBoundingClientRect().width>0)return true;
+  }
+ }catch(e){}
+ return false;
+}
+function cartEmpty(){
+ try{
+  var p=posNow();if(!p)return false;
+  var o=p.get_order&&p.get_order();
+  if(!o)return true;
+  var ls=o.get_orderlines?o.get_orderlines():null;
+  return !!ls&&ls.length===0;
+ }catch(e){}
+ return false;
+}
+document.addEventListener('keydown',function(ev){
+ try{
+  if(!ev)return;
+  if(ev.key!=='Backspace'&&ev.code!=='Backspace')return;
+  if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  if(!on())return;
+  if(popupUp())return;
+  var b=box();if(!b)return;
+  if(typing(ev.target)||typing(document.activeElement))return;
+  if(!cartEmpty())return;
+  if(!window.__posxFocusSearch())return;
+  ev.preventDefault();ev.stopPropagation();
+  try{ev.stopImmediatePropagation();}catch(e){}
+ }catch(e){}
+},true);
 /* ---------- 2. a scanned code still reaches the cart with no cursor in the box ---------- */
 function productByBarcode(code){
  try{
@@ -1878,7 +1967,7 @@ try{(function(){
    if(i===selIdx){r[i].classList.add('__posxCustSel');try{r[i].style.outline='2px solid #1565c0';r[i].style.outlineOffset='-2px';}catch(e){}}
    else{r[i].classList.remove('__posxCustSel');try{if(r[i].style)r[i].style.outline='';}catch(e){}}
   }
-  if(selIdx>=0&&r[selIdx]){try{r[selIdx].scrollIntoView({block:'nearest'});}catch(e){}}
+  if(selIdx>=0&&r[selIdx]){keepVisible(r[selIdx]);}
  }
  function focusInput(){
   var sc=pScreen();if(!sc)return false;
