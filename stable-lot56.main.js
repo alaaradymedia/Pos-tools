@@ -1023,6 +1023,10 @@ function applyTypedQty(){
 
 var stealUntil=0;
 var lastAddAt=0;
+/* a product was just added and the cashier is on its quantity: the next Tab belongs to the
+   search box, not to the results list. set on every add, cleared by that Tab or by the
+   cashier typing in the search box himself. */
+var justAdded=0;
 /* Enter on a focused search result: put that product on the cart through the POS's own
    add, then hand the typing to the new line's quantity. Barcode scanning is untouched:
    this only fires when the Enter lands on a product result, never in the search box. */
@@ -1210,7 +1214,7 @@ window.addEventListener('keydown',function(ev){
  try{
   var k=ev.key;
   /* the cashier is typing in the search box himself: the hold is over, search keeps the keys. */
-  try{var st=ev.target;if(st&&st.closest&&st.closest('.pos-search-bar'))stealUntil=0;}catch(e){}
+  try{var st=ev.target;if(st&&st.closest&&st.closest('.pos-search-bar')){stealUntil=0;justAdded=0;}}catch(e){}
   if(k.length===1&&k>='0'&&k<='9'){
    if(!on())return;
    var dt=ev.target;
@@ -1259,6 +1263,7 @@ window.addEventListener('keydown',function(ev){
    seqBuf='';
    if(addFocused()){
     ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
+    justAdded=Date.now();
     stealUntil=Date.now()+900;
     setTimeout(function(){holdQty(900);},60);
     return;
@@ -1266,6 +1271,7 @@ window.addEventListener('keydown',function(ev){
    var t=ev.target,s=si();
    var onSearch=(t&&(t===s||(t.closest&&(t.closest('.product-list')||t.closest('article.product')||t.closest('tr[data-product-id]')))));
    if(onSearch){
+    justAdded=Date.now();
     stealUntil=Date.now()+900;
     setTimeout(function(){holdQty(900);},60);
    }
@@ -1421,7 +1427,16 @@ window.addEventListener('keydown',function(ev){
   var zone=(a&&a.closest)?(a.closest('.products-widget-control')||a.closest('.product-list')||a.closest('#__posxStock')):null;
   if(zone){ if(r.length){markResult(r[0]);stop();} return; }
   var idle=!a||a===document.body||a===document.documentElement||(a.closest&&a.closest('.numpad'));
-  if(idle){ stealUntil=0; if(r.length)markResult(r[0]); else focusSearchNoSelect(); stop(); return; }
+  if(idle){
+   /* straight after an add the cashier is standing on the quantity: Tab takes him back to the
+      search box, ready for the next item. this is the add cycle he asked for: type, Tab, Enter,
+      type the quantity, Tab. */
+   if(justAdded&&Date.now()-justAdded<20000){
+    justAdded=0;stealUntil=0;
+    focusSearchNoSelect();stop();return;
+   }
+   stealUntil=0; if(r.length)markResult(r[0]); else focusSearchNoSelect(); stop(); return;
+  }
  }catch(e){}
 },true);
 
