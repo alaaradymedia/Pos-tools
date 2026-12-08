@@ -147,9 +147,14 @@ function onNewPurchaseForm(){
   try{
     var f=document.querySelector('.o_form_view');
     if(!f) return false;
-    var h=String(location.hash||'');
+    var h=String(location.hash||'').replace(/^#/,'');
     if(h.indexOf('model=purchase.order')<0) return false;
     if(h.indexOf('view_type=form')<0) return false;
+    var parts=h.split('&');
+    for(var i=0;i<parts.length;i++){
+      var kv=parts[i].split('=');
+      if(kv[0]==='id'&&/^[0-9]+$/.test(kv[1]||'')) return false;
+    }
     var rid=f.getAttribute('data-res-id');
     if(rid&&rid!=='false'&&rid!=='') return false;
     return true;
@@ -205,6 +210,91 @@ function onHeaderDown(e){
 if(!window.__posxDownHook){
   window.__posxDownHook=1;
   document.addEventListener('keydown', onHeaderDown, true);
+}
+var tabLast=0;
+function dialogOpen(){
+  try{ return !!document.querySelector('.modal'); }catch(e){ return false; }
+}
+function linesWidget(){
+  try{ return document.querySelector('.o_form_view .o_field_widget[name="order_line"]'); }catch(e){ return null; }
+}
+function lineRows(){
+  var w=linesWidget();
+  return w?w.querySelectorAll('.o_data_row'):[];
+}
+function productInputOf(row){
+  try{
+    var c=row.querySelector('.o_field_widget[name="product_id"]');
+    return c?c.querySelector('input'):null;
+  }catch(e){ return null; }
+}
+function rowEmpty(row){
+  try{
+    var p=productInputOf(row);
+    if(!p) return false;
+    return String(p.value||'').trim()==='';
+  }catch(e){ return false; }
+}
+function focusLastProduct(){
+  try{
+    var r=lineRows();
+    if(!r.length) return false;
+    var inp=productInputOf(r[r.length-1]);
+    if(!inp) return false;
+    inp.focus();
+    if(inp.select) inp.select();
+    window.__posxLineFocus=(window.__posxLineFocus||0)+1;
+    return true;
+  }catch(e){ return false; }
+}
+function addProductLine(){
+  try{
+    var w=linesWidget();
+    if(!w) return false;
+    var links=w.querySelectorAll('.o_field_x2many_list_row_add a');
+    if(!links.length) return false;
+    var add=links[0];
+    try{ add.dispatchEvent(new MouseEvent('mousedown',{bubbles:true})); }catch(e){}
+    add.click();
+    return true;
+  }catch(e){ return false; }
+}
+function onTabKey(e){
+  var k=e.key||'';
+  if(k!=='Tab'&&e.keyCode!==9) return;
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;
+  if(e.defaultPrevented) return;
+  if(!onNewPurchaseForm()) return;
+  if(menuOpen()||dialogOpen()) return;
+  var t=e.target;
+  if(t&&t.closest){
+    var row=t.closest('.o_data_row');
+    if(row&&!rowEmpty(row)) return;
+  }
+  var now=Date.now();
+  if(now-tabLast<800) return;
+  var r=lineRows();
+  var useEmpty=!!(r.length&&rowEmpty(r[r.length-1]));
+  var w=linesWidget();
+  var canAdd=!!(w&&w.querySelector('.o_field_x2many_list_row_add a'));
+  if(!useEmpty&&!canAdd) return;
+  tabLast=now;
+  e.preventDefault();
+  e.stopPropagation();
+  window.__posxTab=(window.__posxTab||0)+1;
+  if(useEmpty){ focusLastProduct(); return; }
+  var before=r.length;
+  if(!addProductLine()){ return; }
+  var tries=0;
+  (function wait(){
+    if(lineRows().length>before||tries>25){ focusLastProduct(); return; }
+    tries++;
+    setTimeout(wait,100);
+  })();
+}
+if(!window.__posxTabHook){
+  window.__posxTabHook=1;
+  document.addEventListener('keydown', onTabKey, true);
 }
 window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq'], enter:function(){ return window.__posxRfqEnter||0; }};
 })();
