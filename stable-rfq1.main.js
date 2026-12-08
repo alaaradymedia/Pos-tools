@@ -342,5 +342,36 @@ if(!window.__posxEndHook){
   window.__posxEndHook=1;
   document.addEventListener('keydown', onEndKey, true);
 }
+var insLast=0;
+function createButton(){
+  try{
+    var b=document.querySelector('.o_control_panel .o_form_button_create');
+    if(b) return b;
+    var bs=document.querySelectorAll('.o_form_button_create');
+    return bs.length?bs[0]:null;
+  }catch(e){ return null; }
+}
+function onInsertKey(e){
+  var k=e.key||'';
+  if(k!=='Insert'&&e.keyCode!==45) return;
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;
+  if(e.defaultPrevented) return;
+  if(!onPurchaseForm()) return;
+  if(menuOpen()||dialogOpen()) return;
+  var btn=createButton();
+  if(!btn||btn.disabled) return;
+  if(btn.offsetParent===null) return;
+  var now=Date.now();
+  if(now-insLast<800) return;
+  insLast=now;
+  e.preventDefault();
+  e.stopPropagation();
+  window.__posxInsert=(window.__posxInsert||0)+1;
+  try{ btn.click(); }catch(err){}
+}
+if(!window.__posxInsertHook){
+  window.__posxInsertHook=1;
+  document.addEventListener('keydown', onInsertKey, true);
+}
 window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq'], enter:function(){ return window.__posxRfqEnter||0; }};
 })();
