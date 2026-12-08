@@ -1,0 +1,884 @@
+/* the shortcuts group: one switch, and the keys it turns off.
+   the switch turns the whole group off together: F1 (discount), F2 (order history), P (pay
+   the next order from the order history) and PgUp (the search-result filter), Enter on the login screen, Tab and Enter inside the
+   cashier list, Enter for the password popup's Ok, and Esc for the discount popup's Cancel. it is
+   read from the same place as the other tools -
+   an attribute on <html> that the extension's popup sets, remembered in this browser so it
+   survives a refresh - and it is on unless it has been turned off.
+   this file is loaded before the keyboard file on purpose: a key that must not act has to be
+   stopped before the handler that acts on it ever sees it. when the switch is on, nothing here
+   touches an event except F2, which opens the order history. */
+(function(){
+'use strict';
+var H=document.documentElement;
+var A='data-posx-keys',K='posx-keys';
+function on(){
+ try{var a=H.getAttribute(A);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+ try{var v=localStorage.getItem(K);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+ return true;
+}
+/* F2 opens the order history screen from anywhere in the POS. the screen is the POS's own temp
+   screen, opened the same way its own Order History button opens it: the button is clicked when
+   it is on the page, and the same request goes on the POS bus when it is not. nothing is opened
+   twice: while the history screen is already up, F2 does nothing, and it stays out of the way
+   while a popup is open. */
+function histOpen(){
+ try{return !!document.querySelector('.sh_order_screen');}catch(e){return false;}
+}
+/* a POS popup is rendered as <div role="dialog" class="modal-dialog"> and it carries oe_hidden
+   while it is not showing. Esc belongs to the popup while one is up, so nothing here touches it. */
+function popupOpen(){
+ try{
+  var d=document.querySelectorAll('.modal-dialog'),i;
+  for(i=0;i<d.length;i++){if(!d[i].classList.contains('oe_hidden'))return true;}
+  if(document.querySelector('.bi-popup'))return true;
+ }catch(e){}
+ return false;
+}
+/* the cursor is in a box the cashier is typing into: Esc is his, not ours. */
+function typing(){
+ try{
+  var a=document.activeElement;
+  if(!a)return false;
+  var t=(a.tagName||'').toUpperCase();
+  if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return true;
+  if(a.isContentEditable)return true;
+ }catch(e){}
+ return false;
+}
+/* العودة on the payment screen: the screen's own back button. Esc presses it exactly like the
+   mouse does - it leaves the payment screen and takes no payment, and nothing on the order is
+   read or changed. it is only found while the payment screen itself is the one on view, so the
+   same button on any other screen is left to that screen. */
+/* العودة on the refund screen: the TicketScreen's own Back button (it closes the screen through
+   the POS's own close-screen). the order-history screen is a different screen and keeps its
+   إهمال, so this never reaches it. */
+function ticketBack(){
+ try{
+  var sc=document.querySelector('.ticket-screen');
+  if(!sc||!visible(sc))return null;
+  if(document.querySelector('.sh_order_screen'))return null;
+  var b=sc.querySelector('.controls .buttons button.discard')||sc.querySelector('button.discard');
+  if(!b||!visible(b)||dead(b))return null;
+  return b;
+ }catch(e){return null;}
+}
+function paymentBack(){
+ try{
+  var sc=document.querySelector('.payment-screen.screen')||document.querySelector('.payment-screen');
+  if(!sc||!visible(sc))return null;
+  var b=sc.querySelector('.button.back')||sc.querySelector('.back-button');
+  if(!b||!visible(b)||dead(b))return null;
+  return b;
+ }catch(e){return null;}
+}
+/* إهمال on تاريخ الطلب: it is the screen's own back button, the first of the two at the top of the
+   order list. it is clicked, never called, so the screen does exactly what it does when he presses
+   it. the second button next to it is Sync Orders (it carries the refresh icon) and is left alone. */
+function discardButton(){
+ try{
+  var list=document.querySelector('.sh_order_list');
+  if(!list)return null;
+  var sc=list.closest('.screen')||list.parentNode||document;
+  var bs=sc.querySelectorAll('.button'),i,b,tx;
+  for(i=0;i<bs.length;i++){
+   b=bs[i];
+   if(b.querySelector('.fa-refresh'))continue;
+   if(dead(b))continue;
+   tx=(b.textContent||'').replace(/\s+/g,' ').trim().toLowerCase();
+   if(tx.indexOf('sync')>=0||tx.indexOf('مزامنة')>=0)continue;
+   if(tx.indexOf('discard')>=0||tx.indexOf('إهمال')>=0||tx.indexOf('اهمال')>=0)return b;
+  }
+ }catch(e){}
+ return null;
+}
+function openHistory(){
+ if(histOpen()||popupOpen())return false;
+ try{
+  var ic=document.querySelector('.control-button i.fa-history');
+  if(ic){
+   var btn=ic.closest('a')||ic.closest('.control-button');
+   if(btn){btn.click();return true;}
+  }
+ }catch(e){}
+ try{
+  var pos=(window.__posxFindPos&&window.__posxFindPos())||null;
+  if(pos&&pos.posbus&&pos.posbus.trigger){
+   pos.posbus.trigger('show-temp-screen',{name:'OrderListScreen',props:{},resolve:function(){}});
+   return true;
+  }
+ }catch(e){}
+ return false;
+}
+/* ---- the login chain: the login screen, the cashier list, and the password popup ----
+   everything below is the mouse, nothing else. the cashier is clicked in the POS's own list and
+   the popup's own Ok is pressed, so the screen does exactly what a hand on it does. this file
+   never calls the POS, never sets a cashier by hand and never starts or closes a session. */
+function loginScreen(){
+ try{
+  var l=document.querySelector('.screen-login')||document.querySelector('.login-overlay')||document.querySelector('.login-body');
+  if(!l)return null;
+  /* a screen that is still in the document but hidden is not the login screen: acting on it would
+     take a key from whatever screen is really showing. */
+  try{
+   if(l.closest&&l.closest('.oe_hidden'))return null;
+   if(l.classList&&l.classList.contains('oe_hidden'))return null;
+  }catch(e){}
+  return l;
+ }catch(e){return null;}
+}
+function dbg(m){try{console.log('[posx] '+m);}catch(e){}}
+/* the corner diagnostic (this build only): a small line in the bottom right corner saying which
+   build is loaded and what the login screen looks like from here. it is the answer to "is this file
+   on this page at all": no box at all means this file never loaded there. */
+var KV='2.14.54';
+/* the corner box (keys / presses / enter / login) is off: nothing is drawn on the screen. the code
+   stays here, and DIAGON=true on this one line is all it takes to see it again. */
+var DIAGON=false;
+var DIAG=null,DIAGSTICK=0;
+/* what the keyboard actually receives: a press counter that moves on every keydown, and for Enter the
+   branch that was reached. if the counter never moves on a press, the key never gets here at all. */
+var KDIAG={press:0,enter:0,last:'-',why:'-'};
+function diagEl(){
+ try{
+  if(!DIAGON)return null;
+  if(DIAG&&DIAG.isConnected)return DIAG;
+  var d=document.getElementById('posxLoginDiag');
+  if(!d){
+   d=document.createElement('div');
+   d.id='posxLoginDiag';
+   d.style.cssText='position:fixed;bottom:8px;right:8px;z-index:99999;background:#111;color:#fff;font:600 12px/1.5 ui-monospace,monospace;padding:5px 8px;border-radius:6px;direction:ltr;pointer-events:none;opacity:.92;white-space:pre;text-align:left;';
+   (document.body||document.documentElement).appendChild(d);
+  }
+  DIAG=d;return d;
+ }catch(e){return null;}
+}
+function diag(txt){
+ try{var d=diagEl();if(d&&d.textContent!==txt)d.textContent=txt;}catch(e){}
+}
+function kdiag(stick){
+ try{
+  if(!DIAGON)return;
+  if(stick)DIAGSTICK=Date.now()+6000;
+  var l1='keys '+KV+' | presses '+KDIAG.press+' | last '+(KDIAG.last||'-');
+  var l2='enter: '+(KDIAG.enter?('#'+KDIAG.enter+' '+KDIAG.why):'none');
+  var l3;
+  if(!loginScreen())l3='login: no-screen';
+  else if(cashierPopup())l3='login: list open';
+  else l3='login: '+(cashierButton()?'button ok':'no-button');
+  diag(l1+'\n'+l2+'\n'+l3);
+ }catch(e){}
+}
+function diagSay(state){
+ KDIAG.why=state;
+ kdiag(true);
+}
+function diagTick(){
+ try{
+  if(!DIAGON)return;
+  if(Date.now()<DIAGSTICK)return;
+  if(!loginScreen()){kdiag(false);return;}
+  kdiag(false);
+ }catch(e){}
+}
+try{setInterval(diagTick,600);}catch(e){}
+try{diagTick();}catch(e){}
+
+/* the cart takes the cursor: the order container is focused, nothing is selected and nothing is
+   clicked. it is held for a moment afterwards, because the POS puts the cursor back in the search
+   box when a popup closes. */
+/* the cart takes the cursor with nothing drawn on it. the ring the browser paints for a focused
+   element (and anything a stylesheet paints on :focus) is switched off on the cart itself, so the
+   keyboard still works from there and nothing shows. this touches no other element. */
+var NORING=false;
+function noCartRing(){
+ try{
+  if(NORING)return;
+  if(document.getElementById('posxNoRing')){NORING=true;return;}
+  var st=document.createElement('style');
+  st.id='posxNoRing';
+  st.textContent='.order-container:focus,.order-container:focus-visible{outline:none !important;box-shadow:none !important;}';
+  (document.head||document.documentElement).appendChild(st);
+  NORING=true;
+ }catch(e){}
+}
+function cartFocus(){
+ try{
+  var el=document.querySelector('.order-container');
+  if(!el)return false;
+  noCartRing();
+  if(!el.hasAttribute('tabindex'))el.setAttribute('tabindex','-1');
+  try{if(el.style){el.style.outline='none';el.style.boxShadow='none';}}catch(e){}
+  el.focus({preventScroll:true});
+  return true;
+ }catch(e){}
+ return false;
+}
+function holdCart(ms){
+ try{
+  var until=Date.now()+(ms||900);
+  var guard=function(){
+   try{
+    if(Date.now()>until){document.removeEventListener('focusin',guard,true);return;}
+    var a=document.activeElement;
+    if(a&&a.closest&&a.closest('.order-container'))return;
+    cartFocus();
+   }catch(e){}
+  };
+  document.addEventListener('focusin',guard,true);
+  setTimeout(function(){try{document.removeEventListener('focusin',guard,true);}catch(e){}},until-Date.now()+80);
+ }catch(e){}
+}
+/* the discount popup: the modal that asks for a percentage or a fixed amount. Esc presses its own
+   Cancel, the same button a hand presses, and it does that even while the cursor sits in the value
+   box. it is the only popup Esc acts on; every other popup keeps its own Esc. */
+/* a popup that is still in the document but hidden is not in the way: only what is really on the
+   screen may swallow a key. the check is deliberately loose - anything not clearly hidden counts. */
+function visible(el){
+ try{
+  if(!el)return false;
+  if(el.hidden===true)return false;
+  if(el.classList&&el.classList.contains('oe_hidden'))return false;
+  var st=null;
+  try{st=window.getComputedStyle?window.getComputedStyle(el):null;}catch(e){}
+  if(st&&(st.display==='none'||st.visibility==='hidden'||st.opacity==='0'))return false;
+  return true;
+ }catch(e){}
+ return false;
+}
+function discountPopup(){
+ try{
+  var p=document.querySelector('.sh_discount_popup')||document.querySelector('.sh_discount_modal_dialog');
+  return visible(p)?p:null;
+ }catch(e){return null;}
+}
+function discountCancel(){
+ try{
+  var p=discountPopup();
+  if(!p)return null;
+  var cb=p.querySelector('.sh_discount_footer .button.cancel')||p.querySelector('.button.cancel');
+  return (cb&&!dead(cb))?cb:null;
+ }catch(e){return null;}
+}
+/* the cashier list: a SelectionPopup whose title says cashier. */
+function cashierPopup(){
+ try{
+  var l=document.querySelectorAll('.popup-selection'),i,p,h,tx;
+  var onLogin=!!loginScreen();
+  for(i=l.length-1;i>=0;i--){
+   p=l[i];
+   h=p.querySelector('header.title')||p.querySelector('.title');
+   tx=h?(h.textContent||''):'';
+   if(!visible(p))continue;
+   if(onLogin)return p;
+   if(/cashier/i.test(tx)||tx.indexOf('\u0623\u0645\u064a\u0646 \u0627\u0644\u0635\u0646\u062f\u0648\u0642')>=0||tx.indexOf('\u0627\u0645\u064a\u0646 \u0627\u0644\u0635\u0646\u062f\u0648\u0642')>=0)return p;
+  }
+ }catch(e){}
+ return null;
+}
+function cashierItems(){
+ try{
+  var p=cashierPopup();
+  if(!p)return [];
+  var it=p.querySelectorAll('.selection-item');
+  return it?[].slice.call(it):[];
+ }catch(e){return [];}
+}
+var CHL=null;
+function cashierStyle(){
+ try{
+  if(CHL)return;
+  var st=document.createElement('style');
+  st.id='__posxCashierHl';
+  st.textContent='.selection-item.posx-cashier-hl{background:#1565c0 !important;color:#fff !important;font-weight:700;}';
+  (document.head||document.documentElement).appendChild(st);
+  CHL=st;
+ }catch(e){}
+}
+function cashierHl(){
+ try{
+  var it=cashierItems(),i;
+  for(i=0;i<it.length;i++){if(it[i].classList.contains('posx-cashier-hl'))return i;}
+ }catch(e){}
+ return -1;
+}
+function cashierMove(step){
+ try{
+  var it=cashierItems();
+  if(!it.length)return false;
+  cashierStyle();
+  var cur=cashierHl(),n=it.length,i,next;
+  if(cur<0)next=step<0?n-1:0;
+  else next=(cur+step+n)%n;
+  for(i=0;i<n;i++){
+   if(i===next){it[i].classList.add('posx-cashier-hl');it[i].classList.add('selected');}
+   else{it[i].classList.remove('posx-cashier-hl');it[i].classList.remove('selected');}
+  }
+  return true;
+ }catch(e){}
+ return false;
+}
+function anyPopup(){
+ try{
+  var d=document.querySelectorAll('.modal-dialog'),i;
+  for(i=0;i<d.length;i++){if(!d[i].classList.contains('oe_hidden')&&visible(d[i]))return true;}
+  var ps=document.querySelectorAll('.popup'),k;
+  for(k=0;k<ps.length;k++){if(visible(ps[k]))return true;}
+  var one=document.querySelector('.popup');
+  if(one&&visible(one))return true;
+ }catch(e){}
+ return false;
+}
+function cashierButton(){
+ try{
+  if(!loginScreen())return null;
+  var b=document.querySelector('.login-button.select-cashier')||document.querySelector('.select-cashier');
+  if(b)return b;
+  var all=document.querySelectorAll('.login-body .button, .login-body button'),i,tx;
+  for(i=0;i<all.length;i++){
+   tx=(all[i].textContent||'').replace(/\s+/g,' ').trim();
+   if(/select\s*cashier/i.test(tx)||tx.indexOf('\u062a\u062d\u062f\u064a\u062f \u0623\u0645\u064a\u0646 \u0627\u0644\u0635\u0646\u062f\u0648\u0642')>=0||tx.indexOf('\u062a\u062d\u062f\u064a\u062f \u0627\u0645\u064a\u0646 \u0627\u0644\u0635\u0646\u062f\u0648\u0642')>=0)return all[i];
+  }
+ }catch(e){}
+ return null;
+}
+/* the password popup: the number popup that asks for a password. its Ok is bound to mousedown,
+   so a mousedown is what is sent - a click would do nothing. an empty box means no press at all. */
+function pinPopup(){
+ try{
+  var l=document.querySelectorAll('.popup-number.popup-password'),i;
+  for(i=l.length-1;i>=0;i--){if(visible(l[i]))return l[i];}
+  return null;
+ }catch(e){return null;}
+}
+function pinValue(p){
+ try{
+  var b=p.querySelector('.popup-input');
+  return b?(b.textContent||'').replace(/\s+/g,'').trim():'';
+ }catch(e){return '';}
+}
+function pinOk(p){
+ try{return p.querySelector('.footer .button.confirm')||p.querySelector('.button.confirm');}catch(e){return null;}
+}
+/* a button the POS itself has switched off. the mouse on it does nothing, so our key must do
+   nothing either, and must not swallow the press: it is handed back to the page untouched.
+   covers the native attribute, aria-disabled, the classes the POS and the branch module put on
+   a switched-off button (disabled, o_disabled, sh_disabled, disabled-mode) and pointer-events:none
+   on the button or on one of its wrappers. */
+function dead(el){
+ try{
+  if(!el)return true;
+  if(el.disabled===true)return true;
+  if(el.hasAttribute&&el.hasAttribute('disabled'))return true;
+  var ar=el.getAttribute?el.getAttribute('aria-disabled'):null;
+  if(ar&&String(ar).toLowerCase()==='true')return true;
+  var cn=el.className;
+  if(cn&&cn.baseVal!==undefined)cn=cn.baseVal;
+  cn=' '+String(cn||'')+' ';
+  if(cn.indexOf(' disabled ')>=0||cn.indexOf(' o_disabled ')>=0||cn.indexOf(' sh_disabled ')>=0||cn.indexOf(' disabled-mode ')>=0)return true;
+  var n=el,d=0;
+  while(n&&d<4){
+   try{
+    if(n.style&&n.style.pointerEvents==='none')return true;
+    if(window.getComputedStyle){var cs=window.getComputedStyle(n);if(cs&&cs.pointerEvents==='none')return true;}
+   }catch(e){}
+   n=n.parentNode;d++;
+  }
+ }catch(e){}
+ return false;
+}
+function press(el){
+ try{
+  if(dead(el))return false;
+  el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+  el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true}));
+  el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+  return true;
+ }catch(e){}
+ try{el.click();return true;}catch(e){}
+ return false;
+}
+/* the search-result filter: three buttons under the search box (الكل / أصناف فيها رصيد / أصناف
+   بدون رصيد) that the search tool owns. PgUp only presses them in turn, so the filter, its colour
+   and the redraw stay the search tool's own work and nothing is duplicated here. */
+function stockRoot(){
+ try{return document.getElementById('__posxStock');}catch(e){return null;}
+}
+function stockMode(){
+ try{
+  var r=stockRoot();
+  if(!r)return null;
+  var m=window.__posxStockMode;
+  if(m==='in'||m==='out')return m;
+  return 'all';
+ }catch(e){return null;}
+}
+function nextStock(){
+ try{
+  var cur=stockMode();
+  if(cur===null)return null;
+  var next=cur==='all'?'in':(cur==='in'?'out':'all');
+  var bs=stockRoot().querySelectorAll('button'),i;
+  for(i=0;i<bs.length;i++){if(bs[i].getAttribute('data-m')===next)return bs[i];}
+ }catch(e){}
+ return null;
+}
+/* the POS's own buttons, pressed as they are: the quick sale button (its label is what the screen
+   shows, so it is found by that label wherever it sits) and the pay button at the bottom of the sale
+   screen (the same one the mouse presses, next to the customer button). */
+var QUICK_LABEL='\u0628\u064a\u0639 \u0633\u0631\u064a\u0639';
+function seen(el){
+ try{
+  if(!el)return false;
+  if(el.offsetParent!==null)return true;
+  var r=el.getBoundingClientRect?el.getBoundingClientRect():null;
+  return !!(r&&r.width>0&&r.height>0);
+ }catch(e){}
+ return false;
+}
+function quickSaleButton(){
+ try{
+  var b=document.querySelector('.sh_pos_quick_order_control_button');
+  if(seen(b)&&!dead(b))return b;
+  var all=document.querySelectorAll('.control-button, button, .button'),i,el,tx;
+  for(i=0;i<all.length;i++){
+   el=all[i];
+   tx=(el.textContent||'').replace(/\s+/g,' ').trim();
+   if(tx!==QUICK_LABEL&&!/^quick\s*order$/i.test(tx))continue;
+   if(!seen(el)||dead(el))continue;
+   return el;
+  }
+ }catch(e){}
+ return null;
+}
+/* the refund button is the POS's own control button (ProductScreen/ControlButtons/RefundButton):
+   it opens the refund screen, nothing else. */
+/* the quick sale, pay and refund buttons live on the sale screen only: on any other screen
+   (payment, ticket/history, refund list) the key belongs to that screen. */
+function offSaleScreen(){
+ try{
+  return !!(document.querySelector('.ticket-screen')||document.querySelector('.payment-screen')||document.querySelector('.sh_order_screen'));
+ }catch(e){return false;}
+}
+function refundButton(){
+ try{
+  var all=document.querySelectorAll('.control-button'),i,el,tx;
+  for(i=0;i<all.length;i++){
+   el=all[i];
+   tx=(el.textContent||'').replace(/\s+/g,' ').trim();
+   if(!/refund/i.test(tx)&&tx.indexOf('\u0627\u0633\u062a\u0631\u062f\u0627\u062f')<0){
+    var ic=el.querySelector('i[aria-label], i[title], i.fa-undo');
+    var lab=ic?((ic.getAttribute('aria-label')||'')+' '+(ic.getAttribute('title')||'')+' '+(ic.className||'')):'';
+    if(!/refund|undo|\u0627\u0633\u062a\u0631\u062f\u0627\u062f/i.test(lab))continue;
+   }
+   if(!seen(el)||dead(el))continue;
+   return el;
+  }
+ }catch(e){}
+ return null;
+}
+/* ---------- the Ctrl card ----------
+   press Ctrl on the sale screen and every button we have a key for gets the same small dark badge
+   the POS's own shortcut module draws, carrying our letter: Q quick sale, P pay, R refund, F1 the
+   discount button, F2 the order history button, and on the payment screen one letter per method
+   (C/V/I/A/B/N). Ctrl again takes them all off. these are labels only - no key changes, nothing is
+   pressed, and Ctrl on its own still does nothing at all here. a button the POS module already
+   marks with the same letter is left alone, so nothing is drawn twice. */
+var KB_CLS='posx-kb', KB_HOST='posx-kb-host';
+var kbOpen=false, kbMarked=[], kbCssDone=false;
+function kbCss(){
+ if(kbCssDone)return;
+ kbCssDone=true;
+ try{
+  var st=document.createElement('style');
+  st.id='posxKbCardCss';
+  st.textContent='.posx-kb-host{position:relative !important}'+
+   '.posx-kb{position:absolute;top:-7px;right:-7px;z-index:60;min-width:19px;height:19px;padding:0 3px;border-radius:50%;'+
+   'background:#1d1d26;color:#fff;font:700 11px/19px system-ui,-apple-system,"Segoe UI",Arial,sans-serif;text-align:center;'+
+   'box-shadow:0 0 0 2px rgba(0,0,0,.22);pointer-events:none;direction:ltr;box-sizing:border-box}'+
+   '.posx-kb.posx-kb-left{right:auto;left:-7px}';
+  (document.head||document.documentElement).appendChild(st);
+ }catch(e){}
+}
+/* what the POS shortcut module already wrote on this button, if it marked it at all */
+function kbModuleLetter(el){
+ try{
+  if(!el.classList.contains('overlay'))return '';
+  var h=el.querySelector('.hidden_tags');
+  if(h){var t=(h.textContent||'').replace(/\s+/g,'').toUpperCase();if(t)return t;}
+  return '-';
+ }catch(e){}
+ return '';
+}
+function payLetter(name){
+ if(!name)return '';
+ if(name.indexOf('cash')===0)return 'C';
+ if(name.indexOf('insta')===0&&name.indexOf('insurance')!==0)return 'I';
+ if(name.indexOf('insurance')===0)return 'N';
+ if(name.indexOf('vodafone')===0)return 'V';
+ if(name.indexOf('customer')===0)return 'A';
+ if(name.indexOf('bank')===0)return 'B';
+ return '';
+}
+function histButtonEl(){
+ try{
+  var ic=document.querySelector('.control-button i.fa-history');
+  if(ic){var b=ic.closest('a')||ic.closest('.control-button');if(b)return b;}
+ }catch(e){}
+ return null;
+}
+function discButtonEl(){
+ try{
+  var bs=document.querySelectorAll('button.mode-button, .mode-button'),i,tx;
+  for(i=0;i<bs.length;i++){
+   tx=(bs[i].textContent||'').replace(/\s+/g,' ').toLowerCase();
+   if(tx.indexOf('disc')>=0||tx.indexOf('\u062e\u0635\u0645')>=0)return bs[i];
+  }
+ }catch(e){}
+ return null;
+}
+function kbTargets(){
+ var out=[];
+ try{
+  if(!offSaleScreen()){
+   var q=quickSaleButton();if(q)out.push([q,'Q']);
+   var p=payButtonEl();if(p)out.push([p,'P']);
+   var r=refundButton();if(r)out.push([r,'R']);
+   var d=discButtonEl();if(d)out.push([d,'F1']);
+   var h=histButtonEl();if(h)out.push([h,'F2']);
+  }
+  var ps=payButtons(),i,L;
+  for(i=0;i<ps.length;i++){L=payLetter(ps[i].name);if(L)out.push([ps[i].el,L]);}
+ }catch(e){}
+ return out;
+}
+function kbShow(){
+ kbCss();
+ var t=kbTargets(),i,el,L,mod,side;
+ for(i=0;i<t.length;i++){
+  el=t[i][0];L=t[i][1];
+  if(!el||!seen(el))continue;
+  try{if(el.querySelector('.'+KB_CLS))continue;}catch(e){}
+  mod=kbModuleLetter(el);
+  if(mod&&mod===L)continue;
+  try{
+   el.classList.add(KB_HOST);
+   var b=document.createElement('span');
+   b.className=KB_CLS;
+   b.textContent=L;
+   /* the corner the POS module does not use: its own badge sits top right, so when it has already
+      marked this button ours goes to the other corner instead of landing on top of it. */
+   side='';
+   if(mod)side='left';
+   else{try{side=(getComputedStyle(el).direction||'');}catch(e){}if(side==='rtl')side='left';}
+   if(side==='left')b.className=KB_CLS+' posx-kb-left';
+   el.appendChild(b);
+   kbMarked.push([el,b]);
+  }catch(e){}
+ }
+ kbOpen=true;
+}
+function kbHide(){
+ var i,el,b;
+ for(i=0;i<kbMarked.length;i++){
+  try{
+   el=kbMarked[i][0];b=kbMarked[i][1];
+   if(b&&b.parentNode)b.parentNode.removeChild(b);
+   if(el&&!el.querySelector('.'+KB_CLS))el.classList.remove(KB_HOST);
+  }catch(e){}
+ }
+ kbMarked=[];
+ kbOpen=false;
+}
+function payButtonEl(){
+ try{
+  var b=document.querySelector('.actionpad .button.pay')||document.querySelector('.button.pay.validation')||document.querySelector('button.button.pay');
+  return (seen(b)&&!dead(b))?b:null;
+ }catch(e){return null;}
+}
+/* payment methods on the payment screen. the names are the ones the POS shows: Cash-Oscar,
+   Cash-Matafy and Cash-Suzan are three different cash methods, one per branch, so C takes whichever
+   cash method is on this screen instead of matching a name. */
+var PAYKEY={KeyC:'cash',KeyV:'vodafone',KeyI:'insta',KeyA:'customer',KeyB:'bank',KeyN:'insurance'};
+function payScreen(){
+ try{
+  var s=document.querySelector('.payment-screen');
+  if(!s)return null;
+  if(s.classList&&s.classList.contains('oe_hidden'))return null;
+  var m=s.querySelector('.paymentmethods');
+  if(!m)return null;
+  return m;
+ }catch(e){return null;}
+}
+function payButtons(){
+ try{
+  var root=payScreen();
+  if(!root)return [];
+  var bs=root.querySelectorAll('.button.paymentmethod'),out=[],i,n,tx;
+  for(i=0;i<bs.length;i++){
+   n=bs[i].querySelector('.payment-name')||bs[i];
+   tx=(n.textContent||'').replace(/\s+/g,' ').trim().toLowerCase();
+   out.push({el:bs[i],name:tx});
+  }
+  return out;
+ }catch(e){return [];}
+}
+function payPick(code){
+ try{
+  var want=PAYKEY[code];
+  if(!want)return null;
+  var bs=payButtons(),i,nm;
+  for(i=0;i<bs.length;i++){
+   if(dead(bs[i].el))continue;
+   nm=bs[i].name;
+   if(!nm)continue;
+   if(want==='cash'){if(nm.indexOf('cash')===0)return bs[i].el;}
+   else if(want==='insta'){if(nm.indexOf('insta')===0&&nm.indexOf('insurance')!==0)return bs[i].el;}
+   else if(nm.indexOf(want)===0)return bs[i].el;
+  }
+ }catch(e){}
+ return null;
+}
+window.addEventListener('keydown',function(ev){
+ try{
+  KDIAG.press++;
+  KDIAG.last=ev.code||'';
+  if(ev.code==='Enter'||ev.code==='NumpadEnter'){KDIAG.enter++;KDIAG.why='seen';}
+  kdiag(false);
+  if(!on()){
+   var c=ev.code||'';
+   if(c==='Enter'||c==='NumpadEnter'){KDIAG.why='switch off';kdiag(true);}
+   if(c!=='F1'&&c!=='F2'&&c!=='KeyP')return;
+   /* the switch is off: the key is swallowed here, before any handler of the group runs. the
+      key still does whatever Odoo itself does with it, as if the tool were not there. */
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   return;
+  }
+  /* the payment methods: one letter each, pressed as the method's own button, exactly what a hand
+     on the screen does. the letter only picks the method; Enter is left alone, so it still confirms
+     the payment the way the POS does. a letter types nothing, so nothing is written anywhere, and
+     it does nothing while a box has the cursor or a popup is open. */
+  /* Q is the quick sale button: it completes the sale, so it is never fired while the cashier is
+     typing (the search box included), while a popup is open, or off the sale screen. */
+  if(ev.code==='KeyQ'){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   if(typing()||popupOpen()||offSaleScreen())return;
+   var qb=quickSaleButton();
+   if(!qb)return;
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   press(qb);
+   return;
+  }
+  /* R is the refund control button: it opens the refund screen, exactly like the mouse. */
+  if(ev.code==='KeyR'){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   if(typing()||popupOpen()||offSaleScreen())return;
+   var rb=refundButton();
+   if(!rb)return;
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   press(rb);
+   return;
+  }
+  /* P is the pay button at the bottom of the sale screen: it only opens the payment screen, exactly
+     like the mouse. on the order-history screen P belongs to that screen and is left alone. */
+  if(ev.code==='KeyP'){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   if(document.querySelector('.sh_order_screen'))return;
+   if(popupOpen())return;
+   var pb2=payButtonEl();
+   if(!pb2)return;
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   press(pb2);
+   return;
+  }
+  if(PAYKEY[ev.code]){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   if(popupOpen())return;
+   var pa=document.activeElement;
+   if(pa&&(pa.tagName==='INPUT'||pa.tagName==='TEXTAREA'||pa.isContentEditable))return;
+   var pb=payPick(ev.code);
+   if(!pb)return;
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   press(pb);
+   return;
+  }
+  /* Esc presses إهمال on تاريخ الطلب. it works on that screen only: on the cashier screen there is
+     no order list, so Esc does nothing and stays the POS's own key. a popup or a typing box keeps
+     its own Esc, and so does every modified press. the button only closes the screen
+     (back(){this.trigger("close-temp-screen")}) - it cancels no order and changes nothing. */
+  if(ev.code==='Escape'){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   /* the discount popup: Esc is its Cancel, and the value box does not take it away. */
+   var dc=discountCancel();
+   if(dc){
+    ev.preventDefault();
+    ev.stopPropagation();
+    try{ev.stopImmediatePropagation();}catch(e){}
+    press(dc);
+    return;
+   }
+   if(typing()||popupOpen())return;
+   /* the payment screen: Esc is its العودة button, the same click the mouse makes. a popup on that
+      screen keeps its own Esc (it is above this line), and nothing is paid or cancelled here. */
+   var pback=paymentBack();
+   if(pback){
+    ev.preventDefault();
+    ev.stopPropagation();
+    try{ev.stopImmediatePropagation();}catch(e){}
+    press(pback);
+    return;
+   }
+   /* the refund screen: Esc is its own العودة button. */
+   var tb=ticketBack();
+   if(tb){
+    ev.preventDefault();
+    ev.stopPropagation();
+    try{ev.stopImmediatePropagation();}catch(e){}
+    press(tb);
+    return;
+   }
+   var db=discardButton();
+   if(!db)return;
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   try{db.click();}catch(e){}
+   return;
+  }
+  /* PgUp cycles the search-result filter: all -> in stock -> out of stock -> all. it types no
+     character, so it works wherever the cursor is - in the search box or in the cart - and the
+     typing goes on afterwards untouched. it does nothing while a popup is open or when the filter
+     is not on the screen (so it is the cashier screen only). a modified press is left alone. */
+  if(ev.code==='PageUp'){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   if(popupOpen())return;
+   var nb=nextStock();
+   if(!nb)return;
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   try{nb.click();}catch(e){}
+   /* the filter button must not keep the cursor: from there Tab fell through to the browser and
+      landed in the search box with its text selected, so the cashier could not walk down to the
+      results. the cursor goes back to the search box at the end of what is typed, with nothing
+      selected - and only when it was on the filter bar or nowhere, so a cursor in the cart or in
+      a popup is left exactly where it is. */
+   setTimeout(function(){
+    try{
+     var a=document.activeElement;
+     var bar=document.getElementById('__posxStock');
+     var mine=!a||a===document.body||a===document.documentElement||(bar&&bar.contains&&bar.contains(a));
+     if(!mine)return;
+     var s=document.querySelector('.products-widget-control .pos-search-bar input')||document.querySelector('.pos-search-bar input');
+     if(!s||!s.focus)return;
+     s.focus();
+     var n=(s.value||'').length;
+     try{s.setSelectionRange(n,n);}catch(e){}
+    }catch(e){}
+   },0);
+   return;
+  }
+  /* Enter in the discount popup: the POS applies the discount itself, so the key is left alone; once
+     the popup is gone the cursor is put on the cart and held there, instead of going back to the
+     search box. nothing is applied, cancelled or changed by this file. */
+  if((ev.code==='Enter'||ev.code==='NumpadEnter')&&discountPopup()){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   KDIAG.why='discount';kdiag(true);
+   setTimeout(function(){try{if(!discountPopup()){cartFocus();holdCart(900);}}catch(e){}},80);
+   setTimeout(function(){try{if(!discountPopup())cartFocus();}catch(e){}},400);
+   return;
+  }
+  /* Enter in the password popup presses its Ok, and only when there is something in the box.
+     the topmost popup is the one meant, and the box being empty leaves Enter alone. */
+  if(ev.code==='Enter'||ev.code==='NumpadEnter'){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   var pp=pinPopup();
+   if(pp){
+    if(!pinValue(pp)){KDIAG.why='pin empty';kdiag(true);return;}
+    var pok=pinOk(pp);
+    if(!pok){KDIAG.why='pin no-ok';kdiag(true);return;}
+    KDIAG.why='pin ok';kdiag(true);
+    ev.preventDefault();
+    ev.stopPropagation();
+    try{ev.stopImmediatePropagation();}catch(e){}
+    press(pok);
+    return;
+   }
+  }
+  /* the cashier list: Tab walks the names and the name being walked is shown as chosen,
+     Enter presses the chosen name. only while that list is open. */
+  if(ev.code==='Tab'&&cashierPopup()){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
+   if(!cashierMove(ev.shiftKey?-1:1))return;
+   dbg('cashier tab: items '+cashierItems().length+' hl '+cashierHl());
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   return;
+  }
+  if((ev.code==='Enter'||ev.code==='NumpadEnter')&&cashierPopup()){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   KDIAG.why='list';kdiag(true);
+   var ci=cashierItems(),k;
+   for(k=0;k<ci.length;k++){
+    if(ci[k].classList.contains('posx-cashier-hl')){
+     ev.preventDefault();
+     ev.stopPropagation();
+     try{ev.stopImmediatePropagation();}catch(e){}
+     KDIAG.why='list pick';kdiag(true);
+     press(ci[k]);
+     return;
+    }
+   }
+   KDIAG.why='list no-hl';kdiag(true);
+   return;
+  }
+  /* Enter on the login screen itself opens the cashier list, so the whole way in is keyboard. */
+  if(ev.code==='Enter'||ev.code==='NumpadEnter'){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   var ls=loginScreen();
+   if(!ls){diagSay('no-screen');return;}
+   if(anyPopup()){diagSay('popup');dbg('login enter: screen yes, popup in the way');return;}
+   var lb=cashierButton();
+   dbg('login enter: screen yes, button '+(lb?'found':'missing'));
+   if(!lb){diagSay('no-button');return;}
+   diagSay('clicked');
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   press(lb);
+   return;
+  }
+  if(ev.code!=='F2')return;
+  /* F2 is a function key: it never types a character, so it works wherever the cursor is,
+     including inside the search box. only a modifier press is left alone. */
+  if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+  if(openHistory()){
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+  }
+ }catch(e){}
+},true);
+/* Ctrl on its own: the badges on, Ctrl again off. nothing is pressed and no event is touched, so
+   the POS and its own shortcut module keep behaving exactly as they do without us. */
+window.addEventListener('keyup',function(ev){
+ try{
+  if((ev.key||'')!=='Control'&&ev.code!=='ControlLeft'&&ev.code!=='ControlRight')return;
+  if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+  if(!on())return;
+  if(kbOpen)kbHide();else kbShow();
+ }catch(e){}
+},true);
+window.__posxKeys={on:on,kb:{show:kbShow,hide:kbHide,open:function(){return kbOpen;},letters:function(){return kbTargets().map(function(x){return x[1];});}},stock:function(){var b=nextStock();if(b){b.click();return true;}return false;},cashierTab:function(d){return cashierMove(d||1);},cashierPick:function(){var it=cashierItems(),i;for(i=0;i<it.length;i++){if(it[i].classList.contains('posx-cashier-hl')){press(it[i]);return true;}}return false;},pinOk:function(){var p=pinPopup();if(!p||!pinValue(p))return false;var b=pinOk(p);return b?press(b):false;}};
+}());
