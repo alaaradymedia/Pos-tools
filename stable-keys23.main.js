@@ -1086,3 +1086,616 @@ window.addEventListener('keyup',function(ev){
 },true);
 window.__posxKeys={on:on,kb:{show:kbShow,hide:kbHide,open:function(){return kbOpen;},letters:function(){return kbTargets().map(function(x){return x[1];});}},stock:function(){var b=nextStock();if(b){b.click();return true;}return false;},cashierTab:function(d){return cashierMove(d||1);},cashierPick:function(){var it=cashierItems(),i;for(i=0;i<it.length;i++){if(it[i].classList.contains('posx-cashier-hl')){press(it[i]);return true;}}return false;},pinOk:function(){var p=pinPopup();if(!p||!pinValue(p))return false;var b=pinOk(p);return b?press(b):false;}};
 }());
+
+/* ---- caret (one block of this file) ---- */
+try{
+/*! © تصميم وتنفيذ علاء راضي · Alaa Rady · All rights reserved. Unauthorized copying or reuse is prohibited. */
+/* the point of sale opens with no cursor in the product search box, and it stays that way until the
+   cashier puts it there himself: clicking the box, tabbing into it, or typing in it. the POS marks
+   that box autofocus, so the browser hands it the caret every time the widget is drawn - this guard
+   takes it back every time, not only in the first seconds after the screen opens. because the box
+   has no caret, a scanned code is caught on the way in and handed to the POS's own search box
+   exactly as a hand scan would: the code goes in, the search runs, and the POS adds the product.
+   nothing else on the sale screen changes: typing in a box is that box's own, and every shortcut
+   keeps its work. */
+(function(){
+'use strict';
+if(window.__posxPosFocusGuard2)return;window.__posxPosFocusGuard2=1;try{window.__posxPosFocus=1;}catch(e){}
+try{var P=String((window.location&&window.location.pathname)||'');if(P&&P.indexOf('/pos')<0)return;}catch(e){}
+var H=document.documentElement,A='data-posx-keys',K='posx-keys';
+var SCANGAP=140,GESTUREMS=800,TICK=150;
+function on(){
+ try{var a=H.getAttribute(A);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+ try{var v=localStorage.getItem(K);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+ return true;
+}
+function shown(el){
+ try{
+  if(!el)return false;
+  if(el.hidden===true)return false;
+  if(el.classList&&el.classList.contains('oe_hidden'))return false;
+  if(el.getClientRects){var r=el.getClientRects();if(r&&r.length)return true;}
+  if(el.offsetParent!==null&&el.offsetParent!==undefined)return true;
+  var b=el.getBoundingClientRect?el.getBoundingClientRect():null;
+  return !!(b&&b.width>0&&b.height>0);
+ }catch(e){}
+ return false;
+}
+/* the sale screen: the POS's own product screen, and nothing else. the ticket screens carry a
+   search bar too and are left to their own file. */
+function screen(){
+ try{
+  var all=document.querySelectorAll('.product-screen'),i,sc;
+  for(i=0;i<all.length;i++){
+   sc=all[i];
+   if(sc.closest&&(sc.closest('.ticket-screen')||sc.closest('.sh_order_screen')))continue;
+   if(!shown(sc))continue;
+   return sc;
+  }
+ }catch(e){}
+ return null;
+}
+function insideTicket(el){
+ try{return !!(el&&el.closest&&(el.closest('.ticket-screen')||el.closest('.sh_order_screen')));}catch(e){}
+ return false;
+}
+/* the product search box of the sale screen. the left pane has a search box of its own, so the
+   products widget is asked for its box first. */
+function box(){
+ try{
+  var b=null,sc=screen();
+  if(sc){
+   b=sc.querySelector('.products-widget-control .pos-search-bar input')
+    ||sc.querySelector('.products-widget .pos-search-bar input')
+    ||sc.querySelector('.search-box input')
+    ||sc.querySelector('.pos-search-bar input');
+  }
+  if(!b){
+   b=document.querySelector('.products-widget-control .pos-search-bar input');
+   if(b&&insideTicket(b))b=null;
+  }
+  if(!b||!shown(b))return null;
+  return b;
+ }catch(e){}
+ return null;
+}
+function typing(el){
+ try{
+  if(!el)return false;
+  var t=String(el.tagName||'').toUpperCase();
+  if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return true;
+  if(el.isContentEditable)return true;
+ }catch(e){}
+ return false;
+}
+function popupOpen(){
+ try{
+  if(document.querySelector('.modal-dialog'))return true;
+  if(document.querySelector('.popup'))return true;
+  if(document.querySelector('.bi-popup'))return true;
+ }catch(e){}
+ return false;
+}
+
+/* ---------- 1. the caret is the cashier's, never the screen's ---------- */
+var gestureAt=0,hisBox=false;
+function gesture(){try{gestureAt=Date.now();}catch(e){}}
+function fresh(){try{return Date.now()-gestureAt<GESTUREMS;}catch(e){return false;}}
+function isBox(el){
+ try{var b=box();return !!(b&&el&&(el===b||(b.contains&&b.contains(el))));}catch(e){}
+ return false;
+}
+/* a click or a tap anywhere is the cashier at work; the POS focuses the box itself after some of
+   those (picking a customer, the search icon), and that focus is his. */
+function clicked(ev){
+ try{
+  if(!ev)return;
+  gesture();
+  if(isBox(ev.target))hisBox=true;
+ }catch(e){}
+}
+document.addEventListener('pointerdown',clicked,true);
+document.addEventListener('mousedown',clicked,true);
+document.addEventListener('touchstart',clicked,true);
+/* keys: a key typed on the page itself (a quantity, a scanned code) never asks for the search box,
+   so it never counts. Tab, Enter, the arrows and the POS's own function-key shortcuts do. */
+function printable(ev){
+ try{
+  var k=ev&&ev.key;
+  if(!k||k.length!==1)return false;
+  if(k===' ')return false;
+  return true;
+ }catch(e){return false;}
+}
+document.addEventListener('keydown',function(ev){
+ try{
+  if(!ev)return;
+  if(isBox(ev.target)||isBox(document.activeElement)){hisBox=true;gesture();return;}
+  if(printable(ev))return;
+  gesture();
+ }catch(e){}
+},true);
+document.addEventListener('focusout',function(ev){
+ try{var b=box();if(b&&ev&&ev.target===b)hisBox=false;}catch(e){}
+},true);
+/* the box carries autofocus, and a patched focus keeps the POS's own calls honest: it only takes
+   the caret when the cashier has just asked for it. */
+function harden(b){
+ try{
+  if(b.getAttribute&&b.getAttribute('autofocus')!==null){b.removeAttribute('autofocus');b.autofocus=false;}
+ }catch(e){}
+ try{
+  if(!b.__posxFocusGuard){
+   b.__posxFocusGuard=1;
+   var orig=b.focus;
+   b.focus=function(){
+    try{
+     if(!on())return orig.apply(b,arguments);
+     if(hisBox||fresh())return orig.apply(b,arguments);
+     return;
+    }catch(e){return orig.apply(b,arguments);}
+   };
+  }
+ }catch(e){}
+}
+function guard(){
+ try{
+  if(!on())return;
+  var b=box();
+  if(!b)return;
+  harden(b);
+  if(document.activeElement!==b)return;
+  if(hisBox)return;
+  if(fresh()){hisBox=true;return;}
+  try{b.blur();}catch(e){}
+  try{if(b.setSelectionRange)b.setSelectionRange(0,0);}catch(e){}
+ }catch(e){}
+}
+document.addEventListener('focusin',function(ev){
+ try{var b=box();if(b&&ev&&ev.target===b)guard();}catch(e){}
+},true);
+try{setInterval(guard,TICK);}catch(e){}
+try{
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',guard);
+ else guard();
+}catch(e){}
+
+/* ---------- 2. a scanned code still reaches the cart with no cursor in the box ---------- */
+function productByBarcode(code){
+ try{
+  var dbg=window.odoo&&window.odoo.__WOWL_DEBUG__,root=dbg&&dbg.root;
+  var db=null;
+  if(root&&root.__owl__){
+   var seen=0;
+   (function walk(f,d){
+    if(!f||db||d>60||seen>4000)return;
+    seen++;
+    var c=f.component;
+    var p=c&&c.env&&c.env.pos;
+    if(p&&p.db){db=p.db;return;}
+    var ch=f.children||{};
+    for(var k in ch)walk(ch[k],d+1);
+   })(root.__owl__,0);
+  }
+  if(!db)return null;
+  if(db.product_by_barcode&&db.product_by_barcode[code])return db.product_by_barcode[code];
+  if(db.get_product_by_barcode)return db.get_product_by_barcode(code)||null;
+ }catch(e){}
+ return null;
+}
+function setBoxValue(b,v){
+ try{
+  var d=Object.getOwnPropertyDescriptor(window.HTMLInputElement&&HTMLInputElement.prototype,'value');
+  if(d&&d.set)d.set.call(b,v);else b.value=v;
+ }catch(e){try{b.value=v;}catch(e2){}}
+}
+function keyup(b,key,code,keyCode){
+ try{
+  var ev=null;
+  try{ev=new KeyboardEvent('keyup',{key:key,code:code,keyCode:keyCode,which:keyCode,bubbles:true,cancelable:true});}catch(e){ev=null;}
+  if(!ev){try{ev=document.createEvent('KeyboardEvent');ev.initKeyboardEvent('keyup',true,true,window,key,keyCode);}catch(e2){ev=null;}}
+  if(ev)b.dispatchEvent(ev);
+ }catch(e){}
+}
+/* the code goes into the POS's own search box, its search runs, and its Enter adds the product -
+   the same three steps a hand scan does when the box has the caret. */
+function scan(code){
+ try{
+  var b=box();if(!b)return false;
+  setBoxValue(b,code);
+  try{b.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}
+  keyup(b,'Process','KeyX',88);
+  keyup(b,'Enter','Enter',13);
+  return true;
+ }catch(e){}
+ return false;
+}
+var sbuf='',slast=0,scanAt=0;
+document.addEventListener('keydown',function(ev){
+ try{
+  if(!ev)return;
+  if(!on())return;
+  if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  if(!screen())return;
+  if(popupOpen())return;
+  var k=ev.key;
+  if(!k||k.length!==1)return;
+  if(typing(ev.target))return;
+  if(typing(document.activeElement))return;
+  var t=Date.now();
+  if(t-slast>SCANGAP)sbuf='';
+  slast=t;
+  sbuf+=k;
+  if(sbuf.length<3)return;
+  if(!productByBarcode(sbuf))return;
+  var code=sbuf;
+  sbuf='';
+  if(!scan(code))return;
+  scanAt=Date.now();
+ }catch(e){}
+},true);
+/* the Enter the reader sends at the end of the code belongs to the code it just sent. */
+document.addEventListener('keydown',function(ev){
+ try{
+  if(!ev)return;
+  if(ev.code!=='Enter'&&ev.code!=='NumpadEnter'&&ev.key!=='Enter')return;
+  if(!scanAt)return;
+  if(Date.now()-scanAt>400){scanAt=0;return;}
+  scanAt=0;
+  if(!on())return;
+  if(!screen())return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  try{ev.stopImmediatePropagation();}catch(e){}
+ }catch(e){}
+},true);
+
+window.__posxPosFocusApi={on:on,box:box,screen:screen,scan:scan,barcode:productByBarcode,guard:guard,his:function(){return hisBox;}};
+}());
+}catch(e){try{window.__posxErr=String((window.__posxErr?window.__posxErr+' | ':'')+'caret: '+e);}catch(_){}}
+/* ---- listtop (one block of this file) ---- */
+try{
+/*! © تصميم وتنفيذ علاء راضي · Alaa Rady · All rights reserved. Unauthorized copying or reuse is prohibited. */
+/* the sale screen's product list goes back to the first result in two moments:
+   1. the start of every new search - a key in the search box or Enter - so the first result is the
+      one in front of him before the results are drawn;
+   2. every switch between the stock filters (all / in stock / without stock). those are our own
+      buttons (#__posxStock, one button per mode in data-m), and switching one re-draws the list, so
+      the reset is repeated right after the redraw instead of only once at the click.
+   the reset zeroes every scrolled element inside the products widget and up to the sale screen -
+   whichever element the theme gives the overflow - and never the cart in the left pane. the
+   products, the search and the cart stay the POS's own work, and no other screen is touched. */
+(function(){
+'use strict';
+if(window.__posxPosScrollGuard2)return;window.__posxPosScrollGuard2=1;try{window.__posxPosScroll=1;}catch(e){}
+try{var P=String((window.location&&window.location.pathname)||'');if(P&&P.indexOf('/pos')<0)return;}catch(e){}
+var H=document.documentElement,A='data-posx-keys',K='posx-keys';
+function on(){
+ try{var a=H.getAttribute(A);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+ try{var v=localStorage.getItem(K);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+ return true;
+}
+function shown(el){
+ try{
+  if(!el)return false;
+  if(el.hidden===true)return false;
+  if(el.classList&&el.classList.contains('oe_hidden'))return false;
+  if(el.getClientRects){var r=el.getClientRects();if(r&&r.length)return true;}
+  if(el.offsetParent!==null&&el.offsetParent!==undefined)return true;
+  var b=el.getBoundingClientRect?el.getBoundingClientRect():null;
+  return !!(b&&b.width>0&&b.height>0);
+ }catch(e){}
+ return false;
+}
+/* the sale screen is the POS's own product screen; the ticket screens are another screen. */
+function screen(){
+ try{
+  var all=document.querySelectorAll('.product-screen'),i,sc;
+  for(i=0;i<all.length;i++){
+   sc=all[i];
+   if(sc.closest&&(sc.closest('.ticket-screen')||sc.closest('.sh_order_screen')))continue;
+   if(!shown(sc))continue;
+   return sc;
+  }
+ }catch(e){}
+ return null;
+}
+/* the product search box: the left pane has a search box of its own, so the products widget is
+   asked for its box first. */
+function searchBox(){
+ try{
+  var sc=screen();if(!sc)return null;
+  var b=sc.querySelector('.products-widget-control .pos-search-bar input')
+   ||sc.querySelector('.products-widget .pos-search-bar input')
+   ||sc.querySelector('.search-box input')
+   ||sc.querySelector('.pos-search-bar input');
+  if(!b||!shown(b))return null;
+  return b;
+ }catch(e){return null;}
+}
+/* the list containers, then whatever the theme gave the overflow. */
+function toTop(){
+ try{
+  var sc=screen();if(!sc)return false;
+  var sel=['.product-list-container','.product-list','.products-widget','.product-list-view'],i,j,list;
+  for(i=0;i<sel.length;i++){
+   list=sc.querySelectorAll(sel[i]);
+   for(j=0;j<list.length;j++){try{list[j].scrollTop=0;list[j].scrollLeft=0;}catch(e){}}
+  }
+  var n=sc.querySelector('.product-list')||sc.querySelector('.product-list-container');
+  var d=0;
+  while(n&&d<8){
+   try{if(n.scrollTop)n.scrollTop=0;}catch(e){}
+   if(n===sc)break;
+   n=n.parentNode;d++;
+  }
+  return true;
+ }catch(e){}
+ return false;
+}
+/* the strong reset used after a filter switch: every scrolled element inside the products widget,
+   and every scrolled ancestor of it up to the sale screen. the cart's own pane is left alone. */
+function zeroAll(){
+ try{
+  var sc=screen();if(!sc)return 0;
+  var hit=0,seen=0,i,j,all,r;
+  var w=sc.querySelector('.products-widget')||sc.querySelector('.product-list-container');
+  var roots=[sc.querySelector('.product-list-container'),sc.querySelector('.product-list'),sc.querySelector('.products-widget'),sc.querySelector('.products-widget-control')];
+  for(i=0;i<roots.length;i++){
+   r=roots[i];
+   if(!r)continue;
+   try{if(r.scrollTop>0){r.scrollTop=0;hit++;}}catch(e){}
+   try{
+    all=r.querySelectorAll('*');
+    for(j=0;j<all.length&&seen<8000;j++){
+     seen++;
+     try{if(all[j].scrollTop>0){all[j].scrollTop=0;hit++;}}catch(e){}
+    }
+   }catch(e){}
+  }
+  var n=w?w.parentNode:null,d=0;
+  while(n&&d<8){
+   try{
+    if(!(n.classList&&n.classList.contains('leftpane'))&&n.scrollTop>0){n.scrollTop=0;hit++;}
+   }catch(e){}
+   if(n===sc)break;
+   n=n.parentNode;d++;
+  }
+  return hit;
+ }catch(e){}
+ return 0;
+}
+/* after a filter switch the search tool re-draws the products component, so the reset is repeated
+   until that redraw has landed: at once, on the next frame, a few times after, and on every change
+   the list makes in the moment that follows. */
+var FTM=[],FOBS=null;
+function stopFilter(){
+ try{for(var i=0;i<FTM.length;i++)clearTimeout(FTM[i]);}catch(e){}
+ FTM=[];
+ try{if(FOBS&&FOBS.disconnect)FOBS.disconnect();}catch(e){}
+ FOBS=null;
+}
+function afterFilter(){
+ try{
+  if(!on())return;
+  var sc=screen();
+  if(!sc)return;
+  stopFilter();
+  zeroAll();
+  try{if(window.requestAnimationFrame)window.requestAnimationFrame(function(){zeroAll();});}catch(e){}
+  var d=[30,80,160,320,600,1000],i;
+  for(i=0;i<d.length;i++){
+   (function(ms){FTM.push(setTimeout(function(){zeroAll();},ms));})(d[i]);
+  }
+  try{
+   if(window.MutationObserver){
+    var w=sc.querySelector('.products-widget')||sc.querySelector('.product-list-container');
+    if(w){
+     var q=false;
+     FOBS=new MutationObserver(function(){
+      try{
+       if(q)return;q=true;
+       var run=function(){q=false;zeroAll();};
+       if(window.requestAnimationFrame)window.requestAnimationFrame(run);else run();
+      }catch(e){}
+     });
+     FOBS.observe(w,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
+     FTM.push(setTimeout(function(){try{if(FOBS&&FOBS.disconnect)FOBS.disconnect();FOBS=null;}catch(e){}},1500));
+    }
+   }
+  }catch(e){}
+ }catch(e){}
+}
+/* ---------- 1. the start of a new search ---------- */
+window.addEventListener('input',function(ev){
+ try{
+  if(!on())return;
+  var b=searchBox();
+  if(!b||!ev||ev.target!==b)return;
+  toTop();
+ }catch(e){}
+},true);
+document.addEventListener('keydown',function(ev){
+ try{
+  if(!ev)return;
+  if(ev.code!=='Enter'&&ev.code!=='NumpadEnter'&&ev.key!=='Enter')return;
+  if(!on())return;
+  var b=searchBox();
+  if(!b)return;
+  if(ev.target!==b&&document.activeElement!==b)return;
+  toTop();
+ }catch(e){}
+},true);
+/* ---------- 2. a switch between the stock filters ---------- */
+/* our own filter: #__posxStock holds one button per mode, data-m = all / in / out. */
+function filterButton(el){
+ try{
+  var n=el,d=0;
+  while(n&&d<5&&n!==document.body){
+   if(n.id==='__posxStock')return n;
+   if(n.getAttribute&&n.getAttribute('data-m')&&n.parentNode&&n.parentNode.id==='__posxStock')return n;
+   n=n.parentNode;d++;
+  }
+ }catch(e){}
+ return null;
+}
+document.addEventListener('click',function(ev){
+ try{
+  if(!ev)return;
+  if(!on())return;
+  if(!filterButton(ev.target))return;
+  if(!screen())return;
+  afterFilter();
+ }catch(e){}
+},true);
+/* every mode change counts, not only a click: the keyboard cycles the same buttons and the stored
+   mode is restored on open. */
+try{
+ var mode=window.__posxStockMode;
+ Object.defineProperty(window,'__posxStockMode',{
+  configurable:true,
+  get:function(){return mode;},
+  set:function(v){mode=v;try{afterFilter();}catch(e){}}
+ });
+}catch(e){}
+var lastMode=null;
+try{
+ setInterval(function(){
+  try{
+   if(!on())return;
+   if(!screen())return;
+   var m=window.__posxStockMode||'all';
+   if(lastMode!==null&&m!==lastMode)afterFilter();
+   lastMode=m;
+  }catch(e){}
+ },200);
+}catch(e){}
+
+window.__posxPosScrollApi={top:toTop,zero:zeroAll,screen:screen,box:searchBox,after:afterFilter};
+}());
+}catch(e){try{window.__posxErr=String((window.__posxErr?window.__posxErr+' | ':'')+'listtop: '+e);}catch(_){}}
+/* ---- diff (one block of this file) ---- */
+try{
+/*! © تصميم وتنفيذ علاء راضي · Alaa Rady · All rights reserved. Unauthorized copying or reuse is prohibited. */
+/* the payments-difference popup that comes after End closes the session: "Payments Difference - do
+   you want to accept payments difference and post a profit/loss journal entry?" with its two
+   buttons. while that popup is up, Enter presses its own confirm button (موافق) and Esc presses its
+   own cancel button (إلغاء), both as a real mouse press on the button itself - nothing is called
+   behind the POS's back. it is that popup only: any other popup, any other screen, a modified press
+   and a box the cashier is typing in keep their own Enter and Esc, and while the popup is up the
+   press is not passed on to the keys that belong to the closing screen. */
+(function(){
+'use strict';
+if(window.__posxDiffGuard2)return;window.__posxDiffGuard2=1;try{window.__posxDiff=1;}catch(e){}
+try{var P=String((window.location&&window.location.pathname)||'');if(P&&P.indexOf('/pos')<0)return;}catch(e){}
+var H=document.documentElement,A='data-posx-keys',K='posx-keys';
+function on(){
+ try{var a=H.getAttribute(A);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+ try{var v=localStorage.getItem(K);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+ return true;
+}
+function visible(el){
+ try{
+  if(!el)return false;
+  if(el.hidden===true)return false;
+  if(el.classList&&el.classList.contains('oe_hidden'))return false;
+  if(el.getClientRects){var r=el.getClientRects();if(r&&r.length)return true;}
+  if(el.offsetParent!==null&&el.offsetParent!==undefined)return true;
+  var b=el.getBoundingClientRect?el.getBoundingClientRect():null;
+  return !!(b&&b.width>0&&b.height>0);
+ }catch(e){}
+ return false;
+}
+function flat(el){
+ try{return String((el&&el.textContent)||'').replace(/\s+/g,' ').trim();}catch(e){}
+ return '';
+}
+/* the popup is the POS's own ConfirmPopup: .popup-confirm with a title and a body. it is recognised
+   by what it says, in either language, and only when both halves say it - the same component is used
+   for other confirmations and those keep their own keys. */
+var TITLES=['فرق الدفع','فرق المدفوعات','payments difference','payment difference'];
+var BODIES=['دفتر يومية','دفتر اليومية','journal entr','profit/loss','الأرباح','الخسائر','الارباح','الخسائر'];
+function has(list,txt){
+ var i,l=String(txt||'').toLowerCase();
+ for(i=0;i<list.length;i++){if(l.indexOf(String(list[i]).toLowerCase())>=0)return true;}
+ return false;
+}
+function popup(){
+ try{
+  var all=document.querySelectorAll('.popup-confirm'),i,p,t,b;
+  for(i=0;i<all.length;i++){
+   p=all[i];
+   if(!visible(p))continue;
+   t=flat(p.querySelector('.title')||p);
+   b=flat(p.querySelector('.body')||p);
+   if(has(TITLES,t)&&has(BODIES,b))return p;
+  }
+ }catch(e){}
+ return null;
+}
+function button(p,which){
+ try{
+  return p.querySelector('.footer .button.'+which)||p.querySelector('.button.'+which);
+ }catch(e){}
+ return null;
+}
+/* a real press: the same three events the mouse sends on the button itself. */
+function press(el){
+ try{
+  if(!el)return false;
+  el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,view:window}));
+  el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true,view:window}));
+  el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
+  return true;
+ }catch(e){}
+ try{el.click();return true;}catch(e){}
+ return false;
+}
+var lastAt=0;
+function go(which,ev){
+ try{
+  var p=popup();
+  if(!p)return false;
+  var b=button(p,which);
+  if(!b)return false;
+  if(Date.now()-lastAt<400)return true;
+  lastAt=Date.now();
+  if(ev&&ev.preventDefault){ev.preventDefault();}
+  if(ev&&ev.stopPropagation){ev.stopPropagation();}
+  if(ev&&ev.stopImmediatePropagation){ev.stopImmediatePropagation();}
+  press(b);
+  return true;
+ }catch(e){}
+ return false;
+}
+/* the popup's keys are taken before anything else on the page: while it is up, Enter and Esc belong
+   to it and to nothing else. */
+window.addEventListener('keydown',function(ev){
+ try{
+  if(!ev)return;
+  if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+  var k=ev.key,code=ev.code;
+  var isEnter=(code==='Enter'||code==='NumpadEnter'||k==='Enter');
+  var isEsc=(code==='Escape'||k==='Escape'||k==='Esc');
+  if(!isEnter&&!isEsc)return;
+  if(!on())return;
+  if(!popup())return;
+  var t=ev.target;
+  if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;
+  go(isEnter?'confirm':'cancel',ev);
+ }catch(e){}
+},true);
+
+window.__posxDiffApi={
+ popup:popup,
+ confirm:function(){return go('confirm',null);},
+ cancel:function(){return go('cancel',null);},
+ on:on
+};
+}());
+}catch(e){try{window.__posxErr=String((window.__posxErr?window.__posxErr+' | ':'')+'diff: '+e);}catch(_){}}
+
+/* 2.14.74: the caret guard, the list-to-top and the payments-difference keys travel inside this
+   file so they load with a name the extension already knows. Each block is wrapped on its own,
+   so one of them failing cannot stop the others. */
+try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.74');}catch(e){}
