@@ -2,6 +2,28 @@
 'use strict';
 var A='data-posx-rfq', K='posx-rfq';
 try{ if(location.pathname.indexOf('/web')!==0) return; }catch(e){ return; }
+function posxBadge(){
+  try{
+    if(document.getElementById('posx-rfq-badge')) return;
+    var n=0, names=[];
+    try{
+      var h=document.documentElement;
+      for(var i=0;i<h.attributes.length;i++){
+        var nm=h.attributes[i].name;
+        if(nm.indexOf('data-posx-')===0){ n++; names.push(nm.slice(10)+'='+h.attributes[i].value); }
+      }
+    }catch(e){}
+    var d=document.createElement('div');
+    d.id='posx-rfq-badge';
+    d.textContent='RFQ'+(n?('+'+n):'');
+    d.title='posx rfq diag: '+(n?names.join(','):'no data-posx-* attributes');
+    d.style.cssText='position:fixed;left:10px;bottom:10px;z-index:2147483000;background:#317faf;color:#fff;font:600 11px/1.2 Roboto,Tahoma,Arial,sans-serif;padding:5px 8px;border-radius:3px;opacity:.9;direction:ltr;pointer-events:auto';
+    (document.body||document.documentElement).appendChild(d);
+  }catch(e){}
+}
+posxBadge();
+setInterval(posxBadge, 2000);
+
 function flagOn(){
   try{var a=document.documentElement.getAttribute(A); if(a==='off') return false; if(a==='on') return true;}catch(e){}
   try{var v=localStorage.getItem(K); if(v==='off') return false; if(v==='on') return true;}catch(e){}
