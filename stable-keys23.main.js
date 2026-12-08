@@ -1300,6 +1300,9 @@ document.addEventListener('keydown',function(ev){
   var t=ev.target;
   if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
   if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  /* only when the cart is empty: in the middle of an add (type, Tab, Enter, Tab) the Backspace
+     is the cashier's own and the focus stays where he is. */
+  try{if(document.querySelectorAll('.orderline').length)return;}catch(e){}
   var b=box();if(!b)return;
   hisBox=true;hisEl=b;gesture(b);
   try{b.focus();}catch(e){}
@@ -1532,7 +1535,12 @@ function guardTop(){
   if(!on())return;
   if(Date.now()>topGuardUntil)return;
   var sc=screen();if(!sc)return;
-  var l=sc.querySelector('.product-list')||sc.querySelector('.product-list-container');
+  /* measured on the till: the list the cashier actually scrolls is .product-list-container.
+     the inner .product-list is a theme list that stays at 0, so guarding only that one let the
+     tool put the old row back. both are put back to the first row here. */
+  var cs=sc.querySelectorAll('.product-list-container'),i;
+  for(i=0;i<cs.length;i++){try{if(cs[i].scrollTop){cs[i].scrollTop=0;}}catch(e){}}
+  var l=sc.querySelector('.product-list');
   if(l&&l.scrollTop){l.scrollTop=0;}
  }catch(e){}
 }
@@ -1609,6 +1617,7 @@ document.addEventListener('click',function(ev){
   if(!filterButton(ev.target))return;
   if(!screen())return;
   afterFilter();
+  setTimeout(afterFilter,160);
  }catch(e){}
 },true);
 /* every mode change counts, not only a click: the keyboard cycles the same buttons and the stored
