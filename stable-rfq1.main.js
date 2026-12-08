@@ -141,5 +141,70 @@ if(!window.__posxRfqEnterHook){
   window.__posxRfqEnterHook=1;
   document.addEventListener('keydown', onEnterKey, true);
 }
+var downLast=0;
+var HEADER_NAMES={partner_id:1, picking_type_id:1, date_order:1, currency_id:1, dest_address_id:1, incoterm_id:1, payment_term_id:1, fiscal_position_id:1};
+function onNewPurchaseForm(){
+  try{
+    var f=document.querySelector('.o_form_view');
+    if(!f) return false;
+    var h=String(location.hash||'');
+    if(h.indexOf('model=purchase.order')<0) return false;
+    if(h.indexOf('view_type=form')<0) return false;
+    var rid=f.getAttribute('data-res-id');
+    if(rid&&rid!=='false'&&rid!=='') return false;
+    return true;
+  }catch(e){ return false; }
+}
+function inHeader(el){
+  try{
+    var w=el.closest('.o_field_widget');
+    if(!w) return false;
+    var name=w.getAttribute('name')||'';
+    if(HEADER_NAMES[name]) return true;
+    var sheet=document.querySelector('.o_form_view .o_form_sheet');
+    if(!sheet) return false;
+    var g=sheet.querySelector('.o_group');
+    return !!(g&&g.contains(w));
+  }catch(e){ return false; }
+}
+function menuOpen(){
+  try{
+    if(document.querySelector('.o-autocomplete--dropdown-menu, .dropdown-menu.show, .o_popover, .o_popover.show')) return true;
+    var m=document.querySelector('.o-autocomplete--dropdown-menu');
+    if(m&&m.offsetParent!==null) return true;
+  }catch(e){}
+  return false;
+}
+function vendorChosen(){
+  try{
+    var f=document.querySelector('.o_form_view .o_field_widget[name="partner_id"]');
+    return !!(f&&f.querySelector('.o_external_button'));
+  }catch(e){ return false; }
+}
+function onHeaderDown(e){
+  var k=e.key||'';
+  if(k!=='ArrowDown'&&e.keyCode!==40) return;
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;
+  if(e.defaultPrevented) return;
+  var t=e.target;
+  if(!t||!t.closest) return;
+  if(!onNewPurchaseForm()) return;
+  if(menuOpen()) return;
+  if(!vendorChosen()) return;
+  if(!inHeader(t)) return;
+  var ref=document.querySelector('.o_form_view .o_field_widget[name="partner_ref"] input');
+  if(!ref) return;
+  var now=Date.now();
+  if(now-downLast<150) return;
+  downLast=now;
+  e.preventDefault();
+  e.stopPropagation();
+  window.__posxRefJump=(window.__posxRefJump||0)+1;
+  try{ ref.focus(); if(ref.select) ref.select(); }catch(err){}
+}
+if(!window.__posxDownHook){
+  window.__posxDownHook=1;
+  document.addEventListener('keydown', onHeaderDown, true);
+}
 window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq'], enter:function(){ return window.__posxRfqEnter||0; }};
 })();
