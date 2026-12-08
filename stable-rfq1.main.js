@@ -296,5 +296,51 @@ if(!window.__posxTabHook){
   window.__posxTabHook=1;
   document.addEventListener('keydown', onTabKey, true);
 }
+var endLast=0;
+function onPurchaseForm(){
+  try{
+    if(!document.querySelector('.o_form_view')) return false;
+    var h=String(location.hash||'').replace(/^#/,'');
+    return h.indexOf('model=purchase.order')>=0 && h.indexOf('view_type=form')>=0;
+  }catch(e){ return false; }
+}
+function approveAllButton(){
+  try{
+    var sb=document.querySelector('.o_form_statusbar');
+    if(!sb) return null;
+    var bs=sb.querySelectorAll('button');
+    for(var i=0;i<bs.length;i++){
+      var t=String(bs[i].textContent||'').replace(/\s+/g,' ').trim();
+      if(t==='إعتماد الكل') return bs[i];
+    }
+  }catch(e){}
+  return null;
+}
+function hasLines(){
+  try{ return lineRows().length>0; }catch(e){ return false; }
+}
+function onEndKey(e){
+  var k=e.key||'';
+  if(k!=='End'&&e.keyCode!==35) return;
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;
+  if(e.defaultPrevented) return;
+  if(!onPurchaseForm()) return;
+  if(menuOpen()||dialogOpen()) return;
+  var btn=approveAllButton();
+  if(!btn||btn.disabled) return;
+  if(btn.offsetParent===null) return;
+  if(!hasLines()) return;
+  var now=Date.now();
+  if(now-endLast<800) return;
+  endLast=now;
+  e.preventDefault();
+  e.stopPropagation();
+  window.__posxEnd=(window.__posxEnd||0)+1;
+  try{ btn.click(); }catch(err){}
+}
+if(!window.__posxEndHook){
+  window.__posxEndHook=1;
+  document.addEventListener('keydown', onEndKey, true);
+}
 window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq'], enter:function(){ return window.__posxRfqEnter||0; }};
 })();
