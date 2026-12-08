@@ -474,8 +474,22 @@ function handle(line,want){
  }
  var target=0;
  plan.forEach(function(x){target+=x.qty;});
+ var names=null;
+ /* 2.14.84: 'keep' means keep. on a lot-tracked line the cashier's number is never changed:
+    the lot pinned is the nearest expiry that still covers the number, and only when no single
+    lot covers it does the nearest expiry there is get pinned, with the number left as typed.
+    the number was being cut down to the first lot's stock here, which is the 'cap' behaviour,
+    and that cut is what made a full refund come back short (4 -> 1, 2 -> 1). */
+ if(p.tracking==='lot'&&capMode()==='keep'){
+  var wantN=Math.round(want);
+  var cover=null;
+  for(var ci=0;ci<lots.length;ci++){ if(lots[ci].qty>=wantN){cover=lots[ci];break;} }
+  var pickLot=cover||lots[0];
+  names=[pickLot.name];
+  target=wantN;
+ }
  /* more than one lot needed: hand the extra lots to their own cart lines */
- if(p.tracking==='lot'&&plan.length>1){
+ if(p.tracking==='lot'&&!names&&plan.length>1){
   var gid=++GID;
   line.__posxGid=gid;
   var A=order.__posxA||(order.__posxA={});
@@ -483,8 +497,8 @@ function handle(line,want){
   return reconcile(order,p,gid,plan)?true:null;
  }
  /* serial keeps one lot line per unit; a lot-tracked line carries exactly one lot */
- if(p.tracking==='serial'){var names=plan.map(function(x){return x.lot;});}
- else{target=plan[0].qty;var names=[plan[0].lot];}
+ if(p.tracking==='serial'){names=plan.map(function(x){return x.lot;});}
+ else if(!names){target=plan[0].qty;names=[plan[0].lot];}
  /* never rewrite the lots while the cashier is still typing: wait until the
     number has been unchanged for a moment, so keystrokes are never disturbed. */
  var cur=[];
@@ -572,9 +586,11 @@ function patch(line){
      number is clamped to the stock before it is written, so the excess never appears on the
      line, and a red note says why. a line is never left at zero by this path. */
   try{
+   /* 2.14.84: the clamp is the 'cap' behaviour only. on the default 'keep' the number the
+      till writes is never cut, so a full refund keeps the quantities the order was sold in. */
    var lf=lotsFor(p),avail=0;
    for(var li=0;li<lf.length;li++)avail+=lf[li].qty;
-   if(avail>0&&num>avail+0.0001){warnOver(avail);num=avail;}
+   if(capMode()==='cap'&&avail>0&&num>avail+0.0001){warnOver(avail);num=avail;}
    /* a quantity written by the POS itself is not a pick: the lots may simply not be loaded yet,
       so nothing is said here. the note belongs to a product the cashier picked, nowhere else. */
   }catch(e){}
