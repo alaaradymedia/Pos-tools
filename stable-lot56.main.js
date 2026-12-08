@@ -387,7 +387,7 @@ function reconcile(order,p,gid,plan){
   guard=0;
   while(ls.length<plan.length&&guard++<12){
    var before=order.get_orderlines().length;
-   order.add_product(p,{});
+   order.add_product(p,{__posxNoHand:1});
    var after=order.get_orderlines();
    if(after.length<=before)break;
    var nl=after[after.length-1];
@@ -453,6 +453,8 @@ function groupPass(order,p,line){
 function handle(line,want){
  var order=line&&line.order,p=line&&line.product;
  if(!order||!p)return null;
+ /* the switch off is the switch off: nothing is written on any line, whichever path asks. */
+ if(!on())return null;
  /* a line that came back from تاريخ الطلب keeps the shape the order was saved in. */
  if(line.__posxRestored)return null;
  if(line.__posxGid)return groupPass(order,p,line);
@@ -772,11 +774,38 @@ function patchOrder(order){
       length of this call, nowhere else. */
    /* the red state of a new line is not painted while this add is running: the POS draws the line
       before this file has put its lot on it, and that single frame is the red the cashier sees. */
+   /* THE LOT GOES ON THE LINE BEFORE THE LINE IS DRAWN.
+      the POS's own add takes the lot as an option (draftPackLotLines) and writes it on the line
+      inside this same call, before the cart is told anything. so the nearest-expiry lot is handed
+      over here, in the options, and the very first draw of the row already carries it: no red
+      icon, no empty space where it was, and no second draw of the line. only a one-lot line is
+      handed over this way; a quantity that needs more than one lot is left to the fill below,
+      which is the path that splits it across rows. a caller that already brought its own lot
+      (a scan of a lot barcode, a restored order) is never overridden. */
+   var handed=null,opts=options;
+   try{
+    if(!rs&&p&&(p.tracking==='lot'||p.tracking==='serial')&&!p.to_weight&&on()&&!(options&&options.__posxNoHand)){
+     var dIn=(options&&options.draftPackLotLines)||null;
+     var dNew=dIn&&dIn.newPackLotLines;
+     if(!(dNew&&dNew.length)){
+      var want0=(options&&typeof options.quantity!=='undefined')?parseFloat(options.quantity):1;
+      if(!(want0>0))want0=1;
+      var lf0=lotsFor(p);
+      if(lf0.length){
+       var pl0=planDist(want0,lf0,p.tracking);
+       if(pl0.length===1&&pl0[0]&&pl0[0].lot){
+        opts=Object.assign({},options,{draftPackLotLines:{modifiedPackLotLines:{},newPackLotLines:[{lot_name:pl0[0].lot}]}});
+        handed=pl0[0].lot;
+       }
+      }
+     }
+    }
+   }catch(e){opts=options;handed=null;}
    var fill=false;
    if(!rs){try{if(p&&(p.tracking==='lot'||p.tracking==='serial')&&!p.to_weight){fill=true;fillStart();}}catch(e){fill=false;}}
    var res,wasBusy=busy;
    if(rs){restoreDepth++;busy=true;}
-   try{res=orig.apply(this,arguments);}
+   try{res=handed?orig.call(this,product,opts):orig.apply(this,arguments);}
    catch(e){if(fill){fill=false;fillEnd(this);}throw e;}
    finally{if(rs){restoreDepth--;busy=wasBusy;}}
    var tOrigEnd=Date.now();
@@ -820,8 +849,13 @@ function patchOrder(order){
         here instead, inside the same add, before anything is drawn: the very first paint of
         the line already has its lot, so there is nothing red to see. nothing is hidden and no
         warning is suppressed - the line is simply complete before it is shown. */
-     if(nl&&p.tracking==='lot'){
-      try{handle(nl,nl.get_quantity());}catch(e){}
+     if(nl&&(p.tracking==='lot'||p.tracking==='serial')){
+      /* the lot is already on the line from the options handed over above: nothing to write, so
+         nothing is drawn a second time. a serial line is filled here as well: it used to wait for
+         the watch, which is the wait that left the row without its number for a moment. */
+      var hn=false;
+      try{var hnl=lotsOn(nl);hn=!!(handed&&hnl.length===1&&hnl[0]===handed);}catch(e){hn=false;}
+      if(!hn){try{handle(nl,nl.get_quantity());}catch(e){}}
      }
      if(nl)measure(nl,p,tAdd,tOrigEnd);
     }
