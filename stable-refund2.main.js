@@ -1,0 +1,238 @@
+/*! © تصميم وتنفيذ علاء راضي · Alaa Rady · All rights reserved. Unauthorized copying or reuse is prohibited. */
+/* the refund screen is the POS's own TicketScreen. its search bar sends its search only when
+   Enter is pressed in the box or the box is emptied, and on the SYNCED list that search is a
+   server call, so a scanned barcode sat in the box without bringing its orders. this file does
+   three things on that screen and nothing anywhere else: it lets the POS's own search run as
+   soon as the code is in the box, it walks the orders with Tab, and Enter opens the one under
+   the mark. the search itself, the orders, the refund and the cart all stay the POS's work. */
+(function(){
+ var H=document.documentElement;
+ var A='data-posx-keys',K='posx-keys';
+ var FOCUSCLS='posx-kb-focus';
+ var CSSID='posxRefundCss';
+ var WAIT=200;
+ var idx=-1,lastFired='',timer=null;
+
+ /* the same switch the shortcut file reads: off leaves the screen exactly as stock Odoo. */
+ function on(){
+  try{var a=H.getAttribute(A);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+  try{var v=localStorage.getItem(K);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+  return true;
+ }
+ function shown(el){
+  try{
+   if(!el)return false;
+   if(el.hidden===true)return false;
+   if(el.classList&&el.classList.contains('oe_hidden'))return false;
+   if(el.getClientRects){var r=el.getClientRects();if(r&&r.length)return true;}
+   if(el.offsetParent!==null&&el.offsetParent!==undefined)return true;
+   var b=el.getBoundingClientRect?el.getBoundingClientRect():null;
+   return !!(b&&b.width>0&&b.height>0);
+  }catch(e){}
+  return false;
+ }
+ function screen(){
+  try{
+   var sc=document.querySelector('.ticket-screen');
+   if(!sc||!shown(sc))return null;
+   return sc;
+  }catch(e){return null;}
+ }
+ function searchBox(){
+  try{
+   var sc=screen();if(!sc)return null;
+   var b=sc.querySelector('.pos-search-bar input')||sc.querySelector('.search-box input');
+   if(!b||!shown(b))return null;
+   return b;
+  }catch(e){return null;}
+ }
+ /* the order rows are the table rows the POS itself makes clickable (click-order). */
+ function rows(){
+  try{
+   var sc=screen();if(!sc)return [];
+   var all=sc.querySelectorAll('.order-table tbody tr'),out=[],i,el;
+   for(i=0;i<all.length;i++){
+    el=all[i];
+    if(!shown(el))continue;
+    if(!el.querySelector('.order-row'))continue;
+    out.push(el);
+   }
+   return out;
+  }catch(e){return [];}
+ }
+ /* the search-fields dropdown the POS shows under the box while a name is being typed. Tab moves
+    its highlight through the POS's own handler (the same keyup ArrowDown the keyboard uses), so the
+    choice, the search and the list all stay the POS's own work. */
+ function fieldBox(){
+  try{
+   var b=searchBox();if(!b)return null;
+   var holder=b.closest?b.closest('.search'):null;
+   if(!holder)return null;
+   var f=holder.querySelector('.fields');
+   if(!f||!shown(f))return null;
+   return f;
+  }catch(e){return null;}
+ }
+ function fieldItems(){
+  try{
+   var f=fieldBox();if(!f)return [];
+   var all=f.querySelectorAll('li'),out=[],i;
+   for(i=0;i<all.length;i++){if(shown(all[i]))out.push(all[i]);}
+   return out;
+  }catch(e){return [];}
+ }
+ /* a barcode arrives in one fast burst and is usually all digits. a name typed by hand is not:
+    for a name the POS's own dropdown of search fields has to stay open so the cashier can pick
+    the field, so no search is started by this file in that case. */
+ var burstStart=0,burstLen=0,lastInputAt=0;
+ function scanShaped(box){
+  try{
+   var v=String(box.value||'');
+   if(v.length<4)return false;
+   var now=Date.now();
+   if(/^[0-9]+$/.test(v))return true;
+   return (now-burstStart<=180&&burstLen>=4);
+  }catch(e){return false;}
+ }
+ function clearMarks(){
+  try{
+   var all=document.querySelectorAll('.'+FOCUSCLS),i;
+   for(i=0;i<all.length;i++){try{all[i].classList.remove(FOCUSCLS);}catch(e){}}
+  }catch(e){}
+  idx=-1;
+ }
+ function ensureCss(){
+  try{
+   if(document.getElementById(CSSID))return;
+   var s=document.createElement('style');s.id=CSSID;
+   s.textContent='.'+FOCUSCLS+'{outline:2px solid #317faf !important;outline-offset:-2px;box-shadow:inset 0 0 0 2px #dbe9f4 !important}';
+   (document.head||document.documentElement).appendChild(s);
+  }catch(e){}
+ }
+ function markRow(el){
+  try{
+   clearMarks();
+   el.classList.add(FOCUSCLS);
+   try{el.scrollIntoView({block:'nearest'});}catch(e){}
+   var r=rows();
+   idx=r.indexOf(el);
+   return el;
+  }catch(e){return null;}
+ }
+ function focusBox(){
+  try{
+   var b=searchBox();if(!b)return;
+   try{b.focus();}catch(e){}
+   try{b.select();}catch(e){}
+  }catch(e){}
+ }
+ function press(el){
+  try{
+   el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+   el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true}));
+   el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+   return true;
+  }catch(e){}
+  try{el.click();return true;}catch(e){}
+  return false;
+ }
+ function popupOpen(){
+  try{
+   var d=document.querySelectorAll('.modal-dialog'),i;
+   for(i=0;i<d.length;i++){if(!d[i].classList.contains('oe_hidden'))return true;}
+   if(document.querySelector('.bi-popup'))return true;
+  }catch(e){}
+  return false;
+ }
+ /* the POS's own search, started the way a hand starts it: a keyup Enter in the box runs the
+    SearchBar's own handler, which asks the TicketScreen to search. nothing is searched here. */
+ function fireSearch(box){
+  try{
+   if(!box||!shown(box))return;
+   var v=String(box.value||'');
+   if(!v)return;
+   if(v===lastFired)return;
+   lastFired=v;
+   var ev=null;
+   try{ev=new KeyboardEvent('keyup',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true});}catch(e){ev=null;}
+   if(!ev){
+    try{ev=document.createEvent('KeyboardEvent');ev.initKeyboardEvent('keyup',true,true,window,'Enter',13);}catch(e2){ev=null;}
+   }
+   if(ev)box.dispatchEvent(ev);
+  }catch(e){}
+ }
+ document.addEventListener('input',function(ev){
+  try{
+   var b=searchBox();
+   if(!b||!ev||ev.target!==b)return;
+   if(!on())return;
+   clearMarks();
+   var now=Date.now();
+   if(now-lastInputAt>300){burstStart=now;burstLen=0;}
+   lastInputAt=now;burstLen++;
+   if(timer)clearTimeout(timer);
+   if(!String(b.value||'')){lastFired='';return;}
+   if(!scanShaped(b))return;
+   timer=setTimeout(function(){try{fireSearch(searchBox());}catch(e){}},WAIT);
+  }catch(e){}
+ },true);
+ /* the cursor going back into the search box starts the walk over: the next Tab marks the
+    first order again, never the one the last search left behind. */
+ document.addEventListener('focusin',function(ev){
+  try{
+   var b=searchBox();
+   if(b&&ev&&ev.target===b)clearMarks();
+  }catch(e){}
+ },true);
+ /* the cashier's own Enter already searches: the timer must not send it a second time. */
+ document.addEventListener('keydown',function(ev){
+  try{
+   if(!ev||ev.key!=='Enter')return;
+   var b=searchBox();
+   if(b&&ev.target===b)lastFired=String(b.value||'');
+  }catch(e){}
+ },true);
+
+ window.addEventListener('keydown',function(ev){
+  try{
+   var sc=screen();
+   if(!sc){if(idx!==-1)clearMarks();return;}
+   if(!on())return;
+   if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
+   if(ev.key==='Tab'&&!ev.shiftKey){
+    var r=rows();
+    var b=searchBox();
+    var stop=function(){ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}};
+    /* the field dropdown is open: Tab walks it, exactly like the keyboard's own ArrowDown, and
+       the POS keeps its highlight, its choice and its search. */
+    if(document.activeElement===b&&fieldItems().length){
+     try{b.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowDown',code:'ArrowDown',keyCode:40,which:40,bubbles:true,cancelable:true}));}catch(e){}
+     stop();return;
+    }
+    if(!r.length){ if(document.activeElement!==b){focusBox();stop();} return; }
+    ensureCss();
+    if(idx<0){markRow(r[0]);stop();return;}
+    var n=idx+1;
+    if(n<r.length){markRow(r[n]);stop();return;}
+    clearMarks();focusBox();stop();return;
+   }
+   if(ev.key==='Enter'){
+    if(popupOpen())return;
+    var t=ev.target;
+    /* the cursor is in a box: Enter belongs to that box, never to a row and never to «طلب جديد». */
+    if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;
+    /* the field dropdown is open: Enter picks the field the POS has highlighted. */
+    if(fieldItems().length)return;
+    var rr=rows();
+    if(idx<0||idx>=rr.length)return;
+    var target=rr[idx];
+    ev.preventDefault();ev.stopPropagation();
+    try{ev.stopImmediatePropagation();}catch(e){}
+    clearMarks();
+    press(target);
+    return;
+   }
+  }catch(e){}
+ },true);
+ window.__posxRefund={rows:rows,search:function(){fireSearch(searchBox());}};
+}());
