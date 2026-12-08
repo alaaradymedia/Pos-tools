@@ -804,9 +804,13 @@ function patchOrder(order){
      var dIn=(options&&options.draftPackLotLines)||null;
      var dNew=dIn&&dIn.newPackLotLines;
      if(!(dNew&&dNew.length)){
+      /* 2.14.85: the POS turns a lot it is handed into the line's own number - setPackLotLines
+         ends in set_quantity_by_lot, which writes ±how many lots sit on the line - so a lot
+         handed to a refund line of -4 wrote -1 on it, and that is the short refund. a lot is
+         handed here only for a plain one-unit add; every other number, the refund's negative
+         one included, is left to the POS and to the fill below. */
       var want0=(options&&typeof options.quantity!=='undefined')?parseFloat(options.quantity):1;
-      if(!(want0>0))want0=1;
-      var lf0=lotsFor(p);
+      var lf0=(want0===1)?lotsFor(p):[];
       if(lf0.length){
        var pl0=planDist(want0,lf0,p.tracking);
        if(pl0.length===1&&pl0[0]&&pl0[0].lot){
