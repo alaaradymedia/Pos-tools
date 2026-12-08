@@ -948,7 +948,7 @@ function holdQty(ms){
    number buffer and already has a switch for starting a new number; this only flips that
    switch on the keystroke, before the POS reads the key. the quantity itself is not written
    here, and search, barcode, lot allocation and the cart display are untouched. */
-var GAP=5000;
+var GAP=3000;
 var lastDigitAt=0;
 var curPos=null;
 /* the switch for this one behaviour, in the same shape as the other tools: an attribute on
