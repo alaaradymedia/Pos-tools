@@ -2,34 +2,66 @@
 'use strict';
 var A='data-posx-rfq', K='posx-rfq';
 try{ if(location.pathname.indexOf('/web')!==0) return; }catch(e){ return; }
-function posxBadge(){
+function attrState(){
+  try{var a=document.documentElement.getAttribute(A); if(a==='off') return false; if(a==='on') return true;}catch(e){}
+  return null;
+}
+function lsState(){
+  try{var v=localStorage.getItem(K); if(v==='off') return false; if(v==='on') return true;}catch(e){}
+  return null;
+}
+function norm(v){
+  if(v===true||v==='on'||v==='true'||v===1) return true;
+  if(v===false||v==='off'||v==='false'||v===0) return false;
+  return null;
+}
+function pickFromStore(all){
+  if(!all||typeof all!=='object') return null;
+  var keys=['rfq','posx-rfq','data-posx-rfq'], i, j, r;
+  for(i=0;i<keys.length;i++){ if(keys[i] in all){ r=norm(all[keys[i]]); if(r!==null) return r; } }
+  var objs=['posx-features','features','posxFlags','posx-flags','posxFeatures'];
+  for(j=0;j<objs.length;j++){
+    var o=all[objs[j]];
+    if(o&&typeof o==='object'&&!Array.isArray(o)){
+      for(i=0;i<keys.length;i++){ if(keys[i] in o){ r=norm(o[keys[i]]); if(r!==null) return r; } }
+    }
+    if(Array.isArray(o)){ if(o.indexOf('rfq')>=0||o.indexOf('posx-rfq')>=0) return true; }
+  }
+  for(var k in all){
+    var v=all[k];
+    if(typeof v==='string'&&v.indexOf('rfq')>=0&&v.indexOf('{')>=0){
+      try{ var parsed=JSON.parse(v); var r3=pickFromStore(parsed); if(r3!==null) return r3; }catch(e){}
+    }
+  }
+  return null;
+}
+function readStore(cb){
+  try{
+    if(typeof chrome!=='undefined'&&chrome.storage&&chrome.storage.local&&chrome.storage.local.get){
+      chrome.storage.local.get(null,function(all){ cb(true,pickFromStore(all)); });
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+function noApiBadge(txt){
   try{
     if(document.getElementById('posx-rfq-badge')) return;
-    var n=0, names=[];
-    try{
-      var h=document.documentElement;
-      for(var i=0;i<h.attributes.length;i++){
-        var nm=h.attributes[i].name;
-        if(nm.indexOf('data-posx-')===0){ n++; names.push(nm.slice(10)+'='+h.attributes[i].value); }
-      }
-    }catch(e){}
     var d=document.createElement('div');
     d.id='posx-rfq-badge';
-    d.textContent='RFQ'+(n?('+'+n):'');
-    d.title='posx rfq diag: '+(n?names.join(','):'no data-posx-* attributes');
+    d.textContent=txt||'RFQ:noapi';
+    d.title='posx rfq diag: '+txt;
     d.style.cssText='position:fixed;left:10px;bottom:10px;z-index:2147483000;background:#317faf;color:#fff;font:600 11px/1.2 Roboto,Tahoma,Arial,sans-serif;padding:5px 8px;border-radius:3px;opacity:.9;direction:ltr;pointer-events:auto';
     (document.body||document.documentElement).appendChild(d);
   }catch(e){}
 }
-posxBadge();
-setInterval(posxBadge, 2000);
-
-function flagOn(){
-  try{var a=document.documentElement.getAttribute(A); if(a==='off') return false; if(a==='on') return true;}catch(e){}
-  try{var v=localStorage.getItem(K); if(v==='off') return false; if(v==='on') return true;}catch(e){}
-  return false;
+function resolveFlag(cb){
+  var a=attrState(); if(a!==null) return cb(a,'attr');
+  var l=lsState(); if(l!==null) return cb(l,'local');
+  var ok=readStore(function(hasApi,v){ if(!hasApi) return cb(false,'none'); cb(v===null?false:v,'store'); });
+  if(!ok) cb(false,'none');
 }
-if(!flagOn()) return;
+function flagOn(){ return attrState()===true || lsState()===true; }
 var PT_NAME='Oscar Branch: Receipts';
 var WARN='هذا التغيير قد يؤثر على سعر البيع للكمية المتوفرة سابقا';
 var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms);});};
@@ -123,5 +155,10 @@ async function apply(){
   return r;
 }
 window.__posxRfq={apply:apply, verify:verify};
-apply().then(function(r){ window.__rfqLast=r; }).catch(function(e){ window.__rfqLast={err:String(e)}; });
+resolveFlag(function(on,src){
+  window.__rfqSrc=src;
+  if(on){ apply().then(function(r){ window.__rfqLast=r; }).catch(function(e){ window.__rfqLast={err:String(e)}; }); }
+  else if(src==='none'){ noApiBadge('RFQ:noapi'); }
+  else if(src==='store'){ noApiBadge('RFQ:store?'); }
+});
 })();
