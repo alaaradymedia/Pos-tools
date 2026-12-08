@@ -1134,6 +1134,35 @@ function clearMarks(){
   for(var i=0;i<all.length;i++){all[i].classList.remove(FOCUSCLS);try{all[i].removeAttribute('tabindex');}catch(e){}}
  }catch(e){}
 }
+/* the row the walk is standing on stays on the screen. the list it lives in is scrolled just
+   enough to keep it inside, with a few rows of company under it, and nothing moves at all when
+   the row is already in view. the same helper is used on every list this till walks: the cashier
+   list, the customers, the search results and the orders on the refund screen. */
+function keepVisible(el){
+ try{
+  if(!el||!el.getBoundingClientRect)return false;
+  var r=el.getBoundingClientRect();
+  if(!r.height&&!r.width)return false;
+  var n=el.parentElement,moved=false;
+  while(n&&n.nodeType===1&&n!==document.body&&n!==document.documentElement){
+   var st=null;
+   try{st=window.getComputedStyle(n);}catch(e){st=null;}
+   var ov=st?String(st.overflowY||''):'';
+   var scrolls=(ov==='auto'||ov==='scroll'||ov==='overlay')&&(n.scrollHeight>n.clientHeight+1);
+   if(scrolls){
+    var cr=n.getBoundingClientRect(),pad=Math.max(24,Math.round(cr.height*0.25));
+    if(r.bottom>cr.bottom-pad){n.scrollTop=n.scrollTop+(r.bottom-cr.bottom)+pad;}
+    else if(r.top<cr.top+pad){n.scrollTop=n.scrollTop-(cr.top-r.top)-pad;}
+    moved=true;
+    break;
+   }
+   n=n.parentElement;
+  }
+  if(!moved){try{el.scrollIntoView({block:'nearest',inline:'nearest'});}catch(e){try{el.scrollIntoView(false);}catch(e2){}}}
+  return true;
+ }catch(e){}
+ return false;
+}
 function markResult(el){
  try{
   var prev=document.activeElement;
@@ -1143,6 +1172,7 @@ function markResult(el){
   el.classList.add(FOCUSCLS);
   el.setAttribute('tabindex','-1');
   el.focus();
+  keepVisible(el);
   /* the row that was walked off lets go of the cursor as well, so the browser's own ring cannot
      stay on it once the frame is on the new row */
   if(prev&&prev!==el&&prev.closest&&prev.closest('article.product, tr[data-product-id]')&&prev.blur){
