@@ -804,6 +804,8 @@ window.addEventListener('keydown',function(ev){
    var c=ev.code||'';
    if(c==='Enter'||c==='NumpadEnter'){KDIAG.why='switch off';kdiag(true);}
    if(c!=='F1'&&c!=='F2'&&c!=='KeyP')return;
+   /* a box keeps every key it gets, switched on or off: F1/F2/P typed into a box are the box's */
+   if(typing())return;
    /* the switch is off: the key is swallowed here, before any handler of the group runs. the
       key still does whatever Odoo itself does with it, as if the tool were not there. */
    ev.preventDefault();
@@ -844,6 +846,8 @@ window.addEventListener('keydown',function(ev){
      like the mouse. on the order-history screen P belongs to that screen and is left alone. */
   if(ev.code==='KeyP'){
    if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   /* a box's own typing is never touched: the letter goes in the box and nothing else happens */
+   if(typing())return;
    if(document.querySelector('.sh_order_screen'))return;
    if(popupOpen())return;
    var pb2=payButtonEl();
@@ -1145,13 +1149,17 @@ function box(){
  try{
   var b=null,sc=screen();
   if(sc){
-   b=sc.querySelector('.products-widget-control .pos-search-bar input')
+   b=sc.querySelector('.products-widget-control .rightpane-header input')
+    ||sc.querySelector('.products-widget-control .pos-search-bar input')
+    ||sc.querySelector('.products-widget .rightpane-header input')
     ||sc.querySelector('.products-widget .pos-search-bar input')
+    ||sc.querySelector('.rightpane-header input')
     ||sc.querySelector('.search-box input')
     ||sc.querySelector('.pos-search-bar input');
   }
   if(!b){
-   b=document.querySelector('.products-widget-control .pos-search-bar input');
+   b=document.querySelector('.products-widget-control .rightpane-header input')
+    ||document.querySelector('.products-widget-control .pos-search-bar input');
    if(b&&insideTicket(b))b=null;
   }
   if(!b||!shown(b))return null;
@@ -1178,9 +1186,19 @@ function popupOpen(){
 }
 
 /* ---------- 1. the caret is the cashier's, never the screen's ---------- */
-var gestureAt=0,hisBox=false;
-function gesture(){try{gestureAt=Date.now();}catch(e){}}
-function fresh(){try{return Date.now()-gestureAt<GESTUREMS;}catch(e){return false;}}
+var gestureAt=0,hisBox=false,hisEl=null,gestureNear=false;
+/* a gesture only excuses the focus when it was aimed at the box or at the header it sits in.
+   a click on the session card or the login button is not the cashier asking for the search box. */
+function nearBox(el){
+ try{
+  if(!el)return false;
+  if(isBox(el))return true;
+  if(el.closest&&el.closest('.rightpane-header,.search-bar-container,.customer-search-box-container'))return true;
+ }catch(e){}
+ return false;
+}
+function gesture(el){try{gestureAt=Date.now();gestureNear=nearBox(el);}catch(e){}}
+function fresh(){try{return gestureNear&&(Date.now()-gestureAt<GESTUREMS);}catch(e){return false;}}
 function isBox(el){
  try{var b=box();return !!(b&&el&&(el===b||(b.contains&&b.contains(el))));}catch(e){}
  return false;
@@ -1190,8 +1208,8 @@ function isBox(el){
 function clicked(ev){
  try{
   if(!ev)return;
-  gesture();
-  if(isBox(ev.target))hisBox=true;
+  gesture(ev.target);
+  if(isBox(ev.target)){hisBox=true;hisEl=ev.target;}
  }catch(e){}
 }
 document.addEventListener('pointerdown',clicked,true);
@@ -1210,13 +1228,13 @@ function printable(ev){
 document.addEventListener('keydown',function(ev){
  try{
   if(!ev)return;
-  if(isBox(ev.target)||isBox(document.activeElement)){hisBox=true;gesture();return;}
+  if(isBox(ev.target)||isBox(document.activeElement)){hisBox=true;hisEl=box();gesture(ev.target);return;}
   if(printable(ev))return;
-  gesture();
+  gesture(ev.target);
  }catch(e){}
 },true);
 document.addEventListener('focusout',function(ev){
- try{var b=box();if(b&&ev&&ev.target===b)hisBox=false;}catch(e){}
+ try{var b=box();if(b&&ev&&ev.target===b){hisBox=false;hisEl=null;}}catch(e){}
 },true);
 /* the box carries autofocus, and a patched focus keeps the POS's own calls honest: it only takes
    the caret when the cashier has just asked for it. */
@@ -1244,6 +1262,9 @@ function guard(){
   var b=box();
   if(!b)return;
   harden(b);
+  /* a re-drawn box is a fresh entry: the caret is the screen's again unless the cashier just
+     clicked this very box. without this one excused focus kept the caret in the box forever. */
+  if(b!==hisEl){hisEl=b;if(!fresh())hisBox=false;}
   if(document.activeElement!==b)return;
   if(hisBox)return;
   if(fresh()){hisBox=true;return;}
@@ -1405,8 +1426,11 @@ function screen(){
 function searchBox(){
  try{
   var sc=screen();if(!sc)return null;
-  var b=sc.querySelector('.products-widget-control .pos-search-bar input')
+  var b=sc.querySelector('.products-widget-control .rightpane-header input')
+   ||sc.querySelector('.products-widget-control .pos-search-bar input')
+   ||sc.querySelector('.products-widget .rightpane-header input')
    ||sc.querySelector('.products-widget .pos-search-bar input')
+   ||sc.querySelector('.rightpane-header input')
    ||sc.querySelector('.search-box input')
    ||sc.querySelector('.pos-search-bar input');
   if(!b||!shown(b))return null;
@@ -1698,4 +1722,4 @@ window.__posxDiffApi={
 /* 2.14.74: the caret guard, the list-to-top and the payments-difference keys travel inside this
    file so they load with a name the extension already knows. Each block is wrapped on its own,
    so one of them failing cannot stop the others. */
-try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.74');}catch(e){}
+try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.75');}catch(e){}
