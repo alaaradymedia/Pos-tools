@@ -270,13 +270,42 @@
  /* the row is given a tab stop for as long as it carries the mark, and the caret is put on it:
     the cashier sees the cursor leave the search box, and Enter reaches the row he sees. the tab
     stop is taken back when the mark goes, so the POS's own tab order is untouched. */
- function paint(el){
+ /* the row the walk is standing on stays on the screen. the list it lives in is scrolled just
+   enough to keep it inside, with a few rows of company under it, and nothing moves at all when
+   the row is already in view. the same helper is used on every list this till walks: the cashier
+   list, the customers, the search results and the orders on the refund screen. */
+function keepVisible(el){
+ try{
+  if(!el||!el.getBoundingClientRect)return false;
+  var r=el.getBoundingClientRect();
+  if(!r.height&&!r.width)return false;
+  var n=el.parentElement,moved=false;
+  while(n&&n.nodeType===1&&n!==document.body&&n!==document.documentElement){
+   var st=null;
+   try{st=window.getComputedStyle(n);}catch(e){st=null;}
+   var ov=st?String(st.overflowY||''):'';
+   var scrolls=(ov==='auto'||ov==='scroll'||ov==='overlay')&&(n.scrollHeight>n.clientHeight+1);
+   if(scrolls){
+    var cr=n.getBoundingClientRect(),pad=Math.max(24,Math.round(cr.height*0.25));
+    if(r.bottom>cr.bottom-pad){n.scrollTop=n.scrollTop+(r.bottom-cr.bottom)+pad;}
+    else if(r.top<cr.top+pad){n.scrollTop=n.scrollTop-(cr.top-r.top)-pad;}
+    moved=true;
+    break;
+   }
+   n=n.parentElement;
+  }
+  if(!moved){try{el.scrollIntoView({block:'nearest',inline:'nearest'});}catch(e){try{el.scrollIntoView(false);}catch(e2){}}}
+  return true;
+ }catch(e){}
+ return false;
+}
+function paint(el){
   try{
    clearMarks();
    try{if(!el.hasAttribute('tabindex')){el.setAttribute('tabindex','0');el.setAttribute('data-posx-tab','1');}}catch(e){}
    el.classList.add(FOCUSCLS);
    try{el.focus();}catch(e){}
-   try{el.scrollIntoView({block:'nearest'});}catch(e){}
+   keepVisible(el);
    return el;
   }catch(e){return null;}
  }
