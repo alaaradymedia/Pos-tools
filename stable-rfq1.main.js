@@ -93,15 +93,48 @@ function readStore(cb){
   }catch(e){}
   return false;
 }
-function noApiBadge(txt){
+var probeEl=null, seenAttrs={}, seenCount=0;
+function attrList(){
+  var el=document.documentElement, out=[];
   try{
-    if(document.getElementById('posx-rfq-badge')) return;
-    var d=document.createElement('div');
-    d.id='posx-rfq-badge';
-    d.textContent=txt||'RFQ:noapi';
-    d.title='posx rfq diag: '+txt;
-    d.style.cssText='position:fixed;left:10px;bottom:10px;z-index:2147483000;background:#317faf;color:#fff;font:600 11px/1.2 Roboto,Tahoma,Arial,sans-serif;padding:5px 8px;border-radius:3px;opacity:.9;direction:ltr;pointer-events:auto';
-    (document.body||document.documentElement).appendChild(d);
+    for(var i=0;i<el.attributes.length;i++){
+      var a=el.attributes[i];
+      if(a.name.indexOf('data-posx-')===0) out.push(a.name.replace('data-posx-','')+'='+a.value);
+    }
+  }catch(e){}
+  return out;
+}
+function onOff(v){ return v===true?'on':(v===false?'off':'-'); }
+function renderProbe(){
+  try{
+    var list=attrList();
+    if(list.length){
+      seenCount++;
+      for(var i=0;i<list.length;i++){ seenAttrs[list[i].split('=')[0]]=1; }
+    }
+    var seen=Object.keys(seenAttrs);
+    var txt='POSX html: '+(list.length?list.join(' '):'none')+
+      '\npage: rfq='+onOff(flagOf(RFQ))+' matafy='+onOff(flagOf(MAT))+
+      '\nseen: '+(seen.length?seen.join(','):'none');
+    if(!probeEl||!probeEl.parentNode){
+      probeEl=document.getElementById('posx-rfq-probe');
+      if(!probeEl){
+        probeEl=document.createElement('div');
+        probeEl.id='posx-rfq-probe';
+        probeEl.style.cssText='position:fixed;left:10px;bottom:10px;z-index:2147483000;background:#317faf;color:#fff;font:600 11px/1.35 Roboto,Tahoma,Arial,sans-serif;padding:6px 9px;border-radius:3px;opacity:.95;direction:ltr;text-align:left;white-space:pre;pointer-events:none;box-shadow:0 1px 4px rgba(0,0,0,.3)';
+      }
+      (document.body||document.documentElement).appendChild(probeEl);
+    }
+    probeEl.textContent=txt;
+    probeEl.style.background=list.length?'#1f8a3b':'#317faf';
+  }catch(e){}
+}
+function startProbe(){
+  try{
+    var mo=new MutationObserver(function(){ renderProbe(); });
+    mo.observe(document.documentElement,{attributes:true});
+    renderProbe();
+    setInterval(renderProbe,1000);
   }catch(e){}
 }
 var storeAll=null;
@@ -188,10 +221,9 @@ if(!window.__posxRfqHook){
   };
 }
 window.__posxRfq={flags:function(){ return {rfq:flagOf(RFQ), matafy:flagOf(MAT)}; }, target:function(){ var g=target(); return g?g.p:null; }};
-var api=readStore(function(hasApi,all){
+readStore(function(hasApi,all){
   if(hasApi&&all){ storeAll=all; }
-  if(flagOf(RFQ)!==null||flagOf(MAT)!==null) return;
-  noApiBadge(hasApi?'RFQ:store?':'RFQ:noapi');
+  renderProbe();
 });
-if(!api && flagOf(RFQ)===null && flagOf(MAT)===null) noApiBadge('RFQ:noapi');
+startProbe();
 })();
