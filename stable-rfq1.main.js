@@ -1,14 +1,17 @@
 (function(){
 'use strict';
 var GATES=[
-  {k:'matafy', a:'data-posx-matafy', pt:11, name:'Matafy Branch: Receipts'},
-  {k:'suzan',  a:'data-posx-suzan',  pt:1,  name:'Suzan Shokry: Receipts'},
-  {k:'rfq',    a:'data-posx-rfq',    pt:21, name:'Oscar Branch: Receipts'}
+  {k:'matafy', a:'data-posx-matafy', pt:11, def:false, name:'Matafy Branch: Receipts'},
+  {k:'suzan',  a:'data-posx-suzan',  pt:1,  def:false, name:'Suzan Shokry: Receipts'},
+  {k:'rfq',    a:'data-posx-rfq',    pt:21, def:true,  name:'Oscar Branch: Receipts'}
 ];
 var WARN='هذا التغيير قد يؤثر على سعر البيع للكمية المتوفرة سابقا';
 var OTHER={units_pricing:'cost', update_product_card_sale_price:true, use_tax_for_bonus_qty:true};
 function on(g){
-  try{ return document.documentElement.getAttribute(g.a)==='on'; }catch(e){ return false; }
+  var v=null; try{ v=document.documentElement.getAttribute(g.a); }catch(e){}
+  if(v==='off') return false;
+  if(v==='on') return true;
+  return !!g.def;
 }
 function target(){
   for(var i=0;i<GATES.length;i++){ if(on(GATES[i])) return GATES[i]; }
