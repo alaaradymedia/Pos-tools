@@ -1,1 +1,90 @@
-(function(){'use strict';/* posx-rfq disabled for bisect, 2.14.94 */})();
+(function(){
+'use strict';
+var GATES=[
+  {k:'matafy', a:'data-posx-matafy', pt:11, name:'Matafy Branch: Receipts'},
+  {k:'suzan',  a:'data-posx-suzan',  pt:1,  name:'Suzan Shokry: Receipts'},
+  {k:'rfq',    a:'data-posx-rfq',    pt:21, name:'Oscar Branch: Receipts'}
+];
+var WARN='هذا التغيير قد يؤثر على سعر البيع للكمية المتوفرة سابقا';
+var OTHER={units_pricing:'cost', update_product_card_sale_price:true, use_tax_for_bonus_qty:true};
+function on(g){
+  try{ return document.documentElement.getAttribute(g.a)==='on'; }catch(e){ return false; }
+}
+function target(){
+  for(var i=0;i<GATES.length;i++){ if(on(GATES[i])) return GATES[i]; }
+  return null;
+}
+function isEmptyNew(args){
+  try{
+    if(!args||!Array.isArray(args[0])||args[0].length!==0) return false;
+    var v=args[1];
+    return !!v&&typeof v==='object'&&!Array.isArray(v)&&!v.id&&Object.keys(v).length===0;
+  }catch(e){ return false; }
+}
+function cleanWarning(txt){
+  try{
+    var j=JSON.parse(txt);
+    var w=j&&j.result&&j.result.warning;
+    if(w&&String(w.message||'').indexOf(WARN)>=0){
+      delete j.result.warning;
+      window.__posxRfqWarn=(window.__posxRfqWarn||0)+1;
+      return JSON.stringify(j);
+    }
+  }catch(e){}
+  return txt;
+}
+try{ if(location.pathname.indexOf('/web')!==0) return; }catch(e){ return; }
+if(!window.__posxRfqHook){
+  window.__posxRfqHook=1;
+  var XP=XMLHttpRequest.prototype, oOpen=XP.open, oSend=XP.send;
+  var dRT=Object.getOwnPropertyDescriptor(XP,'responseText');
+  var dRS=Object.getOwnPropertyDescriptor(XP,'response');
+  try{
+    if(dRT&&dRT.get){
+      Object.defineProperty(XP,'responseText',{configurable:true,enumerable:!!dRT.enumerable,get:function(){
+        var t=dRT.get.call(this);
+        return this.__posxRfqResp?cleanWarning(t):t;
+      }});
+    }
+    if(dRS&&dRS.get){
+      Object.defineProperty(XP,'response',{configurable:true,enumerable:!!dRS.enumerable,get:function(){
+        var v=dRS.get.call(this);
+        if(!this.__posxRfqResp) return v;
+        if(typeof v==='string') return cleanWarning(v);
+        try{
+          var w=v&&v.result&&v.result.warning;
+          if(w&&String(w.message||'').indexOf(WARN)>=0){
+            delete v.result.warning;
+            window.__posxRfqWarn=(window.__posxRfqWarn||0)+1;
+          }
+        }catch(e){}
+        return v;
+      }});
+    }
+  }catch(e){}
+  XP.open=function(m,u){ try{ this.__posxU=String(u); }catch(e){} return oOpen.apply(this,arguments); };
+  XP.send=function(body){
+    var hit=false;
+    try{ hit=/\/web\/dataset\/call_kw\/purchase\.order\/onchange(\?|$)/.test(String(this.__posxU||'')); }catch(e){}
+    var nb=body;
+    if(hit){
+      this.__posxRfqResp=1;
+      var g=target();
+      if(g&&typeof body==='string'){
+        try{
+          var j=JSON.parse(body), a=j.params&&j.params.args;
+          if(isEmptyNew(a)){
+            a[1].picking_type_id=g.pt;
+            for(var k in OTHER){ if(Object.prototype.hasOwnProperty.call(OTHER,k)) a[1][k]=OTHER[k]; }
+            nb=JSON.stringify(j);
+            window.__posxRfqFilled=(window.__posxRfqFilled||0)+1;
+            window.__posxRfqWhich=g.k;
+          }
+        }catch(e){}
+      }
+    }
+    return oSend.call(this,nb);
+  };
+}
+window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq']};
+})();
