@@ -89,5 +89,57 @@ if(!window.__posxRfqHook){
     return oSend.call(this,nb);
   };
 }
-window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq']};
+var enterLast=0;
+function isTextEntry(el){
+  if(!el) return false;
+  try{
+    if(el.matches&&el.matches('.o_searchview_input')&&String(el.value||'')==='') return false;
+  }catch(e){}
+  var tag=String(el.tagName||'').toLowerCase();
+  if(tag==='input'||tag==='textarea'||tag==='select') return true;
+  if(el.isContentEditable) return true;
+  try{
+    if(el.closest&&el.closest('input, textarea, select, [contenteditable="true"], .o_searchview_input, .o-autocomplete--input')) return true;
+  }catch(e){}
+  return false;
+}
+function overlayOpen(){
+  try{
+    if(document.querySelector('.modal')) return true;
+    if(document.querySelector('.dropdown-menu.show, .o-autocomplete--dropdown-menu, .o_popover, .o_dropdown_menu')) return true;
+  }catch(e){}
+  return false;
+}
+function onPurchaseList(){
+  try{
+    if(!document.querySelector('.o_list_view')) return false;
+    if(document.querySelector('.o_form_view')) return false;
+    var h=String(location.hash||'');
+    if(h.indexOf('model=purchase.order')<0) return false;
+    if(h.indexOf('view_type=form')>=0) return false;
+    return true;
+  }catch(e){ return false; }
+}
+function onEnterKey(e){
+  if(e.key!=='Enter'&&e.keyCode!==13) return;
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;
+  if(e.defaultPrevented) return;
+  if(!onPurchaseList()) return;
+  if(overlayOpen()) return;
+  if(isTextEntry(e.target)||isTextEntry(document.activeElement)) return;
+  var btn=document.querySelector('.o_control_panel .o_list_button_add');
+  if(!btn) return;
+  var now=Date.now();
+  if(now-enterLast<800) return;
+  enterLast=now;
+  e.preventDefault();
+  e.stopPropagation();
+  window.__posxRfqEnter=(window.__posxRfqEnter||0)+1;
+  btn.click();
+}
+if(!window.__posxRfqEnterHook){
+  window.__posxRfqEnterHook=1;
+  document.addEventListener('keydown', onEnterKey, true);
+}
+window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq'], enter:function(){ return window.__posxRfqEnter||0; }};
 })();
