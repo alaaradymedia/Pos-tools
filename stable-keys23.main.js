@@ -1789,10 +1789,30 @@ window.__posxDiffApi={
 }catch(e){try{window.__posxErr=String((window.__posxErr?window.__posxErr+' | ':'')+'diff: '+e);}catch(_){}}
 
 
-/* 2.14.78: F4 sends the order through the shop's own Send Order button, and the customer screen
+/* 2.14.80: shop buttons are pressed with the pointer sequence (a bare .click() did nothing on the
+   customer screen's back button), and Tab after an add returns to the search box.
+   2.14.78: F4 sends the order through the shop's own Send Order button, and the customer screen
    takes the caret by itself. Both read the live page, so they follow whatever a config shows. */
 try{(function(){
  if(window.__posxSendGuard)return;window.__posxSendGuard=1;
+ /* the shop's own buttons listen to the pointer, not to a bare .click(): on the till a
+    .click() on the customer screen's back button did nothing while the pointer sequence
+    closed it. every press this file makes on a shop button goes through here. */
+ function pclick(el){
+  if(!el)return false;
+  try{
+   var o={bubbles:true,cancelable:true,view:window};
+   var seq=['pointerdown','mousedown','pointerup','mouseup'];
+   for(var i=0;i<seq.length;i++){
+    var ev;
+    try{ev=new PointerEvent(seq[i],o);}catch(e){ev=new MouseEvent(seq[i],o);}
+    el.dispatchEvent(ev);
+   }
+   el.dispatchEvent(new MouseEvent('click',o));
+   return true;
+  }catch(e){return false;}
+ }
+ window.__posxPClick=pclick;
  function sendBtn(){
   try{
    var a=document.querySelectorAll('.control-button');
@@ -1825,12 +1845,12 @@ try{(function(){
    if(document.querySelector('.popup, .modal-dialog'))return;
    var b=sendBtn();if(!b)return;
    ev.preventDefault();ev.stopPropagation();
-   b.click();
+   pclick(b);
    setTimeout(function(){
     try{
      var p=recv();if(!p)return;
      var r=rows(p);
-     if(r.length===1)r[0].click();
+     if(r.length===1)pclick(r[0]);
     }catch(e){}
    },350);
   }catch(e){}
@@ -1847,16 +1867,16 @@ try{(function(){
    ev.preventDefault();ev.stopPropagation();
    if(isEsc){
     var c=p.querySelector('.footer .button.cancel')||p.querySelector('.button.cancel');
-    if(c)c.click();
+    if(c)pclick(c);
     return;
    }
    var hi=p.querySelectorAll('tr.session_row.highlight');
    if(hi.length){
     var cf=p.querySelector('.footer .button.confirm')||p.querySelector('.button.confirm');
-    if(cf){cf.click();return;}
+    if(cf){pclick(cf);return;}
    }
    var r=rows(p);
-   if(r.length===1)r[0].click();
+   if(r.length===1)pclick(r[0]);
   }catch(e){}
  },true);
  window.__posxSendApi={button:sendBtn,popup:recv};
@@ -1911,7 +1931,7 @@ try{(function(){
     ev.preventDefault();ev.stopPropagation();
     selIdx=-1;
     var bk=sc.querySelector('.button.back')||sc.querySelector('.top-content .back');
-    if(bk)bk.click();
+    if(bk){var pc=window.__posxPClick; if(pc)pc(bk); else bk.click();}
     return;
    }
    if(isBack){
@@ -1949,4 +1969,4 @@ try{(function(){
 /* 2.14.74: the caret guard, the list-to-top and the payments-difference keys travel inside this
    file so they load with a name the extension already knows. Each block is wrapped on its own,
    so one of them failing cannot stop the others. */
-try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.79');}catch(e){}
+try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.80');}catch(e){}
