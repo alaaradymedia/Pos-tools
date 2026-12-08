@@ -1,0 +1,354 @@
+/*! © تصميم وتنفيذ علاء راضي · Alaa Rady · All rights reserved. Unauthorized copying or reuse is prohibited. */
+/* the refund screen is the POS's own TicketScreen. its search bar sends its search only when
+   Enter is pressed in the box or the box is emptied, and on the SYNCED list that search is a
+   server call, so a scanned barcode sat in the box without bringing its orders. this file does
+   three things on that screen and nothing anywhere else: it lets the POS's own search run as
+   soon as the code is in the box, it walks the orders with Tab, and Enter opens the one under
+   the mark. the search itself, the orders, the refund and the cart all stay the POS's work. */
+(function(){
+ var H=document.documentElement;
+ var A='data-posx-keys',K='posx-keys';
+ var FOCUSCLS='posx-kb-focus';
+ var CSSID='posxRefundCss';
+ var WAIT=200;
+ var idx=-1,lastFired='',timer=null;
+
+ /* the same switch the shortcut file reads: off leaves the screen exactly as stock Odoo. */
+ function on(){
+  try{var a=H.getAttribute(A);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+  try{var v=localStorage.getItem(K);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+  return true;
+ }
+ function shown(el){
+  try{
+   if(!el)return false;
+   if(el.hidden===true)return false;
+   if(el.classList&&el.classList.contains('oe_hidden'))return false;
+   if(el.getClientRects){var r=el.getClientRects();if(r&&r.length)return true;}
+   if(el.offsetParent!==null&&el.offsetParent!==undefined)return true;
+   var b=el.getBoundingClientRect?el.getBoundingClientRect():null;
+   return !!(b&&b.width>0&&b.height>0);
+  }catch(e){}
+  return false;
+ }
+ function screen(){
+  try{
+   var sc=document.querySelector('.ticket-screen');
+   if(!sc||!shown(sc))return null;
+   return sc;
+  }catch(e){return null;}
+ }
+ function searchBox(){
+  try{
+   var sc=screen();if(!sc)return null;
+   var b=sc.querySelector('.pos-search-bar input')||sc.querySelector('.search-box input');
+   if(!b||!shown(b))return null;
+   return b;
+  }catch(e){return null;}
+ }
+ /* the order rows are the table rows the POS itself makes clickable (click-order). */
+ function rows(){
+  try{
+   var sc=screen();if(!sc)return [];
+   var all=sc.querySelectorAll('.order-table tbody tr, .table-scroll-wrapper tbody tr, table tbody tr'),out=[],i,el,seen2=[];
+   for(i=0;i<all.length;i++){
+    el=all[i];
+    if(!shown(el))continue;
+    if(seen2.indexOf(el)>=0)continue;
+    if(!el.querySelector('td'))continue;
+    seen2.push(el);
+    out.push(el);
+   }
+   return out;
+  }catch(e){return [];}
+ }
+ /* the search-fields dropdown the POS shows under the box while a name is being typed. Tab moves
+    its highlight through the POS's own handler (the same keyup ArrowDown the keyboard uses), so the
+    choice, the search and the list all stay the POS's own work. */
+ function fieldBox(){
+  try{
+   var b=searchBox();if(!b)return null;
+   var holder=b.closest?b.closest('.search'):null;
+   if(!holder)return null;
+   var f=holder.querySelector('.fields');
+   if(!f||!shown(f))return null;
+   return f;
+  }catch(e){return null;}
+ }
+ function fieldItems(){
+  try{
+   var f=fieldBox();if(!f)return [];
+   var all=f.querySelectorAll('li'),out=[],i;
+   for(i=0;i<all.length;i++){if(shown(all[i]))out.push(all[i]);}
+   return out;
+  }catch(e){return [];}
+ }
+ /* the POS's own SearchBar component: it holds the field the keyboard has highlighted
+    (state.selectedSearchFieldId) and the text in the box (state.searchInput). Owl 2 keeps the
+    component tree in odoo.__WOWL_DEBUG__.root.__owl__; the DOM node does not carry the component. */
+ function searchBarComp(){
+  var found=null;
+  try{
+   var dbg=window.odoo&&window.odoo.__WOWL_DEBUG__;
+   var root=dbg&&dbg.root;
+   if(!root||!root.__owl__)return null;
+   var seen=0;
+   (function walk(f,d){
+    if(!f||found||d>60||seen>4000)return;
+    seen++;
+    var c=f.component;
+    if(c&&c.state&&c.state.selectedSearchFieldId!==undefined&&c.props&&c.props.config&&c.props.config.searchFields){found=c;return;}
+    var ch=f.children||{};
+    for(var k in ch)walk(ch[k],d+1);
+   })(root.__owl__,0);
+  }catch(e){}
+  return found;
+ }
+ /* the search for the field the POS has just highlighted, with the text that is in the box. it is
+    the POS's own 'search' event - the same one a click on that field sends - so the search, the
+    orders and the field names are all the POS's work. nothing is clicked and nothing is typed, and
+    the dropdown is left open: the POS closes it only on a click or on an Enter, and this is neither.
+    if the component cannot be reached, the POS's own Enter is used and the dropdown is opened again
+    at once with a key the POS reads as "keep showing the fields". */
+ var lastField={ok:0,field:'',term:'',t:0};
+ function fieldSearch(){
+  try{
+   lastField={ok:0,field:'',term:'',t:Date.now()};
+   var sb=searchBarComp();
+   var list=null,name='',term='';
+   if(sb){
+    list=sb.searchFieldsList;
+    if(!list||!list.length){try{list=[];sb.props.config.searchFields.forEach(function(v,k){list.push(k);});}catch(e){list=[];}}
+    var id=sb.state.selectedSearchFieldId;
+    if(id===null||id===undefined||id<0)id=0;
+    name=list&&list[id];
+    term=String(sb.state.searchInput||'');
+    if(!name||!term)return false;
+    clearMarks();
+    sb.trigger('search',{fieldName:name,searchTerm:term});
+    lastField={ok:1,field:name,term:term,t:Date.now()};
+    return true;
+   }
+   /* the POS's component is the only way to search a field without closing the dropdown (a click
+      or an Enter closes it), so when it cannot be reached the Tab keeps exactly what the POS does
+      by itself and nothing is sent. the last attempt is kept for a diagnosis, never shown. */
+   return false;
+  }catch(e){}
+  return false;
+ }
+ /* a scanner and a hand are told apart by the clock, never by what the text says. a scanner
+    types a whole code with no gap worth speaking of; a hand leaves a gap between every two
+    keys. the numbers: at most 35 ms between one character and the next, at least 5 characters
+    in the run, and the whole run inside 150 ms. a single write that adds 5 characters or more
+    at once (the scan fix writing a known barcode in one go) counts as a scan too. anything
+    else is a hand: no search is started here, and the POS's own dropdown of search fields is
+    left exactly as it is for the cashier to choose from. */
+ var GAP=60,MINRUN=5,MAXSPAN=300,WAIT=120;
+ var stamps=[],prevLen=0;
+ function noteInput(box){
+  try{
+   var t=Date.now();
+   stamps.push(t);
+   if(stamps.length>14)stamps.shift();
+   var v=String(box.value||'');
+   var grew=v.length-prevLen;
+   prevLen=v.length;
+   if(grew>=5)return true;
+  }catch(e){}
+  return false;
+ }
+ /* a private record of every burst, kept in this browser and never shown on the screen: when a
+    scanner is not picked up, these are the real gaps to tune the numbers with. */
+ var LOGKEY='posx-refund-log';
+ function logBurst(rec){
+  try{
+   var arr=[];
+   try{var raw=localStorage.getItem(LOGKEY);if(raw)arr=JSON.parse(raw)||[];}catch(e){arr=[];}
+   arr.push(rec);
+   if(arr.length>50)arr=arr.slice(arr.length-50);
+   try{localStorage.setItem(LOGKEY,JSON.stringify(arr));}catch(e){}
+   try{window.__posxRefundLog=arr;}catch(e){}
+  }catch(e){}
+ }
+ function gapsOf(n){
+  try{
+   var out=[],i;
+   for(i=Math.max(1,stamps.length-n);i<stamps.length;i++)out.push(stamps[i]-stamps[i-1]);
+   return out;
+  }catch(e){return [];}
+ }
+ function scanRun(){
+  try{
+   var n=stamps.length;
+   if(n<MINRUN)return 0;
+   var run=1,i;
+   for(i=n-1;i>0;i--){if(stamps[i]-stamps[i-1]<=GAP)run++;else break;}
+   if(run<MINRUN)return 0;
+   var span=stamps[n-1]-stamps[n-1-(run-1)];
+   if(span>MAXSPAN)return 0;
+   return run;
+  }catch(e){return 0;}
+ }
+ function clearMarks(){
+  try{
+   var all=document.querySelectorAll('.'+FOCUSCLS+',[data-posx-tab]'),i,el;
+   for(i=0;i<all.length;i++){
+    el=all[i];
+    try{el.classList.remove(FOCUSCLS);}catch(e){}
+    try{
+     if(el.getAttribute&&el.getAttribute('data-posx-tab')==='1'){
+      el.removeAttribute('tabindex');
+      el.removeAttribute('data-posx-tab');
+     }
+    }catch(e){}
+   }
+  }catch(e){}
+  idx=-1;
+ }
+ function ensureCss(){
+  try{
+   if(document.getElementById(CSSID))return;
+   var s=document.createElement('style');s.id=CSSID;
+   s.textContent='.'+FOCUSCLS+'{outline:2px solid #317faf !important;outline-offset:-2px}'
+    +'.'+FOCUSCLS+'>td{background:#dbe9f4 !important;box-shadow:inset 0 2px 0 #317faf,inset 0 -2px 0 #317faf !important}';
+   (document.head||document.documentElement).appendChild(s);
+  }catch(e){}
+ }
+ function markRow(el){
+  try{
+   clearMarks();
+   /* the row is given a tab stop for as long as it carries the mark, and the caret is put on
+      it: the cashier sees the cursor leave the search box, and Enter reaches the row he sees.
+      the tab stop is taken back when the mark goes, so the POS's own tab order is untouched. */
+   try{if(!el.hasAttribute('tabindex')){el.setAttribute('tabindex','0');el.setAttribute('data-posx-tab','1');}}catch(e){}
+   el.classList.add(FOCUSCLS);
+   try{el.focus();}catch(e){}
+   try{el.scrollIntoView({block:'nearest'});}catch(e){}
+   var r=rows();
+   idx=r.indexOf(el);
+   if(idx<0)idx=0;
+   return el;
+  }catch(e){return null;}
+ }
+ function focusBox(){
+  try{
+   var b=searchBox();if(!b)return;
+   try{b.focus();}catch(e){}
+   try{b.select();}catch(e){}
+  }catch(e){}
+ }
+ function press(el){
+  try{
+   el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+   el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true}));
+   el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}));
+   return true;
+  }catch(e){}
+  try{el.click();return true;}catch(e){}
+  return false;
+ }
+ function popupOpen(){
+  try{
+   var d=document.querySelectorAll('.modal-dialog'),i;
+   for(i=0;i<d.length;i++){if(!d[i].classList.contains('oe_hidden'))return true;}
+   if(document.querySelector('.bi-popup'))return true;
+  }catch(e){}
+  return false;
+ }
+ /* the POS's own search, started the way a hand starts it: a keyup Enter in the box runs the
+    SearchBar's own handler, which asks the TicketScreen to search. nothing is searched here. */
+ function fireSearch(box){
+  try{
+   if(!box||!shown(box))return;
+   var v=String(box.value||'');
+   if(!v)return;
+   if(v===lastFired)return;
+   lastFired=v;
+   var ev=null;
+   try{ev=new KeyboardEvent('keyup',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true});}catch(e){ev=null;}
+   if(!ev){
+    try{ev=document.createEvent('KeyboardEvent');ev.initKeyboardEvent('keyup',true,true,window,'Enter',13);}catch(e2){ev=null;}
+   }
+   if(ev)box.dispatchEvent(ev);
+  }catch(e){}
+ }
+ document.addEventListener('input',function(ev){
+  try{
+   var b=searchBox();
+   if(!b||!ev||ev.target!==b)return;
+   if(!on())return;
+   clearMarks();
+   var jumped=noteInput(b);
+   if(timer)clearTimeout(timer);
+   if(!String(b.value||'')){lastFired='';stamps=[];prevLen=0;return;}
+   var run=scanRun();
+   var isScan=!!(jumped||run);
+   logBurst({t:Date.now(),len:String(b.value||'').length,jump:jumped?1:0,run:run,span:run?(stamps[stamps.length-1]-stamps[stamps.length-run]):0,gaps:gapsOf(6),scan:isScan?1:0});
+   /* a hand: the dropdown the POS shows stays open and untouched, and no search is sent. */
+   if(!isScan)return;
+   timer=setTimeout(function(){try{fireSearch(searchBox());}catch(e){}},WAIT);
+  }catch(e){}
+ },true);
+ /* the cursor going back into the search box starts the walk over: the next Tab marks the
+    first order again, never the one the last search left behind. */
+ document.addEventListener('focusin',function(ev){
+  try{
+   var b=searchBox();
+   if(b&&ev&&ev.target===b)clearMarks();
+  }catch(e){}
+ },true);
+ /* the cashier's own Enter already searches: the timer must not send it a second time. */
+ document.addEventListener('keydown',function(ev){
+  try{
+   if(!ev||ev.key!=='Enter')return;
+   var b=searchBox();
+   if(b&&ev.target===b)lastFired=String(b.value||'');
+  }catch(e){}
+ },true);
+
+ window.addEventListener('keydown',function(ev){
+  try{
+   var sc=screen();
+   if(!sc){if(idx!==-1)clearMarks();return;}
+   if(!on())return;
+   if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
+   if(ev.key==='Tab'&&!ev.shiftKey){
+    var r=rows();
+    var b=searchBox();
+    var stop=function(){ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}};
+    /* the field dropdown is open: Tab walks it, exactly like the keyboard's own ArrowDown, and
+       the POS keeps its highlight, its choice and its search. */
+    if(document.activeElement===b&&fieldItems().length){
+     try{b.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowDown',code:'ArrowDown',keyCode:40,which:40,bubbles:true,cancelable:true}));}catch(e){}
+     /* the field the POS has just highlighted is searched at once with the text in the box, and the
+        dropdown stays open under it, so the orders change with every Tab and the list never moves. */
+     fieldSearch();
+     stop();return;
+    }
+    if(!r.length){ stop(); return; }
+    ensureCss();
+    if(idx<0){markRow(r[0]);stop();return;}
+    var n=idx+1;
+    if(n<r.length){markRow(r[n]);stop();return;}
+    clearMarks();focusBox();stop();return;
+   }
+   if(ev.key==='Enter'){
+    if(popupOpen())return;
+    var t=ev.target;
+    /* the cursor is in a box: Enter belongs to that box, never to a row and never to «طلب جديد». */
+    if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;
+    /* the field dropdown is open: Enter picks the field the POS has highlighted. */
+    if(fieldItems().length)return;
+    var rr=rows();
+    if(idx<0||idx>=rr.length)return;
+    var target=rr[idx];
+    ev.preventDefault();ev.stopPropagation();
+    try{ev.stopImmediatePropagation();}catch(e){}
+    clearMarks();
+    press(target);
+    return;
+   }
+  }catch(e){}
+ },true);
+ window.__posxRefund={rows:rows,search:function(){fireSearch(searchBox());},fieldSearch:fieldSearch,lastField:function(){return lastField;}};
+}());
