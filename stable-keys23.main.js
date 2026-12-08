@@ -1906,6 +1906,14 @@ try{(function(){
    var isTab=(ev.key==='Tab'||ev.code==='Tab');
    var isEnter=(ev.key==='Enter'||ev.code==='Enter');
    var isBack=(ev.key==='Backspace'||ev.code==='Backspace');
+   var isEsc=(ev.key==='Escape'||ev.code==='Escape');
+   if(isEsc){
+    ev.preventDefault();ev.stopPropagation();
+    selIdx=-1;
+    var bk=sc.querySelector('.button.back')||sc.querySelector('.top-content .back');
+    if(bk)bk.click();
+    return;
+   }
    if(isBack){
     var tg=ev.target;
     if(tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.isContentEditable))return;
@@ -1941,4 +1949,4 @@ try{(function(){
 /* 2.14.74: the caret guard, the list-to-top and the payments-difference keys travel inside this
    file so they load with a name the extension already knows. Each block is wrapped on its own,
    so one of them failing cannot stop the others. */
-try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.78');}catch(e){}
+try{window.__posxLoaded=String((window.__posxLoaded?window.__posxLoaded+', ':'')+'keys23@2.14.79');}catch(e){}
