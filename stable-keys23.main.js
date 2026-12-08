@@ -1108,11 +1108,20 @@ if(window.__posxPosFocusGuard2)return;window.__posxPosFocusGuard2=1;try{window._
 try{var P=String((window.location&&window.location.pathname)||'');if(P&&P.indexOf('/pos')<0)return;}catch(e){}
 var H=document.documentElement,A='data-posx-keys',K='posx-keys';
 var SCANGAP=140,GESTUREMS=800,TICK=150;
-function on(){
+var FATTR='data-posx-focus',FKEY='posx-focus';
+function keysOn(){
  try{var a=H.getAttribute(A);if(a==='off')return false;if(a==='on')return true;}catch(e){}
  try{var v=localStorage.getItem(K);if(v==='off')return false;if(v==='on')return true;}catch(e){}
  return true;
 }
+/* the caret guard has its own switch ("مؤشر البحث" in the panel). off = the system's own
+   behaviour, nothing taken and nothing patched. */
+function focusOn(){
+ try{var a=H.getAttribute(FATTR);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+ try{var v=localStorage.getItem(FKEY);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+ return true;
+}
+function on(){return keysOn()&&focusOn();}
 function shown(el){
  try{
   if(!el)return false;
@@ -1281,6 +1290,22 @@ try{
  else guard();
 }catch(e){}
 
+/* the cashier's own Backspace: back to the search box, with its text selected, so the next thing
+   typed replaces it and he does not have to reach for the mouse. this is a keyboard gesture, so
+   the guard lets that focus through: it only takes back a focus the screen makes by itself. */
+document.addEventListener('keydown',function(ev){
+ try{
+  if(!ev||ev.code!=='Backspace')return;
+  if(!on())return;
+  var t=ev.target;
+  if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
+  if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  var b=box();if(!b)return;
+  hisBox=true;hisEl=b;gesture(b);
+  try{b.focus();}catch(e){}
+  try{if(b.select)b.select();else if(b.setSelectionRange)b.setSelectionRange(0,String(b.value||'').length);}catch(e){}
+ }catch(e){}
+},true);
 /* ---------- 2. a scanned code still reaches the cart with no cursor in the box ---------- */
 function productByBarcode(code){
  try{
@@ -1499,11 +1524,25 @@ function stopFilter(){
  try{if(FOBS&&FOBS.disconnect)FOBS.disconnect();}catch(e){}
  FOBS=null;
 }
+/* anything that scrolls the products list right after a switch (the tool putting the old row back
+   in view, a late redraw) is undone for a moment, so the list really ends on the first row. */
+var topGuardUntil=0;
+function guardTop(){
+ try{
+  if(!on())return;
+  if(Date.now()>topGuardUntil)return;
+  var sc=screen();if(!sc)return;
+  var l=sc.querySelector('.product-list')||sc.querySelector('.product-list-container');
+  if(l&&l.scrollTop){l.scrollTop=0;}
+ }catch(e){}
+}
+document.addEventListener('scroll',guardTop,true);
 function afterFilter(){
  try{
   if(!on())return;
   var sc=screen();
   if(!sc)return;
+  topGuardUntil=Date.now()+5000;
   stopFilter();
   zeroAll();
   try{if(window.requestAnimationFrame)window.requestAnimationFrame(function(){zeroAll();});}catch(e){}
@@ -1524,7 +1563,7 @@ function afterFilter(){
       }catch(e){}
      });
      FOBS.observe(w,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
-     FTM.push(setTimeout(function(){try{if(FOBS&&FOBS.disconnect)FOBS.disconnect();FOBS=null;}catch(e){}},1500));
+     FTM.push(setTimeout(function(){try{if(FOBS&&FOBS.disconnect)FOBS.disconnect();FOBS=null;}catch(e){}},2500));
     }
    }
   }catch(e){}
@@ -1555,9 +1594,9 @@ document.addEventListener('keydown',function(ev){
 function filterButton(el){
  try{
   var n=el,d=0;
-  while(n&&d<5&&n!==document.body){
+  while(n&&d<6&&n!==document.body){
    if(n.id==='__posxStock')return n;
-   if(n.getAttribute&&n.getAttribute('data-m')&&n.parentNode&&n.parentNode.id==='__posxStock')return n;
+   if(n.getAttribute&&n.getAttribute('data-m'))return n;
    n=n.parentNode;d++;
   }
  }catch(e){}
