@@ -14,7 +14,7 @@
    old copy's. now the fresh copy always installs. when another copy is already there it takes
    the keyboard over and leaves the cart and lot work to the copy that is already patched in,
    so nothing is patched twice and no lot is written twice. */
-var LOTVER='2.14.143';
+var LOTVER='2.14.144';
 var SUPERSEDED=!!window.__posxLot;
 window.__posxLot=1;
 window.__posxLotVer=LOTVER;
@@ -1672,12 +1672,14 @@ document.addEventListener('keydown',function(ev){
   ev.preventDefault();
   ev.stopPropagation();
   try{ev.stopImmediatePropagation();}catch(e){}
+  probeSeen='نعم';
   var s=siTab();
-  if(!s)return;
-  if(document.activeElement===s)return;
+  if(!s){ probeFocus='لا يوجد مربع بحث'; probeDraw(); return; }
+  if(document.activeElement===s){ probeFocus='مربع البحث'; probeDraw(); return; }
   stealUntil=0;
   var gf=window.__posxFocusSearch;
   if(!(gf&&gf()))focusSearchHold(800);
+  probeFocus='مربع البحث'; probeDraw();
  }catch(e){}
 },true);
 
@@ -1706,6 +1708,71 @@ document.addEventListener('focusin',function(ev){
   if(!s)return;
   focusSearchHold(600);
   selectSearchText();
+ }catch(e){}
+},true);
+
+/* 2.14.144: one small line of plain text on the page, temporary, answering one question on his
+   own screen: which key the page last saw, whether our handler ran for it, and what has the focus
+   now. it takes no key, sits out of the way in the corner, and comes out once Tab is settled. */
+var probeKey='', probeSeen='', probeFocus='';
+function probeEl(){
+ try{
+  var el=document.getElementById('posxProbe');
+  if(!el){
+   el=document.createElement('div');
+   el.id='posxProbe';
+   el.style.cssText='position:fixed;left:6px;bottom:4px;z-index:99999;font:11px/1.3 monospace;'+
+    'color:#444;background:rgba(255,255,255,.78);padding:2px 6px;border-radius:3px;'+
+    'pointer-events:none;direction:rtl;max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+   (document.body||document.documentElement).appendChild(el);
+  }
+  return el;
+ }catch(e){ return null; }
+}
+function probeName(t){
+ try{
+  if(!t)return 'لا شيء';
+  var s=siTab();
+  if(t===s)return 'مربع البحث';
+  if(t.closest&&t.closest('article.product,[data-product-id]'))return 'صف منتج';
+  if(t.closest&&t.closest('.orderline,.order-container'))return 'سطر سلة';
+  if(t===document.body||t===document.documentElement)return 'الصفحة';
+  if(t.tagName==='INPUT'||t.tagName==='TEXTAREA')return 'حقل';
+  if(t.tagName==='BUTTON'||(t.closest&&t.closest('button')))return 'زر';
+  return t.tagName?String(t.tagName).toLowerCase():'؟';
+ }catch(e){ return '؟'; }
+}
+function probeDraw(){
+ try{
+  var el=probeEl(); if(!el)return;
+  el.textContent='آخر مفتاح: '+(probeKey||'—')+' · معالجنا: '+(probeSeen||'—')+' · التركيز: '+(probeFocus||probeName(document.activeElement));
+ }catch(e){}
+}
+window.addEventListener('keydown',function(ev){
+ try{ probeKey=String(ev.key||''); probeSeen='لا'; probeDraw(); }catch(e){}
+},true);
+window.addEventListener('keyup',function(ev){
+ try{ probeKey=String(ev.key||'')+'(رفع)'; probeDraw(); }catch(e){}
+},true);
+document.addEventListener('focusin',function(ev){
+ try{ probeFocus=probeName(ev.target); probeDraw(); }catch(e){}
+},true);
+
+/* 2.14.144: on his till Tab still ends on a product row, which means our keydown never ran there
+   (something earlier on the path took the key) or something moved the focus after it. the keyup
+   is not taken by that same handler, so Tab is answered there too: whichever listener saw the
+   keydown, the release puts the caret back in the search box. text and caret are untouched when
+   it is already there. */
+window.addEventListener('keyup',function(ev){
+ try{
+  if(ev.key!=='Tab'||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  probeSeen='نعم(رفع)';
+  var s=siTab();
+  if(!s){ probeDraw(); return; }
+  if(document.activeElement===s){ probeFocus='مربع البحث'; probeDraw(); return; }
+  stealUntil=0;
+  focusSearchHold(700);
+  probeFocus='مربع البحث'; probeDraw();
  }catch(e){}
 },true);
 
@@ -2307,7 +2374,7 @@ window.__posxRedraw=function(line){var ok=redrawLine(line);if(!ok)ok=redrawOrder
    so a refresh leaves an empty cart. the cashier's cart is written to this browser as it changes
    and put back on the way in, through the till's own add_product and the line's own set_quantity,
    so nothing is invented: the same products, the same numbers, the same lots. */
-var CARTKEY='posx-cart', cartRestored=false, cartRestoreTried=false, cartEmptyTicks=0, cartSeenLines=0;
+var CARTKEY='posx-cart', cartRestored=false, cartBusy=false, cartRestoreTried=false, cartEmptyTicks=0, cartSeenLines=0;
 function cartCfgId(){
  try{ var pos=curPos||findPos(); var c=pos&&pos.config; return String((c&&c.id)||'0'); }catch(e){ return '0'; }
 }
@@ -2317,6 +2384,7 @@ function cartRead(){
 }
 function cartWrite(){
  try{
+  if(cartBusy)return;
   var pos=curPos||findPos(); if(!pos||!pos.get_order)return;
   var o=pos.get_order(); if(!o||!o.get_orderlines)return;
   var ls=o.get_orderlines();
@@ -2327,15 +2395,36 @@ function cartWrite(){
    var pid=l.product&&l.product.id; if(!pid)continue;
    var q=0; try{ q=l.get_quantity(); }catch(e){ q=0; }
    if(!(q>0))continue;
-   out.push({pid:pid,q:q});
+   out.push({pid:pid,q:q,n:(l.product&&l.product.display_name)||''});
   }
   if(!out.length)return;
   localStorage.setItem(cartStoreKey(),JSON.stringify({ts:Date.now(),lines:out}));
  }catch(e){}
 }
 function cartClear(){ try{ localStorage.removeItem(cartStoreKey()); }catch(e){} }
+/* 2.14.144: when a line cannot come back because the branch has none of it, the cashier is told
+   on the page instead of finding a shorter cart with no explanation. display only, it takes no
+   key and disappears on its own. */
+function cartNotice(names){
+ try{
+  var el=document.getElementById('posxCartNotice');
+  if(!el){
+   el=document.createElement('div');
+   el.id='posxCartNotice';
+   el.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:100000;'+
+    'background:#b3261e;color:#fff;padding:8px 14px;border-radius:6px;font:14px/1.4 sans-serif;'+
+    'max-width:70vw;box-shadow:0 2px 8px rgba(0,0,0,.35);direction:rtl;text-align:right;pointer-events:none;';
+   (document.body||document.documentElement).appendChild(el);
+  }
+  var list=names.slice(0,3).join('، ');
+  el.textContent='لم يُعَد '+names.length+' صنف لعدم وجود مخزون في هذا الفرع: '+list;
+  el.style.display='block';
+  clearTimeout(el.__posxT);
+  el.__posxT=setTimeout(function(){ try{ el.style.display='none'; }catch(e){} },12000);
+ }catch(e){}
+}
 function cartRestore(){
- if(cartRestored)return;
+ if(cartRestored||cartBusy)return;
  var pos=curPos||findPos();
  if(!pos||!pos.get_order||!pos.db)return;
  var o=null; try{ o=pos.get_order(); }catch(e){ return; }
@@ -2351,29 +2440,56 @@ function cartRestore(){
  var snap=cartRead();
  if(!snap||!snap.lines||!snap.lines.length)return;
  if(Date.now()-(snap.ts||0)>12*3600*1000)return;
- var want=snap.lines.slice(0,40),i=0;
+ var want=snap.lines.slice(0,40),i=0,dropped=[],tries={};
+ cartBusy=true;
  restoring=true; restoringUntil=Date.now()+20000;
  (function step(){
   if(i>=want.length){
-   restoring=false; restoringUntil=0;
+   restoring=false; restoringUntil=0; cartBusy=false;
    var got=0; try{ got=o.get_orderlines().length; }catch(e){ got=0; }
    cartRestored=got>0;
+   if(dropped.length)cartNotice(dropped);
    return;
   }
-  var it=want[i++];
+  var it=want[i];
   try{
    var p=pos.db.product_by_id[it.pid];
-   if(p){
+   /* the data layer is still filling when the first attempt runs: a product that is not loaded
+      yet is not a dropped line, it is a line that is not ready. it waits, it is not reported. */
+   if(!p){
+    /* the data layer is empty until the cashier is chosen: that is not a missing product and it
+       is not counted against the line. only once products are loaded does a product that is
+       still absent get counted, and only then is a line reported. */
+    var dbn=0; try{ dbn=Object.keys(pos.db.product_by_id||{}).length; }catch(e){ dbn=0; }
+    if(dbn<10){ setTimeout(step,600); return; }
+    tries['m'+it.pid]=(tries['m'+it.pid]||0)+1;
+    if(tries['m'+it.pid]>20){ i++; dropped.push(it.n||('#'+it.pid)); setTimeout(step,120); return; }
+    setTimeout(step,600); return;
+   }
+    /* 2.14.144: the same check a person gets. a product with nothing in hand in this branch is
+       not put back: the line is dropped and he is told, so the cart never shows a line the till
+       would have refused. */
+    var av=0; try{ av=parseFloat(p.qty_available); }catch(e){ av=0; }
+    if(!(av>0)){ i++; dropped.push(p.display_name||('#'+it.pid)); setTimeout(step,120); return; }
     var before=0; try{ before=o.get_orderlines().length; }catch(e){}
     o.add_product(p,{merge:false});
     var ls=o.get_orderlines();
+    /* the very first add can land while the screen is still settling and go nowhere, so the same
+       line is tried again twice before it is given up on - never dropped for that reason alone. */
+    if(ls.length<=before){
+     tries[it.pid]=(tries[it.pid]||0)+1;
+     if(tries[it.pid]<3){ setTimeout(step,900); return; }
+     i++; dropped.push(p.display_name||('#'+it.pid)); setTimeout(step,120); return;
+    }
+    i++;
     if(ls.length>before){
      var l=ls[ls.length-1];
      if(l&&it.q>0&&Math.abs((l.get_quantity?l.get_quantity():0)-it.q)>0.0001){
       try{ l.set_quantity(it.q,'keep price'); }catch(e){}
      }
+     var q2=0; try{ q2=l.get_quantity(); }catch(e){ q2=0; }
+     if(!(q2>0)){ try{ o.remove_orderline(l); }catch(e){} dropped.push(p.display_name||('#'+it.pid)); }
     }
-   }
   }catch(e){}
   setTimeout(step,650);
  })();
