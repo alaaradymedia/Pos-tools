@@ -14,7 +14,7 @@
    old copy's. now the fresh copy always installs. when another copy is already there it takes
    the keyboard over and leaves the cart and lot work to the copy that is already patched in,
    so nothing is patched twice and no lot is written twice. */
-var LOTVER='2.14.138';
+var LOTVER='2.14.140';
 var SUPERSEDED=!!window.__posxLot;
 window.__posxLot=1;
 window.__posxLotVer=LOTVER;
@@ -712,25 +712,21 @@ function patchGetOrder(pos){
       time the list was still empty, which is the row of empty drafts the cashier saw at the top
       of the list after a reload. */
    if(this.__posxNoMake)return o;
+   /* 2.14.139: this is a read and nothing else. it never makes an order, and it never selects
+      one: selecting an order here made the till re-draw the product pane with the order's own
+      lines on it, which the cashier saw as his cart items turning up in the products list after
+      a refresh. it answers with the order that has something in it, or with whatever the till
+      itself answered, and it touches nothing. */
    try{
     if(this.orders&&this.orders.length){
-     /* prefer the order that has something in it: the empty ones are not what anyone means */
      var i,best=null;
      for(i=0;i<this.orders.length;i++){
       var c=this.orders[i];
       try{ if(c&&c.get_orderlines&&c.get_orderlines().length){best=c;break;} }catch(e){}
      }
-     o=best||this.orders[0];
-     try{if(best)this.set_order(o);}catch(e){}
-     return o;
+     if(best)return best;
+     return this.orders[0];
     }
-    if(this.__posxMakingOrder)return o;
-    /* at most one spare per page, reused: never a new one per call */
-    if(this.__posxSpare)return this.__posxSpare;
-    this.__posxMakingOrder=1;
-    try{o=this.add_new_order();}catch(e){o=null;}
-    this.__posxMakingOrder=0;
-    if(o)this.__posxSpare=o;
    }catch(e){}
    return o;
   };
@@ -2241,28 +2237,41 @@ if(location.pathname.indexOf('/pos')===0||posScreenUp()){
   }
  },800);
 }
-/* 2.14.136: the number under the logo was not this file's. it comes from the loader, which reads
-   stable-version.json, so it can say 2.14.136 while the page is still running an older lot56 out of
-   the browser cache. the cashier reads one number and it is the version of the file that owns his
-   keys: this one stamps its own under the logo and keeps it there across the till's re-draws.
-   display only, no key is touched. */
-function lotStamp(){
+/* 2.14.140: the number under the logo is written by the loader, so it can say the newest version
+   while the page is running an older copy of this file, or no copy at all. this file now takes
+   that same number over in place: the spot the cashier is already reading says "lot56 <version>"
+   instead of a bare version, and the document title says the same thing, so there is a second
+   marker CSS cannot hide. display only, no key is touched. */
+var VER_RE=/\d+\.\d+\.\d+/;
+function stampBadge(){
  try{
-  var host=document.querySelector('.pos-topheader .pos-logo')||document.querySelector('.pos-logo')||document.querySelector('.pos-topheader');
-  if(!host)return false;
-  var b=document.getElementById('posx-lot-ver');
-  if(!b){
-   b=document.createElement('span');
-   b.id='posx-lot-ver';
-   b.style.cssText='position:absolute;top:100%;right:0;font-size:10px;line-height:1;padding:1px 4px;background:rgba(0,0,0,.45);color:#fff;border-radius:0 0 4px 4px;pointer-events:none;white-space:nowrap;z-index:9999';
-   var cs=null; try{cs=getComputedStyle(host);}catch(e){}
-   if(cs&&cs.position==='static'){try{host.style.position='relative';}catch(e){}}
-   host.appendChild(b);
-  }
   var want='lot56 '+LOTVER+(SUPERSEDED?' +copy':'');
-  if(b.textContent!==want)b.textContent=want;
-  try{b.title=SUPERSEDED?'lot56 '+LOTVER+' - another copy of this file was already running on this page, so the keys on this page come from that copy, not from this one':'lot56 '+LOTVER;}catch(e){}
-  return true;
+  var hit=0,i;
+  /* 2.14.140: the number can sit in any element, with a v in front, with a word before it, or
+     split across nodes. walk the text nodes themselves instead of guessing a selector: anything
+     that carries a bare x.y.z version in the top strip of the page is taken over in place. */
+  var roots=['.pos-topheader','.pos-logo','.pos-rightheader','.pos-leftheader','header','.o_main_navbar'];
+  var scope=null;
+  for(i=0;i<roots.length&&!scope;i++){scope=document.querySelector(roots[i]);}
+  if(!scope)scope=document.body||document.documentElement;
+  if(!scope)return false;
+  var walker=document.createTreeWalker(scope,4,null);
+  var node,list=[];
+  while((node=walker.nextNode())){
+   var t=node.nodeValue||'';
+   if(!t||t.length>80)continue;
+   if(t.indexOf('lot56')>=0)continue;
+   if(VER_RE.test(t))list.push(node);
+  }
+  for(i=0;i<list.length;i++){
+   var n=list[i],s=n.nodeValue;
+   var only=s.match(/^\s*v?(\d+\.\d+\.\d+)\s*$/);
+   if(only){n.nodeValue=want;hit++;continue;}
+   var emb=s.match(/^(.*?)(v?\d+\.\d+\.\d+)(.*)$/);
+   if(emb&&emb[1].length<30&&emb[3].length<30){n.nodeValue=emb[1]+want+emb[3];hit++;}
+  }
+  try{ if(document.title!==want)document.title=want; }catch(e){}
+  return hit>0;
  }catch(e){ return false; }
 }
 (function(){
@@ -2270,8 +2279,8 @@ function lotStamp(){
  var t=setInterval(function(){
   tries++;
   var ok=false;
-  try{ ok=lotStamp(); }catch(e){}
-  if(ok||tries>120){clearInterval(t);}
+  try{ ok=stampBadge(); }catch(e){}
+  if(tries>240)clearInterval(t);
  },1500);
 })();
 }());
