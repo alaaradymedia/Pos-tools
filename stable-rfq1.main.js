@@ -238,15 +238,42 @@ function rowEmpty(row){
 /* 2.14.107: the entry line opens at the bottom of the form, below what is on the screen. giving the
    field the focus alone leaves the page where it was, so the line is brought into view as if it had
    been scrolled to, and put back if the form redraws the row a moment later. */
+function scrollBoxOf(el){
+  try{
+    var e=el;
+    while(e&&e.nodeType===1&&e!==document.body){
+      var cs=null;
+      try{ cs=getComputedStyle(e); }catch(x){}
+      if(cs&&(cs.overflowY==='auto'||cs.overflowY==='scroll')&&e.scrollHeight>e.clientHeight+1) return e;
+      e=e.parentElement;
+    }
+  }catch(e){}
+  return null;
+}
+/* 2.14.108: the line is opened at the bottom of the form, inside the scrolling part of the page
+   (.o_content), and it lands right against the bottom edge. it is brought to the middle of that
+   area, which is what the cashier means by "scroll down to the entry", and it is left alone when
+   it is already comfortably in view. */
 function revealInput(inp){
   try{
     if(!inp||!inp.getBoundingClientRect) return false;
+    var box=scrollBoxOf(inp);
     var r=inp.getBoundingClientRect();
-    var vh=window.innerHeight||(document.documentElement&&document.documentElement.clientHeight)||0;
-    if(vh&&r.top>=0&&r.bottom<=vh) return false;
-    var opts={block:'center',inline:'nearest'};
-    try{ inp.scrollIntoView(opts); }
-    catch(e){ try{ inp.scrollIntoView(); }catch(e2){} }
+    var bTop=box?box.getBoundingClientRect().top:0;
+    var bBot=box?box.getBoundingClientRect().bottom:(window.innerHeight||0);
+    var bH=box?box.clientHeight:(bBot-bTop);
+    var margin=Math.min(90,Math.round(bH*0.15));
+    if(r.top>=bTop+margin&&r.bottom<=bBot-margin) return false;
+    if(box){
+      var target=box.scrollTop+(r.top-bTop)-Math.round((bH-r.height)/2);
+      var max=box.scrollHeight-box.clientHeight;
+      box.scrollTop=Math.max(0,Math.min(max,target));
+    }
+    var r2=inp.getBoundingClientRect();
+    if(r2.bottom>bBot-margin||r2.top<bTop+margin){
+      try{ inp.scrollIntoView({block:'center',inline:'nearest'}); }
+      catch(e){ try{ inp.scrollIntoView(); }catch(e2){} }
+    }
     return true;
   }catch(e){ return false; }
 }
