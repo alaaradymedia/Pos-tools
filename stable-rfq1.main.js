@@ -417,6 +417,13 @@ function visEl(el){
   try{
     if(!el) return false;
     if(el.disabled) return false;
+    /* 2.14.125: the live purchase form keeps a Save button inside a container that Bootstrap hides
+       with visibility:hidden. that element still has an offsetParent and a real box, so the box
+       alone called it visible and Enter believed the form was in edition. the computed style is
+       what the cashier's screen actually shows, so it is read here as well. */
+    var cs=null;
+    try{ cs=getComputedStyle(el); }catch(e){}
+    if(cs&&(cs.visibility==='hidden'||cs.display==='none'||cs.opacity==='0')) return false;
     if(el.offsetParent!==null) return true;
     var r=el.getBoundingClientRect?el.getBoundingClientRect():null;
     return !!(r&&r.width>0&&r.height>0);
@@ -487,30 +494,15 @@ if(!window.__posxInsertHook){
   window.__posxInsertHook=1;
   document.addEventListener('keydown', onInsertKey, true);
 }
-/* 2.14.121: Enter presses the form's own New button on a purchase order that is already
-   confirmed, and nowhere else. the document state is read from what the screen itself shows: the
-   form is not in its edition state, and the status bar no longer offers a confirm-type button
-   (اعتماد / إعتماد / Confirm / Approve). a draft is editable and still carries that button, so
-   Enter keeps its normal job while he is typing. the focus rule stays as a second net: no input,
-   textarea, select, contenteditable or editable cell, and no menu or dialog open.
-   2.14.123: the edition state is read from the Save button the form itself draws in edition
-   (web.FormView.Buttons draws .o_form_button_save, .o_form_button_cancel, .o_form_button_remove
-   only while the record is in edition, and .o_form_button_create only while it is not), with the
-   o_form_editable class as the second signal. the earlier test - "the form holds no editable
-   input" - was wrong on this form: the chatter's own search box is an input, so a confirmed order
-   was read as editable and Enter returned before it ever looked at the button. */
+/* 2.14.121: Enter presses the form's own New button on a purchase order. 2.14.125 reads the real
+   page instead of inferring: on his build the control panel draws exactly one New button,
+   <button type="button" class="btn btn-outline-primary o_form_button_create" data-hotkey="c">,
+   visible and enabled on a confirmed order, and the form carries neither o_form_editable nor
+   o_form_readonly, no .o_form_renderer and no .o_cp_buttons. every edition inference is gone.
+   Enter clicks that button when it exists, is really on the screen (computed visibility, not just
+   a box) and is enabled, with no menu or dialog actually open, no field taking typing, and an
+   800 ms debounce. */
 var formEnterLast=0;
-function formEditable(){
-  try{
-    var s=document.querySelector('.o_form_button_save');
-    if(visEl(s)) return true;
-    var f=document.querySelector('.o_form_view');
-    if(f&&f.classList.contains('o_form_editable')) return true;
-    var r=document.querySelector('.o_form_renderer');
-    if(r&&r.classList.contains('o_form_editable')) return true;
-  }catch(e){ return true; }
-  return false;
-}
 function confirmButton(){
   try{
     var sb=document.querySelector('.o_form_statusbar');
@@ -552,9 +544,10 @@ function onFormEnterKey(e){
   if(e.defaultPrevented) return;
   if(!onPurchaseForm()) return;
   if(blockersOpen()) return;
-  /* the document state does the work: not in edition, and not still offering a confirm button */
-  if(formEditable()) return;
-  if(confirmButton()) return;
+  /* 2.14.125: no edition inference and no document state. on his build the control panel draws the
+     only New button, and it is visible and enabled on a confirmed order. the conditions are the
+     ones below: nothing taking typing, no menu or dialog actually open, the button really on the
+     screen and enabled. */
   if(hardTextEntry(e.target)||hardTextEntry(document.activeElement)) return;
   if(inEditableCell(e.target)||inEditableCell(document.activeElement)) return;
   var btn=createButton();
