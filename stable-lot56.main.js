@@ -14,7 +14,7 @@
    old copy's. now the fresh copy always installs. when another copy is already there it takes
    the keyboard over and leaves the cart and lot work to the copy that is already patched in,
    so nothing is patched twice and no lot is written twice. */
-var LOTVER='2.14.144';
+var LOTVER='2.14.145';
 var SUPERSEDED=!!window.__posxLot;
 window.__posxLot=1;
 window.__posxLotVer=LOTVER;
@@ -1666,9 +1666,16 @@ function warnNoStock(pid){
    anything of the till's can run, so no handler of theirs can move the focus between the rows.
    after that: if the caret is not in the search box it goes there; if it is already there
    nothing happens at all - the caret stays where it was and whatever text is in the box stays. */
-document.addEventListener('keydown',function(ev){
+/* 2.14.145: taking the key and refusing the browser's tabbing was not enough. his own till keeps
+   its own highlighted row in the results list, and that row moved on Tab while the caret stayed
+   in the box - so the key was still reaching a handler of theirs. the key is now stopped dead at
+   both capture points above anything of theirs: window first, then document, and at release too.
+   the event is marked so the second point does not run the body twice. */
+function posxTabTake(ev){
  try{
   if(ev.key!=='Tab'||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  if(ev.__posxTabTaken)return;
+  try{ev.__posxTabTaken=1;}catch(e){}
   ev.preventDefault();
   ev.stopPropagation();
   try{ev.stopImmediatePropagation();}catch(e){}
@@ -1681,7 +1688,9 @@ document.addEventListener('keydown',function(ev){
   if(!(gf&&gf()))focusSearchHold(800);
   probeFocus='مربع البحث'; probeDraw();
  }catch(e){}
-},true);
+}
+window.addEventListener('keydown',function(ev){ posxTabTake(ev); },true);
+document.addEventListener('keydown',function(ev){ posxTabTake(ev); },true);
 
 /* 2.14.141: the till answers Tab itself. its handler can run before ours (or swallow the key
    outright), and the browser then moves the focus onto the next product row - the walk he sees.
@@ -1766,6 +1775,8 @@ document.addEventListener('focusin',function(ev){
 window.addEventListener('keyup',function(ev){
  try{
   if(ev.key!=='Tab'||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  /* the release is stopped as well: a handler of theirs that listens for it must not see it */
+  try{ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();}catch(e){}
   probeSeen='نعم(رفع)';
   var s=siTab();
   if(!s){ probeDraw(); return; }
@@ -2440,7 +2451,17 @@ function cartRestore(){
  var snap=cartRead();
  if(!snap||!snap.lines||!snap.lines.length)return;
  if(Date.now()-(snap.ts||0)>12*3600*1000)return;
- var want=snap.lines.slice(0,40),i=0,dropped=[],tries={};
+ /* 2.14.145: a saved line is only a memory of what was in the cart. his own snapshot was written
+    before any of this, and one of its lines held a quantity that is not a positive number; put
+    back as it was, that line is what turns the two totals into NaN. every saved line is checked
+    before it is used, and one that is not a real positive number is never put back. */
+ var want=[],i=0,dropped=[],tries={};
+ for(var wi=0;wi<snap.lines.length&&want.length<40;wi++){
+  var wl=snap.lines[wi]||{};
+  var wq=Number(wl.q);
+  if(!wl.pid||!isFinite(wq)||wq<=0){ dropped.push(wl.n||('#'+(wl.pid||'?'))); continue; }
+  want.push({pid:wl.pid,q:wq,n:wl.n||''});
+ }
  cartBusy=true;
  restoring=true; restoringUntil=Date.now()+20000;
  (function step(){
@@ -2470,7 +2491,7 @@ function cartRestore(){
        not put back: the line is dropped and he is told, so the cart never shows a line the till
        would have refused. */
     var av=0; try{ av=parseFloat(p.qty_available); }catch(e){ av=0; }
-    if(!(av>0)){ i++; dropped.push(p.display_name||('#'+it.pid)); setTimeout(step,120); return; }
+    if(!isFinite(av)||!(av>0)){ i++; dropped.push(p.display_name||('#'+it.pid)); setTimeout(step,120); return; }
     var before=0; try{ before=o.get_orderlines().length; }catch(e){}
     o.add_product(p,{merge:false});
     var ls=o.get_orderlines();
@@ -2488,7 +2509,9 @@ function cartRestore(){
       try{ l.set_quantity(it.q,'keep price'); }catch(e){}
      }
      var q2=0; try{ q2=l.get_quantity(); }catch(e){ q2=0; }
-     if(!(q2>0)){ try{ o.remove_orderline(l); }catch(e){} dropped.push(p.display_name||('#'+it.pid)); }
+     q2=Number(q2);
+     /* the line only stays if its quantity is a real number the totals can use */
+     if(!isFinite(q2)||!(q2>0)){ try{ o.remove_orderline(l); }catch(e){} dropped.push(p.display_name||('#'+it.pid)); }
     }
   }catch(e){}
   setTimeout(step,650);
