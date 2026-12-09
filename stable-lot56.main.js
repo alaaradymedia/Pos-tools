@@ -485,7 +485,7 @@ function handle(line,want){
     stays whole - the shape a cashier gets by hand, and the shape the till calls valid on every
     line. the 'keep' rule below now only covers a number the lots cannot cover at all, where
     nothing is ever cut, and a refund line never reaches here (a negative number is left alone). */
- if(p.tracking==='lot'&&!names&&plan.length>1&&line.get_quantity()>0){
+ if(p.tracking==='lot'&&!names&&plan.length>1&&line.get_quantity()>0&&Math.abs(want-Math.round(want))<0.0001){
   var pTot=0;
   for(var pI=0;pI<plan.length;pI++)pTot+=plan[pI].qty;
   if(Math.abs(pTot-Math.round(want))<0.0001){
@@ -502,7 +502,7 @@ function handle(line,want){
   for(var ci=0;ci<lots.length;ci++){ if(lots[ci].qty>=wantN){cover=lots[ci];break;} }
   var pickLot=cover||lots[0];
   names=[pickLot.name];
-  target=wantN;
+  target=(Math.abs(want-wantN)<0.0001)?wantN:want;
  }
  /* more than one lot needed: hand the extra lots to their own cart lines */
  if(p.tracking==='lot'&&!names&&plan.length>1){
@@ -1696,6 +1696,70 @@ function focusCartLine(el){
   return document.activeElement===el;
  }catch(e){return false;}
 }
+/* 2.14.106: box / unit / pill on one cart line. the till's own shortcut steps forward through the
+   variants with the right arrow; the left arrow is ours and steps back, so both directions work.
+   the number is converted with the product's own ratio (the same number the price is divided by),
+   and the lot is planned again for the variant now on the line, so the line lands complete. */
+function variantCycle(p){
+ try{
+  var nm=(p&&p.non_master_variant_ids)||[];
+  if(!nm||!nm.length)return null;
+  var master=(p.master_variant_id&&p.master_variant_id[0])||nm[0];
+  var cyc=[master];
+  for(var i=0;i<nm.length;i++){if(nm[i]!==master)cyc.push(nm[i]);}
+  return cyc;
+ }catch(e){return null;}
+}
+function selLine(){
+ try{var pos=curPos||findPos();return (pos&&pos.get_order)?pos.get_order().get_selected_orderline():null;}catch(e){return null;}
+}
+function switchVariant(line,dir){
+ try{
+  var pos=curPos||findPos();
+  if(!pos||!pos.db||!line||!line.order)return false;
+  var cyc=variantCycle(line.product);
+  if(!cyc)return false;
+  var i=cyc.indexOf(line.product.id);
+  if(i<0)i=0;
+  var np=pos.db.get_product_by_id(cyc[(i+dir+cyc.length)%cyc.length]);
+  if(!np)return false;
+  var r0=(typeof line.product.ratio==='number'&&line.product.ratio>0)?line.product.ratio:1;
+  var r1=(typeof np.ratio==='number'&&np.ratio>0)?np.ratio:1;
+  var order=line.order;
+  /* a quantity that was split over several lots is several cart lines: the whole group changes
+     unit together, and its total is what gets converted, so nothing is left behind in the old unit */
+  var src=[line];
+  try{
+   if(line.__posxGid){
+    var grp=[];
+    order.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)grp.push(l);});
+    if(grp.length)src=grp;
+   }
+  }catch(e){}
+  var q=0;
+  for(var si=0;si<src.length;si++){try{q+=src[si].get_quantity();}catch(e){}}
+  var nq=Math.round(q*(r1/r0)*1000)/1000;
+  if(!(nq>0))nq=1;
+  for(var sr=0;sr<src.length;sr++){try{order.remove_orderline(src[sr]);}catch(e){}}
+  var nl=null;
+  try{nl=order.add_product(np,{merge:false,quantity:nq});}catch(e){nl=null;}
+  if(nl){
+   try{if(order.select_orderline)order.select_orderline(nl);}catch(e){}
+   /* the till re-draws the line in the new unit, so the focus goes back onto it: the cashier stays
+      on the same line and can step again (same as after a backspace removal) */
+   var tries=0;
+   (function wait(){
+    tries++;
+    try{
+     var p=cartPair();
+     for(var k=0;k<p.length;k++){if(p[k].ln===nl){focusCartLine(p[k].el);return;}}
+    }catch(e){}
+    if(tries<5)setTimeout(wait,120);
+   })();
+  }
+  return !!nl;
+ }catch(e){return false;}
+}
 function cartLineEl(){
  var a=document.activeElement;
  return (a&&a.closest)?a.closest('.orderline'):null;
@@ -1767,6 +1831,17 @@ window.addEventListener('keydown',function(ev){
   var row=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
   var line=cartLineEl();
   if(k==='ArrowRight'){
+   /* on a cart line of a product that has box / unit / pill, the right arrow steps to the next one */
+   if(line&&a&&a.closest&&a.closest('.order-container')){
+    var svR=selLine();
+    if(svR&&variantCycle(svR.product)){
+     var NBr=numBuf();
+     if(NBr&&NBr.state&&NBr.state.buffer)return;
+     ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
+     switchVariant(svR,1);
+     return;
+    }
+   }
    if(!row&&a!==s)return;
    var NB=numBuf();
    if(NB&&NB.state&&NB.state.buffer)return;
@@ -1777,6 +1852,15 @@ window.addEventListener('keydown',function(ev){
   }
   if(k==='ArrowLeft'){
    if(!line)return;
+   /* the same line, the other direction: the variant before this one */
+   var svL=selLine();
+   if(svL&&variantCycle(svL.product)){
+    var NBl=numBuf();
+    if(NBl&&NBl.state&&NBl.state.buffer)return;
+    ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
+    switchVariant(svL,-1);
+    return;
+   }
    ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
    backToList();
    return;
