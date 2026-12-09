@@ -406,13 +406,64 @@ if(!window.__posxEndHook){
   document.addEventListener('keydown', onEndKey, true);
 }
 var insLast=0;
+/* 2.14.123: one resolver for the form's own New button, used by both Insert and Enter. the button
+   that Alaa circles is the control-panel New button: in Odoo 16 it is
+   <button type="button" class="btn btn-outline-primary o_form_button_create" data-hotkey="c">,
+   drawn in the top-right of the control panel next to the record pager, and the form body draws a
+   second one with the same class inside .o_cp_buttons. the class is the first signal, the c hotkey
+   the second, and the button's own label the last, so a themed or translated button is still found.
+   a hidden or disabled button is never returned. */
+function visEl(el){
+  try{
+    if(!el) return false;
+    if(el.disabled) return false;
+    if(el.offsetParent!==null) return true;
+    var r=el.getBoundingClientRect?el.getBoundingClientRect():null;
+    return !!(r&&r.width>0&&r.height>0);
+  }catch(e){ return false; }
+}
 function createButton(){
   try{
-    var b=document.querySelector('.o_control_panel .o_form_button_create');
-    if(b) return b;
-    var bs=document.querySelectorAll('.o_form_button_create');
-    return bs.length?bs[0]:null;
+    var cp=document.querySelector('.o_control_panel');
+    var cands=[], seen=[];
+    function push(node,how){
+      if(!node||seen.indexOf(node)>=0) return;
+      seen.push(node);
+      cands.push({el:node,how:how});
+    }
+    function pushAll(sel,root,how){
+      try{ var n=(root||document).querySelectorAll(sel); for(var i=0;i<n.length;i++) push(n[i],how); }catch(e){}
+    }
+    if(cp) pushAll('.o_form_button_create',cp,'panel-class');
+    pushAll('.o_form_button_create',null,'form-class');
+    if(cp) pushAll('button[data-hotkey="c"]',cp,'panel-hotkey');
+    if(cp){
+      var bs=cp.querySelectorAll('button');
+      for(var i=0;i<bs.length;i++){
+        var t=String(bs[i].textContent||'').replace(/\s+/g,' ').trim();
+        if(t==='\u062c\u062f\u064a\u062f'||t==='New'||t==='\u0625\u0646\u0634\u0627\u0621') push(bs[i],'panel-label');
+      }
+    }
+    for(var j=0;j<cands.length;j++){
+      var b=cands[j].el;
+      if(!b||!b.classList) continue;
+      if(b.classList.contains('o_form_button_save')||b.classList.contains('o_form_button_cancel')||b.classList.contains('o_form_button_remove')||b.classList.contains('o_form_button_edit')) continue;
+      if(visEl(b)){ window.__posxNewPick=cands[j].how; return b; }
+    }
+    window.__posxNewPick='none';
+    return null;
   }catch(e){ return null; }
+}
+/* 2.14.123: menus and dialogs that are merely present in the page do not block the form keys; only
+   one that is actually open does. */
+function blockersOpen(){
+  try{
+    if(document.querySelector('.modal')) return true;
+    if(document.querySelector('.dropdown-menu.show')) return true;
+    var a=document.querySelectorAll('.o-autocomplete--dropdown-menu, .o_popover, .o_dropdown_menu');
+    for(var i=0;i<a.length;i++){ if(visEl(a[i])) return true; }
+  }catch(e){}
+  return false;
 }
 function onInsertKey(e){
   var k=e.key||'';
@@ -438,25 +489,27 @@ if(!window.__posxInsertHook){
 }
 /* 2.14.121: Enter presses the form's own New button on a purchase order that is already
    confirmed, and nowhere else. the document state is read from what the screen itself shows: the
-   form is in its readonly state, and the status bar no longer offers a confirm-type button
+   form is not in its edition state, and the status bar no longer offers a confirm-type button
    (اعتماد / إعتماد / Confirm / Approve). a draft is editable and still carries that button, so
    Enter keeps its normal job while he is typing. the focus rule stays as a second net: no input,
-   textarea, select, contenteditable or editable cell, and no menu or dialog open. */
+   textarea, select, contenteditable or editable cell, and no menu or dialog open.
+   2.14.123: the edition state is read from the Save button the form itself draws in edition
+   (web.FormView.Buttons draws .o_form_button_save, .o_form_button_cancel, .o_form_button_remove
+   only while the record is in edition, and .o_form_button_create only while it is not), with the
+   o_form_editable class as the second signal. the earlier test - "the form holds no editable
+   input" - was wrong on this form: the chatter's own search box is an input, so a confirmed order
+   was read as editable and Enter returned before it ever looked at the button. */
 var formEnterLast=0;
-function formReadonly(){
+function formEditable(){
   try{
+    var s=document.querySelector('.o_form_button_save');
+    if(visEl(s)) return true;
     var f=document.querySelector('.o_form_view');
-    if(!f) return false;
-    if(f.classList.contains('o_form_editable')) return false;
-    if(f.classList.contains('o_form_readonly')) return true;
-    var r=f.querySelector('.o_form_renderer');
-    if(r){
-      if(r.classList.contains('o_form_editable')) return false;
-      if(r.classList.contains('o_form_readonly')) return true;
-    }
-    /* no state class to read: a form with no editable field is a readonly one */
-    return !f.querySelector('input:not([readonly]):not([type="hidden"]), textarea:not([readonly]), select:not([disabled])');
-  }catch(e){ return false; }
+    if(f&&f.classList.contains('o_form_editable')) return true;
+    var r=document.querySelector('.o_form_renderer');
+    if(r&&r.classList.contains('o_form_editable')) return true;
+  }catch(e){ return true; }
+  return false;
 }
 function confirmButton(){
   try{
@@ -470,6 +523,18 @@ function confirmButton(){
     }
   }catch(e){}
   return null;
+}
+/* 2.14.123: on the form, a field that takes typing is a field that takes typing - the empty
+   search-box exception belongs to the till's product search, not here. */
+function hardTextEntry(el){
+  try{
+    if(!el) return false;
+    var tag=String(el.tagName||'').toLowerCase();
+    if(tag==='input'||tag==='textarea'||tag==='select') return true;
+    if(el.isContentEditable) return true;
+    if(el.closest&&el.closest('input, textarea, select, [contenteditable="true"], .o-autocomplete--input')) return true;
+  }catch(e){}
+  return false;
 }
 function inEditableCell(el){
   try{
@@ -486,15 +551,14 @@ function onFormEnterKey(e){
   if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;
   if(e.defaultPrevented) return;
   if(!onPurchaseForm()) return;
-  if(menuOpen()||dialogOpen()||overlayOpen()) return;
-  /* the document state does the work: confirmed, and not still offering a confirm button */
-  if(!formReadonly()) return;
+  if(blockersOpen()) return;
+  /* the document state does the work: not in edition, and not still offering a confirm button */
+  if(formEditable()) return;
   if(confirmButton()) return;
-  if(isTextEntry(e.target)||isTextEntry(document.activeElement)) return;
+  if(hardTextEntry(e.target)||hardTextEntry(document.activeElement)) return;
   if(inEditableCell(e.target)||inEditableCell(document.activeElement)) return;
   var btn=createButton();
   if(!btn||btn.disabled) return;
-  if(btn.offsetParent===null) return;
   var now=Date.now();
   if(now-formEnterLast<800) return;
   formEnterLast=now;
@@ -507,5 +571,5 @@ if(!window.__posxFormEnterHook){
   window.__posxFormEnterHook=1;
   document.addEventListener('keydown', onFormEnterKey, true);
 }
-window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq'], enter:function(){ return window.__posxRfqEnter||0; }, formEnter:function(){ return window.__posxFormEnter||0; }};
+window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq'], enter:function(){ return window.__posxRfqEnter||0; }, formEnter:function(){ return window.__posxFormEnter||0; }, newPick:function(){ return window.__posxNewPick||null; }};
 })();
