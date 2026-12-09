@@ -1,11 +1,11 @@
 {
- "version": "2.14.151",
+ "version": "2.14.152",
  "files": [
   "keys23.main.js",
   "cust100.main.js",
   "scanfx2.main.js",
   "kbd4.main.js",
-  "lot56.main.js",
+  "lot56v152.main.js",
   "refund7.main.js",
   "refund8.main.js",
   "refund10.main.js",
