@@ -235,6 +235,21 @@ function rowEmpty(row){
     return String(p.value||'').trim()==='';
   }catch(e){ return false; }
 }
+/* 2.14.107: the entry line opens at the bottom of the form, below what is on the screen. giving the
+   field the focus alone leaves the page where it was, so the line is brought into view as if it had
+   been scrolled to, and put back if the form redraws the row a moment later. */
+function revealInput(inp){
+  try{
+    if(!inp||!inp.getBoundingClientRect) return false;
+    var r=inp.getBoundingClientRect();
+    var vh=window.innerHeight||(document.documentElement&&document.documentElement.clientHeight)||0;
+    if(vh&&r.top>=0&&r.bottom<=vh) return false;
+    var opts={block:'center',inline:'nearest'};
+    try{ inp.scrollIntoView(opts); }
+    catch(e){ try{ inp.scrollIntoView(); }catch(e2){} }
+    return true;
+  }catch(e){ return false; }
+}
 function focusLastProduct(){
   try{
     var r=lineRows();
@@ -243,7 +258,28 @@ function focusLastProduct(){
     if(!inp) return false;
     inp.focus();
     if(inp.select) inp.select();
+    revealInput(inp);
     window.__posxLineFocus=(window.__posxLineFocus||0)+1;
+    /* the row is drawn again right after it appears: the focus and the view are put back on it if
+       that redraw took them, and nothing is taken from a field the cashier already moved to */
+    var steps=[80,260,600];
+    for(var si=0;si<steps.length;si++){
+      (function(ms){
+        setTimeout(function(){
+          try{
+            var rr=lineRows();
+            if(!rr.length) return;
+            var row=rr[rr.length-1];
+            var ii=productInputOf(row);
+            if(!ii) return;
+            var a=document.activeElement;
+            if(a&&a!==document.body&&!row.contains(a)) return;
+            if(a!==ii){ ii.focus(); if(ii.select) ii.select(); }
+            revealInput(ii);
+          }catch(e){}
+        },ms);
+      })(steps[si]);
+    }
     return true;
   }catch(e){ return false; }
 }
