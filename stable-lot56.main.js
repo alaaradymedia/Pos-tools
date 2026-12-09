@@ -1151,6 +1151,9 @@ function ensureFocusCss(){
   (document.head||document.documentElement).appendChild(s);
  }catch(e){}
 }
+function themeRow(el){
+ try{return !!(el&&el.closest&&el.closest('.sh_product_list, .sh_product_list_main, .product_list'));}catch(e){return false;}
+}
 function results(){
  try{
   /* 2.14.120: a result row is found by its data-product-id, which is how the till's own click
@@ -1162,7 +1165,21 @@ function results(){
   /* 2.14.115: a list the browser will not report as displayed is still the list. when the
      displayed test finds nothing, the rows themselves are used, so a rendering quirk can never
      make the walk see an empty list and do nothing. */
-  return out.length?out:any;
+  var src=out.length?out:any;
+  /* 2.14.131: the theme draws the same product twice on the searched screen, a card and a table
+     row, so the walk stepped card, card, row, row and jumped backwards from the second card to
+     the first row. one product is one step now: the first element carrying the id keeps its
+     place in the list, and the theme's own list row takes that place when the page draws one,
+     because that row is the line the cashier is reading. the product id is the same on both and
+     Enter adds by that id, so the marked element only decides where the mark is drawn. */
+  var seen={},list=[];
+  for(var j=0;j<src.length;j++){
+   var el=src[j],pid=el.getAttribute&&el.getAttribute('data-product-id');
+   if(!pid){list.push(el);continue;}
+   if(!(pid in seen)){seen[pid]=list.length;list.push(el);}
+   else if(themeRow(el)&&!themeRow(list[seen[pid]]))list[seen[pid]]=el;
+  }
+  return list;
  }catch(e){return [];}
 }
 /* the mark comes off every result row, not only the rows on view: a row the visibility test
@@ -1417,13 +1434,11 @@ window.addEventListener('keydown',function(ev){
     try{focusCartAfterAdd();}catch(e){}
     return;
    }
-   var t=ev.target,s=si();
-   var onSearch=(t&&(t===s||(t.closest&&(t.closest('.product-list')||t.closest('article.product')||t.closest('[data-product-id]')))));
-   if(onSearch){
-    justAdded=Date.now();
-    stealUntil=Date.now()+900;
-    setTimeout(function(){holdQty(900);},60);
-   }
+   /* 2.14.131: with no result row marked there is nothing for Enter to put in the cart, and this
+      file now leaves the key alone. it used to hand the focus to the numpad's quantity button
+      here, and a barcode scanner ends every scan with Enter, so the cashier's cursor left the
+      search box on every scan and the arrows then went nowhere. nothing marked means nothing
+      happens: the cursor stays in the box he was typing in. */
   }/* the Tab order is handled in its own capture listener below. */
  }catch(e){}
 },true);
@@ -1696,7 +1711,12 @@ window.addEventListener('keydown',function(ev){
      silent no-op. anything the cashier owns keeps its own arrows: a cart line, the numpad, a
      popup, another field. */
   var inProducts=!!(a&&a.closest&&(a.closest('.products-widget-control')||a.closest('.products-widget')||
-   a.closest('.product-list')||a.closest('.product_list')||a.closest('.product-list-container')));
+   a.closest('.product-list')||a.closest('.product_list')||a.closest('.product-list-container')||
+   /* 2.14.130: the search box hands the focus to the numpad's quantity button when Enter runs a
+      barcode, and that button sits in .leftpane outside every product wrapper, so this gate threw
+      the arrow away right after a scan. the whole products pane counts as the top of the list now;
+      an input, a cart line, a typed number and an open popup keep their own arrows as before. */
+   a.closest('.leftpane')));
   var inCart=!!(a&&a.closest&&(a.closest('.order-container')||a.closest('.orderline')));
   if(inCart)return;
   if(!cur&&!onSearch&&!loose&&!inProducts)return;
