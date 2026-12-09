@@ -70,7 +70,7 @@ function patch(comp){
        go=S.redit&&rem>0;
        S.last='after receipt: edit='+(S.redit?1:0)+' list='+(S.listOpened?1:0)+' remaining='+rem+(go?' -> history':' -> POS');
        L(S.last);
-       note(comp,rem<0?'hist: مش قادر أعرف الطلبات الباقية':(go?'hist: باقي '+rem+' طلب، رجوع لتاريخ الطلب':(S.redit?'hist: مفيش طلبات باقية، شاشة البيع':'hist: الطلب مش جاي من تاريخ الطلب')));
+       /* 2.14.154: the debug screen note is removed at the source; nothing of ours prints on his screen. */
       }
       S.listOpened=false;S.redit=false;S.rname=null;
      }
