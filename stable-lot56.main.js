@@ -2193,4 +2193,36 @@ if(location.pathname.indexOf('/pos')===0||posScreenUp()){
   }
  },800);
 }
+/* 2.14.136: the number under the logo was not this file's. it comes from the loader, which reads
+   stable-version.json, so it can say 2.14.136 while the page is still running an older lot56 out of
+   the browser cache. the cashier reads one number and it is the version of the file that owns his
+   keys: this one stamps its own under the logo and keeps it there across the till's re-draws.
+   display only, no key is touched. */
+var LOTVER='2.14.136';
+function lotStamp(){
+ try{
+  var host=document.querySelector('.pos-topheader .pos-logo')||document.querySelector('.pos-logo')||document.querySelector('.pos-topheader');
+  if(!host)return false;
+  var b=document.getElementById('posx-lot-ver');
+  if(!b){
+   b=document.createElement('span');
+   b.id='posx-lot-ver';
+   b.style.cssText='position:absolute;top:100%;right:0;font-size:10px;line-height:1;padding:1px 4px;background:rgba(0,0,0,.45);color:#fff;border-radius:0 0 4px 4px;pointer-events:none;white-space:nowrap;z-index:9999';
+   var cs=null; try{cs=getComputedStyle(host);}catch(e){}
+   if(cs&&cs.position==='static'){try{host.style.position='relative';}catch(e){}}
+   host.appendChild(b);
+  }
+  if(b.textContent!==('lot56 '+LOTVER))b.textContent='lot56 '+LOTVER;
+  return true;
+ }catch(e){ return false; }
+}
+(function(){
+ var tries=0;
+ var t=setInterval(function(){
+  tries++;
+  var ok=false;
+  try{ ok=lotStamp(); }catch(e){}
+  if(ok||tries>120){clearInterval(t);}
+ },1500);
+})();
 }());
