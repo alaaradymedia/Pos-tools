@@ -8,7 +8,7 @@
    Switch off with data-posx-lotview="off" on <html>: the switch now also stops the digit listener, so typing behaves exactly like the untouched POS. */
 (function(){
 if(window.__posxLot)return;window.__posxLot=1;
-if(location.pathname.indexOf('/pos')!==0)return;
+function boot(){
 var H=document.documentElement;
 try{H.setAttribute('data-posx-lot','1');}catch(e){}
 function on(){return H.getAttribute('data-posx-lotview')!=='off';}
@@ -1822,8 +1822,14 @@ function removeLineAt(el){
   if(!o||!o.remove_orderline)return false;
   var p=cartPair(),idx=-1;
   for(var i=0;i<p.length;i++){if(p[i].el===el){idx=i;break;}}
-  if(idx<0)return false;
-  o.remove_orderline(p[idx].ln);
+  /* 2.14.110: the line the cashier stands on is removed whole. if the row cannot be matched to its
+     line, the line the till itself has selected is used, so backspace never turns into a no-op or
+     into a zero quantity */
+  var ln=(idx>=0)?p[idx].ln:null;
+  if(!ln){ try{ ln=(o.get_selected_orderline&&o.get_selected_orderline())||null; }catch(e){ ln=null; } }
+  if(!ln)return false;
+  if(idx<0){ for(var j=0;j<p.length;j++){ if(p[j].ln===ln){ idx=j; break; } } }
+  o.remove_orderline(ln);
   setTimeout(function(){
    try{
     var q=cartPair();
@@ -1943,4 +1949,44 @@ window.__posxRedraw=function(line){var ok=redrawLine(line);if(!ok)ok=redrawOrder
 setInterval(tick,400);
 setInterval(function(){try{if(Date.now()<fastUntil)tick();}catch(e){}},120);
 setTimeout(tick,1200);
+/* 2.14.110: a small mark that fades away by itself, so it is visible at a glance whether this file
+   started on the till. temporary: it comes out in the next version. */
+function bootMark(){
+ try{
+  if(!document.body){ setTimeout(bootMark,400); return; }
+  var d=document.createElement('div');
+  d.id='__posxBootMark';
+  d.textContent='K110';
+  d.style.cssText='position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:2147483000;background:#0f6b5f;color:#fff;font:600 12px/1 system-ui,Arial,sans-serif;padding:4px 9px;border-radius:10px;opacity:.95;transition:opacity .8s linear;pointer-events:none';
+  document.body.appendChild(d);
+  setTimeout(function(){ try{ d.style.opacity='0'; }catch(e){} },5000);
+  setTimeout(function(){ try{ if(d.parentNode)d.parentNode.removeChild(d); }catch(e){} },6000);
+ }catch(e){}
+}
+setTimeout(bootMark,600);
+}
+/* 2.14.110: the till is also opened inside the web client, where the address is /web#... and not
+   /pos. the module used to give up on that address, and every key in it stayed dead without a
+   word. it now waits for the POS screen itself and starts when that screen is up. nothing on the
+   web client pages can start it, because the POS screen is the only thing it waits for. */
+function posScreenUp(){
+ try{ if(document.querySelector('.pos-content')) return true; }catch(e){}
+ return false;
+}
+if(location.pathname.indexOf('/pos')===0||posScreenUp()){
+ try{ boot(); }catch(e){}
+}else{
+ var bootTries=0;
+ var bootTimer=setInterval(function(){
+  bootTries++;
+  var up=false;
+  try{ up=posScreenUp(); }catch(e){}
+  if(up){
+   clearInterval(bootTimer);
+   try{ boot(); }catch(e){}
+  }else if(bootTries>1800){
+   clearInterval(bootTimer);
+  }
+ },800);
+}
 }());
