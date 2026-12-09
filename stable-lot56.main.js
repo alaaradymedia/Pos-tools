@@ -1409,35 +1409,6 @@ window.addEventListener('keydown',function(ev){
 
 var ticks=0;
 var lastCount=0;
-/* 2.14.118: after a barcode runs a search the till rebuilds the results panel and the focus
-   falls back to the page, so the cursor leaves the box the cashier is standing in and the next
-   arrow goes nowhere. the box is where he left it, so the focus is put back there whenever the
-   panel is rebuilt under him. it never takes the focus away from an input that has it. */
-var srchObs=null,srchObsNode=null,srchFixAt=0;
-function keepSearchFocus(){
- try{
-  var s=si();
-  if(!s||!s.value)return;
-  var a=document.activeElement;
-  if(a&&a!==document.body&&a!==document.documentElement)return;
-  var now=Date.now();
-  if(now-srchFixAt<250)return;
-  srchFixAt=now;
-  s.focus();
-  try{ s.selectionStart=s.selectionEnd=s.value.length; }catch(e){}
- }catch(e){}
-}
-function ensureSearchWatch(){
- try{
-  var box=document.querySelector('.product-list');
-  if(!box||!window.MutationObserver)return;
-  if(srchObs&&srchObsNode===box)return;
-  if(srchObs){ try{ srchObs.disconnect(); }catch(e){} }
-  srchObsNode=box;
-  srchObs=new MutationObserver(function(){ setTimeout(keepSearchFocus,0); });
-  srchObs.observe(box,{childList:true,subtree:true});
- }catch(e){}
-}
 function tick(){
  try{
   if(!on())return;
@@ -1450,7 +1421,6 @@ function tick(){
   if(!pos)return;
   curPos=pos;
   if(ticks++<3||ticks%25===0)autoAdd(pos);
-  try{ ensureSearchWatch(); }catch(e){}
   patchBypass(pos);
   patchGetOrder(pos);
   /* the restore flag lives while the history screen is open and goes off with it. */
@@ -2182,16 +2152,7 @@ window.__posxFindPos=findPos;
 /* the batch painter, so it can be exercised without a till. it writes the row the POS itself draws. */
 window.__posxRedraw=function(line){var ok=redrawLine(line);if(!ok)ok=redrawOrder(line&&line.order);return ok;};
 setInterval(tick,400);
-setInterval(function(){try{ensureSearchWatch();}catch(e){}},700);
-/* the moment the box loses the focus to the page itself (the till rebuilt it, or it was
-   swapped for a new element), the focus goes back to the box while it still holds a search. */
-document.addEventListener('focusout',function(ev){
- try{
-  var t=ev.target;
-  if(!t||!t.closest||!t.closest('.pos-search-bar'))return;
-  setTimeout(keepSearchFocus,0);
- }catch(e){}
-},true);
+
 setInterval(function(){try{if(Date.now()<fastUntil)tick();}catch(e){}},120);
 setTimeout(tick,1200);
 }
