@@ -14,7 +14,7 @@
    old copy's. now the fresh copy always installs. when another copy is already there it takes
    the keyboard over and leaves the cart and lot work to the copy that is already patched in,
    so nothing is patched twice and no lot is written twice. */
-var LOTVER='2.14.145';
+var LOTVER='2.14.146';
 var SUPERSEDED=!!window.__posxLot;
 window.__posxLot=1;
 window.__posxLotVer=LOTVER;
@@ -1689,6 +1689,14 @@ function posxTabTake(ev){
   probeFocus='مربع البحث'; probeDraw();
  }catch(e){}
 }
+/* 2.14.146: the net below used to take the focus back whenever it landed on a product row, no
+   matter which key had put it there. the till moves its own highlight with the arrow keys and
+   focuses the row as it goes, so the net fought his arrows. the page now remembers the last key
+   it saw, and the net only acts when that key was Tab - the one key whose focus move it exists
+   to undo. this recorder is registered first so it sees every key, including the Tab that our
+   own handler stops. */
+var lastKeyName='', lastKeyTs=0;
+window.addEventListener('keydown',function(ev){ try{ lastKeyName=String(ev.key||''); lastKeyTs=Date.now(); }catch(e){} },true);
 window.addEventListener('keydown',function(ev){ posxTabTake(ev); },true);
 document.addEventListener('keydown',function(ev){ posxTabTake(ev); },true);
 
@@ -1706,6 +1714,8 @@ document.addEventListener('focusin',function(ev){
      choice; neither is touched here */
   if(Date.now()<arrowNavUntil)return;
   if(Date.now()-pointerTs<600)return;
+  /* 2.14.146: only a Tab may move the focus back to the box */
+  if(lastKeyName!=='Tab'||Date.now()-lastKeyTs>900)return;
   var t=ev.target;
   if(!t||!t.closest)return;
   if(t===document.body||t===document.documentElement)return;
