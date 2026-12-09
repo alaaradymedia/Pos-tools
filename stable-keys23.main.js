@@ -1055,6 +1055,18 @@ window.addEventListener('keydown',function(ev){
   }
   /* the cashier list: Tab walks the names and the name being walked is shown as chosen,
      Enter presses the chosen name. only while that list is open. */
+  /* 2.14.103: the cashier names walk with ArrowDown and ArrowUp as well as Tab. the walk is the
+     same one Tab uses, so the name being walked is shown as chosen, the list scrolls to keep it
+     on the screen, and Enter presses it exactly as it does after a Tab. a modified press is left
+     alone, and nothing here acts unless that list is the popup that is open. */
+  if((ev.code==='ArrowDown'||ev.code==='ArrowUp')&&cashierPopup()){
+   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+   if(!cashierMove(ev.code==='ArrowUp'?-1:1))return;
+   ev.preventDefault();
+   ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   return;
+  }
   if(ev.code==='Tab'&&cashierPopup()){
    if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
    if(!cashierMove(ev.shiftKey?-1:1))return;
