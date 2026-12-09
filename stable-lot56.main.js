@@ -1,4 +1,4 @@
-;(function(){try{if(window.__lot56ProgGuard)return;var g={configurable:true,enumerable:false,get:function(){var v=this.__lot56p;if(v!==undefined)return v;if(this&&this.config&&this.db&&this.ready!==undefined)return [];return undefined;},set:function(v){Object.defineProperty(this,'__lot56p',{value:v,writable:true,configurable:true});}};Object.defineProperty(Object.prototype,'programs',g);window.__lot56ProgGuard=1;}catch(e){}})();
+;(function(){try{if(window.__lot56ProgGuard)return;var g={configurable:true,enumerable:false,get:function(){var v=this.__lot56p;if(v!==undefined)return v;return [];},set:function(v){Object.defineProperty(this,'__lot56p',{value:v,writable:true,configurable:true});}};Object.defineProperty(Object.prototype,'programs',g);window.__lot56ProgGuard=1;}catch(e){}})();
 /*! © تصميم وتنفيذ علاء راضي · Alaa Rady · All rights reserved. Unauthorized copying or reuse is prohibited. */
 /* lot allocation on one cart line, lot codes hidden in the cart: quantity stays on the line, the lots under it are filled
    nearest expiry first and spill across lots. Watches the cart, so a quantity typed at the
@@ -15,7 +15,7 @@
    old copy's. now the fresh copy always installs. when another copy is already there it takes
    the keyboard over and leaves the cart and lot work to the copy that is already patched in,
    so nothing is patched twice and no lot is written twice. */
-var LOTVER='2.14.148';
+var LOTVER='2.14.149';
 var SUPERSEDED=!!window.__posxLot;
 window.__posxLot=1;
 window.__posxLotVer=LOTVER;
@@ -1712,7 +1712,7 @@ document.addEventListener('focusin',function(ev){
  }catch(e){}
 },true);
 
-/* 2.14.148: one small line of plain text on the page, temporary, answering one question on his
+/* 2.14.149: one small line of plain text on the page, temporary, answering one question on his
    own screen: which key the page last saw, whether our handler ran for it, and what has the focus
    now. it takes no key, sits out of the way in the corner, and comes out once Tab is settled. */
 var probeKey='', probeSeen='', probeFocus='';
@@ -1759,7 +1759,7 @@ document.addEventListener('focusin',function(ev){
  try{ probeFocus=probeName(ev.target); probeDraw(); }catch(e){}
 },true);
 
-/* 2.14.148: on his till Tab still ends on a product row, which means our keydown never ran there
+/* 2.14.149: on his till Tab still ends on a product row, which means our keydown never ran there
    (something earlier on the path took the key) or something moved the focus after it. the keyup
    is not taken by that same handler, so Tab is answered there too: whichever listener saw the
    keydown, the release puts the caret back in the search box. text and caret are untouched when
@@ -2403,7 +2403,7 @@ function cartWrite(){
  }catch(e){}
 }
 function cartClear(){ try{ localStorage.removeItem(cartStoreKey()); }catch(e){} }
-/* 2.14.148: when a line cannot come back because the branch has none of it, the cashier is told
+/* 2.14.149: when a line cannot come back because the branch has none of it, the cashier is told
    on the page instead of finding a shorter cart with no explanation. display only, it takes no
    key and disappears on its own. */
 function cartNotice(names){
@@ -2467,7 +2467,7 @@ function cartRestore(){
     if(tries['m'+it.pid]>20){ i++; dropped.push(it.n||('#'+it.pid)); setTimeout(step,120); return; }
     setTimeout(step,600); return;
    }
-    /* 2.14.148: the same check a person gets. a product with nothing in hand in this branch is
+    /* 2.14.149: the same check a person gets. a product with nothing in hand in this branch is
        not put back: the line is dropped and he is told, so the cart never shows a line the till
        would have refused. */
     var av=0; try{ av=parseFloat(p.qty_available); }catch(e){ av=0; }
