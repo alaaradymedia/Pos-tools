@@ -1136,9 +1136,12 @@ function ensureFocusCss(){
 }
 function results(){
  try{
-  var all=document.querySelectorAll('article.product, tr[data-product-id]'),out=[];
-  for(var i=0;i<all.length;i++){if(all[i].offsetParent!==null)out.push(all[i]);}
-  return out;
+  var all=document.querySelectorAll('article.product, tr[data-product-id]'),out=[],any=[];
+  for(var i=0;i<all.length;i++){any.push(all[i]);if(all[i].offsetParent!==null)out.push(all[i]);}
+  /* 2.14.115: a list the browser will not report as displayed is still the list. when the
+     displayed test finds nothing, the rows themselves are used, so a rendering quirk can never
+     make the walk see an empty list and do nothing. */
+  return out.length?out:any;
  }catch(e){return [];}
 }
 /* the mark comes off every result row, not only the rows on view: a row the visibility test
@@ -1621,14 +1624,43 @@ window.addEventListener('keydown',function(ev){
   var i=-1,down=(k==='ArrowDown');
   if(cur){
    i=r.indexOf(cur);
-   if(i<0)i=0;else i=down?Math.min(i+1,r.length-1):Math.max(i-1,0);
+   if(i<0)i=0;else i=down?Math.min(i+1,r.length-1):i-1;
   }else{
-   i=down?0:r.length-1;
+   /* the search box is the top of the list: down goes to the first row, up has nowhere to go */
+   if(!down)return;
+   i=0;
   }
   ev.preventDefault();
   ev.stopPropagation();
   try{ev.stopImmediatePropagation();}catch(e){}
+  swallowUp=Date.now();
+  if(i<0){
+   /* 2.14.115: up from the first row comes back into the search box, and the row is remembered
+      so nothing else has to guess where the cashier was. */
+   try{noteRow(cur);}catch(e){}
+   try{clearMarks();}catch(e){}
+   try{ if(cur&&cur.blur)cur.blur(); }catch(e){}
+   try{ if(s&&s.focus)s.focus(); }catch(e){}
+   return;
+  }
   markResult(r[i]);
+ }catch(e){}
+},true);
+/* 2.14.115: while this file is walking the list, the keyup of that same arrow is swallowed too.
+   the till's search bar steps its selected search field on the arrow keyup, and a step there can
+   rebuild the list under the row we just marked. a keydown handler cannot stop a keyup, so the
+   keyup is taken here for the moment right after we took its keydown. */
+var swallowUp=0;
+window.addEventListener('keyup',function(ev){
+ try{
+  if(ev.key!=='ArrowDown'&&ev.key!=='ArrowUp')return;
+  if(!swallowUp)return;
+  var fresh=(Date.now()-swallowUp)<1500;
+  swallowUp=0;
+  if(!fresh)return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  try{ev.stopImmediatePropagation();}catch(e){}
  }catch(e){}
 },true);
 
@@ -1773,6 +1805,11 @@ function switchVariant(line,dir){
      dropped, so the planner has nothing to re-plan and cannot fold the rows into one. */
   var gid=0;
   try{ gid=line.__posxGid||0; }catch(e){ gid=0; }
+  /* 2.14.116: the number stays exactly as the cashier typed it, only the unit changes. it is
+     read off the old line before that line goes. */
+  var q0=1;
+  try{ q0=line.get_quantity(); }catch(e){ q0=1; }
+  if(!(q0>0))q0=1;
   /* the old line goes first, and only a removal that really happened is followed by an add */
   if(!takeOff(order,line))return false;
   try{ order.add_product(np,{merge:false}); }catch(e){ return false; }
@@ -1782,9 +1819,16 @@ function switchVariant(line,dir){
    try{ var ls=order.get_orderlines(); if(ls&&ls.length)nl=ls[ls.length-1]; }catch(e){}
   }
   if(!nl||!nl.product||nl.product.id!==np.id)return false;
-  /* the number is 1, as a fresh line has it; anything else is put back to 1 */
+  /* 2.14.116: the number he typed is written on the new unit unchanged. the lot the add pinned
+     is taken off first, because a number written on a line that already carries a lot is checked
+     against that one lot, refused when it does not fit inside it, and the line is zeroed. with no
+     lot on the line the check is the product's own, and the planner pins a lot that covers the
+     number (splitting over lots when one lot cannot hold it). */
+  try{ if(nl.pack_lot_lines&&nl.pack_lot_lines.length)nl.setPackLotLines({modifiedPackLotLines:{},newPackLotLines:[]}); }catch(e){}
   var q=0; try{ q=nl.get_quantity(); }catch(e){ q=0; }
-  if(q!==1){ try{ if(nl.set_quantity)nl.set_quantity(1,'keep price'); }catch(e){} }
+  if(Math.abs(q-q0)>0.0001){ try{ if(nl.set_quantity)nl.set_quantity(q0,'keep price'); }catch(e){} }
+  var qa=0; try{ qa=nl.get_quantity(); }catch(e){ qa=0; }
+  if(Math.abs(qa-q0)>0.0001){ try{ nl.set_quantity(q0,'keep price'); }catch(e){} }
   /* the line the cashier stood on must be gone: one row, one unit */
   if(hasLine(order,line)){ try{ order.remove_orderline(nl); }catch(e){} return false; }
   /* the switched row leaves its group. the other rows of the group are left exactly as they
