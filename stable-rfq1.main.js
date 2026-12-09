@@ -359,51 +359,15 @@ if(!window.__posxTabHook){
   window.__posxTabHook=1;
   document.addEventListener('keydown', onTabKey, true);
 }
-var endLast=0;
+/* 2.14.121: the End key used to press the status bar's "إعتماد الكل" button on this form, which
+   confirms the document. a key that can confirm a purchase document is not a shortcut, it is a
+   live data change one slip away, so that binding is gone: End is not read here at all any more. */
 function onPurchaseForm(){
   try{
     if(!document.querySelector('.o_form_view')) return false;
     var h=String(location.hash||'').replace(/^#/,'');
     return h.indexOf('model=purchase.order')>=0 && h.indexOf('view_type=form')>=0;
   }catch(e){ return false; }
-}
-function approveAllButton(){
-  try{
-    var sb=document.querySelector('.o_form_statusbar');
-    if(!sb) return null;
-    var bs=sb.querySelectorAll('button');
-    for(var i=0;i<bs.length;i++){
-      var t=String(bs[i].textContent||'').replace(/\s+/g,' ').trim();
-      if(t==='إعتماد الكل') return bs[i];
-    }
-  }catch(e){}
-  return null;
-}
-function hasLines(){
-  try{ return lineRows().length>0; }catch(e){ return false; }
-}
-function onEndKey(e){
-  var k=e.key||'';
-  if(k!=='End'&&e.keyCode!==35) return;
-  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;
-  if(e.defaultPrevented) return;
-  if(!onPurchaseForm()) return;
-  if(menuOpen()||dialogOpen()) return;
-  var btn=approveAllButton();
-  if(!btn||btn.disabled) return;
-  if(btn.offsetParent===null) return;
-  if(!hasLines()) return;
-  var now=Date.now();
-  if(now-endLast<800) return;
-  endLast=now;
-  e.preventDefault();
-  e.stopPropagation();
-  window.__posxEnd=(window.__posxEnd||0)+1;
-  try{ btn.click(); }catch(err){}
-}
-if(!window.__posxEndHook){
-  window.__posxEndHook=1;
-  document.addEventListener('keydown', onEndKey, true);
 }
 var insLast=0;
 function createButton(){
@@ -436,5 +400,76 @@ if(!window.__posxInsertHook){
   window.__posxInsertHook=1;
   document.addEventListener('keydown', onInsertKey, true);
 }
-window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq'], enter:function(){ return window.__posxRfqEnter||0; }};
+/* 2.14.121: Enter presses the form's own New button on a purchase order that is already
+   confirmed, and nowhere else. the document state is read from what the screen itself shows: the
+   form is in its readonly state, and the status bar no longer offers a confirm-type button
+   (اعتماد / إعتماد / Confirm / Approve). a draft is editable and still carries that button, so
+   Enter keeps its normal job while he is typing. the focus rule stays as a second net: no input,
+   textarea, select, contenteditable or editable cell, and no menu or dialog open. */
+var formEnterLast=0;
+function formReadonly(){
+  try{
+    var f=document.querySelector('.o_form_view');
+    if(!f) return false;
+    if(f.classList.contains('o_form_editable')) return false;
+    if(f.classList.contains('o_form_readonly')) return true;
+    var r=f.querySelector('.o_form_renderer');
+    if(r){
+      if(r.classList.contains('o_form_editable')) return false;
+      if(r.classList.contains('o_form_readonly')) return true;
+    }
+    /* no state class to read: a form with no editable field is a readonly one */
+    return !f.querySelector('input:not([readonly]):not([type="hidden"]), textarea:not([readonly]), select:not([disabled])');
+  }catch(e){ return false; }
+}
+function confirmButton(){
+  try{
+    var sb=document.querySelector('.o_form_statusbar');
+    if(!sb) return null;
+    var bs=sb.querySelectorAll('button');
+    for(var i=0;i<bs.length;i++){
+      var t=String(bs[i].textContent||'').replace(/\s+/g,' ').trim();
+      if(!t) continue;
+      if(t.indexOf('اعتماد')>=0||t.indexOf('إعتماد')>=0||/confirm|approve/i.test(t)) return bs[i];
+    }
+  }catch(e){}
+  return null;
+}
+function inEditableCell(el){
+  try{
+    if(!el||!el.closest) return false;
+    var cell=el.closest('.o_data_row, .o_data_cell, td, th');
+    if(!cell) return false;
+    var list=cell.closest('.o_field_x2many, .o_field_x2many_list, .o_list_renderer, table');
+    return !!list;
+  }catch(e){ return false; }
+}
+function onFormEnterKey(e){
+  var k=e.key||'';
+  if(k!=='Enter'&&e.keyCode!==13) return;
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey) return;
+  if(e.defaultPrevented) return;
+  if(!onPurchaseForm()) return;
+  if(menuOpen()||dialogOpen()||overlayOpen()) return;
+  /* the document state does the work: confirmed, and not still offering a confirm button */
+  if(!formReadonly()) return;
+  if(confirmButton()) return;
+  if(isTextEntry(e.target)||isTextEntry(document.activeElement)) return;
+  if(inEditableCell(e.target)||inEditableCell(document.activeElement)) return;
+  var btn=createButton();
+  if(!btn||btn.disabled) return;
+  if(btn.offsetParent===null) return;
+  var now=Date.now();
+  if(now-formEnterLast<800) return;
+  formEnterLast=now;
+  e.preventDefault();
+  e.stopPropagation();
+  window.__posxFormEnter=(window.__posxFormEnter||0)+1;
+  try{ btn.click(); }catch(err){}
+}
+if(!window.__posxFormEnterHook){
+  window.__posxFormEnterHook=1;
+  document.addEventListener('keydown', onFormEnterKey, true);
+}
+window.__posxRfq={active:function(){ var g=target(); return g?g.k:null; }, order:['matafy','suzan','rfq'], enter:function(){ return window.__posxRfqEnter||0; }, formEnter:function(){ return window.__posxFormEnter||0; }};
 })();
