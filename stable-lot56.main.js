@@ -1,3 +1,4 @@
+;(function(){try{var el=null;function paint(txt){try{if(!el){el=document.createElement("div");el.id="lot56err";el.setAttribute("dir","ltr");el.style.cssText="position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#cc0000;color:#ffffff;font:12px/16px monospace;padding:2px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:ltr;text-align:left";(document.body||document.documentElement).appendChild(el);}el.textContent="lot56 ERR "+txt;}catch(e){}}function fmt(m,src,ln,cl){var s=String(m||"error");if(s.length>110)s=s.substring(0,110)+"...";return s+" @ "+(src||"?")+":"+(ln||0)+":"+(cl||0);}window.addEventListener("error",function(ev){try{paint(fmt(ev&&ev.message,ev&&ev.filename,ev&&ev.lineno,ev&&ev.colno));}catch(e){}},true);window.addEventListener("unhandledrejection",function(ev){try{var q=ev&&ev.reason;paint(fmt(q&&(q.message||q),"promise",0,0));}catch(e){}},true);}catch(e){}})();
 ;(function(){try{if(window.__lot56ProgGuard)return;var g={configurable:true,enumerable:false,get:function(){var v=this.__lot56p;if(v!==undefined)return v;return [];},set:function(v){Object.defineProperty(this,'__lot56p',{value:v,writable:true,configurable:true});}};Object.defineProperty(Object.prototype,'programs',g);window.__lot56ProgGuard=1;}catch(e){}})();
 /*! © تصميم وتنفيذ علاء راضي · Alaa Rady · All rights reserved. Unauthorized copying or reuse is prohibited. */
 /* lot allocation on one cart line, lot codes hidden in the cart: quantity stays on the line, the lots under it are filled
@@ -15,7 +16,7 @@
    old copy's. now the fresh copy always installs. when another copy is already there it takes
    the keyboard over and leaves the cart and lot work to the copy that is already patched in,
    so nothing is patched twice and no lot is written twice. */
-var LOTVER='2.14.149';
+var LOTVER='2.14.150';
 var SUPERSEDED=!!window.__posxLot;
 window.__posxLot=1;
 window.__posxLotVer=LOTVER;
@@ -1712,7 +1713,7 @@ document.addEventListener('focusin',function(ev){
  }catch(e){}
 },true);
 
-/* 2.14.149: one small line of plain text on the page, temporary, answering one question on his
+/* 2.14.150: one small line of plain text on the page, temporary, answering one question on his
    own screen: which key the page last saw, whether our handler ran for it, and what has the focus
    now. it takes no key, sits out of the way in the corner, and comes out once Tab is settled. */
 var probeKey='', probeSeen='', probeFocus='';
@@ -1759,7 +1760,7 @@ document.addEventListener('focusin',function(ev){
  try{ probeFocus=probeName(ev.target); probeDraw(); }catch(e){}
 },true);
 
-/* 2.14.149: on his till Tab still ends on a product row, which means our keydown never ran there
+/* 2.14.150: on his till Tab still ends on a product row, which means our keydown never ran there
    (something earlier on the path took the key) or something moved the focus after it. the keyup
    is not taken by that same handler, so Tab is answered there too: whichever listener saw the
    keydown, the release puts the caret back in the search box. text and caret are untouched when
@@ -2403,7 +2404,7 @@ function cartWrite(){
  }catch(e){}
 }
 function cartClear(){ try{ localStorage.removeItem(cartStoreKey()); }catch(e){} }
-/* 2.14.149: when a line cannot come back because the branch has none of it, the cashier is told
+/* 2.14.150: when a line cannot come back because the branch has none of it, the cashier is told
    on the page instead of finding a shorter cart with no explanation. display only, it takes no
    key and disappears on its own. */
 function cartNotice(names){
@@ -2467,7 +2468,7 @@ function cartRestore(){
     if(tries['m'+it.pid]>20){ i++; dropped.push(it.n||('#'+it.pid)); setTimeout(step,120); return; }
     setTimeout(step,600); return;
    }
-    /* 2.14.149: the same check a person gets. a product with nothing in hand in this branch is
+    /* 2.14.150: the same check a person gets. a product with nothing in hand in this branch is
        not put back: the line is dropped and he is told, so the cart never shows a line the till
        would have refused. */
     var av=0; try{ av=parseFloat(p.qty_available); }catch(e){ av=0; }
