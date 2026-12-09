@@ -1729,10 +1729,22 @@ window.addEventListener('keydown',function(ev){
   var i=-1,down=(k==='ArrowDown');
   if(cur){
    i=r.indexOf(cur);
-   if(i<0)i=0;else i=down?Math.min(i+1,r.length-1):i-1;
+   if(i<0)i=0;
+   else if(down)i=Math.min(i+1,r.length-1);
+   else i=i-1;
   }else{
    /* the search box is the top of the list: down goes to the first row, up has nowhere to go */
-   if(!down)return;
+   if(!down){
+    /* 2.14.135: up with no row above the caret does nothing at all. it used to fall through and
+       put the caret back in the search box, and the next up there stepped the search bar into
+       the cart, which the cashier saw as two ups taking him out of the results. the key is
+       swallowed and nothing moves. */
+    ev.preventDefault();
+    ev.stopPropagation();
+    try{ev.stopImmediatePropagation();}catch(e){}
+    swallowUp=Date.now();
+    return;
+   }
    i=0;
   }
   ev.preventDefault();
@@ -1740,12 +1752,10 @@ window.addEventListener('keydown',function(ev){
   try{ev.stopImmediatePropagation();}catch(e){}
   swallowUp=Date.now();
   if(i<0){
-   /* 2.14.115: up from the first row comes back into the search box, and the row is remembered
+   /* 2.14.135: up on the first row does nothing at all: the row keeps its mark and its focus,
+      the key is swallowed, nothing wraps and nothing jumps to the cart. the row is remembered
       so nothing else has to guess where the cashier was. */
    try{noteRow(cur);}catch(e){}
-   try{clearMarks();}catch(e){}
-   try{ if(cur&&cur.blur)cur.blur(); }catch(e){}
-   try{ if(s&&s.focus)s.focus(); }catch(e){}
    return;
   }
   markResult(r[i]);
