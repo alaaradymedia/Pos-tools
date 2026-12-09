@@ -1195,6 +1195,21 @@ try{document.addEventListener('focusin',function(ev){
 /* the cursor goes back to the search box only when there is nothing to walk, and it never selects
    what is typed: the caret sits at the end, so the next keystroke adds to the search instead of
    replacing it and Tab can go down to the results. */
+/* 2.14.104: coming back to the search box on Tab puts the cursor there with the text already
+   typed selected, so the next keystroke replaces it and the next item is typed straight away. the
+   text is never thrown away here: a click in the box drops the selection and the search he had is
+   still there to keep. */
+function selectSearchText(){
+ try{
+  var s=si();
+  if(!s)return false;
+  try{s.focus();}catch(e){}
+  var n=String(s.value||'').length;
+  try{s.setSelectionRange(0,n);}catch(e){}
+  try{if(n&&s.select)s.select();}catch(e){}
+  return true;
+ }catch(e){return false;}
+}
 function focusSearchNoSelect(){
  var s=si();
  if(!s)return false;
@@ -1527,6 +1542,7 @@ window.addEventListener('keydown',function(ev){
        fallback. */
     var gf=window.__posxFocusSearch;
     if(!(gf&&gf()))focusSearchHold(800);
+    selectSearchText();
     return;
    }
   }
@@ -1534,12 +1550,16 @@ window.addEventListener('keydown',function(ev){
   var a=document.activeElement;
   var cur=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
   var stop=function(){ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}};
-  /* 2.14.103: Tab from the cart goes back to the search box, ready to type the next search. the
-     list keeps its own Tab walk exactly as it is. */
-  if(a&&a.closest&&a.closest('.order-container')){
+  /* 2.14.104: Tab from anywhere on the till comes back to the search box, ready to type the next
+     search: from a result row, from the cart, from the numpad, from a button. the walking itself
+     is the arrows' work now, so Tab no longer steps down the list. Tab inside the search box is
+     unchanged, and so is the wrap back to the first result. this belongs to the cart-keys group:
+     with data-posx-cartkeys="off" Tab keeps the walk it had before. */
+  if(cartKeysOn()&&a!==s){
    stealUntil=0;
    var gf=window.__posxFocusSearch;
    if(!(gf&&gf()))focusSearchHold(800);
+   selectSearchText();
    stop();return;
   }
   if(a===s){
