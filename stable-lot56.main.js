@@ -480,6 +480,22 @@ function handle(line,want){
     lot covers it does the nearest expiry there is get pinned, with the number left as typed.
     the number was being cut down to the first lot's stock here, which is the 'cap' behaviour,
     and that cut is what made a full refund come back short (4 -> 1, 2 -> 1). */
+ /* 2.14.105: the split is back for every number the lots can cover exactly. a sale line whose
+    number needs more than one lot becomes one line per lot, nearest expiry first, and the number
+    stays whole - the shape a cashier gets by hand, and the shape the till calls valid on every
+    line. the 'keep' rule below now only covers a number the lots cannot cover at all, where
+    nothing is ever cut, and a refund line never reaches here (a negative number is left alone). */
+ if(p.tracking==='lot'&&!names&&plan.length>1&&line.get_quantity()>0){
+  var pTot=0;
+  for(var pI=0;pI<plan.length;pI++)pTot+=plan[pI].qty;
+  if(Math.abs(pTot-Math.round(want))<0.0001){
+   var gidS=++GID;
+   line.__posxGid=gidS;
+   var AS=order.__posxA||(order.__posxA={});
+   AS[gidS]={pid:p.id,lines:[line],total:0,requested:0};
+   return reconcile(order,p,gidS,plan)?true:null;
+  }
+ }
  if(p.tracking==='lot'&&capMode()==='keep'){
   var wantN=Math.round(want);
   var cover=null;
