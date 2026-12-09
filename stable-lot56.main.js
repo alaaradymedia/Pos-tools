@@ -14,7 +14,7 @@
    old copy's. now the fresh copy always installs. when another copy is already there it takes
    the keyboard over and leaves the cart and lot work to the copy that is already patched in,
    so nothing is patched twice and no lot is written twice. */
-var LOTVER='2.14.141';
+var LOTVER='2.14.142';
 var SUPERSEDED=!!window.__posxLot;
 window.__posxLot=1;
 window.__posxLotVer=LOTVER;
@@ -991,6 +991,28 @@ function si(){
     or by its own label rather than by one config's wrapper. */
  s=document.querySelector('.pos-search-bar input');
  if(s)return s;
+ /* 2.14.142: on his config the box was not found at all, which is why every Tab fix before this
+    one ended up back in the browser's own hands. the field is looked for inside the products
+    widget itself, then anywhere in the POS screen, and open shadow roots are searched too. */
+ try{
+  var pos=curPos||findPos();
+  var ps=pos&&pos.productScreen;
+  var host=(ps&&ps.el)||document.querySelector('.pos-content');
+  if(host){
+   var q=host.querySelector('input[type="search"],input:not([type]),input[type="text"]');
+   if(q)return q;
+  }
+ }catch(e){}
+ try{
+  var w=document.createTreeWalker(document.body||document.documentElement,1,null);
+  var n,sh=[];
+  while((n=w.nextNode())){ if(n.shadowRoot)sh.push(n.shadowRoot); }
+  for(var j=0;j<sh.length;j++){ var q2=sh[j].querySelector('input'); if(q2)return q2; }
+ }catch(e){}
+ try{
+  var all=document.querySelectorAll('.pos-content input');
+  if(all.length)return all[0];
+ }catch(e){}
  try{
   var a=document.querySelectorAll('input');
   for(var i=0;i<a.length;i++){var p=a[i].placeholder||'';if(p.indexOf('\u0627\u0644\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a')>=0)return a[i];}
@@ -1640,33 +1662,22 @@ function warnNoStock(pid){
  }catch(e){}
 }
 
-/* 2.14.126: Tab has one job: it puts the caret in the product search box. It no longer steps
-   through the results - the arrows do that - and it never walks the cart. From the search box
-   itself Tab is left alone, so the browser's own tab order still works there. */
-window.addEventListener('keydown',function(ev){
+/* 2.14.142: Tab is taken at capture and the browser's own tabbing is refused outright, before
+   anything of the till's can run, so no handler of theirs can move the focus between the rows.
+   after that: if the caret is not in the search box it goes there; if it is already there
+   nothing happens at all - the caret stays where it was and whatever text is in the box stays. */
+document.addEventListener('keydown',function(ev){
  try{
   if(ev.key!=='Tab'||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey)return;
-  if(ev.defaultPrevented&&!SUPERSEDED)return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  try{ev.stopImmediatePropagation();}catch(e){}
   var s=siTab();
   if(!s)return;
-  var a=document.activeElement;
-  /* 2.14.134: Tab inside the search box does nothing at all. it used to be left to the browser,
-     which walked the focus onto the next control on the page (the view toggle, then a product
-     row), and the cashier saw Tab stepping between the items. the box keeps the focus and its
-     text stays selected, so his next keystroke types over the old search. */
-  if(a===s){
-   ev.preventDefault();ev.stopPropagation();
-   try{ev.stopImmediatePropagation();}catch(e){}
-   selectSearchText();
-   return;
-  }
-  if(overlayBlocksTab(s))return;
-  ev.preventDefault();ev.stopPropagation();
-  try{ev.stopImmediatePropagation();}catch(e){}
+  if(document.activeElement===s)return;
   stealUntil=0;
   var gf=window.__posxFocusSearch;
   if(!(gf&&gf()))focusSearchHold(800);
-  selectSearchText();
  }catch(e){}
 },true);
 
