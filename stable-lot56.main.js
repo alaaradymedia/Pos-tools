@@ -1776,7 +1776,7 @@ function switchVariant(line,dir){
     order.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)rows++;});
    }
   }catch(e){ rows=1; }
-  if(rows>1)return false;
+  if(rows>1)return 'gated';
   /* the old line goes first, and only a removal that really happened is followed by an add */
   if(!takeOff(order,line))return false;
   try{ order.add_product(np,{merge:false}); }catch(e){ return false; }
@@ -1986,7 +1986,9 @@ window.addEventListener('keydown',function(ev){
     if(iL<0)iL=0;
     if(iL>0){
      selectFor(tgtL);
-     if(switchVariant(tgtL,-1)){ takeKey(ev); keyMark('K112 \u2190'); }
+     var sL=switchVariant(tgtL,-1);
+     if(sL==='gated'){ takeKey(ev); }
+     else if(sL){ takeKey(ev); keyMark('K112 \u2190'); }
      return;
     }
    }
@@ -2004,7 +2006,9 @@ window.addEventListener('keydown',function(ev){
     var cycR=variantCycle(tgtR.product);
     if(cycR&&cycR.length>1){
      selectFor(tgtR);
-     if(switchVariant(tgtR,1)){ takeKey(ev); keyMark('K112 \u2192'); }
+     var sR=switchVariant(tgtR,1);
+     if(sR==='gated'){ takeKey(ev); }
+     else if(sR){ takeKey(ev); keyMark('K112 \u2192'); }
      return;
     }
     return;
