@@ -1556,82 +1556,24 @@ function warnNoStock(pid){
  }catch(e){}
 }
 
-/* Tab walks the results in order and nowhere else: search box -> first result -> next -> next,
-   and back to the search box after the last one. capture phase, so the POS's own tab order never
-   gets a turn in this zone and focus cannot slip onto the unit control in the middle. the step is
-   counted from the results list itself, so a press always advances exactly one item and never
-   hangs: same key, same list, next index. */
+/* 2.14.126: Tab has one job: it puts the caret in the product search box. It no longer steps
+   through the results - the arrows do that - and it never walks the cart. From the search box
+   itself Tab is left alone, so the browser's own tab order still works there. */
 window.addEventListener('keydown',function(ev){
  try{
   if(ev.key!=='Tab'||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey)return;
-  /* the keyboard file was proved on the till at 13:26 and it steps Tab through the results
-     itself. when it has already taken this Tab, stepping again here is what moved the outline
-     from the first row to the second on one press. one press, one step: whoever took it first
-     keeps it, and this file only steps when nobody else did. */
-  /* the keyboard file steps Tab through the results and, from the last one, wraps straight
-     back to the first. the cashier expects the search box there, so the next item starts from
-     the first result again instead of carrying the old position into the new search. when the
-     wrap has just happened, the focus goes to the search box and nowhere else. */
-  if(ev.defaultPrevented){
-   try{
-    var rr=results();
-    var nowEl=document.activeElement;
-    var was=fseq.length>1?fseq[fseq.length-2]:null;
-    if(rr.length&&nowEl===rr[0]&&was===rr[rr.length-1])markResult(rr[0]);
-   }catch(e){}
-   return;
-  }
+  if(ev.defaultPrevented)return;
   var s=si();
   if(!s)return;
-  /* straight after an add the cashier is standing on the quantity: the next Tab belongs to the
-     search box, whatever the focus happens to be (body, the numpad, the mode buttons, a row).
-     this runs before the row and zone branches so nothing else takes the key first. */
-  if(justAdded&&Date.now()-justAdded<20000){
-   var a0=document.activeElement;
-   if(!(a0&&a0.closest&&a0.closest('.pos-search-bar'))){
-    justAdded=0;stealUntil=0;
-    ev.preventDefault();ev.stopPropagation();
-    try{ev.stopImmediatePropagation();}catch(e){}
-    /* the caret guard in the keyboard file refuses a focus nobody asked for, so the caret is
-       asked for through that file's own gesture path first, and this file's hold is only the
-       fallback. */
-    var gf=window.__posxFocusSearch;
-    if(!(gf&&gf()))focusSearchHold(800);
-    selectSearchText();
-    return;
-   }
-  }
-  var r=results();
   var a=document.activeElement;
-  var cur=(a&&a.closest)?a.closest('article.product, [data-product-id]'):null;
-  var stop=function(){ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}};
-  /* 2.14.104: Tab from anywhere on the till comes back to the search box, ready to type the next
-     search: from a result row, from the cart, from the numpad, from a button. the walking itself
-     is the arrows' work now, so Tab no longer steps down the list. Tab inside the search box is
-     unchanged, and so is the wrap back to the first result. this belongs to the cart-keys group:
-     with data-posx-cartkeys="off" Tab keeps the walk it had before. */
-  if(cartKeysOn()&&a!==s){
-   stealUntil=0;
-   var gf=window.__posxFocusSearch;
-   if(!(gf&&gf()))focusSearchHold(800);
-   selectSearchText();
-   stop();return;
-  }
-  if(a===s){
-   if(!r.length)return;
-   markResult(r[0]);stop();return;
-  }
-  if(cur){
-   var i=r.indexOf(cur),n=i<0?0:i+1;
-   if(n<r.length)markResult(r[n]);else markResult(r[0]);
-   stop();return;
-  }
-  var zone=(a&&a.closest)?(a.closest('.products-widget-control')||a.closest('.product-list')||a.closest('#__posxStock')):null;
-  if(zone){ if(r.length){markResult(r[0]);stop();} return; }
-  var idle=!a||a===document.body||a===document.documentElement||(a.closest&&a.closest('.numpad'))||
-   (a.classList&&(a.classList.contains('mode-button')||a.classList.contains('control-button')))||
-   (a.closest&&(a.closest('.mode-buttons')||a.closest('.control-buttons')));
-  if(idle){ stealUntil=0; if(r.length)markResult(r[0]); else focusSearchNoSelect(); stop(); return; }
+  if(a===s)return;
+  if(popupOpen())return;
+  ev.preventDefault();ev.stopPropagation();
+  try{ev.stopImmediatePropagation();}catch(e){}
+  stealUntil=0;
+  var gf=window.__posxFocusSearch;
+  if(!(gf&&gf()))focusSearchHold(800);
+  selectSearchText();
  }catch(e){}
 },true);
 
@@ -1850,234 +1792,13 @@ function focusCartLine(el){
   return document.activeElement===el;
  }catch(e){return false;}
 }
-/* 2.14.106: box / unit / pill on one cart line. the till's own shortcut steps forward through the
-   variants with the right arrow; the left arrow is ours and steps back, so both directions work.
-   the number is converted with the product's own ratio (the same number the price is divided by),
-   and the lot is planned again for the variant now on the line, so the line lands complete. */
-function variantCycle(p){
- try{
-  var nm=(p&&p.non_master_variant_ids)||[];
-  if(!nm||!nm.length)return null;
-  var master=(p.master_variant_id&&p.master_variant_id[0])||nm[0];
-  var cyc=[master];
-  for(var i=0;i<nm.length;i++){if(nm[i]!==master)cyc.push(nm[i]);}
-  return cyc;
- }catch(e){return null;}
-}
+/* 2.14.126: the box / unit / pill switch is gone. the cashier's map has no unit change at all:
+   the right arrow only crosses from the results to the cart, and on a cart line it does nothing.
+   the unit conversion, the number-buffer commit, the lot re-plan, the group re-base and the
+   restore path that existed only to put a switched line back all leave with it. what stays here
+   is the one helper the cart keys use to know the line the till itself has selected. */
 function selLine(){
  try{var pos=curPos||findPos();return (pos&&pos.get_order)?pos.get_order().get_selected_orderline():null;}catch(e){return null;}
-}
-/* 2.14.112: the unit change replaces the line in place and the number is 1.
-   - the old line is taken off the cart first, through the till's own delete path (select the
-     line, then remove the selected line), and the removal is checked: the line has to be off the
-     order before anything is added. if it is not off, nothing is added and the key does nothing.
-     that is what stops the two-line cart he filmed: one box line and one unit line side by side.
-   - the new unit is added at the number the till gives a fresh line, 1, and nothing else is
-     written on it. no conversion, so no number to be refused and no line to be zeroed.
-   - a row of a lot-split group switches too, and the group is untied from the planner first so
-     the re-plan cannot fold the remaining rows into one row at a wrong number. */
-function hasLine(order,line){
- try{
-  var ls=order&&order.get_orderlines?order.get_orderlines():[];
-  for(var i=0;i<ls.length;i++){ if(ls[i]===line)return true; }
- }catch(e){}
- return false;
-}
-function takeOff(order,line){
- try{
-  if(!order||!line||!order.remove_orderline)return false;
-  try{ if(order.select_orderline&&order.get_selected_orderline()!==line)order.select_orderline(line); }catch(e){}
-  var t=line;
-  try{ t=(order.get_selected_orderline&&order.get_selected_orderline())||line; }catch(e){ t=line; }
-  try{ t.__posxGid=0; }catch(e){}
-  try{ order.remove_orderline(t); }catch(e){}
-  if(!hasLine(order,t)&&!hasLine(order,line))return true;
-  /* the till's own second way: a quantity of "remove" takes the line off the order */
-  try{ if(line.set_quantity)line.set_quantity('remove','keep price'); }catch(e){}
-  return !hasLine(order,t)&&!hasLine(order,line);
- }catch(e){ return false; }
-}
-/* 2.14.118: the number the cashier typed on the pad, read without writing it anywhere. the
-   digits wait on the till's own short timer, so until it fires they sit in the pad's pending
-   queue; a number already processed sits in its buffer. both are read here and neither is
-   committed: writing a number on a line that still carries a lot is exactly what the till
-   refuses, and its refusal zeroes that line. */
-function pendingNumber(){
- try{
-  var NB=numBuf();
-  if(!NB)return null;
-  var pos=curPos||findPos();
-  if(pos&&pos.numpadMode&&pos.numpadMode!=='quantity')return null;
-  var b='';
-  try{ if(NB.state&&NB.state.buffer)b=String(NB.state.buffer); }catch(e){ b=''; }
-  try{
-   if(!b&&NB.eventsBuffer&&NB.eventsBuffer.length&&NB.eventsBuffer.length<=2){
-    /* the till itself treats more than two keys at once as a scanner burst and applies none of
-       them, so a burst is never read as a quantity here either */
-    NB.eventsBuffer.forEach(function(e){
-     var k=e&&e.key;
-     if(k==='Backspace')b=b.slice(0,-1);
-     else if(k!==undefined&&/^[0-9]$/.test(String(k)))b=b+String(k);
-    });
-   }
-  }catch(e){}
-  if(!b)return null;
-  var n=parseFloat(b);
-  return (isFinite(n)&&n>0)?n:null;
- }catch(e){ return null; }
-}
-/* the pad's number has been taken onto a line: clear it, so a stale number cannot hold the
-   left arrow and Backspace hostage afterwards. */
-function dropPending(){
- try{
-  var NB=numBuf();
-  if(!NB)return;
-  /* the till's own reset() only clears the display: its pending timer and the queue of
-     keystrokes it is holding stay alive and would apply that number to whatever line is
-     selected next. both are cleared here, then the display, so the number that has just been
-     taken onto a line cannot come back and land on another one. */
-  try{ if(NB._timeout){clearTimeout(NB._timeout);NB._timeout=null;} }catch(e){}
-  try{ if(NB.eventsBuffer)NB.eventsBuffer.length=0; }catch(e){}
-  try{ delete NB.handler; }catch(e){}
-  try{ if(typeof NB.reset==='function')NB.reset(); }catch(e){}
- }catch(e){}
-}
-/* 2.14.118: put a line the switch took off back exactly as it was: same product, same number,
-   same lots. the number is written before the lots, because a number written on a line that
-   already carries a lot is checked against that one lot and can be refused and zeroed. */
-function restoreLine(order,product,qty,lots){
- try{
-  if(!order||!product||!(qty>0))return false;
-  var opts={merge:false};
-  if(lots&&lots.length)opts.draftPackLotLines={modifiedPackLotLines:{},newPackLotLines:lots.map(function(n){ return {lot_name:n}; })};
-  try{ order.add_product(product,opts); }catch(e){ return false; }
-  var l=null;
-  try{ var ls=order.get_orderlines(); if(ls&&ls.length)l=ls[ls.length-1]; }catch(e){ l=null; }
-  if(!l||!l.product||l.product.id!==product.id)return false;
-  var q=0; try{ q=l.get_quantity(); }catch(e){ q=0; }
-  if(Math.abs(q-qty)>0.0001){ try{ writeQty(l,qty); }catch(e){} }
-  try{ if(order.select_orderline)order.select_orderline(l); }catch(e){}
-  return true;
- }catch(e){ return false; }
-}
-
-function switchVariant(line,dir){
- try{
-  var pos=curPos||findPos();
-  if(!pos||!pos.db||!line)return false;
-  var order=null;
-  try{ order=(pos.get_order&&pos.get_order())||line.order||null; }catch(e){ order=line.order||null; }
-  if(!order||!order.get_orderlines)return false;
-  var cyc=variantCycle(line.product);
-  if(!cyc||cyc.length<2)return false;
-  var i=cyc.indexOf(line.product.id);
-  if(i<0)i=0;
-  var ni=i+dir;
-  /* the till's own shortcut wraps forward from the last unit to the box; it has no backward
-     step, so the backward end is not wrapped here either: the caller sends the cashier back to
-     the item list from the box. */
-  if(dir>0&&ni>=cyc.length)ni=0;
-  if(dir<0&&ni<0)return false;
-  var np=null;
-  try{ if(pos.db.get_product_by_id)np=pos.db.get_product_by_id(cyc[ni]); }catch(e){ np=null; }
-  if(!np){ try{ np=(pos.db.product_by_id||{})[cyc[ni]]||null; }catch(e){ np=null; } }
-  if(!np)return false;
-  /* 2.14.113: a row of a lot-split group switches like any other row. the group is left alone
-     after the switch: the new line is taken out of the group and the group's plan record is
-     dropped, so the planner has nothing to re-plan and cannot fold the rows into one. */
-  var gid=0;
-  try{ gid=line.__posxGid||0; }catch(e){ gid=0; }
-  /* 2.14.118: the number stays exactly as the cashier typed it, and it is never written on the
-     old line. it comes off the pad when the pad holds one, otherwise off the line itself. a write
-     on the old line can be refused by the till's per-lot check, and that refusal zeroes the line,
-     so no write happens there at all: the old line is only read, then taken off. */
-  var q0=0;
-  try{ q0=line.get_quantity(); }catch(e){ q0=0; }
-  var pn=pendingNumber();
-  if(pn&&pn>0)q0=pn;
-  /* nothing valid to carry: the key does nothing and the cart is not touched */
-  if(!(q0>0))return false;
-  var oldQ=0; try{ oldQ=line.get_quantity(); }catch(e){ oldQ=0; }
-  if(!(oldQ>0))oldQ=q0;
-  var oldLots=[];
-  try{ oldLots=lotsOn(line)||[]; }catch(e){ oldLots=[]; }
-  var oldProduct=line.product||null;
-  /* the old line goes first, and only a removal that really happened is followed by an add */
-  if(!takeOff(order,line))return false;
-  var added=false;
-  try{ order.add_product(np,{merge:false}); added=true; }catch(e){ added=false; }
-  if(!added){ dropPending(); restoreLine(order,oldProduct,oldQ,oldLots); return false; }
-  var nl=null;
-  try{ nl=(order.get_selected_orderline&&order.get_selected_orderline())||null; }catch(e){ nl=null; }
-  if(!nl||!nl.product||nl.product.id!==np.id){
-   try{ var ls=order.get_orderlines(); if(ls&&ls.length)nl=ls[ls.length-1]; }catch(e){}
-  }
-  if(!nl||!nl.product||nl.product.id!==np.id){ dropPending(); restoreLine(order,oldProduct,oldQ,oldLots); return false; }
-  /* 2.14.116: the number he typed is written on the new unit unchanged. the lot the add pinned
-     is taken off first, because a number written on a line that already carries a lot is checked
-     against that one lot, refused when it does not fit inside it, and the line is zeroed. with no
-     lot on the line the check is the product's own, and the planner pins a lot that covers the
-     number (splitting over lots when one lot cannot hold it). */
-  try{ if(nl.pack_lot_lines&&nl.pack_lot_lines.length)nl.setPackLotLines({modifiedPackLotLines:{},newPackLotLines:[]}); }catch(e){}
-  var q=0; try{ q=nl.get_quantity(); }catch(e){ q=0; }
-  if(Math.abs(q-q0)>0.0001){ try{ if(nl.set_quantity)nl.set_quantity(q0,'keep price'); }catch(e){} }
-  var qa=0; try{ qa=nl.get_quantity(); }catch(e){ qa=0; }
-  if(Math.abs(qa-q0)>0.0001){ try{ nl.set_quantity(q0,'keep price'); }catch(e){} }
-  try{ qa=nl.get_quantity(); }catch(e){ qa=0; }
-  /* 2.14.118: a line at zero is never left behind. if the number did not land on the new unit,
-     the new line goes off and the old one comes back exactly as it was, then the key reports
-     that it did nothing. */
-  if(!(qa>0)||Math.abs(qa-q0)>0.0001){
-   try{ order.remove_orderline(nl); }catch(e){}
-   dropPending();
-   if(restoreLine(order,oldProduct,oldQ,oldLots)){
-    try{
-     var bp=cartPair();
-     for(var bi=0;bi<bp.length;bi++){
-      if(bp[bi].ln&&bp[bi].ln.product&&oldProduct&&bp[bi].ln.product.id===oldProduct.id){ focusCartLine(bp[bi].el); break; }
-     }
-    }catch(e){}
-   }
-   return false;
-  }
-  /* the line the cashier stood on must be gone: one row, one unit */
-  if(hasLine(order,line)){ try{ order.remove_orderline(nl); }catch(e){} dropPending(); restoreLine(order,oldProduct,oldQ,oldLots); return false; }
-  /* the switched row leaves its group. the other rows of the group are left exactly as they
-     are, and the group's recorded total is re-based on them, so the planner finds the group
-     already balanced and has nothing to re-plan. */
-  try{ nl.__posxGid=0; nl.__posxQty=null; }catch(e){}
-  if(gid){
-   try{ delete pend[gid]; }catch(e){}
-   try{
-    var rest=[];
-    order.get_orderlines().forEach(function(l){ if(l!==nl&&l.__posxGid===gid)rest.push(l); });
-    if(!rest.length){
-     if(order.__posxA)delete order.__posxA[gid];
-    }else{
-     var A2=order.__posxA||(order.__posxA={});
-     var tot2=0;
-     rest.forEach(function(l){ l.__posxQty=l.get_quantity(); tot2+=l.get_quantity(); });
-     A2[gid]={pid:(A2[gid]&&A2[gid].pid)||rest[0].product.id,lines:rest,total:tot2,requested:0};
-    }
-   }catch(e){}
-  }
-  try{ if(order.select_orderline)order.select_orderline(nl); }catch(e){}
-  /* 2.14.118: the pad is cleared after every switch, not only when a number was taken. the till
-     keeps the keystrokes it is holding on its own timer, and that timer would otherwise apply
-     them to the switched row afterwards: a lone 0 writes a zero row, and a digit followed by a
-     Backspace removes the row outright. */
-  dropPending();
-  var tries=0;
-  (function wait(){
-   tries++;
-   try{
-    var p=cartPair();
-    for(var k=0;k<p.length;k++){if(p[k].ln===nl){focusCartLine(p[k].el);return;}}
-   }catch(e){}
-   if(tries<5)setTimeout(wait,120);
-  })();
-  return true;
- }catch(e){ return false; }
 }
 /* the number a lot plan asks for. the plan is built from the lots, so the number is inside the
    lot by construction; the till's own check counts one lot at a time and can refuse it, which
@@ -2254,13 +1975,34 @@ window.addEventListener('keydown',function(ev){
   var s=si(),a=document.activeElement;
   var row=(a&&a.closest)?a.closest('article.product, [data-product-id]'):null;
   var inList=!!(row||(s&&a===s));
-  if(k!=='ArrowLeft'&&k!=='ArrowRight'&&k!=='Backspace')return;
+  if(k!=='ArrowLeft'&&k!=='ArrowRight'&&k!=='ArrowUp'&&k!=='ArrowDown'&&k!=='Backspace')return;
   if(typingEl(ev.target)||typingEl(a))return;
   /* 2.14.116: a number waiting on the pad no longer stops the right arrow. it is committed
      first, through the till's own path, so the switch carries the number he typed. every other
      key still belongs to the pad while a number is waiting there. */
-  var pending=bufferPending();
-  if(pending&&k!=='ArrowRight')return;
+  /* a number waiting on the pad belongs to the pad: no key here takes it away from him */
+  if(bufferPending())return;
+  if(k==='ArrowUp'||k==='ArrowDown'){
+   /* 2.14.126: in the cart the arrows walk the lines, one step each, and only when there is more
+      than one line. in the results the same two keys belong to the results walk. */
+   if(inList)return;
+   var pC=cartPair();
+   if(pC.length<2)return;
+   var idxC=-1;
+   var elC=cartLineEl();
+   for(var iC=0;iC<pC.length;iC++){ if(pC[iC].el===elC){ idxC=iC; break; } }
+   if(idxC<0){
+    var selC=selLine();
+    if(selC){ for(var jC=0;jC<pC.length;jC++){ if(pC[jC].ln===selC){ idxC=jC; break; } } }
+   }
+   if(idxC<0)idxC=pC.length-1;
+   var nC=(k==='ArrowDown')?Math.min(idxC+1,pC.length-1):Math.max(idxC-1,0);
+   takeKey(ev);
+   selectFor(pC[nC].ln);
+   focusCartLine(pC[nC].el);
+   keyTrace('cart-'+(k==='ArrowDown'?'down':'up'));
+   return;
+  }
   if(k==='ArrowLeft'){
    if(inList)return;
    /* 2.14.115: the left arrow only goes back to the item list, on the product he was on.
@@ -2274,18 +2016,13 @@ window.addEventListener('keydown',function(ev){
   }
   if(k==='ArrowRight'){
    if(!inList){
+    /* 2.14.126: on a cart line the right arrow does nothing. the till's own handler would step
+       the unit forward, and the unit never changes, so the key is taken here and no line is
+       touched, read, or re-planned. */
     var tgtR=cartTarget();
     if(!tgtR)return;
-    var cycR=variantCycle(tgtR.product);
-    if(cycR&&cycR.length>1){
-     selectFor(tgtR);
-     /* 2.14.118: nothing is committed before the switch. the number is read off the pad and
-        written on the new unit only, so the till's per-lot refusal cannot zero the row he is
-        standing on, and the popup it would leave cannot block the switch either. */
-     takeKey(ev);
-     if(switchVariant(tgtR,1))keyTrace('right');
-     return;
-    }
+    takeKey(ev);
+    keyTrace('right-cart-none');
     return;
    }
    if(!row&&a!==s)return;
