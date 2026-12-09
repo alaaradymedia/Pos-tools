@@ -1256,6 +1256,7 @@ try{document.addEventListener('focusin',function(ev){
    typed selected, so the next keystroke replaces it and the next item is typed straight away. the
    text is never thrown away here: a click in the box drops the selection and the search he had is
    still there to keep. */
+var selWant=0;
 function selectSearchText(){
  try{
   var s=si();
@@ -1264,9 +1265,36 @@ function selectSearchText(){
   var n=String(s.value||'').length;
   try{s.setSelectionRange(0,n);}catch(e){}
   try{if(n&&s.select)s.select();}catch(e){}
+  /* 2.14.133: the till's own search box puts the caret at the end the moment it takes the focus,
+     so the selection was gone before the cashier could type over it. the selection is asked for
+     again for a moment while the focus hold runs, and the first keystroke or click in the box
+     ends it, so nothing ever selects what he is typing. */
+  selWant=Date.now()+900;
+  (function reselect(){
+   if(Date.now()>selWant)return;
+   try{
+    var t=si();
+    if(t&&document.activeElement===t){
+     var len=String(t.value||'').length;
+     if(t.selectionStart!==0||t.selectionEnd!==len)t.setSelectionRange(0,len);
+    }
+   }catch(e){}
+   setTimeout(reselect,60);
+  })();
   return true;
  }catch(e){return false;}
 }
+try{document.addEventListener('keydown',function(ev){
+ try{
+  var t=ev.target;
+  if(!(t&&t.closest&&t.closest('.pos-search-bar')))return;
+  if(ev.key==='Tab')return;
+  selWant=0;
+ }catch(e){}
+},true);}catch(e){}
+try{document.addEventListener('mousedown',function(ev){
+ try{if(ev.target&&ev.target.closest&&ev.target.closest('.pos-search-bar'))selWant=0;}catch(e){}
+},true);}catch(e){}
 function focusSearchNoSelect(){
  var s=si();
  if(!s)return false;
