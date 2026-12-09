@@ -1062,10 +1062,27 @@ function applyTypedQty(){
  try{l=pos.get_order().get_selected_orderline();}catch(e){l=null;}
  if(!l)return false;
  var v=parseFloat(seqBuf);
- if(!isFinite(v)||v<0)return false;
+ if(!isFinite(v))return false;
+ /* 2.14.118: zero is not a quantity. a 0 typed on the pad and Entered used to be written on
+    the line, which is a zero row in a live cart. the Enter is still taken here, so nothing
+    else acts on it and the cart is left exactly as it was. */
+ if(!(v>0)){ seqBuf=''; return true; }
+ var before=0; try{ before=l.get_quantity(); }catch(e){ before=0; }
+ var lots=[]; try{ lots=lotsOn(l)||[]; }catch(e){ lots=[]; }
  busy=true;
- try{l.set_quantity(v,'keep price');}catch(e){busy=false;return false;}
+ try{ l.set_quantity(v,'keep price'); }catch(e){ busy=false; seqBuf=''; return true; }
  busy=false;
+ /* 2.14.118: the number is read back. a write the till refused, which leaves the row at zero,
+    is put back to the number the row had, so the cart is exactly as it was. */
+ var after=0; try{ after=l.get_quantity(); }catch(e){ after=0; }
+ if(!(after>0)||Math.abs(after-v)>0.0001){
+  if(before>0){
+   try{ writeQty(l,before); }catch(e){}
+   try{ if(lots.length&&(!l.pack_lot_lines||!l.pack_lot_lines.length))l.setPackLotLines({modifiedPackLotLines:{},newPackLotLines:lots.map(function(n){ return {lot_name:n}; })}); }catch(e){}
+  }
+  seqBuf='';
+  return true;
+ }
  seqBuf='';
  return true;
 }
@@ -1786,6 +1803,70 @@ function takeOff(order,line){
   return !hasLine(order,t)&&!hasLine(order,line);
  }catch(e){ return false; }
 }
+/* 2.14.118: the number the cashier typed on the pad, read without writing it anywhere. the
+   digits wait on the till's own short timer, so until it fires they sit in the pad's pending
+   queue; a number already processed sits in its buffer. both are read here and neither is
+   committed: writing a number on a line that still carries a lot is exactly what the till
+   refuses, and its refusal zeroes that line. */
+function pendingNumber(){
+ try{
+  var NB=numBuf();
+  if(!NB)return null;
+  var pos=curPos||findPos();
+  if(pos&&pos.numpadMode&&pos.numpadMode!=='quantity')return null;
+  var b='';
+  try{ if(NB.state&&NB.state.buffer)b=String(NB.state.buffer); }catch(e){ b=''; }
+  try{
+   if(!b&&NB.eventsBuffer&&NB.eventsBuffer.length&&NB.eventsBuffer.length<=2){
+    /* the till itself treats more than two keys at once as a scanner burst and applies none of
+       them, so a burst is never read as a quantity here either */
+    NB.eventsBuffer.forEach(function(e){
+     var k=e&&e.key;
+     if(k==='Backspace')b=b.slice(0,-1);
+     else if(k!==undefined&&/^[0-9]$/.test(String(k)))b=b+String(k);
+    });
+   }
+  }catch(e){}
+  if(!b)return null;
+  var n=parseFloat(b);
+  return (isFinite(n)&&n>0)?n:null;
+ }catch(e){ return null; }
+}
+/* the pad's number has been taken onto a line: clear it, so a stale number cannot hold the
+   left arrow and Backspace hostage afterwards. */
+function dropPending(){
+ try{
+  var NB=numBuf();
+  if(!NB)return;
+  /* the till's own reset() only clears the display: its pending timer and the queue of
+     keystrokes it is holding stay alive and would apply that number to whatever line is
+     selected next. both are cleared here, then the display, so the number that has just been
+     taken onto a line cannot come back and land on another one. */
+  try{ if(NB._timeout){clearTimeout(NB._timeout);NB._timeout=null;} }catch(e){}
+  try{ if(NB.eventsBuffer)NB.eventsBuffer.length=0; }catch(e){}
+  try{ delete NB.handler; }catch(e){}
+  try{ if(typeof NB.reset==='function')NB.reset(); }catch(e){}
+ }catch(e){}
+}
+/* 2.14.118: put a line the switch took off back exactly as it was: same product, same number,
+   same lots. the number is written before the lots, because a number written on a line that
+   already carries a lot is checked against that one lot and can be refused and zeroed. */
+function restoreLine(order,product,qty,lots){
+ try{
+  if(!order||!product||!(qty>0))return false;
+  var opts={merge:false};
+  if(lots&&lots.length)opts.draftPackLotLines={modifiedPackLotLines:{},newPackLotLines:lots.map(function(n){ return {lot_name:n}; })};
+  try{ order.add_product(product,opts); }catch(e){ return false; }
+  var l=null;
+  try{ var ls=order.get_orderlines(); if(ls&&ls.length)l=ls[ls.length-1]; }catch(e){ l=null; }
+  if(!l||!l.product||l.product.id!==product.id)return false;
+  var q=0; try{ q=l.get_quantity(); }catch(e){ q=0; }
+  if(Math.abs(q-qty)>0.0001){ try{ writeQty(l,qty); }catch(e){} }
+  try{ if(order.select_orderline)order.select_orderline(l); }catch(e){}
+  return true;
+ }catch(e){ return false; }
+}
+
 function switchVariant(line,dir){
  try{
   var pos=curPos||findPos();
@@ -1812,20 +1893,32 @@ function switchVariant(line,dir){
      dropped, so the planner has nothing to re-plan and cannot fold the rows into one. */
   var gid=0;
   try{ gid=line.__posxGid||0; }catch(e){ gid=0; }
-  /* 2.14.116: the number stays exactly as the cashier typed it, only the unit changes. it is
-     read off the old line before that line goes. */
-  var q0=1;
-  try{ q0=line.get_quantity(); }catch(e){ q0=1; }
-  if(!(q0>0))q0=1;
+  /* 2.14.118: the number stays exactly as the cashier typed it, and it is never written on the
+     old line. it comes off the pad when the pad holds one, otherwise off the line itself. a write
+     on the old line can be refused by the till's per-lot check, and that refusal zeroes the line,
+     so no write happens there at all: the old line is only read, then taken off. */
+  var q0=0;
+  try{ q0=line.get_quantity(); }catch(e){ q0=0; }
+  var pn=pendingNumber();
+  if(pn&&pn>0)q0=pn;
+  /* nothing valid to carry: the key does nothing and the cart is not touched */
+  if(!(q0>0))return false;
+  var oldQ=0; try{ oldQ=line.get_quantity(); }catch(e){ oldQ=0; }
+  if(!(oldQ>0))oldQ=q0;
+  var oldLots=[];
+  try{ oldLots=lotsOn(line)||[]; }catch(e){ oldLots=[]; }
+  var oldProduct=line.product||null;
   /* the old line goes first, and only a removal that really happened is followed by an add */
   if(!takeOff(order,line))return false;
-  try{ order.add_product(np,{merge:false}); }catch(e){ return false; }
+  var added=false;
+  try{ order.add_product(np,{merge:false}); added=true; }catch(e){ added=false; }
+  if(!added){ dropPending(); restoreLine(order,oldProduct,oldQ,oldLots); return false; }
   var nl=null;
   try{ nl=(order.get_selected_orderline&&order.get_selected_orderline())||null; }catch(e){ nl=null; }
   if(!nl||!nl.product||nl.product.id!==np.id){
    try{ var ls=order.get_orderlines(); if(ls&&ls.length)nl=ls[ls.length-1]; }catch(e){}
   }
-  if(!nl||!nl.product||nl.product.id!==np.id)return false;
+  if(!nl||!nl.product||nl.product.id!==np.id){ dropPending(); restoreLine(order,oldProduct,oldQ,oldLots); return false; }
   /* 2.14.116: the number he typed is written on the new unit unchanged. the lot the add pinned
      is taken off first, because a number written on a line that already carries a lot is checked
      against that one lot, refused when it does not fit inside it, and the line is zeroed. with no
@@ -1836,8 +1929,25 @@ function switchVariant(line,dir){
   if(Math.abs(q-q0)>0.0001){ try{ if(nl.set_quantity)nl.set_quantity(q0,'keep price'); }catch(e){} }
   var qa=0; try{ qa=nl.get_quantity(); }catch(e){ qa=0; }
   if(Math.abs(qa-q0)>0.0001){ try{ nl.set_quantity(q0,'keep price'); }catch(e){} }
+  try{ qa=nl.get_quantity(); }catch(e){ qa=0; }
+  /* 2.14.118: a line at zero is never left behind. if the number did not land on the new unit,
+     the new line goes off and the old one comes back exactly as it was, then the key reports
+     that it did nothing. */
+  if(!(qa>0)||Math.abs(qa-q0)>0.0001){
+   try{ order.remove_orderline(nl); }catch(e){}
+   dropPending();
+   if(restoreLine(order,oldProduct,oldQ,oldLots)){
+    try{
+     var bp=cartPair();
+     for(var bi=0;bi<bp.length;bi++){
+      if(bp[bi].ln&&bp[bi].ln.product&&oldProduct&&bp[bi].ln.product.id===oldProduct.id){ focusCartLine(bp[bi].el); break; }
+     }
+    }catch(e){}
+   }
+   return false;
+  }
   /* the line the cashier stood on must be gone: one row, one unit */
-  if(hasLine(order,line)){ try{ order.remove_orderline(nl); }catch(e){} return false; }
+  if(hasLine(order,line)){ try{ order.remove_orderline(nl); }catch(e){} dropPending(); restoreLine(order,oldProduct,oldQ,oldLots); return false; }
   /* the switched row leaves its group. the other rows of the group are left exactly as they
      are, and the group's recorded total is re-based on them, so the planner finds the group
      already balanced and has nothing to re-plan. */
@@ -1858,6 +1968,11 @@ function switchVariant(line,dir){
    }catch(e){}
   }
   try{ if(order.select_orderline)order.select_orderline(nl); }catch(e){}
+  /* 2.14.118: the pad is cleared after every switch, not only when a number was taken. the till
+     keeps the keystrokes it is holding on its own timer, and that timer would otherwise apply
+     them to the switched row afterwards: a lone 0 writes a zero row, and a digit followed by a
+     Backspace removes the row outright. */
+  dropPending();
   var tries=0;
   (function wait(){
    tries++;
@@ -2022,15 +2137,9 @@ function keyTrace(txt){
    still carry its old number while the cashier already sees the new one on the pad. capture() is
    the till's own way to run them now, without waiting for that timer: the digits go through the
    till's own handler, which calls the line's own set_quantity and its stock check. */
-function commitPending(){
- try{
-  var NB=numBuf();
-  if(!NB)return false;
-  if(!bufferPending())return false;
-  if(typeof NB.capture==='function'){ try{ NB.capture(); }catch(e){} }
-  return true;
- }catch(e){ return false; }
-}
+/* 2.14.118: the till's own capture() is deliberately not used here any more. it replays the
+   pad's keystrokes through the line's set_quantity, which the per-lot check can refuse and
+   zero, so the arrow path reads the number instead of committing it. */
 function bufferPending(){
  try{
   var NB=numBuf();
@@ -2076,14 +2185,11 @@ window.addEventListener('keydown',function(ev){
     var cycR=variantCycle(tgtR.product);
     if(cycR&&cycR.length>1){
      selectFor(tgtR);
-     if(pending){
-      takeKey(ev);
-      commitPending();
-      /* the till answers a smaller number with its own confirm popup: that popup is his to
-         answer, so nothing is switched while it is up */
-      if(popupOpen())return;
-     }
-     if(switchVariant(tgtR,1)){ if(!pending)takeKey(ev); keyTrace('right'); }
+     /* 2.14.118: nothing is committed before the switch. the number is read off the pad and
+        written on the new unit only, so the till's per-lot refusal cannot zero the row he is
+        standing on, and the popup it would leave cannot block the switch either. */
+     takeKey(ev);
+     if(switchVariant(tgtR,1))keyTrace('right');
      return;
     }
     return;
