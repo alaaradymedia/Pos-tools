@@ -70,7 +70,7 @@ function patch(comp){
        go=S.redit&&rem>0;
        S.last='after receipt: edit='+(S.redit?1:0)+' list='+(S.listOpened?1:0)+' remaining='+rem+(go?' -> history':' -> POS');
        L(S.last);
-       /* 2.14.154: the debug screen note is removed at the source; nothing of ours prints on his screen. */
+       /* 2.14.154: debug screen note removed at the source. */
       }
       S.listOpened=false;S.redit=false;S.rname=null;
      }
