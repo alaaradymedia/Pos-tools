@@ -1168,6 +1168,10 @@ function markResult(el){
   var prev=document.activeElement;
   clearMarks();
   if(!el)return;
+  /* 2.14.103: the row the walk stands on is remembered by its product id, so the left arrow from
+     the cart and a filter switch both come back to it instead of the top of the list. */
+  try{noteRow(el);}catch(e){}
+  try{var cl=document.querySelectorAll('.orderline.posx-kb-cart');for(var ci=0;ci<cl.length;ci++){try{cl[ci].classList.remove('posx-kb-cart');}catch(e2){}}}catch(e){}
   ensureFocusCss();
   el.classList.add(FOCUSCLS);
   el.setAttribute('tabindex','-1');
@@ -1354,6 +1358,8 @@ window.addEventListener('keydown',function(ev){
     justAdded=Date.now();
     stealUntil=Date.now()+900;
     setTimeout(function(){holdQty(900);},60);
+    /* 2.14.103: the cursor crosses to the cart on its own, onto the line that was just added. */
+    try{focusCartAfterAdd();}catch(e){}
     return;
    }
    var t=ev.target,s=si();
@@ -1528,6 +1534,14 @@ window.addEventListener('keydown',function(ev){
   var a=document.activeElement;
   var cur=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
   var stop=function(){ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}};
+  /* 2.14.103: Tab from the cart goes back to the search box, ready to type the next search. the
+     list keeps its own Tab walk exactly as it is. */
+  if(a&&a.closest&&a.closest('.order-container')){
+   stealUntil=0;
+   var gf=window.__posxFocusSearch;
+   if(!(gf&&gf()))focusSearchHold(800);
+   stop();return;
+  }
   if(a===s){
    if(!r.length)return;
    markResult(r[0]);stop();return;
@@ -1543,6 +1557,224 @@ window.addEventListener('keydown',function(ev){
    (a.classList&&(a.classList.contains('mode-button')||a.classList.contains('control-button')))||
    (a.closest&&(a.closest('.mode-buttons')||a.closest('.control-buttons')));
   if(idle){ stealUntil=0; if(r.length)markResult(r[0]); else focusSearchNoSelect(); stop(); return; }
+ }catch(e){}
+},true);
+
+/* 2.14.102: the arrows walk the search results the same way Tab does. ArrowDown moves to the
+   next result, ArrowUp to the previous one, the same mark follows the row, the same helper keeps
+   it on the screen, and Enter adds the marked row through the POS's own add exactly as it does
+   today. Tab is untouched: it keeps its own step and its own wrap. the walk stops at the ends of
+   the list instead of wrapping, which is how a native list behaves. the arrows are only taken
+   from the search box and from the result rows: every other field, a quantity being typed
+   included, keeps its own arrows. */
+window.addEventListener('keydown',function(ev){
+ try{
+  var k=ev.key;
+  if(k!=='ArrowDown'&&k!=='ArrowUp')return;
+  if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+  if(ev.defaultPrevented)return;
+  var s=si();
+  var a=document.activeElement;
+  var cur=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
+  if(!cur&&a!==s)return;
+  /* a number is being typed on the numpad: the arrows stay with it */
+  var NB=numBuf();
+  if(NB&&NB.state&&NB.state.buffer)return;
+  var r=results();
+  if(!r.length)return;
+  var i=-1,down=(k==='ArrowDown');
+  if(cur){
+   i=r.indexOf(cur);
+   if(i<0)i=0;else i=down?Math.min(i+1,r.length-1):Math.max(i-1,0);
+  }else{
+   i=down?0:r.length-1;
+  }
+  ev.preventDefault();
+  ev.stopPropagation();
+  try{ev.stopImmediatePropagation();}catch(e){}
+  markResult(r[i]);
+ }catch(e){}
+},true);
+
+/* 2.14.103: the cart side of the keyboard flow. the list walks with the arrows (2.14.102), the
+   right arrow crosses to the cart, the left arrow comes back to the row the cashier left, Enter
+   puts the cursor on the line it just added, and Backspace on a cart line takes that line off the
+   cart. the search box, a quantity and every other input keep their own arrows and their own
+   Backspace: these keys are only taken from the search box, the result rows and the cart lines.
+   switch off with data-posx-cartkeys="off" on <html> (or posx-cartkeys in localStorage), the same
+   shape as the other extras; off leaves the cart keys exactly as the POS has them. */
+var CKATTR='data-posx-cartkeys',CKEY='posx-cartkeys';
+function cartKeysOn(){
+ try{var a=H.getAttribute(CKATTR);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+ try{var v=localStorage.getItem(CKEY);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+ return true;
+}
+var lastListId=null,lastListIdx=-1;
+function noteRow(el){
+ try{
+  if(!el)return;
+  var pid=el.getAttribute('data-product-id');
+  if(pid)lastListId=pid;
+  var r=results(),i=r.indexOf(el);
+  if(i>=0)lastListIdx=i;
+ }catch(e){}
+}
+function orderOf(){
+ try{var p=curPos||findPos();return p&&p.get_order?p.get_order():null;}catch(e){return null;}
+}
+function cartPair(){
+ try{var o=orderOf();return o?lineEls(o):[];}catch(e){return [];}
+}
+function popupOpen(){
+ try{
+  var d=document.querySelectorAll('.modal-dialog,.popup,.popup-selection');
+  for(var i=0;i<d.length;i++){
+   var el=d[i];
+   if(el.classList&&el.classList.contains('oe_hidden'))continue;
+   if(el.getBoundingClientRect&&el.getBoundingClientRect().width>0)return true;
+  }
+ }catch(e){}
+ return false;
+}
+function typingEl(el){
+ try{return !!(el&&(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.tagName==='SELECT'||el.isContentEditable));}catch(e){return false;}
+}
+function cartCss(){
+ try{
+  if(document.getElementById('posxCartCss'))return;
+  var st=document.createElement('style');st.id='posxCartCss';
+  st.textContent='.orderline.posx-kb-cart{outline:2px solid #317faf !important;outline-offset:-2px;}';
+  (document.head||document.documentElement).appendChild(st);
+ }catch(e){}
+}
+function focusCartLine(el){
+ try{
+  if(!el)return false;
+  cartCss();
+  var all=document.querySelectorAll('.orderline');
+  for(var i=0;i<all.length;i++){try{all[i].classList.remove('posx-kb-cart');}catch(e){}}
+  if(!el.hasAttribute('tabindex'))el.setAttribute('tabindex','-1');
+  el.classList.add('posx-kb-cart');
+  try{el.focus({preventScroll:true});}catch(e){el.focus();}
+  keepVisible(el);
+  return document.activeElement===el;
+ }catch(e){return false;}
+}
+function cartLineEl(){
+ var a=document.activeElement;
+ return (a&&a.closest)?a.closest('.orderline'):null;
+}
+function focusCart(){
+ var p=cartPair();
+ if(!p.length)return false;
+ var i=-1;
+ try{
+  var o=orderOf(),sel=o&&o.get_selected_orderline?o.get_selected_orderline():null;
+  if(sel){for(var k=0;k<p.length;k++){if(p[k].ln===sel){i=k;break;}}}
+ }catch(e){}
+ if(i<0)i=p.length-1;
+ return focusCartLine(p[i].el);
+}
+function backToList(){
+ try{
+  var r=results();
+  if(!r.length)return focusSearchNoSelect();
+  var el=null;
+  if(lastListId!==null){
+   for(var i=0;i<r.length;i++){if(r[i].getAttribute('data-product-id')===String(lastListId)){el=r[i];break;}}
+  }
+  if(!el&&lastListIdx>=0)el=r[Math.min(lastListIdx,r.length-1)];
+  if(!el)el=r[0];
+  markResult(el);
+  return true;
+ }catch(e){return false;}
+}
+function focusCartAfterAdd(){
+ var tries=0;
+ (function wait(){
+  tries++;
+  var a=document.activeElement;
+  var inside=!!(a&&a.closest&&a.closest('.order-container'));
+  if(!inside){
+   var p=cartPair();
+   if(p.length)focusCartLine(p[p.length-1].el);
+  }
+  if(tries<4)setTimeout(wait,150);
+ })();
+}
+function removeLineAt(el){
+ try{
+  var o=orderOf();
+  if(!o||!o.remove_orderline)return false;
+  var p=cartPair(),idx=-1;
+  for(var i=0;i<p.length;i++){if(p[i].el===el){idx=i;break;}}
+  if(idx<0)return false;
+  o.remove_orderline(p[idx].ln);
+  setTimeout(function(){
+   try{
+    var q=cartPair();
+    if(q.length)focusCartLine(q[Math.min(idx,q.length-1)].el);
+    else focusSearchNoSelect();
+   }catch(e){}
+  },160);
+  return true;
+ }catch(e){return false;}
+}
+window.addEventListener('keydown',function(ev){
+ try{
+  var k=ev.key;
+  if(!cartKeysOn())return;
+  if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
+  if(ev.defaultPrevented)return;
+  if(popupOpen())return;
+  var s=si(),a=document.activeElement;
+  var row=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
+  var line=cartLineEl();
+  if(k==='ArrowRight'){
+   if(!row&&a!==s)return;
+   var NB=numBuf();
+   if(NB&&NB.state&&NB.state.buffer)return;
+   if(!cartPair().length)return;
+   ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
+   focusCart();
+   return;
+  }
+  if(k==='ArrowLeft'){
+   if(!line)return;
+   ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
+   backToList();
+   return;
+  }
+  if(k==='Backspace'){
+   if(!line)return;
+   if(typingEl(a))return;
+   /* a quantity being typed keeps Backspace: there it deletes a digit, as the POS has it */
+   var NBb=numBuf();
+   if(NBb&&NBb.state&&NBb.state.buffer)return;
+   ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
+   removeLineAt(line);
+   return;
+  }
+ }catch(e){}
+},true);
+/* a filter switch (all / in stock / without stock) re-draws the product list: the row the cashier
+   was standing on is found again by its product id and marked, so the walk does not jump back to
+   the first result. */
+document.addEventListener('click',function(ev){
+ try{
+  var t=ev.target;
+  if(!t||!t.closest)return;
+  if(!t.closest('#__posxStock'))return;
+  if(lastListId===null)return;
+  var want=String(lastListId),tries=0;
+  (function wait(){
+   tries++;
+   var r=results();
+   for(var i=0;i<r.length;i++){
+    if(r[i].getAttribute('data-product-id')===want){markResult(r[i]);return;}
+   }
+   if(tries<14)setTimeout(wait,120);
+  })();
  }catch(e){}
 },true);
 
