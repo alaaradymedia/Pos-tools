@@ -915,7 +915,7 @@ function rowGuard(){
     /* nothing is said off the sale screen, and leaving the screen takes the note with it */
     if(!prodScreenUp()){hideNoStock();return;}
     var t=ev.target;
-    var el=(t&&t.closest)?t.closest('article.product, tr[data-product-id]'):null;
+    var el=(t&&t.closest)?t.closest('article.product, [data-product-id]'):null;
     if(!el)return;
     var pid=el.getAttribute('data-product-id');
     if(!pid)return;
@@ -1114,7 +1114,7 @@ function scanOnce(code){
 
 function addFocused(){
  var a=document.activeElement;
- var art=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
+ var art=(a&&a.closest)?a.closest('article.product, [data-product-id]'):null;
  if(!art)return false;
  var pid=art.getAttribute('data-product-id');
  if(!pid)return false;
@@ -1153,7 +1153,11 @@ function ensureFocusCss(){
 }
 function results(){
  try{
-  var all=document.querySelectorAll('article.product, tr[data-product-id]'),out=[],any=[];
+  /* 2.14.120: a result row is found by its data-product-id, which is how the till's own click
+     path finds it, and by article.product for the card view. the theme also draws a list view
+     inside .product_list, and its rows are not that shape on every config, so any element
+     carrying the product id counts as one row here. */
+  var all=document.querySelectorAll('article.product, [data-product-id]'),out=[],any=[];
   for(var i=0;i<all.length;i++){any.push(all[i]);if(all[i].offsetParent!==null)out.push(all[i]);}
   /* 2.14.115: a list the browser will not report as displayed is still the list. when the
      displayed test finds nothing, the rows themselves are used, so a rendering quirk can never
@@ -1166,7 +1170,7 @@ function results(){
    already moved to another row. one mark at a time, and never a second one left behind. */
 function clearMarks(){
  try{
-  var all=document.querySelectorAll('article.product, tr[data-product-id]');
+  var all=document.querySelectorAll('article.product, [data-product-id]');
   for(var i=0;i<all.length;i++){all[i].classList.remove(FOCUSCLS);try{all[i].removeAttribute('tabindex');}catch(e){}}
  }catch(e){}
 }
@@ -1215,7 +1219,7 @@ function markResult(el){
   keepVisible(el);
   /* the row that was walked off lets go of the cursor as well, so the browser's own ring cannot
      stay on it once the frame is on the new row */
-  if(prev&&prev!==el&&prev.closest&&prev.closest('article.product, tr[data-product-id]')&&prev.blur){
+  if(prev&&prev!==el&&prev.closest&&prev.closest('article.product, [data-product-id]')&&prev.blur){
    try{prev.blur();}catch(e){}
   }
  }catch(e){}
@@ -1224,7 +1228,7 @@ function markResult(el){
 try{document.addEventListener('focusin',function(ev){
  try{
   var t=ev.target;
-  if(t&&t.closest&&t.closest('article.product, tr[data-product-id]'))return;
+  if(t&&t.closest&&t.closest('article.product, [data-product-id]'))return;
   clearMarks();
  }catch(e){}
 },true);}catch(e){}
@@ -1338,7 +1342,7 @@ window.addEventListener('click',function(ev){
  try{
   var t=ev.target;
   if(!t||!t.closest)return;
-  if(!t.closest('article.product, tr[data-product-id]'))return;
+  if(!t.closest('article.product, [data-product-id]'))return;
   var pos=curPos||findPos();
   var n0=-1;
   try{n0=pos.get_order().get_orderlines().length;}catch(e){n0=-1;}
@@ -1414,7 +1418,7 @@ window.addEventListener('keydown',function(ev){
     return;
    }
    var t=ev.target,s=si();
-   var onSearch=(t&&(t===s||(t.closest&&(t.closest('.product-list')||t.closest('article.product')||t.closest('tr[data-product-id]')))));
+   var onSearch=(t&&(t===s||(t.closest&&(t.closest('.product-list')||t.closest('article.product')||t.closest('[data-product-id]')))));
    if(onSearch){
     justAdded=Date.now();
     stealUntil=Date.now()+900;
@@ -1584,7 +1588,7 @@ window.addEventListener('keydown',function(ev){
   }
   var r=results();
   var a=document.activeElement;
-  var cur=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
+  var cur=(a&&a.closest)?a.closest('article.product, [data-product-id]'):null;
   var stop=function(){ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}};
   /* 2.14.104: Tab from anywhere on the till comes back to the search box, ready to type the next
      search: from a result row, from the cart, from the numpad, from a button. the walking itself
@@ -1678,7 +1682,7 @@ window.addEventListener('keydown',function(ev){
   if(ev.defaultPrevented)return;
   var s=si();
   var a=document.activeElement;
-  var cur=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
+  var cur=(a&&a.closest)?a.closest('article.product, [data-product-id]'):null;
   /* 2.14.117: the till rebuilds the search panel when a barcode runs a search, and the rebuilt
      input is a new element, so the focus lands back on the page and no input is focused at all.
      that is the state the cashier is in right after a scan, and it is the top of the list just
@@ -1686,7 +1690,18 @@ window.addEventListener('keydown',function(ev){
      still keeps its own arrows. */
   var onSearch=!!(s&&(a===s||(a&&a.closest&&a.closest('.pos-search-bar'))));
   var loose=!a||a===document.body||a===document.documentElement;
-  if(!cur&&!onSearch&&!loose)return;
+  /* 2.14.120: after a barcode the till rebuilds the panel and the focus can land on any element
+     inside the products area: the list container, the widget itself, a rebuilt wrapper. that is
+     still the top of the results list, and the gate below threw the key away there, which is a
+     silent no-op. anything the cashier owns keeps its own arrows: a cart line, the numpad, a
+     popup, another field. */
+  var inProducts=!!(a&&a.closest&&(a.closest('.products-widget-control')||a.closest('.products-widget')||
+   a.closest('.product-list')||a.closest('.product_list')||a.closest('.product-list-container')));
+  var inCart=!!(a&&a.closest&&(a.closest('.order-container')||a.closest('.orderline')));
+  if(inCart)return;
+  if(!cur&&!onSearch&&!loose&&!inProducts)return;
+  if(!cur&&!onSearch&&!loose&&typingEl(a))return;
+  if(popupOpen())return;
   /* a number is being typed on the numpad: the arrows stay with it */
   var NB=numBuf();
   if(NB&&NB.state&&NB.state.buffer)return;
@@ -2217,7 +2232,7 @@ window.addEventListener('keydown',function(ev){
   if(ev.repeat)return;
   if(popupOpen())return;
   var s=si(),a=document.activeElement;
-  var row=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
+  var row=(a&&a.closest)?a.closest('article.product, [data-product-id]'):null;
   var inList=!!(row||(s&&a===s));
   if(k!=='ArrowLeft'&&k!=='ArrowRight'&&k!=='Backspace')return;
   if(typingEl(ev.target)||typingEl(a))return;
