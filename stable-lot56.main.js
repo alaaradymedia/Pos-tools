@@ -14,7 +14,7 @@
    old copy's. now the fresh copy always installs. when another copy is already there it takes
    the keyboard over and leaves the cart and lot work to the copy that is already patched in,
    so nothing is patched twice and no lot is written twice. */
-var LOTVER='2.14.140';
+var LOTVER='2.14.141';
 var SUPERSEDED=!!window.__posxLot;
 window.__posxLot=1;
 window.__posxLotVer=LOTVER;
@@ -997,6 +997,31 @@ function si(){
  }catch(e){}
  return null;
 }
+/* 2.14.141: the box he types in is the box Tab must reach. on his config the one wrapper
+   class the old lookup knew was not the one on screen, so Tab found no box and did nothing.
+   this walks every visible field on the page and picks the one that is a search field. */
+function siTab(){
+ var s=si();
+ if(s)return s;
+ try{
+  var a=document.querySelectorAll('input,textarea'),best=null;
+  for(var i=0;i<a.length;i++){
+   var el=a[i];
+   if(el.disabled||el.readOnly)continue;
+   var r=el.getBoundingClientRect?el.getBoundingClientRect():null;
+   if(!r||r.width<=0||r.height<=0)continue;
+   var t=(el.type||'').toLowerCase();
+   var ph=(el.placeholder||'')+' '+(el.getAttribute('aria-label')||'')+' '+(el.name||'');
+   var host=el.closest?el.closest('.pos-search-bar,.products-widget,.products-widget-control,.product-list,.leftpane,.search'):null;
+   if(t==='search'||/\u0628\u062d\u062b|search/i.test(ph)||host){
+    if(!best)best=el;
+    if(t==='search'||/\u0628\u062d\u062b|search/i.test(ph))return el;
+   }
+  }
+  return best;
+ }catch(e){}
+ return null;
+}
 function qtyMode(){
  var b=Array.from(document.querySelectorAll('.numpad *')).filter(function(e){return (e.textContent||'').trim()==='\u0627\u0644\u0643\u0645\u064a\u0629';});
  if(!b.length)return;
@@ -1284,7 +1309,7 @@ try{document.addEventListener('focusin',function(ev){
 var selWant=0;
 function selectSearchText(){
  try{
-  var s=si();
+  var s=siTab();
   if(!s)return false;
   try{s.focus();}catch(e){}
   var n=String(s.value||'').length;
@@ -1338,7 +1363,7 @@ var holdSearchUntil=0;
 function grabSearch(){
  if(Date.now()>holdSearchUntil)return;
  try{
-  var s=si();
+  var s=siTab();
   if(s&&document.activeElement!==s){
    s.focus();
    var n=(s.value||'').length;
@@ -1350,7 +1375,7 @@ function grabSearch(){
 function focusSearchHold(ms){
  holdSearchUntil=Date.now()+(ms||800);
  stealUntil=0;
- try{var s=si();if(s){s.focus();}}catch(e){}
+ try{var s=siTab();if(s){s.focus();}}catch(e){}
  setTimeout(grabSearch,60);
  return true;
 }
@@ -1622,7 +1647,7 @@ window.addEventListener('keydown',function(ev){
  try{
   if(ev.key!=='Tab'||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey)return;
   if(ev.defaultPrevented&&!SUPERSEDED)return;
-  var s=si();
+  var s=siTab();
   if(!s)return;
   var a=document.activeElement;
   /* 2.14.134: Tab inside the search box does nothing at all. it used to be left to the browser,
@@ -1635,12 +1660,40 @@ window.addEventListener('keydown',function(ev){
    selectSearchText();
    return;
   }
-  if(popupOpen())return;
+  if(overlayBlocksTab(s))return;
   ev.preventDefault();ev.stopPropagation();
   try{ev.stopImmediatePropagation();}catch(e){}
   stealUntil=0;
   var gf=window.__posxFocusSearch;
   if(!(gf&&gf()))focusSearchHold(800);
+  selectSearchText();
+ }catch(e){}
+},true);
+
+/* 2.14.141: the till answers Tab itself. its handler can run before ours (or swallow the key
+   outright), and the browser then moves the focus onto the next product row - the walk he sees.
+   so the key is no longer the only place this is caught: whenever a Tab lands the focus on a
+   result row, the box takes it back. only a Tab does this, never our own arrow navigation,
+   never a click, never a cart line, never a field inside a popup. */
+var arrowNavUntil=0,pointerTs=0;
+document.addEventListener('mousedown',function(){pointerTs=Date.now();},true);
+document.addEventListener('touchstart',function(){pointerTs=Date.now();},true);
+document.addEventListener('focusin',function(ev){
+ try{
+  /* our own arrows move the focus on purpose, and a press of the mouse or a finger is his own
+     choice; neither is touched here */
+  if(Date.now()<arrowNavUntil)return;
+  if(Date.now()-pointerTs<600)return;
+  var t=ev.target;
+  if(!t||!t.closest)return;
+  if(t===document.body||t===document.documentElement)return;
+  if(t.closest('.order-container')||t.closest('.orderline'))return;
+  if(t.closest('.popup')||t.closest('.modal-dialog')||t.closest('.modal'))return;
+  var row=t.closest('article.product,[data-product-id]');
+  if(!row)return;
+  var s=siTab();
+  if(!s)return;
+  focusSearchHold(600);
   selectSearchText();
  }catch(e){}
 },true);
@@ -1784,7 +1837,7 @@ window.addEventListener('keydown',function(ev){
        if(String(rr[z].getAttribute('data-product-id'))===String(lastListId)){back=rr[z];break;}
       }
       if(!back&&lastListIdx>=0&&lastListIdx<rr.length)back=rr[lastListIdx];
-      if(back){markResult(back);try{back.focus();}catch(e){}}
+      if(back){arrowNavUntil=Date.now()+900;markResult(back);try{back.focus();}catch(e){}}
      }catch(e){}
     }
     return;
@@ -1802,6 +1855,7 @@ window.addEventListener('keydown',function(ev){
    try{noteRow(cur);}catch(e){}
    return;
   }
+  arrowNavUntil=Date.now()+900;
   markResult(r[i]);
  }catch(e){}
 },true);
@@ -1863,6 +1917,36 @@ function popupOpen(){
    var cs=null; try{ cs=getComputedStyle(el); }catch(e){}
    if(cs&&(cs.visibility==='hidden'||cs.display==='none'||cs.opacity==='0'))continue;
    return true;
+  }
+ }catch(e){}
+ return false;
+}
+/* 2.14.141: the drawer he opens from the till's menu (مبيعات مفقودة, ملاحظة العميل, الاسترداد)
+   is a .popup, so popupOpen() answered yes while it was on screen and the Tab handler gave the
+   key back to the browser, which walked the focus into the product rows - exactly what he saw.
+   an overlay only owns Tab when it is a real modal, when the focus is inside it, or when it
+   actually covers the search box. a side menu does none of those. */
+function overlayBlocksTab(s){
+ try{
+  var d=document.querySelectorAll('.modal-dialog,.modal,.popup,.popup-selection,.o_dialog');
+  var a=document.activeElement;
+  var sr=(s&&s.getBoundingClientRect)?s.getBoundingClientRect():null;
+  var cx=sr&&sr.width>0?(sr.left+sr.width/2):null, cy=sr&&sr.height>0?(sr.top+sr.height/2):null;
+  for(var i=0;i<d.length;i++){
+   var el=d[i];
+   if(!el)continue;
+   if(el.classList&&el.classList.contains('oe_hidden'))continue;
+   var r=el.getBoundingClientRect?el.getBoundingClientRect():null;
+   if(!r||r.width<=0||r.height<=0)continue;
+   var cs=null;try{cs=getComputedStyle(el);}catch(e){}
+   if(cs&&(cs.visibility==='hidden'||cs.display==='none'||cs.opacity==='0'))continue;
+   if(a&&a!==document.body&&a!==document.documentElement&&el.contains&&el.contains(a))return true;
+   var cls=(el.className&&el.className.toString)?el.className.toString():'';
+   if(/menu|drawer|side|popup-menu/i.test(cls))continue;
+   var txt='';try{txt=el.textContent||'';}catch(e){}
+   if(txt.indexOf('\u0645\u0628\u064a\u0639\u0627\u062a \u0645\u0641\u0642\u0648\u062f\u0629')>=0)continue;
+   if(el.classList&&el.classList.contains('modal-dialog'))return true;
+   if(cx!==null&&cx>=r.left&&cx<=r.right&&cy>=r.top&&cy<=r.bottom)return true;
   }
  }catch(e){}
  return false;
@@ -2282,5 +2366,21 @@ function stampBadge(){
   try{ ok=stampBadge(); }catch(e){}
   if(tries>240)clearInterval(t);
  },1500);
+ /* 2.14.141: the loader that prints the number rewrites it a moment after we take it over, so the
+    stamp showed and then vanished. the observer puts it back on the change itself, and the slow
+    check covers a rewrite that reuses the node without a change we can see. our own write does
+    not loop: text that already says lot56 is left alone. */
+ try{
+  if(typeof MutationObserver==='function'&&(document.body||document.documentElement)){
+   var pend=0;
+   new MutationObserver(function(){
+    if(pend)return;
+    pend=setTimeout(function(){pend=0;try{stampBadge();}catch(e){}},40);
+   }).observe(document.body||document.documentElement,{childList:true,subtree:true,characterData:true});
+  }
+ }catch(e){}
+ setInterval(function(){
+  try{ if((document.title||'').indexOf('lot56')<0)stampBadge(); }catch(e){}
+ },4000);
 })();
 }());
