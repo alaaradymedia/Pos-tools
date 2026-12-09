@@ -1667,7 +1667,11 @@ function popupOpen(){
   for(var i=0;i<d.length;i++){
    var el=d[i];
    if(el.classList&&el.classList.contains('oe_hidden'))continue;
-   if(el.getBoundingClientRect&&el.getBoundingClientRect().width>0)return true;
+   var r=el.getBoundingClientRect?el.getBoundingClientRect():null;
+   if(!r||r.width<=0||r.height<=0)continue;
+   var cs=null; try{ cs=getComputedStyle(el); }catch(e){}
+   if(cs&&(cs.visibility==='hidden'||cs.display==='none'||cs.opacity==='0'))continue;
+   return true;
   }
  }catch(e){}
  return false;
@@ -1716,49 +1720,59 @@ function selLine(){
 function switchVariant(line,dir){
  try{
   var pos=curPos||findPos();
-  if(!pos||!pos.db||!line||!line.order)return false;
+  if(!pos||!pos.db||!line)return false;
+  var order=null;
+  try{ order=(pos.get_order&&pos.get_order())||line.order||null; }catch(e){ order=line.order||null; }
+  if(!order||!order.get_orderlines)return false;
   var cyc=variantCycle(line.product);
   if(!cyc)return false;
   var i=cyc.indexOf(line.product.id);
   if(i<0)i=0;
-  var np=pos.db.get_product_by_id(cyc[(i+dir+cyc.length)%cyc.length]);
+  var tid=cyc[(i+dir+cyc.length)%cyc.length];
+  var np=null;
+  try{ if(pos.db.get_product_by_id)np=pos.db.get_product_by_id(tid); }catch(e){ np=null; }
+  if(!np){ try{ np=(pos.db.product_by_id||{})[tid]||null; }catch(e){ np=null; } }
   if(!np)return false;
   var r0=(typeof line.product.ratio==='number'&&line.product.ratio>0)?line.product.ratio:1;
   var r1=(typeof np.ratio==='number'&&np.ratio>0)?np.ratio:1;
-  var order=line.order;
-  /* a quantity that was split over several lots is several cart lines: the whole group changes
-     unit together, and its total is what gets converted, so nothing is left behind in the old unit */
+  var order2=order;
   var src=[line];
   try{
    if(line.__posxGid){
     var grp=[];
-    order.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)grp.push(l);});
+    order2.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)grp.push(l);});
     if(grp.length)src=grp;
    }
   }catch(e){}
   var q=0;
-  for(var si=0;si<src.length;si++){try{q+=src[si].get_quantity();}catch(e){}}
+  for(var si2=0;si2<src.length;si2++){try{q+=src[si2].get_quantity();}catch(e){}}
   var nq=Math.round(q*(r1/r0)*1000)/1000;
   if(!(nq>0))nq=1;
-  for(var sr=0;sr<src.length;sr++){try{order.remove_orderline(src[sr]);}catch(e){}}
+  for(var sr=0;sr<src.length;sr++){try{order2.remove_orderline(src[sr]);}catch(e){}}
+  /* the line is added the same way the till's own shortcut adds it; that call hands nothing back,
+     so the new line is read from the order and the number is put on it afterwards */
+  try{ order2.add_product(np,{merge:false}); }catch(e){ return false; }
   var nl=null;
-  try{nl=order.add_product(np,{merge:false,quantity:nq});}catch(e){nl=null;}
-  if(nl){
-   try{if(order.select_orderline)order.select_orderline(nl);}catch(e){}
-   /* the till re-draws the line in the new unit, so the focus goes back onto it: the cashier stays
-      on the same line and can step again (same as after a backspace removal) */
-   var tries=0;
-   (function wait(){
-    tries++;
-    try{
-     var p=cartPair();
-     for(var k=0;k<p.length;k++){if(p[k].ln===nl){focusCartLine(p[k].el);return;}}
-    }catch(e){}
-    if(tries<5)setTimeout(wait,120);
-   })();
+  try{ nl=(order2.get_selected_orderline&&order2.get_selected_orderline())||null; }catch(e){ nl=null; }
+  if(!nl){
+   try{ var ls=order2.get_orderlines(); if(ls&&ls.length)nl=ls[ls.length-1]; }catch(e){}
   }
-  return !!nl;
- }catch(e){return false;}
+  if(!nl||!nl.product||nl.product.id!==np.id)return false;
+  try{ if(nl.set_quantity)nl.set_quantity(nq); }catch(e){}
+  try{ if(order2.select_orderline)order2.select_orderline(nl); }catch(e){}
+  /* the till re-draws the line in the new unit, so the focus goes back onto it: the cashier stays
+     on the same line and can step again (same as after a backspace removal) */
+  var tries=0;
+  (function wait(){
+   tries++;
+   try{
+    var p=cartPair();
+    for(var k=0;k<p.length;k++){if(p[k].ln===nl){focusCartLine(p[k].el);return;}}
+   }catch(e){}
+   if(tries<5)setTimeout(wait,120);
+  })();
+  return true;
+ }catch(e){ return false; }
 }
 function cartLineEl(){
  var a=document.activeElement;
@@ -1837,8 +1851,11 @@ window.addEventListener('keydown',function(ev){
     if(svR&&variantCycle(svR.product)){
      var NBr=numBuf();
      if(NBr&&NBr.state&&NBr.state.buffer)return;
-     ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
-     switchVariant(svR,1);
+     /* the key is only taken when the unit really changed: if the switch cannot be done, the till's
+        own shortcut keeps the key and does what it did before */
+     if(switchVariant(svR,1)){
+      ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
+     }
      return;
     }
    }
@@ -1857,9 +1874,11 @@ window.addEventListener('keydown',function(ev){
    if(svL&&variantCycle(svL.product)){
     var NBl=numBuf();
     if(NBl&&NBl.state&&NBl.state.buffer)return;
-    ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
-    switchVariant(svL,-1);
-    return;
+    if(switchVariant(svL,-1)){
+     ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
+     return;
+    }
+    /* the unit did not change: the left arrow keeps its old job */
    }
    ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
    backToList();
