@@ -7,7 +7,18 @@
    keeps appending, so 1-2-5 typed in one go still builds 125.
    Switch off with data-posx-lotview="off" on <html>: the switch now also stops the digit listener, so typing behaves exactly like the untouched POS. */
 (function(){
-if(window.__posxLot)return;window.__posxLot=1;
+/* 2.14.138: this file takes over instead of standing down. an older copy of it can already be
+   running on the page (a bundled snapshot, an extension, or a cached file that loaded first),
+   and until now this line made the fresh copy exit, so every key fix stayed invisible: the
+   number under the logo came from the loader and went up, while the keys on the page were the
+   old copy's. now the fresh copy always installs. when another copy is already there it takes
+   the keyboard over and leaves the cart and lot work to the copy that is already patched in,
+   so nothing is patched twice and no lot is written twice. */
+var LOTVER='2.14.138';
+var SUPERSEDED=!!window.__posxLot;
+window.__posxLot=1;
+window.__posxLotVer=LOTVER;
+window.__posxLotSuperseded=SUPERSEDED?1:0;
 function boot(){
 var H=document.documentElement;
 try{H.setAttribute('data-posx-lot','1');}catch(e){}
@@ -1502,6 +1513,10 @@ function tick(){
   var pos=findPos();
   if(!pos)return;
   curPos=pos;
+  /* 2.14.138: when an older copy is already running it has the model patched. this copy leaves
+     the cart, the lots and the order alone and only owns the keyboard, so nothing is patched
+     twice and a lot is never written by two copies. */
+  if(SUPERSEDED)return;
   if(ticks++<3||ticks%25===0)autoAdd(pos);
   patchBypass(pos);
   patchGetOrder(pos);
@@ -1610,7 +1625,7 @@ function warnNoStock(pid){
 window.addEventListener('keydown',function(ev){
  try{
   if(ev.key!=='Tab'||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey)return;
-  if(ev.defaultPrevented)return;
+  if(ev.defaultPrevented&&!SUPERSEDED)return;
   var s=si();
   if(!s)return;
   var a=document.activeElement;
@@ -1693,7 +1708,7 @@ window.addEventListener('keydown',function(ev){
   var k=ev.key;
   if(k!=='ArrowDown'&&k!=='ArrowUp')return;
   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
-  if(ev.defaultPrevented)return;
+  if(ev.defaultPrevented&&!SUPERSEDED)return;
   var s=si();
   var a=document.activeElement;
   var cur=(a&&a.closest)?a.closest('article.product, [data-product-id]'):null;
@@ -1763,6 +1778,19 @@ window.addEventListener('keydown',function(ev){
     ev.stopPropagation();
     try{ev.stopImmediatePropagation();}catch(e){}
     swallowUp=Date.now();
+    /* 2.14.138: in takeover mode the older copy has already taken the key, cleared the mark and
+       moved the caret into the search box. put the mark and the caret back on the row he was on,
+       so up at the top still changes nothing at all. */
+    if(SUPERSEDED){
+     try{
+      var rr=results(),back=null,z;
+      for(z=0;z<rr.length;z++){
+       if(String(rr[z].getAttribute('data-product-id'))===String(lastListId)){back=rr[z];break;}
+      }
+      if(!back&&lastListIdx>=0&&lastListIdx<rr.length)back=rr[lastListIdx];
+      if(back){markResult(back);try{back.focus();}catch(e){}}
+     }catch(e){}
+    }
     return;
    }
    i=0;
@@ -2065,7 +2093,7 @@ window.addEventListener('keydown',function(ev){
   var k=ev.key;
   if(!cartKeysOn())return;
   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
-  if(ev.defaultPrevented)return;
+  if(ev.defaultPrevented&&!SUPERSEDED)return;
   if(ev.repeat)return;
   if(popupOpen())return;
   var s=si(),a=document.activeElement;
@@ -2218,7 +2246,6 @@ if(location.pathname.indexOf('/pos')===0||posScreenUp()){
    the browser cache. the cashier reads one number and it is the version of the file that owns his
    keys: this one stamps its own under the logo and keeps it there across the till's re-draws.
    display only, no key is touched. */
-var LOTVER='2.14.136';
 function lotStamp(){
  try{
   var host=document.querySelector('.pos-topheader .pos-logo')||document.querySelector('.pos-logo')||document.querySelector('.pos-topheader');
@@ -2232,7 +2259,9 @@ function lotStamp(){
    if(cs&&cs.position==='static'){try{host.style.position='relative';}catch(e){}}
    host.appendChild(b);
   }
-  if(b.textContent!==('lot56 '+LOTVER))b.textContent='lot56 '+LOTVER;
+  var want='lot56 '+LOTVER+(SUPERSEDED?' +copy':'');
+  if(b.textContent!==want)b.textContent=want;
+  try{b.title=SUPERSEDED?'lot56 '+LOTVER+' - another copy of this file was already running on this page, so the keys on this page come from that copy, not from this one':'lot56 '+LOTVER;}catch(e){}
   return true;
  }catch(e){ return false; }
 }
