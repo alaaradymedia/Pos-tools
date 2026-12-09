@@ -696,12 +696,30 @@ function patchGetOrder(pos){
    var o=null;
    try{o=orig.apply(this,arguments);}catch(e){o=null;}
    if(o)return o;
+   /* 2.14.137: our own reads never make an order. the tick below asks for the current order on
+      every cycle, and during a refresh that question used to create a fresh empty draft each
+      time the list was still empty, which is the row of empty drafts the cashier saw at the top
+      of the list after a reload. */
+   if(this.__posxNoMake)return o;
    try{
-    if(this.orders&&this.orders.length){o=this.orders[0];try{this.set_order(o);}catch(e){}return o;}
+    if(this.orders&&this.orders.length){
+     /* prefer the order that has something in it: the empty ones are not what anyone means */
+     var i,best=null;
+     for(i=0;i<this.orders.length;i++){
+      var c=this.orders[i];
+      try{ if(c&&c.get_orderlines&&c.get_orderlines().length){best=c;break;} }catch(e){}
+     }
+     o=best||this.orders[0];
+     try{if(best)this.set_order(o);}catch(e){}
+     return o;
+    }
     if(this.__posxMakingOrder)return o;
+    /* at most one spare per page, reused: never a new one per call */
+    if(this.__posxSpare)return this.__posxSpare;
     this.__posxMakingOrder=1;
     try{o=this.add_new_order();}catch(e){o=null;}
     this.__posxMakingOrder=0;
+    if(o)this.__posxSpare=o;
    }catch(e){}
    return o;
   };
@@ -1490,7 +1508,9 @@ function tick(){
   /* the restore flag lives while the history screen is open and goes off with it. */
   if(restoring){if(histScreen()){restoringUntil=Date.now()+12000;}else{restoring=false;}}
   if(restoring&&Date.now()>restoringUntil)restoring=false;
-  var order=pos.get_order&&pos.get_order();
+  var order=null;
+  try{pos.__posxNoMake=1;order=pos.get_order&&pos.get_order();}catch(e){order=null;}
+  finally{try{pos.__posxNoMake=0;}catch(e){}}
   try{patchOrder(order);}catch(e){}
   if(!order)return;
   var ls=order.get_orderlines();
