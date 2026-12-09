@@ -1724,8 +1724,8 @@ function selLine(){
      that is what stops the two-line cart he filmed: one box line and one unit line side by side.
    - the new unit is added at the number the till gives a fresh line, 1, and nothing else is
      written on it. no conversion, so no number to be refused and no line to be zeroed.
-   - a row of a lot-split group is still left alone: those rows are re-planned after a switch and
-     that pass can fold them into one row at a wrong number. */
+   - a row of a lot-split group switches too, and the group is untied from the planner first so
+     the re-plan cannot fold the remaining rows into one row at a wrong number. */
 function hasLine(order,line){
  try{
   var ls=order&&order.get_orderlines?order.get_orderlines():[];
@@ -1768,15 +1768,11 @@ function switchVariant(line,dir){
   try{ if(pos.db.get_product_by_id)np=pos.db.get_product_by_id(cyc[ni]); }catch(e){ np=null; }
   if(!np){ try{ np=(pos.db.product_by_id||{})[cyc[ni]]||null; }catch(e){ np=null; } }
   if(!np)return false;
-  /* one row only: a lot-split group is left to the till until its re-plan is safe */
-  var rows=1;
-  try{
-   if(line.__posxGid){
-    rows=0;
-    order.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)rows++;});
-   }
-  }catch(e){ rows=1; }
-  if(rows>1)return 'gated';
+  /* 2.14.113: a row of a lot-split group switches like any other row. the group is left alone
+     after the switch: the new line is taken out of the group and the group's plan record is
+     dropped, so the planner has nothing to re-plan and cannot fold the rows into one. */
+  var gid=0;
+  try{ gid=line.__posxGid||0; }catch(e){ gid=0; }
   /* the old line goes first, and only a removal that really happened is followed by an add */
   if(!takeOff(order,line))return false;
   try{ order.add_product(np,{merge:false}); }catch(e){ return false; }
@@ -1791,6 +1787,25 @@ function switchVariant(line,dir){
   if(q!==1){ try{ if(nl.set_quantity)nl.set_quantity(1,'keep price'); }catch(e){} }
   /* the line the cashier stood on must be gone: one row, one unit */
   if(hasLine(order,line)){ try{ order.remove_orderline(nl); }catch(e){} return false; }
+  /* the switched row leaves its group. the other rows of the group are left exactly as they
+     are, and the group's recorded total is re-based on them, so the planner finds the group
+     already balanced and has nothing to re-plan. */
+  try{ nl.__posxGid=0; nl.__posxQty=null; }catch(e){}
+  if(gid){
+   try{ delete pend[gid]; }catch(e){}
+   try{
+    var rest=[];
+    order.get_orderlines().forEach(function(l){ if(l!==nl&&l.__posxGid===gid)rest.push(l); });
+    if(!rest.length){
+     if(order.__posxA)delete order.__posxA[gid];
+    }else{
+     var A2=order.__posxA||(order.__posxA={});
+     var tot2=0;
+     rest.forEach(function(l){ l.__posxQty=l.get_quantity(); tot2+=l.get_quantity(); });
+     A2[gid]={pid:(A2[gid]&&A2[gid].pid)||rest[0].product.id,lines:rest,total:tot2,requested:0};
+    }
+   }catch(e){}
+  }
   try{ if(order.select_orderline)order.select_orderline(nl); }catch(e){}
   var tries=0;
   (function wait(){
@@ -1942,23 +1957,13 @@ function takeKey(ev){
  try{ev.preventDefault();ev.stopPropagation();}catch(e){}
  try{ev.stopImmediatePropagation();}catch(e){}
 }
-/* the small mark that says this file handled a cart key. it is shown for a moment and removed by
-   itself, so one press answers whether our code ran at all. temporary. */
-function keyMark(txt){
+/* 2.14.115: nothing is drawn on his screen. the only trace of a handled key is an in-memory
+   list on the window, never painted, so a diagnosis can still tell whether this file ran. */
+function keyTrace(txt){
  try{
-  if(!document.body)return;
-  var d=document.getElementById('__posxKeyMark');
-  if(!d){
-   d=document.createElement('div');
-   d.id='__posxKeyMark';
-   d.style.cssText='position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:2147483000;background:#0f6b5f;color:#fff;font:600 11px/1 system-ui,Arial,sans-serif;padding:3px 8px;border-radius:9px;opacity:.92;transition:opacity .6s linear;pointer-events:none';
-   document.body.appendChild(d);
-  }
-  d.textContent=txt;
-  d.style.opacity='.92';
-  try{ clearTimeout(d.__t1); clearTimeout(d.__t2); }catch(e){}
-  d.__t1=setTimeout(function(){ try{ d.style.opacity='0'; }catch(e){} },2000);
-  d.__t2=setTimeout(function(){ try{ if(d.parentNode)d.parentNode.removeChild(d); }catch(e){} },2900);
+  var w=window, a=w.__posxKeys||(w.__posxKeys=[]);
+  a.push(txt+'@'+Date.now());
+  if(a.length>50)a.splice(0,a.length-50);
  }catch(e){}
 }
 window.addEventListener('keydown',function(ev){
@@ -1978,24 +1983,12 @@ window.addEventListener('keydown',function(ev){
   if(NB&&NB.state&&NB.state.buffer)return;
   if(k==='ArrowLeft'){
    if(inList)return;
+   /* 2.14.115: the left arrow only goes back to the item list, on the product he was on.
+      it never changes the unit and never touches the cart, on any line. */
    var tgtL=cartTarget();
-   if(!tgtL)return;
-   var cycL=variantCycle(tgtL.product);
-   if(cycL&&cycL.length>1){
-    var iL=cycL.indexOf(tgtL.product.id);
-    if(iL<0)iL=0;
-    if(iL>0){
-     selectFor(tgtL);
-     var sL=switchVariant(tgtL,-1);
-     if(sL==='gated'){ takeKey(ev); }
-     else if(sL){ takeKey(ev); keyMark('K112 \u2190'); }
-     return;
-    }
-   }
-   /* the box, or a line with nothing below it: the left arrow goes back to the item list */
-   selectFor(tgtL);
+   if(tgtL)selectFor(tgtL);
    takeKey(ev);
-   keyMark('K112 \u2190');
+   keyTrace('left');
    backToList();
    return;
   }
@@ -2006,9 +1999,7 @@ window.addEventListener('keydown',function(ev){
     var cycR=variantCycle(tgtR.product);
     if(cycR&&cycR.length>1){
      selectFor(tgtR);
-     var sR=switchVariant(tgtR,1);
-     if(sR==='gated'){ takeKey(ev); }
-     else if(sR){ takeKey(ev); keyMark('K112 \u2192'); }
+     if(switchVariant(tgtR,1)){ takeKey(ev); keyTrace('right'); }
      return;
     }
     return;
@@ -2027,8 +2018,7 @@ window.addEventListener('keydown',function(ev){
       not proven, and a half-removed group is a wrong quantity */
    if(groupSize(lnB)>1)return;
    takeKey(ev);
-   if(removeLineAt(cartLineEl()))keyMark('K112 \u232b');
-   else keyMark('K112 \u232b!');
+   keyTrace(removeLineAt(cartLineEl())?'backspace':'backspace-miss');
    return;
   }
  }catch(e){}
