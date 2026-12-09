@@ -14,7 +14,7 @@
    old copy's. now the fresh copy always installs. when another copy is already there it takes
    the keyboard over and leaves the cart and lot work to the copy that is already patched in,
    so nothing is patched twice and no lot is written twice. */
-var LOTVER='2.14.142';
+var LOTVER='2.14.143';
 var SUPERSEDED=!!window.__posxLot;
 window.__posxLot=1;
 window.__posxLotVer=LOTVER;
@@ -2303,6 +2303,106 @@ window.__posxQtyGap={on:gapOn};
 window.__posxFindPos=findPos;
 /* the batch painter, so it can be exercised without a till. it writes the row the POS itself draws. */
 window.__posxRedraw=function(line){var ok=redrawLine(line);if(!ok)ok=redrawOrder(line&&line.order);return ok;};
+/* 2.14.143: the till does not keep the cart across a page reload - the order is in memory only,
+   so a refresh leaves an empty cart. the cashier's cart is written to this browser as it changes
+   and put back on the way in, through the till's own add_product and the line's own set_quantity,
+   so nothing is invented: the same products, the same numbers, the same lots. */
+var CARTKEY='posx-cart', cartRestored=false, cartRestoreTried=false, cartEmptyTicks=0, cartSeenLines=0;
+function cartCfgId(){
+ try{ var pos=curPos||findPos(); var c=pos&&pos.config; return String((c&&c.id)||'0'); }catch(e){ return '0'; }
+}
+function cartStoreKey(){ return CARTKEY+'-'+cartCfgId(); }
+function cartRead(){
+ try{ var v=localStorage.getItem(cartStoreKey()); return v?JSON.parse(v):null; }catch(e){ return null; }
+}
+function cartWrite(){
+ try{
+  var pos=curPos||findPos(); if(!pos||!pos.get_order)return;
+  var o=pos.get_order(); if(!o||!o.get_orderlines)return;
+  var ls=o.get_orderlines();
+  if(!ls.length){ return; }
+  var out=[];
+  for(var i=0;i<ls.length;i++){
+   var l=ls[i];
+   var pid=l.product&&l.product.id; if(!pid)continue;
+   var q=0; try{ q=l.get_quantity(); }catch(e){ q=0; }
+   if(!(q>0))continue;
+   out.push({pid:pid,q:q});
+  }
+  if(!out.length)return;
+  localStorage.setItem(cartStoreKey(),JSON.stringify({ts:Date.now(),lines:out}));
+ }catch(e){}
+}
+function cartClear(){ try{ localStorage.removeItem(cartStoreKey()); }catch(e){} }
+function cartRestore(){
+ if(cartRestored)return;
+ var pos=curPos||findPos();
+ if(!pos||!pos.get_order||!pos.db)return;
+ var o=null; try{ o=pos.get_order(); }catch(e){ return; }
+ if(!o)return;
+ /* the POS screen is drawn before the cashier is chosen, and the order at that point is thrown
+    away the moment he logs in. nothing is put back until the product screen itself is on the
+    page, which only happens after the login. */
+ if(!si())return;
+ cartRestoreTried=true;
+ var have=0; try{ have=o.get_orderlines().length; }catch(e){ have=0; }
+ /* the cashier already has lines of his own: nothing is put back on top of them */
+ if(have>0){ cartRestored=true; return; }
+ var snap=cartRead();
+ if(!snap||!snap.lines||!snap.lines.length)return;
+ if(Date.now()-(snap.ts||0)>12*3600*1000)return;
+ var want=snap.lines.slice(0,40),i=0;
+ restoring=true; restoringUntil=Date.now()+20000;
+ (function step(){
+  if(i>=want.length){
+   restoring=false; restoringUntil=0;
+   var got=0; try{ got=o.get_orderlines().length; }catch(e){ got=0; }
+   cartRestored=got>0;
+   return;
+  }
+  var it=want[i++];
+  try{
+   var p=pos.db.product_by_id[it.pid];
+   if(p){
+    var before=0; try{ before=o.get_orderlines().length; }catch(e){}
+    o.add_product(p,{merge:false});
+    var ls=o.get_orderlines();
+    if(ls.length>before){
+     var l=ls[ls.length-1];
+     if(l&&it.q>0&&Math.abs((l.get_quantity?l.get_quantity():0)-it.q)>0.0001){
+      try{ l.set_quantity(it.q,'keep price'); }catch(e){}
+     }
+    }
+   }
+  }catch(e){}
+  setTimeout(step,650);
+ })();
+}
+function cartTick(){
+ try{
+  var pos=curPos||findPos(); if(!pos||!pos.get_order)return;
+  var o=pos.get_order(); if(!o||!o.get_orderlines)return;
+  var n=o.get_orderlines().length;
+  if(n>0){ cartSeenLines=n; cartEmptyTicks=0; cartWrite(); }
+  else{
+   cartEmptyTicks++;
+   /* the cart is emptied on purpose: after a few quiet rounds the saved cart goes too, so the
+      next reload does not bring back lines he threw away. before the first restore the saved
+      cart is never touched, because an empty order is exactly what a reload starts from. */
+   if(cartRestoreTried&&cartSeenLines>0&&cartEmptyTicks>6){ cartClear(); cartSeenLines=0; }
+  }
+ }catch(e){}
+}
+setInterval(cartTick,1500);
+/* the POS screen is up before the cashier is chosen, and the order only exists after that, so the
+   cart is put back on a slow retry rather than at one fixed moment: every four seconds, for three
+   minutes, and it stops the first time it lands or the moment the cashier has lines of his own. */
+var cartTries=0;
+var cartTimer=setInterval(function(){
+ cartTries++;
+ if(cartRestored||cartTries>45){ clearInterval(cartTimer); return; }
+ cartRestore();
+},4000);
 setInterval(tick,400);
 
 setInterval(function(){try{if(Date.now()<fastUntil)tick();}catch(e){}},120);
