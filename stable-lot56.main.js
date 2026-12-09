@@ -1616,6 +1616,53 @@ window.addEventListener('keydown',function(ev){
  }catch(e){}
 },true);
 
+/* 2.14.119: the results panel is rebuilt after a barcode, and the cashier can press Down while it
+   is being rebuilt: the list has no rows at that instant, so the key used to be lost. one pending
+   Down is remembered, and the next time the list has rows the first row is marked, once. the
+   watcher exists only while that pending key is armed, it disconnects itself after the one
+   attempt, and it gives up on its own if the rows never come. no timer loop, no repeating retry. */
+var downPending=0,listWatch=null;
+function listRoot(){
+ try{
+  var r=results();
+  if(r.length&&r[0].parentNode)return r[0].parentNode;
+  var s=si();
+  var c=s&&s.closest?s.closest('.products-widget-control'):null;
+  if(c){var pl=c.querySelector('.product-list');if(pl)return pl;}
+  return document.querySelector('.product-list')||document.body;
+ }catch(e){ return null; }
+}
+function disarmListWatch(){
+ try{ if(listWatch)listWatch.disconnect(); }catch(e){}
+ listWatch=null;
+}
+function armListWatch(){
+ try{
+  if(listWatch)return true;
+  if(typeof MutationObserver!=='function')return false;
+  var root=listRoot();
+  if(!root)return false;
+  listWatch=new MutationObserver(function(){
+   try{
+    if(!downPending)return;
+    if(Date.now()-downPending>1500){ downPending=0; disarmListWatch(); return; }
+    var r=results();
+    if(!r.length)return;
+    downPending=0;
+    disarmListWatch();
+    /* the cashier has moved on to another field in the meantime: the pending key is dropped and
+       nothing is marked, so the focus is never pulled away from where he put it. */
+    var a=document.activeElement,s=si();
+    var top=!a||a===document.body||a===document.documentElement||(s&&a===s);
+    if(!top)return;
+    markResult(r[0]);
+    swallowUp=Date.now();
+   }catch(e){}
+  });
+  listWatch.observe(root,{childList:true,subtree:true});
+  return true;
+ }catch(e){ return false; }
+}
 /* 2.14.102: the arrows walk the search results the same way Tab does. ArrowDown moves to the
    next result, ArrowUp to the previous one, the same mark follows the row, the same helper keeps
    it on the screen, and Enter adds the marked row through the POS's own add exactly as it does
@@ -1644,7 +1691,19 @@ window.addEventListener('keydown',function(ev){
   var NB=numBuf();
   if(NB&&NB.state&&NB.state.buffer)return;
   var r=results();
-  if(!r.length)return;
+  if(!r.length){
+   /* 2.14.119: the panel is being rebuilt. a Down from the top is remembered for the render that
+      follows, and the key is still taken so nothing else acts on it. anything else waits. */
+   if(k==='ArrowDown'&&!cur){
+    ev.preventDefault();
+    ev.stopPropagation();
+    try{ev.stopImmediatePropagation();}catch(e){}
+    swallowUp=Date.now();
+    downPending=Date.now();
+    if(!armListWatch())downPending=0;
+   }
+   return;
+  }
   var i=-1,down=(k==='ArrowDown');
   if(cur){
    i=r.indexOf(cur);
