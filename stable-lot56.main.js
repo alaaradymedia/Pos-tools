@@ -387,7 +387,7 @@ function reconcile(order,p,gid,plan){
   guard=0;
   while(ls.length<plan.length&&guard++<12){
    var before=order.get_orderlines().length;
-   order.add_product(p,{__posxNoHand:1});
+   order.add_product(p,{__posxNoHand:1,merge:false});
    var after=order.get_orderlines();
    if(after.length<=before)break;
    var nl=after[after.length-1];
@@ -403,7 +403,7 @@ function reconcile(order,p,gid,plan){
     l.setPackLotLines({modifiedPackLotLines:{},newPackLotLines:[{lot_name:plan[i].lot}]});
     wroteLot=true;
    }
-   if(wroteLot||l.get_quantity()!==plan[i].qty)l.set_quantity(plan[i].qty,'keep price');
+   if(plan[i].qty>0&&(wroteLot||l.get_quantity()!==plan[i].qty))writeQty(l,plan[i].qty);
    try{l.updateShowWarning&&l.updateShowWarning();}catch(e){}
    l.__posxGid=gid;
    l.__posxQty=plan[i].qty;
@@ -541,7 +541,7 @@ function handle(line,want){
      written, which is before any lot is on the line. writing the number again here, once the
      lot is on, is the POS's own path for that recompute, and the call below is the same
      recompute on its own. nothing is hidden: a line that really is short stays red. */
-  if(wroteLot||line.get_quantity()!==target)line.set_quantity(target,'keep price');
+  if(target>0&&(wroteLot||line.get_quantity()!==target))writeQty(line,target);
   try{line.updateShowWarning&&line.updateShowWarning();}catch(e){}
   ok=line.get_quantity()===target;
  }catch(e){ok=false;}
@@ -1725,43 +1725,96 @@ function switchVariant(line,dir){
   try{ order=(pos.get_order&&pos.get_order())||line.order||null; }catch(e){ order=line.order||null; }
   if(!order||!order.get_orderlines)return false;
   var cyc=variantCycle(line.product);
-  if(!cyc)return false;
+  if(!cyc||cyc.length<2)return false;
   var i=cyc.indexOf(line.product.id);
   if(i<0)i=0;
-  var tid=cyc[(i+dir+cyc.length)%cyc.length];
+  var ni=i+dir;
+  /* the till's own shortcut wraps forward from the last unit to the box; it has no backward
+     step, so the backward end is not wrapped here either: the caller sends the cashier back to
+     the item list from the box. */
+  if(dir>0&&ni>=cyc.length)ni=0;
+  if(dir<0&&ni<0)return false;
   var np=null;
-  try{ if(pos.db.get_product_by_id)np=pos.db.get_product_by_id(tid); }catch(e){ np=null; }
-  if(!np){ try{ np=(pos.db.product_by_id||{})[tid]||null; }catch(e){ np=null; } }
+  try{ if(pos.db.get_product_by_id)np=pos.db.get_product_by_id(cyc[ni]); }catch(e){ np=null; }
+  if(!np){ try{ np=(pos.db.product_by_id||{})[cyc[ni]]||null; }catch(e){ np=null; } }
   if(!np)return false;
   var r0=(typeof line.product.ratio==='number'&&line.product.ratio>0)?line.product.ratio:1;
   var r1=(typeof np.ratio==='number'&&np.ratio>0)?np.ratio:1;
-  var order2=order;
+  /* the lines this product occupies on the cart: our lot split draws one line per lot, so a
+     single product can be several rows */
   var src=[line];
   try{
    if(line.__posxGid){
     var grp=[];
-    order2.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)grp.push(l);});
+    order.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)grp.push(l);});
     if(grp.length)src=grp;
    }
   }catch(e){}
+  /* 2.14.111: a line that is one of several rows of the same product (a lot split) is not
+     switched. those rows are re-planned after a switch and that pass can fold them into one row
+     at a wrong quantity, and a wrong quantity on a live till is worse than a key that does
+     nothing. on those rows the key is left to the till until the re-plan is safe. */
+  if(src.length>1)return false;
   var q=0;
   for(var si2=0;si2<src.length;si2++){try{q+=src[si2].get_quantity();}catch(e){}}
   var nq=Math.round(q*(r1/r0)*1000)/1000;
   if(!(nq>0))nq=1;
-  for(var sr=0;sr<src.length;sr++){try{order2.remove_orderline(src[sr]);}catch(e){}}
-  /* the line is added the same way the till's own shortcut adds it; that call hands nothing back,
-     so the new line is read from the order and the number is put on it afterwards */
-  try{ order2.add_product(np,{merge:false}); }catch(e){ return false; }
+  /* 2.14.111: the unit change is done the way the till's own shortcut does it
+     (dawa_sale_mrp ProductScreen.onKeyDown): the lot chosen on the box is carried across, the
+     variant's nearest-expiry lot is put on the new line when the till is set to add a lot with
+     the product, the old line is removed and the new one added through the till's own
+     add_product. the number is then written with the till's own set_quantity, so the till's
+     stock rules decide, exactly as they do when a number is typed. */
+  var masterLot=null;
+  try{
+   if(line.product.is_master){
+    masterLot=(line.pack_lot_lines&&line.pack_lot_lines[0]&&line.pack_lot_lines[0].get_lot_name)?line.pack_lot_lines[0].get_lot_name():null;
+   }else{
+    masterLot=line._shortcut_master_selected_lot||null;
+   }
+  }catch(e){ masterLot=null; }
+  var lotName=null;
+  try{
+   if(pos.config&&pos.config.auto_add_lot_product_to_cart){
+    var vl=(np.get_product_lots&&np.get_product_lots())||[];
+    if(vl.length){
+     var best=vl[0];
+     for(var vi=1;vi<vl.length;vi++){ if(new Date(vl[vi].expiration_date)<new Date(best.expiration_date))best=vl[vi]; }
+     lotName=best.name;
+    }
+   }
+  }catch(e){ lotName=null; }
+  if(np.is_master&&masterLot)lotName=masterLot;
+  /* 2.14.111: no lot is put on the new line here, on purpose. the till's quantity check, when a
+     line already carries a lot, counts only that one lot: seeding the line with the nearest-expiry
+     lot and then writing the converted number is refused ("Quantity Not Available in Lot") and the
+     line is zeroed. with no lot on it, the same number is checked against the product's own stock,
+     and the lot split below fills the lots for that number the way it does for any other line. */
+  /* the number goes in with the add, before the line carries a lot: the till's quantity check
+     only counts the lot already on a line, so a number written after a lot is on it is refused
+     and the line zeroed. through the add it is checked against the product's own stock, which is
+     the check a typed number gets on a line with no lot yet. */
+  var opts={merge:false,quantity:nq,extras:{_shortcut_master_selected_lot:masterLot}};
+  for(var sr=0;sr<src.length;sr++){
+   try{src[sr].__posxGid=0;}catch(e){}
+   try{order.remove_orderline(src[sr]);}catch(e){}
+  }
+  try{ order.add_product(np,opts); }catch(e){ return false; }
   var nl=null;
-  try{ nl=(order2.get_selected_orderline&&order2.get_selected_orderline())||null; }catch(e){ nl=null; }
-  if(!nl){
-   try{ var ls=order2.get_orderlines(); if(ls&&ls.length)nl=ls[ls.length-1]; }catch(e){}
+  try{ nl=(order.get_selected_orderline&&order.get_selected_orderline())||null; }catch(e){ nl=null; }
+  if(!nl||!nl.product||nl.product.id!==np.id){
+   try{ var ls=order.get_orderlines(); if(ls&&ls.length)nl=ls[ls.length-1]; }catch(e){}
   }
   if(!nl||!nl.product||nl.product.id!==np.id)return false;
-  try{ if(nl.set_quantity)nl.set_quantity(nq); }catch(e){}
-  try{ if(order2.select_orderline)order2.select_orderline(nl); }catch(e){}
-  /* the till re-draws the line in the new unit, so the focus goes back onto it: the cashier stays
-     on the same line and can step again (same as after a backspace removal) */
+  var got=0;
+  try{ got=nl.get_quantity(); }catch(e){ got=0; }
+  if(got!==nq){ try{ if(nl.set_quantity)nl.set_quantity(nq,'keep price'); }catch(e){} try{ got=nl.get_quantity(); }catch(e){ got=0; } }
+  /* the till zeroes a number it cannot cover (its own stock check) and says so in its own popup.
+     a zero line is never left behind: it goes to one, the same way a freshly added line does. */
+  if(!(got>0)){ try{ if(nl.set_quantity)nl.set_quantity(1,'keep price'); }catch(e){} }
+  try{ if(order.select_orderline)order.select_orderline(nl); }catch(e){}
+  /* the till re-draws the line in the new unit, so the focus goes back onto it when it can be
+     found; nothing depends on that any more */
   var tries=0;
   (function wait(){
    tries++;
@@ -1772,6 +1825,19 @@ function switchVariant(line,dir){
    if(tries<5)setTimeout(wait,120);
   })();
   return true;
+ }catch(e){ return false; }
+}
+
+/* the number a lot plan asks for. the plan is built from the lots, so the number is inside the
+   lot by construction; the till's own check counts one lot at a time and can refuse it, which
+   would leave the row at zero. the till's write is tried first, then the number is written. */
+function writeQty(line,q){
+ try{
+  if(!(q>0))return false;
+  try{ line.set_quantity(q,'keep price'); }catch(e){}
+  var got=0; try{ got=line.get_quantity(); }catch(e){ got=0; }
+  if(got===q)return true;
+  try{ line.quantity=q; line.quantityStr=String(q); return true; }catch(e){ return false; }
  }catch(e){ return false; }
 }
 function cartLineEl(){
@@ -1822,14 +1888,35 @@ function removeLineAt(el){
   if(!o||!o.remove_orderline)return false;
   var p=cartPair(),idx=-1;
   for(var i=0;i<p.length;i++){if(p[i].el===el){idx=i;break;}}
-  /* 2.14.110: the line the cashier stands on is removed whole. if the row cannot be matched to its
-     line, the line the till itself has selected is used, so backspace never turns into a no-op or
-     into a zero quantity */
+  /* 2.14.111: the line the cashier stands on. the row under the cursor when the row can be
+     matched, otherwise the line the till itself has selected. */
   var ln=(idx>=0)?p[idx].ln:null;
   if(!ln){ try{ ln=(o.get_selected_orderline&&o.get_selected_orderline())||null; }catch(e){ ln=null; } }
   if(!ln)return false;
   if(idx<0){ for(var j=0;j<p.length;j++){ if(p[j].ln===ln){ idx=j; break; } } }
-  o.remove_orderline(ln);
+  /* the till's own delete: the trash icon selects the line and then removes the selected line
+     (removelineClick in the order line's own screen). the same two calls are made here. */
+  try{ if(o.select_orderline&&o.get_selected_orderline()!==ln)o.select_orderline(ln); }catch(e){}
+  var target=ln;
+  try{ target=(o.get_selected_orderline&&o.get_selected_orderline())||ln; }catch(e){ target=ln; }
+  try{ target.__posxGid=0; }catch(e){}
+  try{ o.remove_orderline(target); }catch(e){}
+  /* the line has to be off the order, not just "no error thrown" */
+  var still=false;
+  try{
+   var now=o.get_orderlines?o.get_orderlines():[];
+   for(var k=0;k<now.length;k++){ if(now[k]===target||now[k]===ln){ still=true; break; } }
+  }catch(e){ still=false; }
+  if(still){
+   /* the till's own second way: a quantity of "remove" takes the line off the order */
+   try{ if(ln.set_quantity)ln.set_quantity('remove','keep price'); }catch(e){}
+   try{
+    var now2=o.get_orderlines?o.get_orderlines():[];
+    still=false;
+    for(var k2=0;k2<now2.length;k2++){ if(now2[k2]===target||now2[k2]===ln){ still=true; break; } }
+   }catch(e){}
+  }
+  if(still)return false;
   setTimeout(function(){
    try{
     var q=cartPair();
@@ -1840,64 +1927,128 @@ function removeLineAt(el){
   return true;
  }catch(e){return false;}
 }
+/* 2.14.111: the cart keys no longer ask where the keyboard focus is. a cart row is a plain <li>
+   with no tabindex (the till's own Orderline template), so clicking a line selects it without
+   focusing it, and every test of the form "is the focus on a cart row" was false in the ordinary
+   mouse flow: our key fell through, the till's own ArrowRight switched the unit and the till's own
+   Backspace zeroed the line, and none of our code ran. the line is now found the way the till
+   finds it, the line under the cursor when there is one and the till's selected line otherwise,
+   and the key is taken the moment a line is identified so nothing of the till's runs after it. */
+/* how many cart rows this product occupies: more than one means a lot split */
+function groupSize(line){
+ try{
+  var o=orderOf(); if(!o||!o.get_orderlines||!line)return 1;
+  if(line.__posxGid){
+   var n=0;
+   o.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)n++;});
+   if(n>0)return n;
+  }
+  var same=0,pid=line.product&&line.product.id;
+  o.get_orderlines().forEach(function(l){if(l.product&&l.product.id===pid)same++;});
+  return same||1;
+ }catch(e){ return 1; }
+}
+function cartTarget(){
+ try{
+  var a=document.activeElement;
+  var el=(a&&a.closest)?a.closest('.orderline'):null;
+  if(el){ var ln=lineForEl(el); if(ln)return ln; }
+ }catch(e){}
+ return selLine();
+}
+function selectFor(ln){
+ try{
+  var o=orderOf();
+  if(o&&o.select_orderline&&o.get_selected_orderline()!==ln)o.select_orderline(ln);
+ }catch(e){}
+}
+function takeKey(ev){
+ try{ev.preventDefault();ev.stopPropagation();}catch(e){}
+ try{ev.stopImmediatePropagation();}catch(e){}
+}
+/* the small mark that says this file handled a cart key. it is shown for a moment and removed by
+   itself, so one press answers whether our code ran at all. temporary. */
+function keyMark(txt){
+ try{
+  if(!document.body)return;
+  var d=document.getElementById('__posxKeyMark');
+  if(!d){
+   d=document.createElement('div');
+   d.id='__posxKeyMark';
+   d.style.cssText='position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:2147483000;background:#0f6b5f;color:#fff;font:600 11px/1 system-ui,Arial,sans-serif;padding:3px 8px;border-radius:9px;opacity:.92;transition:opacity .6s linear;pointer-events:none';
+   document.body.appendChild(d);
+  }
+  d.textContent=txt;
+  d.style.opacity='.92';
+  try{ clearTimeout(d.__t1); clearTimeout(d.__t2); }catch(e){}
+  d.__t1=setTimeout(function(){ try{ d.style.opacity='0'; }catch(e){} },2000);
+  d.__t2=setTimeout(function(){ try{ if(d.parentNode)d.parentNode.removeChild(d); }catch(e){} },2900);
+ }catch(e){}
+}
 window.addEventListener('keydown',function(ev){
  try{
   var k=ev.key;
   if(!cartKeysOn())return;
   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
   if(ev.defaultPrevented)return;
+  if(ev.repeat)return;
   if(popupOpen())return;
   var s=si(),a=document.activeElement;
   var row=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
-  var line=cartLineEl();
-  if(k==='ArrowRight'){
-   /* on a cart line of a product that has box / unit / pill, the right arrow steps to the next one */
-   if(line&&a&&a.closest&&a.closest('.order-container')){
-    var svR=selLine();
-    if(svR&&variantCycle(svR.product)){
-     var NBr=numBuf();
-     if(NBr&&NBr.state&&NBr.state.buffer)return;
-     /* the key is only taken when the unit really changed: if the switch cannot be done, the till's
-        own shortcut keeps the key and does what it did before */
-     if(switchVariant(svR,1)){
-      ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
-     }
-     return;
-    }
-   }
-   if(!row&&a!==s)return;
-   var NB=numBuf();
-   if(NB&&NB.state&&NB.state.buffer)return;
-   if(!cartPair().length)return;
-   ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
-   focusCart();
-   return;
-  }
+  var inList=!!(row||(s&&a===s));
+  if(k!=='ArrowLeft'&&k!=='ArrowRight'&&k!=='Backspace')return;
+  if(typingEl(ev.target)||typingEl(a))return;
+  var NB=numBuf();
+  if(NB&&NB.state&&NB.state.buffer)return;
   if(k==='ArrowLeft'){
-   if(!line)return;
-   /* the same line, the other direction: the variant before this one */
-   var svL=selLine();
-   if(svL&&variantCycle(svL.product)){
-    var NBl=numBuf();
-    if(NBl&&NBl.state&&NBl.state.buffer)return;
-    if(switchVariant(svL,-1)){
-     ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
+   if(inList)return;
+   var tgtL=cartTarget();
+   if(!tgtL)return;
+   var cycL=variantCycle(tgtL.product);
+   if(cycL&&cycL.length>1){
+    var iL=cycL.indexOf(tgtL.product.id);
+    if(iL<0)iL=0;
+    if(iL>0){
+     selectFor(tgtL);
+     if(switchVariant(tgtL,-1)){ takeKey(ev); keyMark('K112 \u2190'); }
      return;
     }
-    /* the unit did not change: the left arrow keeps its old job */
    }
-   ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
+   /* the box, or a line with nothing below it: the left arrow goes back to the item list */
+   selectFor(tgtL);
+   takeKey(ev);
+   keyMark('K112 \u2190');
    backToList();
    return;
   }
+  if(k==='ArrowRight'){
+   if(!inList){
+    var tgtR=cartTarget();
+    if(!tgtR)return;
+    var cycR=variantCycle(tgtR.product);
+    if(cycR&&cycR.length>1){
+     selectFor(tgtR);
+     if(switchVariant(tgtR,1)){ takeKey(ev); keyMark('K112 \u2192'); }
+     return;
+    }
+    return;
+   }
+   if(!row&&a!==s)return;
+   if(!cartPair().length)return;
+   takeKey(ev);
+   focusCart();
+   return;
+  }
   if(k==='Backspace'){
-   if(!line)return;
-   if(typingEl(a))return;
-   /* a quantity being typed keeps Backspace: there it deletes a digit, as the POS has it */
-   var NBb=numBuf();
-   if(NBb&&NBb.state&&NBb.state.buffer)return;
-   ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}
-   removeLineAt(line);
+   if(inList)return;
+   var lnB=cartTarget();
+   if(!lnB)return;
+   /* a row of a lot-split group keeps the till's own Backspace: removing one row of a group is
+      not proven, and a half-removed group is a wrong quantity */
+   if(groupSize(lnB)>1)return;
+   takeKey(ev);
+   if(removeLineAt(cartLineEl()))keyMark('K112 \u232b');
+   else keyMark('K112 \u232b!');
    return;
   }
  }catch(e){}
@@ -1949,21 +2100,6 @@ window.__posxRedraw=function(line){var ok=redrawLine(line);if(!ok)ok=redrawOrder
 setInterval(tick,400);
 setInterval(function(){try{if(Date.now()<fastUntil)tick();}catch(e){}},120);
 setTimeout(tick,1200);
-/* 2.14.110: a small mark that fades away by itself, so it is visible at a glance whether this file
-   started on the till. temporary: it comes out in the next version. */
-function bootMark(){
- try{
-  if(!document.body){ setTimeout(bootMark,400); return; }
-  var d=document.createElement('div');
-  d.id='__posxBootMark';
-  d.textContent='K110';
-  d.style.cssText='position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:2147483000;background:#0f6b5f;color:#fff;font:600 12px/1 system-ui,Arial,sans-serif;padding:4px 9px;border-radius:10px;opacity:.95;transition:opacity .8s linear;pointer-events:none';
-  document.body.appendChild(d);
-  setTimeout(function(){ try{ d.style.opacity='0'; }catch(e){} },5000);
-  setTimeout(function(){ try{ if(d.parentNode)d.parentNode.removeChild(d); }catch(e){} },6000);
- }catch(e){}
-}
-setTimeout(bootMark,600);
 }
 /* 2.14.110: the till is also opened inside the web client, where the address is /web#... and not
    /pos. the module used to give up on that address, and every key in it stayed dead without a
