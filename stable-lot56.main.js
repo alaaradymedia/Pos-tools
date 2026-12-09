@@ -1717,6 +1717,36 @@ function variantCycle(p){
 function selLine(){
  try{var pos=curPos||findPos();return (pos&&pos.get_order)?pos.get_order().get_selected_orderline():null;}catch(e){return null;}
 }
+/* 2.14.112: the unit change replaces the line in place and the number is 1.
+   - the old line is taken off the cart first, through the till's own delete path (select the
+     line, then remove the selected line), and the removal is checked: the line has to be off the
+     order before anything is added. if it is not off, nothing is added and the key does nothing.
+     that is what stops the two-line cart he filmed: one box line and one unit line side by side.
+   - the new unit is added at the number the till gives a fresh line, 1, and nothing else is
+     written on it. no conversion, so no number to be refused and no line to be zeroed.
+   - a row of a lot-split group is still left alone: those rows are re-planned after a switch and
+     that pass can fold them into one row at a wrong number. */
+function hasLine(order,line){
+ try{
+  var ls=order&&order.get_orderlines?order.get_orderlines():[];
+  for(var i=0;i<ls.length;i++){ if(ls[i]===line)return true; }
+ }catch(e){}
+ return false;
+}
+function takeOff(order,line){
+ try{
+  if(!order||!line||!order.remove_orderline)return false;
+  try{ if(order.select_orderline&&order.get_selected_orderline()!==line)order.select_orderline(line); }catch(e){}
+  var t=line;
+  try{ t=(order.get_selected_orderline&&order.get_selected_orderline())||line; }catch(e){ t=line; }
+  try{ t.__posxGid=0; }catch(e){}
+  try{ order.remove_orderline(t); }catch(e){}
+  if(!hasLine(order,t)&&!hasLine(order,line))return true;
+  /* the till's own second way: a quantity of "remove" takes the line off the order */
+  try{ if(line.set_quantity)line.set_quantity('remove','keep price'); }catch(e){}
+  return !hasLine(order,t)&&!hasLine(order,line);
+ }catch(e){ return false; }
+}
 function switchVariant(line,dir){
  try{
   var pos=curPos||findPos();
@@ -1738,83 +1768,30 @@ function switchVariant(line,dir){
   try{ if(pos.db.get_product_by_id)np=pos.db.get_product_by_id(cyc[ni]); }catch(e){ np=null; }
   if(!np){ try{ np=(pos.db.product_by_id||{})[cyc[ni]]||null; }catch(e){ np=null; } }
   if(!np)return false;
-  var r0=(typeof line.product.ratio==='number'&&line.product.ratio>0)?line.product.ratio:1;
-  var r1=(typeof np.ratio==='number'&&np.ratio>0)?np.ratio:1;
-  /* the lines this product occupies on the cart: our lot split draws one line per lot, so a
-     single product can be several rows */
-  var src=[line];
+  /* one row only: a lot-split group is left to the till until its re-plan is safe */
+  var rows=1;
   try{
    if(line.__posxGid){
-    var grp=[];
-    order.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)grp.push(l);});
-    if(grp.length)src=grp;
+    rows=0;
+    order.get_orderlines().forEach(function(l){if(l.__posxGid===line.__posxGid)rows++;});
    }
-  }catch(e){}
-  /* 2.14.111: a line that is one of several rows of the same product (a lot split) is not
-     switched. those rows are re-planned after a switch and that pass can fold them into one row
-     at a wrong quantity, and a wrong quantity on a live till is worse than a key that does
-     nothing. on those rows the key is left to the till until the re-plan is safe. */
-  if(src.length>1)return false;
-  var q=0;
-  for(var si2=0;si2<src.length;si2++){try{q+=src[si2].get_quantity();}catch(e){}}
-  var nq=Math.round(q*(r1/r0)*1000)/1000;
-  if(!(nq>0))nq=1;
-  /* 2.14.111: the unit change is done the way the till's own shortcut does it
-     (dawa_sale_mrp ProductScreen.onKeyDown): the lot chosen on the box is carried across, the
-     variant's nearest-expiry lot is put on the new line when the till is set to add a lot with
-     the product, the old line is removed and the new one added through the till's own
-     add_product. the number is then written with the till's own set_quantity, so the till's
-     stock rules decide, exactly as they do when a number is typed. */
-  var masterLot=null;
-  try{
-   if(line.product.is_master){
-    masterLot=(line.pack_lot_lines&&line.pack_lot_lines[0]&&line.pack_lot_lines[0].get_lot_name)?line.pack_lot_lines[0].get_lot_name():null;
-   }else{
-    masterLot=line._shortcut_master_selected_lot||null;
-   }
-  }catch(e){ masterLot=null; }
-  var lotName=null;
-  try{
-   if(pos.config&&pos.config.auto_add_lot_product_to_cart){
-    var vl=(np.get_product_lots&&np.get_product_lots())||[];
-    if(vl.length){
-     var best=vl[0];
-     for(var vi=1;vi<vl.length;vi++){ if(new Date(vl[vi].expiration_date)<new Date(best.expiration_date))best=vl[vi]; }
-     lotName=best.name;
-    }
-   }
-  }catch(e){ lotName=null; }
-  if(np.is_master&&masterLot)lotName=masterLot;
-  /* 2.14.111: no lot is put on the new line here, on purpose. the till's quantity check, when a
-     line already carries a lot, counts only that one lot: seeding the line with the nearest-expiry
-     lot and then writing the converted number is refused ("Quantity Not Available in Lot") and the
-     line is zeroed. with no lot on it, the same number is checked against the product's own stock,
-     and the lot split below fills the lots for that number the way it does for any other line. */
-  /* the number goes in with the add, before the line carries a lot: the till's quantity check
-     only counts the lot already on a line, so a number written after a lot is on it is refused
-     and the line zeroed. through the add it is checked against the product's own stock, which is
-     the check a typed number gets on a line with no lot yet. */
-  var opts={merge:false,quantity:nq,extras:{_shortcut_master_selected_lot:masterLot}};
-  for(var sr=0;sr<src.length;sr++){
-   try{src[sr].__posxGid=0;}catch(e){}
-   try{order.remove_orderline(src[sr]);}catch(e){}
-  }
-  try{ order.add_product(np,opts); }catch(e){ return false; }
+  }catch(e){ rows=1; }
+  if(rows>1)return false;
+  /* the old line goes first, and only a removal that really happened is followed by an add */
+  if(!takeOff(order,line))return false;
+  try{ order.add_product(np,{merge:false}); }catch(e){ return false; }
   var nl=null;
   try{ nl=(order.get_selected_orderline&&order.get_selected_orderline())||null; }catch(e){ nl=null; }
   if(!nl||!nl.product||nl.product.id!==np.id){
    try{ var ls=order.get_orderlines(); if(ls&&ls.length)nl=ls[ls.length-1]; }catch(e){}
   }
   if(!nl||!nl.product||nl.product.id!==np.id)return false;
-  var got=0;
-  try{ got=nl.get_quantity(); }catch(e){ got=0; }
-  if(got!==nq){ try{ if(nl.set_quantity)nl.set_quantity(nq,'keep price'); }catch(e){} try{ got=nl.get_quantity(); }catch(e){ got=0; } }
-  /* the till zeroes a number it cannot cover (its own stock check) and says so in its own popup.
-     a zero line is never left behind: it goes to one, the same way a freshly added line does. */
-  if(!(got>0)){ try{ if(nl.set_quantity)nl.set_quantity(1,'keep price'); }catch(e){} }
+  /* the number is 1, as a fresh line has it; anything else is put back to 1 */
+  var q=0; try{ q=nl.get_quantity(); }catch(e){ q=0; }
+  if(q!==1){ try{ if(nl.set_quantity)nl.set_quantity(1,'keep price'); }catch(e){} }
+  /* the line the cashier stood on must be gone: one row, one unit */
+  if(hasLine(order,line)){ try{ order.remove_orderline(nl); }catch(e){} return false; }
   try{ if(order.select_orderline)order.select_orderline(nl); }catch(e){}
-  /* the till re-draws the line in the new unit, so the focus goes back onto it when it can be
-     found; nothing depends on that any more */
   var tries=0;
   (function wait(){
    tries++;
@@ -1827,7 +1804,6 @@ function switchVariant(line,dir){
   return true;
  }catch(e){ return false; }
 }
-
 /* the number a lot plan asks for. the plan is built from the lots, so the number is inside the
    lot by construction; the till's own check counts one lot at a time and can refuse it, which
    would leave the row at zero. the till's write is tried first, then the number is written. */
