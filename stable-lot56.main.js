@@ -1409,6 +1409,35 @@ window.addEventListener('keydown',function(ev){
 
 var ticks=0;
 var lastCount=0;
+/* 2.14.118: after a barcode runs a search the till rebuilds the results panel and the focus
+   falls back to the page, so the cursor leaves the box the cashier is standing in and the next
+   arrow goes nowhere. the box is where he left it, so the focus is put back there whenever the
+   panel is rebuilt under him. it never takes the focus away from an input that has it. */
+var srchObs=null,srchObsNode=null,srchFixAt=0;
+function keepSearchFocus(){
+ try{
+  var s=si();
+  if(!s||!s.value)return;
+  var a=document.activeElement;
+  if(a&&a!==document.body&&a!==document.documentElement)return;
+  var now=Date.now();
+  if(now-srchFixAt<250)return;
+  srchFixAt=now;
+  s.focus();
+  try{ s.selectionStart=s.selectionEnd=s.value.length; }catch(e){}
+ }catch(e){}
+}
+function ensureSearchWatch(){
+ try{
+  var box=document.querySelector('.product-list');
+  if(!box||!window.MutationObserver)return;
+  if(srchObs&&srchObsNode===box)return;
+  if(srchObs){ try{ srchObs.disconnect(); }catch(e){} }
+  srchObsNode=box;
+  srchObs=new MutationObserver(function(){ setTimeout(keepSearchFocus,0); });
+  srchObs.observe(box,{childList:true,subtree:true});
+ }catch(e){}
+}
 function tick(){
  try{
   if(!on())return;
@@ -1421,6 +1450,7 @@ function tick(){
   if(!pos)return;
   curPos=pos;
   if(ticks++<3||ticks%25===0)autoAdd(pos);
+  try{ ensureSearchWatch(); }catch(e){}
   patchBypass(pos);
   patchGetOrder(pos);
   /* the restore flag lives while the history screen is open and goes off with it. */
@@ -1615,7 +1645,14 @@ window.addEventListener('keydown',function(ev){
   var s=si();
   var a=document.activeElement;
   var cur=(a&&a.closest)?a.closest('article.product, tr[data-product-id]'):null;
-  if(!cur&&a!==s)return;
+  /* 2.14.117: the till rebuilds the search panel when a barcode runs a search, and the rebuilt
+     input is a new element, so the focus lands back on the page and no input is focused at all.
+     that is the state the cashier is in right after a scan, and it is the top of the list just
+     like the search box: down goes to the first row, up has nowhere to go. every other place
+     still keeps its own arrows. */
+  var onSearch=!!(s&&(a===s||(a&&a.closest&&a.closest('.pos-search-bar'))));
+  var loose=!a||a===document.body||a===document.documentElement;
+  if(!cur&&!onSearch&&!loose)return;
   /* a number is being typed on the numpad: the arrows stay with it */
   var NB=numBuf();
   if(NB&&NB.state&&NB.state.buffer)return;
@@ -2010,6 +2047,29 @@ function keyTrace(txt){
   if(a.length>50)a.splice(0,a.length-50);
  }catch(e){}
 }
+/* 2.14.116: a number typed on the number pad and not yet applied to the line. the till holds
+   those keystrokes on its own short timer before it turns them into a quantity, so the line can
+   still carry its old number while the cashier already sees the new one on the pad. capture() is
+   the till's own way to run them now, without waiting for that timer: the digits go through the
+   till's own handler, which calls the line's own set_quantity and its stock check. */
+function commitPending(){
+ try{
+  var NB=numBuf();
+  if(!NB)return false;
+  if(!bufferPending())return false;
+  if(typeof NB.capture==='function'){ try{ NB.capture(); }catch(e){} }
+  return true;
+ }catch(e){ return false; }
+}
+function bufferPending(){
+ try{
+  var NB=numBuf();
+  if(!NB)return false;
+  try{ if(NB.state&&NB.state.buffer)return true; }catch(e){}
+  try{ if(NB.eventsBuffer&&NB.eventsBuffer.length)return true; }catch(e){}
+ }catch(e){}
+ return false;
+}
 window.addEventListener('keydown',function(ev){
  try{
   var k=ev.key;
@@ -2023,8 +2083,11 @@ window.addEventListener('keydown',function(ev){
   var inList=!!(row||(s&&a===s));
   if(k!=='ArrowLeft'&&k!=='ArrowRight'&&k!=='Backspace')return;
   if(typingEl(ev.target)||typingEl(a))return;
-  var NB=numBuf();
-  if(NB&&NB.state&&NB.state.buffer)return;
+  /* 2.14.116: a number waiting on the pad no longer stops the right arrow. it is committed
+     first, through the till's own path, so the switch carries the number he typed. every other
+     key still belongs to the pad while a number is waiting there. */
+  var pending=bufferPending();
+  if(pending&&k!=='ArrowRight')return;
   if(k==='ArrowLeft'){
    if(inList)return;
    /* 2.14.115: the left arrow only goes back to the item list, on the product he was on.
@@ -2043,7 +2106,14 @@ window.addEventListener('keydown',function(ev){
     var cycR=variantCycle(tgtR.product);
     if(cycR&&cycR.length>1){
      selectFor(tgtR);
-     if(switchVariant(tgtR,1)){ takeKey(ev); keyTrace('right'); }
+     if(pending){
+      takeKey(ev);
+      commitPending();
+      /* the till answers a smaller number with its own confirm popup: that popup is his to
+         answer, so nothing is switched while it is up */
+      if(popupOpen())return;
+     }
+     if(switchVariant(tgtR,1)){ if(!pending)takeKey(ev); keyTrace('right'); }
      return;
     }
     return;
@@ -2112,6 +2182,16 @@ window.__posxFindPos=findPos;
 /* the batch painter, so it can be exercised without a till. it writes the row the POS itself draws. */
 window.__posxRedraw=function(line){var ok=redrawLine(line);if(!ok)ok=redrawOrder(line&&line.order);return ok;};
 setInterval(tick,400);
+setInterval(function(){try{ensureSearchWatch();}catch(e){}},700);
+/* the moment the box loses the focus to the page itself (the till rebuilt it, or it was
+   swapped for a new element), the focus goes back to the box while it still holds a search. */
+document.addEventListener('focusout',function(ev){
+ try{
+  var t=ev.target;
+  if(!t||!t.closest||!t.closest('.pos-search-bar'))return;
+  setTimeout(keepSearchFocus,0);
+ }catch(e){}
+},true);
 setInterval(function(){try{if(Date.now()<fastUntil)tick();}catch(e){}},120);
 setTimeout(tick,1200);
 }
