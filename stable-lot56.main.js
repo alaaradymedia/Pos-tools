@@ -1594,7 +1594,16 @@ window.addEventListener('keydown',function(ev){
   var s=si();
   if(!s)return;
   var a=document.activeElement;
-  if(a===s)return;
+  /* 2.14.134: Tab inside the search box does nothing at all. it used to be left to the browser,
+     which walked the focus onto the next control on the page (the view toggle, then a product
+     row), and the cashier saw Tab stepping between the items. the box keeps the focus and its
+     text stays selected, so his next keystroke types over the old search. */
+  if(a===s){
+   ev.preventDefault();ev.stopPropagation();
+   try{ev.stopImmediatePropagation();}catch(e){}
+   selectSearchText();
+   return;
+  }
   if(popupOpen())return;
   ev.preventDefault();ev.stopPropagation();
   try{ev.stopImmediatePropagation();}catch(e){}
@@ -1689,6 +1698,14 @@ window.addEventListener('keydown',function(ev){
    a.closest('.leftpane')));
   var inCart=!!(a&&a.closest&&(a.closest('.order-container')||a.closest('.orderline')));
   if(inCart)return;
+  /* 2.14.134: crossing to the cart can leave nothing focused at all, because the till re-draws
+     the lines and the focused one is replaced. from that state this walk used to take the key
+     and jump into the products, which is what the cashier saw as Down leaving the cart. when
+     nothing is focused and the cart has lines, he is in the cart and the cart keys own the
+     arrows. the zone is read from the page on every key, never remembered. */
+  if(!a||a===document.body||a===document.documentElement){
+   try{ if(cartPair().length)return; }catch(e){}
+  }
   if(!cur&&!onSearch&&!loose&&!inProducts)return;
   if(!cur&&!onSearch&&!loose&&typingEl(a))return;
   if(popupOpen())return;
@@ -1807,6 +1824,26 @@ function cartCss(){
   (document.head||document.documentElement).appendChild(st);
  }catch(e){}
 }
+/* 2.14.134: after a selection the till re-draws the cart lines and the new element replaces the
+   one that had the focus, so the focus fell back to the page and the next key found no zone. the
+   line the cashier crossed to is asked for again for a moment, and only while nothing is focused,
+   so a click in the search box or a result row ends it at once. */
+var cartHoldEl=null,cartHoldUntil=0;
+function cartHold(el,ms){
+ cartHoldEl=el||cartHoldEl;cartHoldUntil=Date.now()+(ms||900);
+ (function again(){
+  if(Date.now()>cartHoldUntil)return;
+  try{
+   var a=document.activeElement;
+   if(!a||a===document.body||a===document.documentElement){
+    var t=cartHoldEl;
+    if(t&&!t.isConnected){var p=cartPair();t=p.length?p[p.length-1].el:null;cartHoldEl=t;}
+    if(t){try{if(!t.hasAttribute('tabindex'))t.setAttribute('tabindex','-1');t.focus({preventScroll:true});}catch(e){try{t.focus();}catch(e2){}}}
+   }
+  }catch(e){}
+  setTimeout(again,70);
+ })();
+}
 function focusCartLine(el){
  try{
   if(!el)return false;
@@ -1816,6 +1853,7 @@ function focusCartLine(el){
   if(!el.hasAttribute('tabindex'))el.setAttribute('tabindex','-1');
   el.classList.add('posx-kb-cart');
   try{el.focus({preventScroll:true});}catch(e){el.focus();}
+  cartHold(el,900);
   keepVisible(el);
   return document.activeElement===el;
  }catch(e){return false;}
