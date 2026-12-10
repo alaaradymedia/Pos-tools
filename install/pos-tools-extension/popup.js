@@ -1,8 +1,8 @@
 var F=self.POSX_FEAT,listEl=document.getElementById('list'),hint=document.getElementById('hint'),verEl=document.getElementById('ver');
-var MSG={ok:'\u2713 \u0645\u0631\u0643\u0651\u0628\u0629 \u0639\u0644\u0649 \u0627\u0644\u0635\u0641\u062d\u0629',wait:'... \u0628\u062a\u0633\u062a\u0646\u0649 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u0623\u0635\u0646\u0627\u0641',conn:'\u2022 \u0645\u062a\u0635\u0644\u0629 \u0628\u0627\u0644\u0635\u0641\u062d\u0629',off:'\u2022 \u0645\u062a\u0635\u0644\u0629 (\u0645\u0637\u0641\u064a\u0629)'};
+var MSG={ok:'✓ مركّبة على الصفحة',wait:'... بتستنى بيانات الأصناف',conn:'• متصلة بالصفحة',off:'• متصلة (مطفية)'};
 var feats=[],rows=[],sig='',lastRes=null,chan=null,MK=F.MASTER,mOn=true;
 var masterEl=document.getElementById('master'),mSw=document.getElementById('mswitch'),mState=document.getElementById('mstate');
-function showMaster(on){mOn=on;masterEl.classList.toggle('on',on);masterEl.classList.toggle('moff',!on);document.body.classList.toggle('mon',on);document.body.classList.toggle('moff',!on);listEl.classList.toggle('moff',!on);mState.textContent=on?'\u0627\u0644\u0623\u062f\u0648\u0627\u062a \u0634\u063a\u0627\u0644\u0629':'\u0627\u0644\u0623\u062f\u0648\u0627\u062a \u0645\u062a\u0648\u0642\u0641\u0629 - \u0627\u0644\u0640POS \u0632\u064a \u0645\u0627 \u0647\u0648 \u0627\u0644\u0623\u0635\u0644\u064a';paint();}
+function showMaster(on){mOn=on;masterEl.classList.toggle('on',on);masterEl.classList.toggle('moff',!on);document.body.classList.toggle('mon',on);document.body.classList.toggle('moff',!on);listEl.classList.toggle('moff',!on);mState.textContent=on?'الأدوات شغالة':'الأدوات متوقفة - الـPOS زي ما هو الأصلي';paint();}
 mSw.addEventListener('click',function(){var o={};o[MK]=!mOn;chrome.storage.local.set(o,function(){showMaster(!mOn);});});
 chrome.storage.local.get(MK,function(st){showMaster(st[MK]!==false);});
 function setVer(v){if(verEl&&v)verEl.textContent='v'+v;}
@@ -15,7 +15,7 @@ function render(list){
  list.forEach(function(f){
   var r=mk('div','row');r.dataset.k=f.k;r.dataset.key=f.key;
   var t=mk('div','txt');t.appendChild(mk('b',null,f.title));t.appendChild(mk('small',null,f.desc));t.appendChild(mk('em','pg','...'));
-  var b=mk('button','sw');b.setAttribute('aria-label','\u062a\u0634\u063a\u064a\u0644 / \u0625\u064a\u0642\u0627\u0641');b.appendChild(document.createElement('i'));
+  var b=mk('button','sw');b.setAttribute('aria-label','تشغيل / إيقاف');b.appendChild(document.createElement('i'));
   b.addEventListener('click',function(){chrome.storage.local.get(f.key,function(st){var n=!(st[f.key]!==false);var o={};o[f.key]=n;chrome.storage.local.set(o,function(){show(r,n);paint();});});});
   r.appendChild(t);r.appendChild(b);listEl.appendChild(r);rows.push(r);
  });
@@ -32,7 +32,7 @@ function ping(){try{chrome.tabs.query({active:true,currentWindow:true},function(
  var bad=chrome.runtime.lastError||!res;lastRes=bad?null:res;
  if(!bad&&res.ver)setVer(res.ver);
  if(!bad&&res.ch&&res.ch!==chan){chan=res.ch;refetch();}
- hint.textContent=bad?'\u2717 \u0645\u0634 \u0645\u062a\u0635\u0644\u0629 \u0628\u0627\u0644\u0635\u0641\u062d\u0629 \u062f\u064a (\u0627\u0641\u062a\u062d \u0627\u0644\u0640POS \u0648\u0627\u0639\u0645\u0644 F5)':'';paint();});});}catch(e){}}
+ hint.textContent=bad?'✗ مش متصلة بالصفحة دي (افتح الـPOS واعمل F5)':'';paint();});});}catch(e){}}
 // first the saved list (or the built-in one) so the popup is never empty, then the live list from GitHub
 function refetch(){F.fetchFor(chan||'stable',function(){});}
 F.load(function(x){chan=x.ch;render(x.list);refetch();});
