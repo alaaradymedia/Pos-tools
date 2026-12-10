@@ -1,0 +1,353 @@
+;/*! \u00a9 \u062a\u0635\u0645\u064a\u0645 \u0648\u062a\u0646\u0641\u064a\u0630 \u0639\u0644\u0627\u0621 \u0631\u0627\u0636\u064a \u00b7 Alaa Rady \u00b7 All rights reserved. Unauthorized copying or reuse is prohibited. */
+/* the sale screen's keys, rewritten clean. five things only:
+   1. the moment the product list appears, Down moves the selection in it with no click first,
+      and Down and Up move one row per press.
+   2. Right goes from the product list into the cart, on the line the till has selected.
+   3. inside the cart, Down and Up move one line per press and land on every line.
+   4. Left walks back from the cart to the product list, one step per press, on the product the
+      selected line came from.
+   5. Tab puts the cursor back in the product search field.
+   and the focus ring is removed from a cart row that is not the selected one, so the only
+   marker is the till's own blue line.
+   no timers, no polling, no patches to the till's own code: one keydown listener, and the
+   till's own order model decides what is selected. */
+;(function(){
+'use strict';
+/* 2.14.175: an older copy of this file can already be in the page (a bundled snapshot, an older
+   cached name, or an extension that shipped it), and the old guard made this file exit the moment
+   that copy had claimed the marker, so every fix below stayed invisible while the popup still
+   showed the new number. the claim now carries our version: the same build never installs twice,
+   and any older claim is taken over instead of obeyed. the listener below also moved up to the
+   window, which is ahead of a document-level copy on the same key, so this build answers first. */
+if(window.__posxMin==='2.14.175')return;
+window.__posxMin='2.14.175';
+
+/* the cart-key section that already lives inside lot56g is switched off here, so only this file
+   moves anything on the sale screen. lot56g reads this attribute on every keydown; the lot
+   allocation, the hidden lot codes and the quantity-gap rule in that file are not touched. */
+try{ document.documentElement.setAttribute('data-posx-cartkeys','off'); }catch(e){}
+
+/* ---- switches: every feature reads its own key, default on ---- */
+function on(k){
+ try{
+  if(document.documentElement.getAttribute('data-posx-'+k)==='off')return false;
+  if(localStorage.getItem('posx-'+k)==='off')return false;
+ }catch(e){}
+ return true;
+}
+
+/* the row the box walk last stood on, and the keyup of a Down we took from the search box */
+var lastTile=null,swallowUp=0;
+/* ---- the till itself ---- */
+function pos(){
+ try{
+  var root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root;
+  if(!root)return null;
+  var found=null;
+  (function w(n,d){
+   if(!n||found||d>40)return;
+   var c=n.component;
+   if(c&&c.env&&c.env.pos&&c.env.pos.db&&c.env.pos.db.lot_by_name){found=c.env.pos;return;}
+   var ch=n.children||{};
+   for(var k in ch)w(ch[k],d+1);
+  })(root.__owl__,0);
+  return found;
+ }catch(e){ return null; }
+}
+function order(){ try{ var p=pos(); return p&&p.get_order?p.get_order():null; }catch(e){ return null; } }
+
+/* ---- the search field ---- */
+function searchInput(){
+ try{
+  /* the product field first, by its own label: the search bar also holds the customer field, and
+     taking the first input inside it puts the cursor in the customer box instead. */
+  var a=document.querySelectorAll('input');
+  for(var i=0;i<a.length;i++){
+   var p=a[i].placeholder||'';
+   if(p.indexOf('\u0627\u0644\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a')>=0)return a[i];
+  }
+  var s=document.querySelector('.products-widget-control .pos-search-bar input');
+  if(s)return s;
+ }catch(e){}
+ return null;
+}
+
+/* ---- the rows on screen, in the same order as the order's lines ---- */
+function pairs(){
+ try{
+  var o=order(); if(!o||!o.get_orderlines)return [];
+  var ls=o.get_orderlines();
+  var els=[].slice.call(document.querySelectorAll('.orderlines .orderline'));
+  if(els.length!==ls.length)els=[].slice.call(document.querySelectorAll('.orderline'));
+  var out=[];
+  if(els.length===ls.length){
+   for(var i=0;i<ls.length;i++)out.push({ln:ls[i],el:els[i]});
+   return out;
+  }
+  var used={};
+  for(var k=0;k<els.length;k++){
+   var txt=els[k].textContent||'',hit=null;
+   for(var m=0;m<ls.length;m++){
+    if(used[m])continue;
+    var nm='';
+    try{ nm=(ls[m].product&&ls[m].product.display_name)||''; }catch(e){ nm=''; }
+    if(nm&&txt.indexOf(nm)>=0){ hit=ls[m]; used[m]=1; break; }
+   }
+   if(hit)out.push({ln:hit,el:els[k]});
+  }
+  return out;
+ }catch(e){ return []; }
+}
+function indexOfSelected(p){
+ try{
+  var o=order(); if(!o||!o.get_selected_orderline)return -1;
+  var sel=o.get_selected_orderline();
+  if(!sel)return -1;
+  for(var i=0;i<p.length;i++){ if(p[i].ln===sel)return i; }
+ }catch(e){}
+ return -1;
+}
+
+/* ---- the only marker: the till's own selected line ---- */
+function css(){
+ try{
+  var rule='.order-container .orderline:focus:not(.selected){outline:none !important;}';
+  var st=document.getElementById('posxMinCss');
+  if(!st){ st=document.createElement('style'); st.id='posxMinCss'; (document.head||document.documentElement).appendChild(st); }
+  if(st.textContent!==rule)st.textContent=rule;
+ }catch(e){}
+}
+
+function keepVisible(el){
+ try{
+  if(!el||!el.getBoundingClientRect)return;
+  var r=el.getBoundingClientRect();
+  if(!r.height&&!r.width)return;
+  var n=el.parentElement;
+  while(n&&n.nodeType===1&&n!==document.body&&n!==document.documentElement){
+   var st=null;
+   try{ st=window.getComputedStyle(n); }catch(e){ st=null; }
+   var ov=st?String(st.overflowY||''):'';
+   if((ov==='auto'||ov==='scroll'||ov==='overlay')&&n.scrollHeight>n.clientHeight+1){
+    var cr=n.getBoundingClientRect(),pad=Math.max(24,Math.round(cr.height*0.25));
+    if(r.bottom>cr.bottom-pad)n.scrollTop=n.scrollTop+(r.bottom-cr.bottom)+pad;
+    else if(r.top<cr.top+pad)n.scrollTop=n.scrollTop-(cr.top-r.top)-pad;
+    return;
+   }
+   n=n.parentElement;
+  }
+  try{ el.scrollIntoView({block:'nearest'}); }catch(e){}
+ }catch(e){}
+}
+
+function take(ev){
+ try{ ev.preventDefault(); }catch(e){}
+ try{ ev.stopPropagation(); }catch(e){}
+ try{ ev.stopImmediatePropagation(); }catch(e){}
+}
+
+
+/* ---- the product list ---- */
+function tiles(){
+ try{ return [].slice.call(document.querySelectorAll('.product')); }catch(e){ return []; }
+}
+function tileOf(el){
+ try{ return el&&el.closest?el.closest('.product'):null; }catch(e){ return null; }
+}
+function listIsUp(){
+ try{ return !!(document.querySelector('.product-list')||tiles().length); }catch(e){ return false; }
+}
+function focusTile(t){
+ try{
+  if(!t)return false;
+  if(!t.hasAttribute('tabindex'))t.setAttribute('tabindex','-1');
+  t.focus({preventScroll:true});
+  try{ t.scrollIntoView({block:'nearest'}); }catch(e){}
+  if(document.activeElement===t){ lastTile=t; return true; }
+  return false;
+ }catch(e){ return false; }
+}
+/* the keyboard owns the selection from the first second: as soon as the product list is on the
+   page and nothing is focused, the first tile takes the focus. it is set again whenever the list
+   re-renders, but never while the cashier is typing in a field or a popup is open. */
+function ensureFocus(){
+ try{
+  if(popupUp())return;
+  if(!listIsUp())return;
+  var a=document.activeElement;
+  if(a&&a!==document.body&&a!==document.documentElement)return;
+  var t=tiles()[0];
+  if(t)focusTile(t);
+ }catch(e){}
+}
+
+/* ---- keys ---- */
+function isTyping(el){
+ try{
+  if(!el)return false;
+  var t=(el.tagName||'').toUpperCase();
+  return t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||el.isContentEditable===true;
+ }catch(e){ return false; }
+}
+function popupUp(){
+ try{ return !!document.querySelector('.modal.show, .o_error_dialog'); }catch(e){ return false; }
+}
+
+window.addEventListener('keydown',function(ev){
+ try{
+  if(!ev||ev.__posxMin)return;
+  ev.__posxMin=1;
+  if(ev.ctrlKey||ev.altKey||ev.metaKey)return;
+  if(String(location.pathname||'').indexOf('/pos')!==0&&!document.querySelector('.pos-content'))return;
+
+  /* Tab: back to the search field, from anywhere on the till */
+  if(ev.key==='Tab'&&!ev.shiftKey&&on('tabtosearch')){
+   if(popupUp())return;
+   var s=searchInput();
+   if(!s)return;
+   take(ev);
+   try{ s.focus(); }catch(e){}
+   try{ if(s.setSelectionRange){ var n=(s.value||'').length; s.setSelectionRange(n,n); } }catch(e){}
+   return;
+  }
+
+  var a=document.activeElement;
+  var inCart=(a&&a.closest)?a.closest('.orderline'):null;
+  var inList=tileOf(a);
+  if(popupUp())return;
+  /* 2.14.175: the till opens with the cursor already in the product search box, and every arrow
+     used to be dropped there by the typing guard, so the keys looked dead until a product was
+     clicked. from the search box Down now walks into the results with no click first. Up, Left
+     and Right in the box are left exactly as the till has them. */
+  var inSearch=false;
+  try{ inSearch=!!(a&&(a===searchInput()||(a.closest&&a.closest('.pos-search-bar')))); }catch(e){ inSearch=false; }
+  if(isTyping(a)&&!(inSearch&&ev.key==='ArrowDown'))return;
+
+  /* right: from the product list into the cart, on the line the till has selected */
+  if(ev.key==='ArrowRight'&&on('righttocart')){
+   if(!inList)return;
+   var pr=pairs();
+   if(!pr.length)return;
+   take(ev);
+   var idx=indexOfSelected(pr);
+   var target=pr[idx>=0?idx:pr.length-1];
+   if(target&&target.el){
+    if(!target.el.hasAttribute('tabindex'))target.el.setAttribute('tabindex','-1');
+    target.el.focus({preventScroll:true});
+    keepVisible(target.el);
+   }
+   return;
+  }
+
+  /* left: from the cart back to the product list, on the product of the selected line */
+  if(ev.key==='ArrowLeft'&&on('backtolist')){
+   if(!inCart)return;
+   var ol=order(), sll=null;
+   try{ sll=ol&&ol.get_selected_orderline?ol.get_selected_orderline():null; }catch(e){ sll=null; }
+   if(!sll)return;
+   var pid=null;
+   try{ pid=sll.product&&sll.product.id; }catch(e){ pid=null; }
+   var tile=null;
+   if(pid)tile=document.querySelector('[data-product-id="'+pid+'"]');
+   if(!tile){
+    var all=tiles(), nm='';
+    try{ nm=(sll.product&&sll.product.display_name)||''; }catch(e){ nm=''; }
+    for(var q=0;q<all.length;q++){ if(nm&&(all[q].textContent||'').indexOf(nm)>=0){ tile=all[q]; break; } }
+   }
+   if(!tile)return;
+   take(ev);
+   focusTile(tile);
+   return;
+  }
+
+  if(ev.key!=='ArrowDown'&&ev.key!=='ArrowUp')return;
+  var down=(ev.key==='ArrowDown');
+
+  /* in the search box: Down steps into the results, and keeps walking from where it stood even if
+     the till hands the focus back to the box */
+  if(inSearch){
+   if(!on('listarrows'))return;
+   var tq=tiles();
+   if(!tq.length)return;
+   var at=tq.indexOf(lastTile);
+   var nq=at>=0?Math.min(at+1,tq.length-1):0;
+   take(ev);
+   focusTile(tq[nq]);
+   swallowUp=Date.now()+400;
+   return;
+  }
+
+  /* in the product list: one tile per press */
+  if(inList){
+   if(!on('listarrows'))return;
+   var ts=tiles();
+   if(ts.length<2)return;
+   var cur=ts.indexOf(inList);
+   if(cur<0)return;
+   var nx=down?Math.min(cur+1,ts.length-1):Math.max(cur-1,0);
+   take(ev);
+   if(nx!==cur)focusTile(ts[nx]); else lastTile=ts[nx];
+   return;
+  }
+
+  /* in the cart: one line per press */
+  if(!on('cartarrows'))return;
+  var p=pairs();
+  if(p.length<2)return;
+  var i=indexOfSelected(p);
+  if(i<0){
+   var el=inCart;
+   for(var j=0;j<p.length;j++){ if(p[j].el===el){ i=j; break; } }
+   if(i<0)i=p.length-1;
+  }
+  var next=down?Math.min(i+1,p.length-1):Math.max(i-1,0);
+  take(ev);
+  if(next===i){ keepVisible(p[i].el); return; }
+  /* 2.14.174: select the line the way the till selects it for a mouse, by clicking its row,
+     so the till's own line widget does the selection once and nothing answers a second time.
+     if the click does not move the selection, the direct call is the fallback. */
+  try{
+   var o=order(), tgt=p[next].ln, row=p[next].el;
+   if(row){ if(!row.hasAttribute('tabindex'))row.setAttribute('tabindex','-1');
+    try{ row.click(); }catch(e){ row.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true})); }
+   }
+   if(o&&o.select_orderline){
+    var g0=o.get_selected_orderline&&o.get_selected_orderline();
+    if(g0!==tgt)o.select_orderline(tgt);
+   }
+  }catch(e){}
+
+  try{
+   var e2=p[next].el;
+   if(e2){ if(!e2.hasAttribute('tabindex'))e2.setAttribute('tabindex','-1'); e2.focus({preventScroll:true}); keepVisible(e2); }
+  }catch(e){}
+  css();
+ }catch(e){}
+},true);
+
+/* the till's search bar steps its selected field on the arrow keyup; take that keyup while our own
+   Down from the box is still the one being released, so the cursor stays on the row we walked to */
+document.addEventListener('keyup',function(ev){
+ try{
+  if(!ev||ev.key!=='ArrowDown')return;
+  if(Date.now()>swallowUp)return;
+  take(ev);
+ }catch(e){}
+},true);
+
+/* the ring rule, the first focus, and a re-check after the product list re-renders: one observer
+   on the products widget, no timer. */
+function start(){
+ css();
+ ensureFocus();
+ try{
+  var host=document.querySelector('.product-list, .products-widget-control, .order-container, .orderlines');
+  if(!host||typeof MutationObserver!=='function')return;
+  if(window.__posxMinObs)return;
+  window.__posxMinObs=new MutationObserver(function(){ css(); ensureFocus(); });
+  window.__posxMinObs.observe(host,{childList:true,subtree:true});
+ }catch(e){}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start); else start();
+try{ window.addEventListener('hashchange',start); }catch(e){}
+})();
