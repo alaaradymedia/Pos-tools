@@ -31,6 +31,3 @@ chrome.runtime.onMessage.addListener(function(m,s,r){
  if(m&&m.t==='ping'){var o={};list.forEach(function(t){o[t.k]=cur(t);});r({v:o,ver:(document.documentElement.getAttribute('data-posx-ver')||'').split(' ')[0],ch:chan});}
 });
 })();
-
-
-[exit code: 0]
