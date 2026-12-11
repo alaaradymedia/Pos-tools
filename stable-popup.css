@@ -64,3 +64,22 @@ h1{font-size:16px;font-weight:700;margin:0;color:#fff}
 .row[data-k=kbscan]{pointer-events:none!important}
 .row[data-k=kbscan],.row[data-k=kbfocus],.row[data-k=kbtab],.row[data-k=kbdisc]{background:#eef5fa!important;padding-inline-start:22px!important;border-bottom:1px solid #d5e4ee!important}
 .row[data-k=kbdisc]{border-bottom:3px solid #317faf!important}
+/* navy design (2.14.186): dark header and band, white square power button, square switches */
+.top{background:#1b2a5b!important}
+.top .by{display:none!important}
+.top h1{color:#fff!important}
+.ver,.mst,.master.on .mst{color:#e8edf7!important}
+.pwr{background:#fff!important;border-radius:0!important;box-shadow:none!important}
+.pwr svg{stroke:#1b2a5b!important}
+.master.on .pwr{background:#fff!important}
+.master.on .pwr svg{stroke:#1b2a5b!important}
+.master,.master.on,.master.moff{background:#1b2a5b!important;border-color:#1b2a5b!important}
+.row[data-k=kbhead]{background:#1b2a5b!important}
+.row[data-k=kbhead] .txt b{color:#fff!important}
+.row[data-k=kbhead] .txt small{color:#cfd8ea!important}
+.row[data-k=kbhead]::after{background:#1b2a5b!important}
+.sw,.sw i{border-radius:0!important}
+.row.on .sw,.master.on .sw{background:#1b2a5b!important}
+.row::after{background:#e0e0e0!important}
+.row.on::after{background:#2f6fd0!important}
+.row::before{margin-inline-start:auto!important}
