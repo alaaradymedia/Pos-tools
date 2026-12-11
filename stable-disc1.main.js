@@ -2,7 +2,8 @@
    the value box. The theme's own Tab handler clicks the percentage radio and drops the cursor on
    the product search. A click nobody pointed at is not the cashier's, so it is stopped at the
    radio; Right and Left still switch the mode (those are this file's own clicks), and his own
-   click on a radio still works. */
+   click on a radio still works. The cursor is only pulled back from another text field, so the
+   popup's own confirm and cancel keep their own focus. */
 (function(){
  if(window.__posxDisc1)return;window.__posxDisc1=1;
  try{
@@ -35,6 +36,14 @@
   toValue(p);
   return true;
  }
+ function typing(el){
+  try{
+   if(!el||!el.tagName)return false;
+   if(el.tagName==='INPUT'||el.tagName==='TEXTAREA')return true;
+   if(el.isContentEditable)return true;
+  }catch(e){}
+  return false;
+ }
  document.addEventListener('pointerdown',function(){lastPointer=Date.now();},true);
  /* a radio click with no pointer behind it is not the cashier's: the theme's Tab does exactly that */
  document.addEventListener('click',function(ev){
@@ -50,12 +59,13 @@
    toValue(p);
   }catch(e){}
  },true);
- /* whatever moves the cursor out of the popup while it is open, the amount keeps the cursor */
+ /* the amount keeps the cursor: only another text field may take it away while the popup is open */
  document.addEventListener('focusin',function(ev){
   try{
    var p=pop();
    if(!p)return;
-   if(ev.target&&p.contains(ev.target))return;
+   if(!typing(ev.target))return;
+   if(p.contains(ev.target))return;
    if(Date.now()-lastPointer<400)return;
    toValue(p);
   }catch(e){}
