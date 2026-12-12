@@ -1,3 +1,55 @@
+;/* 2.14.197 gate harness: a module gated through this can be stopped and started again at runtime.
+   the module body registers its listeners and intervals inside begin/end, so off means the
+   listeners are removed and the intervals cleared, not merely ignored. registrations that a module
+   makes a moment after its body ends are still attributed to it, and while it is stopped they are
+   refused outright, so a late init cannot sneak a listener back in. */
+;(function(){
+ var W=window;
+ if(W.__posxGateH) return;
+ var H=W.__posxGateH={feat:{},cap:null,late:null,lateUntil:0};
+ var oWA=W.addEventListener,oDA=document.addEventListener,oWR=W.removeEventListener,oDR=document.removeEventListener,oSI=W.setInterval,oCI=W.clearInterval;
+ function tgt(){ if(H.cap&&H.feat[H.cap]) return H.cap; if(H.late&&Date.now()<H.lateUntil&&H.feat[H.late]) return H.late; return null; }
+ W.addEventListener=function(t,f,c){ var k=tgt(); if(k){ H.feat[k].regs.push(['w',t,f,c]); if(H.feat[k].active===false) return; } return oWA.call(W,t,f,c); };
+ document.addEventListener=function(t,f,c){ var k=tgt(); if(k){ H.feat[k].regs.push(['d',t,f,c]); if(H.feat[k].active===false) return; } return oDA.call(document,t,f,c); };
+ W.setInterval=function(f,ms){ var k=tgt(); var rec={f:f,ms:ms,id:null}; if(k&&H.feat[k].active===false){ H.feat[k].ivs.push(rec); return 0; } var id=oSI.call(W,f,ms); rec.id=id; if(k) H.feat[k].ivs.push(rec); return id; };
+ function attr(n){ try{ return document.documentElement.getAttribute('data-posx-'+n); }catch(e){ return null; } }
+ H.on=function(k){
+  var s=H.feat[k]; if(!s) return true;
+  if(attr('master')==='off') return false;
+  for(var i=0;i<s.attrs.length;i++){ var v=attr(s.attrs[i]); if(v==='off') return false; if(v==='on') return true; }
+  return true;
+ };
+ H.stop=function(k){
+  var s=H.feat[k]; if(!s||!s.active) return;
+  s.active=false; try{window.__posxLocked=true;}catch(e){}
+  for(var i=0;i<s.regs.length;i++){ var r=s.regs[i]; try{ if(r[0]==='w') oWR.call(W,r[1],r[2],r[3]); else oDR.call(document,r[1],r[2],r[3]); }catch(e){} }
+  for(var j=0;j<s.ivs.length;j++){ try{ oCI.call(W,s.ivs[j].id); }catch(e){} }
+ };
+ H.start=function(k){
+  var s=H.feat[k]; if(!s||s.active) return;
+  s.active=true; try{window.__posxLocked=false;}catch(e){}
+  for(var i=0;i<s.regs.length;i++){ var r=s.regs[i]; try{ if(r[0]==='w') oWA.call(W,r[1],r[2],r[3]); else oDA.call(document,r[1],r[2],r[3]); }catch(e){} }
+  for(var j=0;j<s.ivs.length;j++){ var v=s.ivs[j]; try{ v.id=oSI.call(W,v.f,v.ms); }catch(e){} }
+ };
+ H.watch=function(k){
+  var s=H.feat[k]; if(!s||s.watched) return; s.watched=true;
+  var names=['master'].concat(s.attrs);
+  for(var i=0;i<names.length;i++){
+   (function(n){ try{ oWA.call(W,'posx-'+n,function(){ if(H.on(k)) H.start(k); else H.stop(k); }); }catch(e){} })(names[i]);
+  }
+  try{
+   var mo=new MutationObserver(function(){ if(H.on(k)) H.start(k); else H.stop(k); });
+   mo.observe(document.documentElement,{attributes:true,attributeFilter:names.map(function(n){return 'data-posx-'+n;})});
+  }catch(e){}
+ };
+ H.begin=function(k,attrs){
+  if(!H.feat[k]) H.feat[k]={regs:[],ivs:[],active:true,attrs:attrs||[]};
+  H.cap=k; H.late=null; H.watch(k); return H;
+ };
+ H.end=function(k){ H.cap=null; H.late=k; H.lateUntil=Date.now()+5000; if(!H.on(k)) H.stop(k); return H; };
+ H.state=function(){ var o={}; for(var k in H.feat){ if(H.feat.hasOwnProperty(k)) o[k]={active:H.feat[k].active,regs:H.feat[k].regs.length,ivs:H.feat[k].ivs.length}; } return o; };
+})();
+;(function(){ window.__posxGateH.begin("kbd4g",["kbtab"]); })();
 ;(function(){
 'use strict';
 function __posGate(){ try{ return (String(location.pathname||'').indexOf('/pos')===0)||!!document.querySelector('.pos-content'); }catch(e){ return false; } }
@@ -12,3 +64,4 @@ __posStart();
 var __posPoll=setInterval(function(){ __posTries++; if(__posTries>150){ try{clearInterval(__posPoll);}catch(e){} return; } __posStart(); }, 2000);
 try{ window.addEventListener('hashchange',__posStart); }catch(e){}
 })();
+;(function(){ window.__posxGateH.end("kbd4g"); })();
