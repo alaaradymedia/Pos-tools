@@ -863,6 +863,8 @@ function quietEl(){
  }catch(e){return null;}
 }
 function applyQuiet(){
+ /* 2.14.194: off, and stays off: the 120 ms repaint of the newest row is what is being removed */
+ quietOff=true;quietLine=null;return;
  if(quietOff||!quietLine)return;
  try{
   var el=quietEl();
@@ -881,6 +883,9 @@ function quietEnd(){
  }catch(e){quietOff=true;}
 }
 function quietNewLine(line){
+ /* 2.14.194: the newest line no longer waits grey. the keeper is switched off here, at its only
+    entry point, so nothing is marked and nothing is re-painted on a row after an add. */
+ quietOff=true;quietLine=null;return;
  try{
   if(!line)return;
   quietCss();
