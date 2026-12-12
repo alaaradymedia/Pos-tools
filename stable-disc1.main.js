@@ -36,6 +36,19 @@
   toValue(p);
   return true;
  }
+ function cur(p){
+  var f=null,g=null;
+  try{f=p.querySelector('#discount_fixed_radio');g=p.querySelector('#discount_percentage_radio');}catch(e){}
+  if(g&&g.checked)return 1;
+  if(f&&f.checked)return 0;
+  return -1;
+ }
+ /* either arrow flips the mode, from wherever the cursor sits: an absolute direction made the key
+    that matched the mode already on do nothing at all, which is what he was pressing. */
+ function flip(p){
+  var i=cur(p);
+  return mode(p,i===0?1:0);
+ }
  function typing(el){
   try{
    if(!el||!el.tagName)return false;
@@ -81,21 +94,21 @@
     toValue(p);
     return;
    }
-   if(ev.key!=='ArrowLeft'&&ev.key!=='ArrowRight')return;
+   if(ev.key!=='ArrowLeft'&&ev.key!=='ArrowRight'&&ev.key!=='ArrowUp'&&ev.key!=='ArrowDown')return;
    var q=pop();
    if(!q)return;
    sawDown[ev.key]=Date.now();
-   if(mode(q,ev.key==='ArrowRight'?1:0)){ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}}
+   if(flip(q)){ev.preventDefault();ev.stopPropagation();try{ev.stopImmediatePropagation();}catch(e){}}
   }catch(e){}
  },true);
  window.addEventListener('keyup',function(ev){
   try{
    if(!ev)return;
-   if(ev.key!=='ArrowLeft'&&ev.key!=='ArrowRight')return;
+   if(ev.key!=='ArrowLeft'&&ev.key!=='ArrowRight'&&ev.key!=='ArrowUp'&&ev.key!=='ArrowDown')return;
    if(Date.now()-(sawDown[ev.key]||0)<600)return;
    var q=pop();
    if(!q)return;
-   mode(q,ev.key==='ArrowRight'?1:0);
+   flip(q);
   }catch(e){}
  },true);
 }());
