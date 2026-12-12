@@ -67,10 +67,15 @@ function css(){
    /* he wants nothing looking chosen until he presses Right, and base POS selects line one the
       moment the invoice loads. only the paint is withheld: the till keeps that line selected for
       quantity entry and for the refund itself. */
+   /* 2.14.198: the quiet selected line must look like every other line, not like a hole. it used to
+      be painted transparent, which on the till's white page is pure white - his words: the refund
+      never had items with no background, they all had a grey one. the colour is the same grey the
+      module reads off an unselected line (see quietPaint), with rgb(245,245,245) as the fallback. */
    'html.posx-rf-quiet .refund_order_screen .order-container .orderline.selected,'+
    'html.posx-rf-quiet .refund_order_screen .order-container .orderline.selected>td,'+
    'html.posx-rf-quiet .refund_order_screen .order-container .orderline.selected>div'+
-   '{background:transparent !important;background-color:transparent !important;'+
+   '{background:var(--posx-rf-rowbg,rgb(245,245,245)) !important;'+
+   'background-color:var(--posx-rf-rowbg,rgb(245,245,245)) !important;'+
    'box-shadow:none !important;outline:none !important;border-color:transparent !important}';
   (document.head||document.documentElement).appendChild(s);
  }catch(e){}
@@ -160,6 +165,7 @@ function quietPaint(on){
    if(c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent'&&!nearWhite(c)){grey=c;break;}
   }
   if(!grey)grey='rgb(245, 245, 245)';
+  try{ document.documentElement.style.setProperty('--posx-rf-rowbg',grey); }catch(e){}
   for(i=0;i<ls.length;i++){
    var el=ls[i],kids=el.querySelectorAll('td,div');
    if(on){
