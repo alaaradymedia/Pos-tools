@@ -317,6 +317,52 @@ function wrapTree(){
   if(cart)wrapRender(cart,'w');
  }catch(e){}
 }
+/* 2.14.194: a forced render is only safe on a component that is still the one on the screen.
+   measured cause of the red OwlError "Invalid handler (expected a function, received:
+   'undefined')": Owl captures a row's event handler when the row is rendered, and throws that
+   error when the handler on a row that is clicked came out undefined - which is what a row
+   rendered by a component that has since been destroyed or detached looks like. this file asks
+   the till's own components to draw again, so the ask is now guarded: nothing is rendered on a
+   detached element, on a destroyed node, or on a node whose status is not the mounted one the
+   live root reports. window.__posxNoForceRender turns the forced render off entirely so the
+   same screen can be compared with and without it. */
+var REDRAWSTAT={tried:0,rendered:0,skipped:0,why:''};
+function owlRootStatus(){
+ try{
+  var dbg=window.odoo&&window.odoo.__WOWL_DEBUG__;
+  var r=dbg&&dbg.root&&dbg.root.__owl__;
+  if(r&&typeof r.status==='number')return r.status;
+ }catch(e){}
+ return null;
+}
+function owlNodeOf(c){
+ try{ if(!c)return null; return c.__owl__||c; }catch(e){ return null; }
+}
+function owlMounted(c,el){
+ try{
+  if(el&&el.isConnected===false){REDRAWSTAT.why='detached';return false;}
+  var n=owlNodeOf(c);
+  if(!n){REDRAWSTAT.why='nonode';return false;}
+  if(n.isDestroyed===true){REDRAWSTAT.why='destroyed';return false;}
+  var ms=owlRootStatus();
+  if(ms!==null&&typeof n.status==='number'&&n.status!==ms){REDRAWSTAT.why='status-'+n.status;return false;}
+  var ne=n.el||null;
+  if(ne&&ne.isConnected===false){REDRAWSTAT.why='node-detached';return false;}
+  return true;
+ }catch(e){REDRAWSTAT.why='check-err';return false;}
+}
+function safeRender(c,el){
+ try{
+  REDRAWSTAT.tried++;
+  if(window.__posxNoForceRender){REDRAWSTAT.skipped++;REDRAWSTAT.why='off';return false;}
+  if(!c||typeof c.render!=='function'){REDRAWSTAT.skipped++;REDRAWSTAT.why='norender';return false;}
+  if(!owlMounted(c,el)){REDRAWSTAT.skipped++;return false;}
+  c.render();
+  REDRAWSTAT.rendered++;
+  return true;
+ }catch(e){REDRAWSTAT.skipped++;REDRAWSTAT.why='throw';return false;}
+}
+try{window.__posxRedrawStat=REDRAWSTAT;}catch(e){}
 function compOf(el){
  try{
   var f=el&&el.__owl__;
@@ -331,7 +377,7 @@ function redrawLine(line){
  try{
   if(!line)return false;
   var oc=findLineComp(line);
-  if(oc){oc.render();return 'W';}
+  if(oc){safeRender(oc,null);return 'W';}
   var order=null;
   try{order=line.order||(curPos&&curPos.get_order&&curPos.get_order());}catch(e){}
   var pairs=lineEls(order);
@@ -339,7 +385,7 @@ function redrawLine(line){
   for(var i=0;i<pairs.length;i++){
    if(pairs[i].ln!==line)continue;
    var c=compOf(pairs[i].el);
-   if(c){c.render();return 'C';}
+   if(c){safeRender(c,pairs[i].el);return 'C';}
    return 'C0';
   }
   return 'N0';
@@ -350,7 +396,7 @@ function redrawOrder(order){
  try{
   var root=document.querySelector('.order-container')||document.querySelector('.order');
   var c=compOf(root);
-  if(c){c.render();return true;}
+  if(c){return safeRender(c,root);}
  }catch(e){}
  return false;
 }
@@ -2277,20 +2323,72 @@ window.__posxRedraw=function(line){var ok=redrawLine(line);if(!ok)ok=redrawOrder
    so a refresh leaves an empty cart. the cashier's cart is written to this browser as it changes
    and put back on the way in, through the till's own add_product and the line's own set_quantity,
    so nothing is invented: the same products, the same numbers, the same lots. */
+/* 2.14.194: the saved basket belongs to one session and to one page of it.
+   his rule: an order he already sent or saved never comes back. the only basket that may come
+   back is the one that was on the screen when the page was refreshed or the browser was closed,
+   and only inside the same session. so the snapshot is keyed by the POS session, it carries the
+   session and the page that wrote it, it is put back only on a later page of that same session,
+   and it is wiped the moment its order is paid, sent or emptied, and when the session closes. */
 var CARTKEY='posx-cart', cartRestored=false, cartBusy=false, cartRestoreTried=false, cartEmptyTicks=0, cartSeenLines=0;
-function cartCfgId(){
- try{ var pos=curPos||findPos(); var c=pos&&pos.config; return String((c&&c.id)||'0'); }catch(e){ return '0'; }
+var cartPageId=(function(){try{return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);}catch(e){return 'p';}})();
+var cartPurged=false, cartOrderUid=null;
+function cartOrder(pos){
+ /* every read of the current order in this block goes through here. the till's own get_order can
+    make a fresh empty draft when it has none, and those drafts are the empty orders the cashier
+    finds waiting on the orders screen. this read never makes one. */
+ var o=null;
+ try{ if(!pos||!pos.get_order)return null; pos.__posxNoMake=1; o=pos.get_order(); }catch(e){ o=null; }
+ try{ pos.__posxNoMake=0; }catch(e){}
+ return o||null;
 }
-function cartStoreKey(){ return CARTKEY+'-'+cartCfgId(); }
+function cartSessId(){
+ try{
+  var pos=curPos||findPos(); if(!pos)return '0';
+  var s=pos.session||pos.pos_session;
+  if(s&&s.id)return String(s.id);
+  var c=pos.config||{};
+  var v=c.current_session_id||c.session_id||c.current_session||null;
+  if(Object.prototype.toString.call(v)==='[object Array]'&&v.length)return String(v[0]);
+  if(v&&typeof v==='object'&&v.id)return String(v.id);
+  if(typeof v==='number')return String(v);
+  if(typeof v==='string'&&v&&v!=='false'&&v!=='undefined')return v;
+  var o=cartOrder(pos);
+  var ov=o&&(o.pos_session_id||o.session_id);
+  if(Object.prototype.toString.call(ov)==='[object Array]'&&ov.length)return String(ov[0]);
+  if(ov&&typeof ov==='object'&&ov.id)return String(ov.id);
+  if(typeof ov==='number')return String(ov);
+ }catch(e){}
+ return '0';
+}
+function cartStoreKey(){ var s=cartSessId(); return s==='0'?null:CARTKEY+'-s'+s; }
+function cartPurge(){
+ /* one snapshot is enough. anything left by another session, or by the config-keyed builds before
+    2.14.194, is removed the first time this page knows which session it is in, so a basket from a
+    closed session can never be read again on this PC. */
+ if(cartPurged)return;
+ var s=cartSessId(); if(s==='0')return;
+ cartPurged=true;
+ try{
+  var del=[],i,k;
+  for(i=0;i<localStorage.length;i++){
+   k=localStorage.key(i);
+   if(!k||k.indexOf(CARTKEY+'-')!==0)continue;
+   if(k===CARTKEY+'-s'+s)continue;
+   del.push(k);
+  }
+  for(i=0;i<del.length;i++)localStorage.removeItem(del[i]);
+ }catch(e){}
+}
 function cartRead(){
- try{ var v=localStorage.getItem(cartStoreKey()); return v?JSON.parse(v):null; }catch(e){ return null; }
+ try{ var k=cartStoreKey(); if(!k)return null; var v=localStorage.getItem(k); return v?JSON.parse(v):null; }catch(e){ return null; }
 }
 var lastCartSig=null;
 function cartWrite(){
  try{
   if(cartBusy)return;
   var pos=curPos||findPos(); if(!pos||!pos.get_order)return;
-  var o=pos.get_order(); if(!o||!o.get_orderlines)return;
+  var sess=cartSessId(); if(sess==='0')return;
+  var o=cartOrder(pos); if(!o||!o.get_orderlines)return;
   var ls=o.get_orderlines();
   if(!ls.length){ return; }
   var out=[];
@@ -2305,10 +2403,12 @@ function cartWrite(){
   var _sig=''; for(var _i2=0;_i2<out.length;_i2++)_sig+=out[_i2].pid+'x'+out[_i2].q+'|';
   if(_sig===lastCartSig)return;
   lastCartSig=_sig;
-  localStorage.setItem(cartStoreKey(),JSON.stringify({ts:Date.now(),lines:out}));
+  var k=cartStoreKey(); if(!k)return;
+  localStorage.setItem(k,JSON.stringify({ts:Date.now(),sess:sess,page:cartPageId,lines:out}));
+  cartOrderUid=(o.uid!==undefined&&o.uid!==null)?String(o.uid):null;
  }catch(e){}
 }
-function cartClear(){ try{ localStorage.removeItem(cartStoreKey()); }catch(e){} try{lastCartSig=null;}catch(e){} }
+function cartClear(){ try{ var k=cartStoreKey(); if(k)localStorage.removeItem(k); }catch(e){} try{lastCartSig=null;}catch(e){} cartOrderUid=null; }
 /* 2.14.144: when a line cannot come back because the branch has none of it, the cashier is told
    on the page instead of finding a shorter cart with no explanation. display only, it takes no
    key and disappears on its own. */
@@ -2330,11 +2430,35 @@ function cartNotice(names){
   el.__posxT=setTimeout(function(){ try{ el.style.display='none'; }catch(e){} },12000);
  }catch(e){}
 }
+/* 2.14.194: the till's own pay, send and session-close calls say when an order is finished, so
+   the snapshot goes at that moment and not a second later. what they do is unchanged; only the
+   snapshot is dropped before they run. a build of the till without them still has the empty-cart
+   rule below. */
+function cartHook(pos){
+ try{
+  if(!pos||pos.__posxCartHooked)return;
+  var names=['push_order','closeSession','_closeSession','close_session'],i,done=false;
+  for(i=0;i<names.length;i++){
+   (function(n){
+    var f=pos[n];
+    if(typeof f!=='function')return;
+    pos[n]=function(){ try{ cartClear(); }catch(e){} return f.apply(this,arguments); };
+    done=true;
+   })(names[i]);
+  }
+  if(done)pos.__posxCartHooked=1;
+ }catch(e){}
+}
 function cartRestore(){
  if(cartRestored||cartBusy)return;
  var pos=curPos||findPos();
  if(!pos||!pos.get_order||!pos.db)return;
- var o=null; try{ o=pos.get_order(); }catch(e){ return; }
+ if(!pos.__posxCartHooked)cartHook(pos);
+ /* the session is the whole point: without it there is nothing to compare and nothing is read */
+ var sess=cartSessId();
+ if(sess==='0')return;
+ cartPurge();
+ var o=cartOrder(pos);
  if(!o)return;
  /* the POS screen is drawn before the cashier is chosen, and the order at that point is thrown
     away the moment he logs in. nothing is put back until the product screen itself is on the
@@ -2346,6 +2470,10 @@ function cartRestore(){
  if(have>0){ cartRestored=true; return; }
  var snap=cartRead();
  if(!snap||!snap.lines||!snap.lines.length)return;
+ /* a basket from another session is never put back, whatever its age */
+ if(String(snap.sess||'')!==sess)return;
+ /* a basket this very page wrote is not a basket to put back: it is the one already on screen */
+ if(!snap.page||String(snap.page)===cartPageId)return;
  if(Date.now()-(snap.ts||0)>12*3600*1000)return;
  /* 2.14.145: a saved line is only a memory of what was in the cart. his own snapshot was written
     before any of this, and one of its lines held a quantity that is not a positive number; put
@@ -2374,9 +2502,6 @@ function cartRestore(){
    /* the data layer is still filling when the first attempt runs: a product that is not loaded
       yet is not a dropped line, it is a line that is not ready. it waits, it is not reported. */
    if(!p){
-    /* the data layer is empty until the cashier is chosen: that is not a missing product and it
-       is not counted against the line. only once products are loaded does a product that is
-       still absent get counted, and only then is a line reported. */
     var dbn=0; try{ dbn=Object.keys(pos.db.product_by_id||{}).length; }catch(e){ dbn=0; }
     if(dbn<10){ setTimeout(step,600); return; }
     tries['m'+it.pid]=(tries['m'+it.pid]||0)+1;
@@ -2416,15 +2541,17 @@ function cartRestore(){
 function cartTick(){
  try{
   var pos=curPos||findPos(); if(!pos||!pos.get_order)return;
-  var o=pos.get_order(); if(!o||!o.get_orderlines)return;
+  if(!pos.__posxCartHooked)cartHook(pos);
+  cartPurge();
+  var o=cartOrder(pos); if(!o||!o.get_orderlines)return;
   var n=o.get_orderlines().length;
   if(n>0){ cartSeenLines=n; cartEmptyTicks=0; cartWrite(); }
   else{
    cartEmptyTicks++;
-   /* the cart is emptied on purpose: after a few quiet rounds the saved cart goes too, so the
-      next reload does not bring back lines he threw away. before the first restore the saved
-      cart is never touched, because an empty order is exactly what a reload starts from. */
-   if(cartRestoreTried&&cartSeenLines>0&&cartEmptyTicks>6){ cartClear(); cartSeenLines=0; }
+   /* 2.14.194: the order he was filling has been paid, sent or emptied. its snapshot goes on the
+      first quiet round instead of after six, so a refresh a second later cannot bring back an
+      order he has already saved. */
+   if(cartSeenLines>0){ cartClear(); cartSeenLines=0; }
   }
  }catch(e){}
 }
@@ -2438,6 +2565,21 @@ var cartTimer=setInterval(function(){
  if(cartRestored||cartTries>45){ clearInterval(cartTimer); return; }
  cartRestore();
 },4000);
+/* read-only view of this block, for checking a build on a real till: it answers questions and
+   changes nothing. */
+try{
+ window.__posxCartDbg={
+  key:function(){ return cartStoreKey(); },
+  sess:cartSessId,
+  page:function(){ return cartPageId; },
+  read:cartRead,
+  clear:cartClear,
+  write:cartWrite,
+  restore:cartRestore,
+  tick:cartTick,
+  state:function(){ return {restored:cartRestored,tried:cartRestoreTried,busy:cartBusy,seen:cartSeenLines,empty:cartEmptyTicks,uid:cartOrderUid,purged:cartPurged,page:cartPageId,sess:cartSessId()}; }
+ };
+}catch(e){}
 setInterval(tick,400);
 
 var FASTIV=null;
