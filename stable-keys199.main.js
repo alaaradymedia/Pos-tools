@@ -1,3 +1,55 @@
+;/* 2.14.197 gate harness: a module gated through this can be stopped and started again at runtime.
+   the module body registers its listeners and intervals inside begin/end, so off means the
+   listeners are removed and the intervals cleared, not merely ignored. registrations that a module
+   makes a moment after its body ends are still attributed to it, and while it is stopped they are
+   refused outright, so a late init cannot sneak a listener back in. */
+;(function(){
+ var W=window;
+ if(W.__posxGateH) return;
+ var H=W.__posxGateH={feat:{},cap:null,late:null,lateUntil:0};
+ var oWA=W.addEventListener,oDA=document.addEventListener,oWR=W.removeEventListener,oDR=document.removeEventListener,oSI=W.setInterval,oCI=W.clearInterval;
+ function tgt(){ if(H.cap&&H.feat[H.cap]) return H.cap; if(H.late&&Date.now()<H.lateUntil&&H.feat[H.late]) return H.late; return null; }
+ W.addEventListener=function(t,f,c){ var k=tgt(); if(k){ H.feat[k].regs.push(['w',t,f,c]); if(H.feat[k].active===false) return; } return oWA.call(W,t,f,c); };
+ document.addEventListener=function(t,f,c){ var k=tgt(); if(k){ H.feat[k].regs.push(['d',t,f,c]); if(H.feat[k].active===false) return; } return oDA.call(document,t,f,c); };
+ W.setInterval=function(f,ms){ var k=tgt(); var rec={f:f,ms:ms,id:null}; if(k&&H.feat[k].active===false){ H.feat[k].ivs.push(rec); return 0; } var id=oSI.call(W,f,ms); rec.id=id; if(k) H.feat[k].ivs.push(rec); return id; };
+ function attr(n){ try{ return document.documentElement.getAttribute('data-posx-'+n); }catch(e){ return null; } }
+ H.on=function(k){
+  var s=H.feat[k]; if(!s) return true;
+  if(attr('master')==='off') return false;
+  for(var i=0;i<s.attrs.length;i++){ var v=attr(s.attrs[i]); if(v==='off') return false; if(v==='on') return true; }
+  return true;
+ };
+ H.stop=function(k){
+  var s=H.feat[k]; if(!s||!s.active) return;
+  s.active=false; try{window.__posxLocked=true;}catch(e){}
+  for(var i=0;i<s.regs.length;i++){ var r=s.regs[i]; try{ if(r[0]==='w') oWR.call(W,r[1],r[2],r[3]); else oDR.call(document,r[1],r[2],r[3]); }catch(e){} }
+  for(var j=0;j<s.ivs.length;j++){ try{ oCI.call(W,s.ivs[j].id); }catch(e){} }
+ };
+ H.start=function(k){
+  var s=H.feat[k]; if(!s||s.active) return;
+  s.active=true; try{window.__posxLocked=false;}catch(e){}
+  for(var i=0;i<s.regs.length;i++){ var r=s.regs[i]; try{ if(r[0]==='w') oWA.call(W,r[1],r[2],r[3]); else oDA.call(document,r[1],r[2],r[3]); }catch(e){} }
+  for(var j=0;j<s.ivs.length;j++){ var v=s.ivs[j]; try{ v.id=oSI.call(W,v.f,v.ms); }catch(e){} }
+ };
+ H.watch=function(k){
+  var s=H.feat[k]; if(!s||s.watched) return; s.watched=true;
+  var names=['master'].concat(s.attrs);
+  for(var i=0;i<names.length;i++){
+   (function(n){ try{ oWA.call(W,'posx-'+n,function(){ if(H.on(k)) H.start(k); else H.stop(k); }); }catch(e){} })(names[i]);
+  }
+  try{
+   var mo=new MutationObserver(function(){ if(H.on(k)) H.start(k); else H.stop(k); });
+   mo.observe(document.documentElement,{attributes:true,attributeFilter:names.map(function(n){return 'data-posx-'+n;})});
+  }catch(e){}
+ };
+ H.begin=function(k,attrs){
+  if(!H.feat[k]) H.feat[k]={regs:[],ivs:[],active:true,attrs:attrs||[]};
+  H.cap=k; H.late=null; H.watch(k); return H;
+ };
+ H.end=function(k){ H.cap=null; H.late=k; H.lateUntil=Date.now()+5000; if(!H.on(k)) H.stop(k); return H; };
+ H.state=function(){ var o={}; for(var k in H.feat){ if(H.feat.hasOwnProperty(k)) o[k]={active:H.feat[k].active,regs:H.feat[k].regs.length,ivs:H.feat[k].ivs.length}; } return o; };
+})();
+;(function(){ window.__posxGateH.begin("keys199",["backspace", "delete"]); })();
 (function(){
 if(window.__posxK199)return;window.__posxK199=1;
 if(location.pathname.indexOf('/pos')!==0)return;
@@ -823,7 +875,7 @@ var prevLines=-1;
    selected underneath, only the paint waits. the till re-draws the row a moment after it
    appears and keeps re-drawing it while it is the selected row, so the row is found again from
    the line itself on every tick and the class is put back on whatever element now draws it. */
-var quietLine=null,quietOff=true,quietGrey='#ebebeb',quietCssDone=false,quietAt=0;
+var quietLine=null,quietOff=true,quietCssDone=false,quietAt=0;
 function quietCss(){
  if(quietCssDone)return;
  try{
@@ -851,17 +903,17 @@ function applyQuiet(){
  try{
   var el=quietEl();
   if(!el)return;
+  /* the class alone paints the row: the rule in quietCss fixes it at #ebebeb. nothing here writes
+     a style, so nothing here can repaint the row while he scrolls, and the till's own background
+     is never copied or overridden. */
   if(String(el.className||'').indexOf('posx-new-line')<0)el.classList.add('posx-new-line');
-  paint(el,quietGrey);
-  var q=el.querySelectorAll('td,div'),k;
-  for(k=0;k<q.length;k++)paint(q[k],quietGrey);
  }catch(e){}
 }
 function quietEnd(){
  try{
   var el=quietEl();
   quietOff=true;quietLine=null;
-  if(el){el.classList.remove('posx-new-line');unpaint(el);var q=el.querySelectorAll('td,div'),k;for(k=0;k<q.length;k++)unpaint(q[k]);}
+  if(el){el.classList.remove('posx-new-line');}
  }catch(e){quietOff=true;}
 }
 function quietNewLine(line){
@@ -869,17 +921,8 @@ function quietNewLine(line){
   if(!line)return;
   quietCss();
   /* only the line he just added waits; a mark left on an older row by an earlier add is cleared */
-  try{var stale=uniq('.order-container .orderline.posx-new-line'),si;for(si=0;si<stale.length;si++){stale[si].classList.remove('posx-new-line');unpaint(stale[si]);}}catch(e){}
+  try{var stale=uniq('.order-container .orderline.posx-new-line'),si;for(si=0;si<stale.length;si++){stale[si].classList.remove('posx-new-line');}}catch(e){}
   quietLine=line;quietOff=false;quietAt=Date.now();
-  try{
-   var all=uniq('.order-container .orderline'),i,c;
-   for(i=0;i<all.length;i++){
-    if(String(all[i].className||'').indexOf('selected')>=0)continue;
-    c=window.getComputedStyle?window.getComputedStyle(all[i]).backgroundColor:'';
-    if(c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent'){quietGrey=c;break;}
-   }
-  }catch(e){}
-  if(!quietGrey||quietGrey==='rgba(0, 0, 0, 0)'||quietGrey==='transparent')quietGrey='#ebebeb';
   applyQuiet();
   setTimeout(quietEnd,8000);
  }catch(e){}
@@ -1118,3 +1161,4 @@ window.addEventListener('keydown',function(ev){
  }catch(e){}
 },true);
 })();
+;(function(){ window.__posxGateH.end("keys199"); })();
