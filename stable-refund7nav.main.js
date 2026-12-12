@@ -9,7 +9,17 @@ function css(){
   var s=document.createElement('style');s.id='posxRfCss';
   s.textContent='.'+SEL+'{outline:2px solid #317faf !important;outline-offset:-2px}'+
    'tr.'+SEL+' td{background:rgb(217,234,246) !important}'+
-   '.orderline.'+SEL+'{background:rgb(217,234,246) !important}';
+   /* the returns cart keeps its own blue selection from the till; our marker is an outline, so the
+      two can never be read as the same thing and nothing looks chosen before he goes right */
+   '.orderline.'+SEL+'{outline:2px solid #317faf !important;outline-offset:-2px;background:transparent !important}'+
+   /* he wants nothing looking chosen until he presses Right, and base POS selects line one the
+      moment the invoice loads. only the paint is withheld: the till keeps that line selected for
+      quantity entry and for the refund itself. */
+   'html.posx-rf-quiet .refund_order_screen .order-container .orderline.selected,'+
+   'html.posx-rf-quiet .refund_order_screen .order-container .orderline.selected>td,'+
+   'html.posx-rf-quiet .refund_order_screen .order-container .orderline.selected>div'+
+   '{background:transparent !important;background-color:transparent !important;'+
+   'box-shadow:none !important;outline:none !important;border-color:transparent !important}';
   (document.head||document.documentElement).appendChild(s);
  }catch(e){}
 }
@@ -29,13 +39,74 @@ function cartBox(){
 function lines(){try{var c=cartBox();return c?[].slice.call(c.querySelectorAll('.orderline')):[];}catch(e){return [];}}
 function searchBox(){try{var s=screen();return s?s.querySelector('input'):null;}catch(e){return null;}}
 function mark(el,on){try{if(on)el.classList.add(SEL);else el.classList.remove(SEL);}catch(e){}}
+function scrollBox(el){
+ try{
+  var n=el&&el.parentNode;
+  while(n&&n!==document.body&&n.nodeType===1){
+   try{
+    var oy='';
+    try{oy=String((window.getComputedStyle&&window.getComputedStyle(n)||{}).overflowY||'');}catch(e){}
+    if(n.scrollHeight>n.clientHeight+2&&(oy==='auto'||oy==='scroll'||oy==='overlay'))return n;
+   }catch(e){}
+   n=n.parentNode;
+  }
+ }catch(e){}
+ return null;
+}
+/* the cursor keeps a margin of rows above and below it: nothing moves until he crosses into the
+   margin, then the panel jumps a comfortable chunk, and at the true ends it sits flush. */
+var SCROLLOFF=3;
+function scrollToRow(el,dir){
+ try{
+  if(!el)return;
+  var box=scrollBox(el);
+  if(!box){try{el.scrollIntoView({block:dir>0?'end':'start'});}catch(e){try{el.scrollIntoView();}catch(e2){}}return;}
+  var er=el.getBoundingClientRect?el.getBoundingClientRect():null;
+  var br=box.getBoundingClientRect?box.getBoundingClientRect():null;
+  var top,h,H=box.clientHeight,maxTop=box.scrollHeight-H;
+  if(er&&br){top=(er.top-br.top)+box.scrollTop;h=er.height||0;}
+  else{top=0;var p=el;while(p&&p!==box){top+=(p.offsetTop||0);p=p.offsetParent;}h=el.offsetHeight||0;}
+  if(!h)h=40;
+  var rowH=h;
+  if(top+h>=box.scrollHeight-2){if(box.scrollTop!==maxTop)box.scrollTop=maxTop;return;}
+  if(top<=2){if(box.scrollTop!==0)box.scrollTop=0;return;}
+  var visible=Math.max(1,Math.floor(H/rowH));
+  var keep=Math.max(1,Math.min(SCROLLOFF,Math.floor((visible-1)/3)));
+  var margin=keep*rowH;
+  var viewTop=box.scrollTop,viewBottom=viewTop+H;
+  if(top-margin<viewTop){
+   var up=Math.max(0,top-Math.floor((H-h)*2/3));
+   if(up!==viewTop)box.scrollTop=up;
+   return;
+  }
+  if(top+h+margin>viewBottom){
+   var dn=Math.min(maxTop,top-Math.floor((H-h)/3));
+   if(dn!==viewTop)box.scrollTop=dn;
+  }
+ }catch(e){}
+}
 var selIdx=-1,loadedIdx=-1,inCart=false,lineIdx=0;
+function quiet(on){
+ try{
+  var h=document.documentElement;
+  if(!h||!h.classList)return;
+  if(on)h.classList.add('posx-rf-quiet');else h.classList.remove('posx-rf-quiet');
+ }catch(e){}
+}
+function syncQuiet(){
+ try{
+  if(!screen()){quiet(false);return;}
+  quiet(!inCart);
+ }catch(e){}
+}
+setInterval(syncQuiet,150);
+syncQuiet();
 function markRow(i){
  var rs=rows();if(i<0||i>=rs.length)return null;
  for(var k=0;k<rs.length;k++)mark(rs[k],k===i);
  var r=rs[i];
  try{r.setAttribute('tabindex','-1');r.focus({preventScroll:true});}catch(e){}
- try{r.scrollIntoView({block:'nearest'});}catch(e){}
+ scrollToRow(r,1);
  selIdx=i;
  return r;
 }
@@ -61,10 +132,12 @@ function step(d){
 function markLine(i){
  var ls=lines();if(!ls.length)return false;
  if(i<0)i=0;if(i>ls.length-1)i=ls.length-1;
- for(var k=0;k<ls.length;k++)mark(ls[k],k===i);
  var el=ls[i];
+ /* the till is told first, so the ring and the blue selection are always on the same line */
+ try{el.click();}catch(e){}
+ for(var k=0;k<ls.length;k++)mark(ls[k],k===i);
  try{el.setAttribute('tabindex','-1');el.focus({preventScroll:true});}catch(e){}
- try{el.scrollIntoView({block:'nearest'});}catch(e){}
+ scrollToRow(el,i===0?1:1);
  lineIdx=i;
  return true;
 }
@@ -74,15 +147,28 @@ function lineStep(d){
  if(n<0)n=0;if(n>ls.length-1)n=ls.length-1;
  return markLine(n);
 }
+function tillSelLine(){
+ try{
+  var ls=lines(),i;
+  for(i=0;i<ls.length;i++){if(String(ls[i].className||'').indexOf('selected')>=0)return i;}
+ }catch(e){}
+ return -1;
+}
 function toCart(){
  if(!cartBox())return false;
  if(selIdx<0){var rs=rows();if(!rs.length)return false;markRow(0);}
  if(selIdx>=0)load(selIdx);
  inCart=true;
- return markLine(0);
+ quiet(false);
+ /* the line he lands on is the one the till has selected, not line one by habit: before this key
+    no cart line carries our marker at all */
+ var i=tillSelLine();
+ if(i<0)i=0;
+ return markLine(i);
 }
 function backToRows(){
  inCart=false;
+ quiet(true);
  var ls=lines();for(var k=0;k<ls.length;k++)mark(ls[k],false);
  var rs=rows();if(!rs.length)return false;
  var i=selIdx;if(i<0||i>=rs.length)i=0;
