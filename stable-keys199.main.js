@@ -166,16 +166,119 @@ function popupUp(){
    if(!(rc&&rc.width>2&&rc.height>2))continue;
    if(rc.bottom<=0||rc.right<=0)continue;
    if(rc.top>=(window.innerHeight||0)||rc.left>=(window.innerWidth||0))continue;
+   /* an empty shell the till keeps parked with a box of its own is not a popup he can see: if it
+      has no text and no visible control there is nothing to confirm, so the key stays ours */
+   try{
+    var txt=String(p.innerText||'').replace(/\s+/g,'');
+    var cs=window.getComputedStyle(p);
+    if(cs&&(cs.visibility==='hidden'||cs.display==='none'||parseFloat(cs.opacity||'1')<0.05))continue;
+    if(txt.length===0){
+     var ctrl=p.querySelector('button,.btn,.button,input,textarea,select');
+     if(!ctrl)continue;
+     var cr=ctrl.getBoundingClientRect();
+     if(!(cr&&cr.width>4&&cr.height>4))continue;
+    }
+   }catch(eT){}
    return true;
   }
  }catch(e){}
  return false;
 }
+/* after a delete the theme hands the focus to the next line's quantity box with its value
+   selected, and the next keystroke lands there. the row itself takes the focus instead. */
+function focusRowNow(line){
+ try{
+  var el=elForLine(line);
+  if(!el)return false;
+  if(!el.hasAttribute('tabindex'))el.setAttribute('tabindex','-1');
+  try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}
+  return !!(document.activeElement===el||el.contains(document.activeElement));
+ }catch(e){return false;}
+}
+var delAt=0,delIdx=-1,delGen=0;
+/* one keystroke deletes the line he stands on and nothing else: the line that takes its place is
+   ours again, its quantity untouched, and Backspace stays quiet for a third of a second so a held
+   key or a repeat cannot reach the line that moved up. */
+function reanchorAfterDelete(idx,gen){
+ [60,180,320].forEach(function(ms){
+  setTimeout(function(){
+   try{
+    if(gen!==delGen)return;
+    if(panel!=='cart')return;
+    var ls=orderLines();
+    if(!ls.length){panel='list';return;}
+    var j=idx;
+    if(j<0||j>ls.length-1)j=ls.length-1;
+    var target=ls[j];
+    if(!target)return;
+    cartRef=target;lastCart=target;holdLine=target;holdUntil=0;holdPane=0;
+    try{var o=orderOf();if(o&&o.get_selected_orderline&&o.get_selected_orderline()!==target)o.select_orderline(target);}catch(e){}
+    focusRowNow(target);
+   }catch(e){}
+  },ms);
+ });
+}
+/* his rule for this key is one line out and nothing else moving, so every quantity in the cart is
+   remembered a moment before the delete and any surviving line whose quantity the till changes is
+   put back. the deleted line is never resurrected: it is gone from the order, so it is skipped. */
+function qtyRead(el,ln){
+ /* the till draws the quantity as text, not in an input: the model is the truth here, and the
+    model's own reader is the only one that sees what the delete flow leaves behind */
+ try{if(ln&&typeof ln.get_quantity==='function')return String(ln.get_quantity());}catch(e){}
+ try{if(ln&&ln.qty!==undefined&&ln.qty!==null)return String(ln.qty);}catch(e){}
+ try{var i=el&&el.querySelector?el.querySelector('input'):null;if(i&&i.value!==undefined&&String(i.value)!=='')return String(i.value);}catch(e){}
+ return null;
+}
+function qtyWrite(el,ln,v){
+ /* write through the till's own setter so the row is redrawn with the quantity he had */
+ var done=false;
+ try{if(ln&&typeof ln.set_quantity==='function'){ln.set_quantity(Number(v));done=true;}}catch(e){}
+ if(!done){try{if(ln)ln.qty=Number(v);}catch(e){}}
+ try{
+  var i=el&&el.querySelector?el.querySelector('input'):null;
+  if(i){i.value=String(v);try{i.dispatchEvent(new Event('input',{bubbles:true}));}catch(e){}try{i.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}}
+ }catch(e){}
+}
+function qtySnap(){
+ var out=[],p=cartPair(),k;
+ for(k=0;k<p.length;k++){
+  try{out.push({ln:p[k].ln,q:qtyRead(p[k].el,p[k].ln)});}catch(e){}
+ }
+ return out;
+}
+function qtyGuard(snap){
+ /* the till's delete runs a server round trip and the neighbour's zero can land well after the
+    row is gone, so the cart is watched for four seconds rather than re-asserted three times */
+ var ticks=[60],t;
+ for(t=120;t<=4000;t+=120)ticks.push(t);
+ ticks.forEach(function(ms){
+  setTimeout(function(){
+   try{
+    for(var k=0;k<snap.length;k++){
+     var s=snap[k],ln=s.ln;
+     if(!ln||s.q===null)continue;
+     if(orderLines().indexOf(ln)<0)continue;
+     var el=elForLine(ln);
+     if(!el)continue;
+     var now=qtyRead(el,ln);
+     if(now===null)continue;
+     if(String(now)===String(s.q))continue;
+     /* a line he is typing in is his, not ours */
+     var a=document.activeElement;
+     if(a&&el.contains&&el.contains(a)&&String(now)!=='0'&&String(now)!=='')continue;
+     qtyWrite(el,ln,s.q);
+    }
+   }catch(e){}
+  },ms);
+ });
+}
 function killLine(ln){
  try{
   var ic=ln.querySelector('.span_delete_icon, .fa-trash-o');
   if(!ic)return false;
+  var snap=qtySnap();
   ic.click();
+  qtyGuard(snap);
   return true;
  }catch(e){return false;
  }
@@ -189,8 +292,19 @@ function noteLine(el){
 function notePane(el){
  try{
   var ln=lineOf(el);
-  if(ln){panel='cart';var o=orderOf();var ls=orderLines();var p=cartPair(),i;
-   for(i=0;i<p.length;i++){if(p[i].el===ln){cartRef=p[i].ln;break;}}
+  if(ln){
+   panel='cart';var o=orderOf();var ls=orderLines();var p=cartPair(),i,hit=null;
+   for(i=0;i<p.length;i++){if(p[i].el===ln){cartRef=p[i].ln;hit=p[i].ln;break;}}
+   /* his click must leave the line selected in the till: the theme sometimes keeps the focus
+      elsewhere and the blue never lands */
+   if(hit){
+    setTimeout(function(){
+     try{
+      var oo=orderOf();if(!oo||!oo.select_orderline)return;
+      if(oo.get_selected_orderline()!==hit)oo.select_orderline(hit);
+     }catch(e){}
+    },0);
+   }
    return;
   }
   var t=tileOf(el);
@@ -376,7 +490,12 @@ function ensureFocus(){
   if(!visTiles().length)return;
   var a=document.activeElement;
   if(a&&a!==document.body&&a!==document.documentElement)return;
-  var t=visTiles()[0];
+  /* a refused item (no stock) takes the focus with it; the cursor goes back to the row he was on,
+     never to the top of the list */
+  var ts=visTiles(),t=null,i;
+  if(lastPid!==null){var j=indexOfPid(ts,lastPid);if(j>=0)t=ts[j];}
+  if(!t&&lastTile){for(i=0;i<ts.length;i++){if(ts[i]===lastTile){t=ts[i];break;}}}
+  if(!t)t=ts[0];
   if(t)focusTile(t,1);
  }catch(e){}
 }
@@ -409,8 +528,8 @@ function listPane(){return paneBox('.product_list, .product-list, .product-list-
 setInterval(function(){
  try{
   var cb=cartPane(),lb=listPane();
-  if(cb&&panel!=='cart')cartRest=cb.scrollTop;
-  if(lb&&panel==='cart')listRest=lb.scrollTop;
+  if(cb)cartRest=cb.scrollTop;
+  if(lb)listRest=lb.scrollTop;
  }catch(e){}
 },70);
 function keepPane(el,top){
@@ -424,6 +543,29 @@ function keepPane(el,top){
  setTimeout(put,20);setTimeout(put,80);setTimeout(put,200);setTimeout(put,400);
 }
 var panel='list',cartRef=null,lastCart=null;
+/* the theme scrolls the other pane on the same key; undoing that on the scroll event itself is
+   invisible, where undoing it 20 to 400 ms later is the movement he sees */
+var cartFrozen=null,listFrozen=null;
+try{
+ document.addEventListener('scroll',function(ev){
+  try{
+   var t=ev&&ev.target;
+   if(!t||!t.classList)return;
+   var isCart=t.classList.contains('order-container')||t.classList.contains('order-scroller');
+   var isList=t.classList.contains('product_list')||t.classList.contains('product-list')||t.classList.contains('product-list-container');
+   if(Date.now()-userTouchAt<400)return;
+   if(isCart&&panel!=='cart'&&cartFrozen!==null&&t.scrollTop!==cartFrozen)t.scrollTop=cartFrozen;
+   if(isList&&panel==='cart'&&listFrozen!==null&&t.scrollTop!==listFrozen)t.scrollTop=listFrozen;
+  }catch(e){}
+ },true);
+}catch(e){}
+setInterval(function(){
+ try{
+  var cb=cartPane(),lb=listPane();
+  if(cb)cartFrozen=cb.scrollTop;
+  if(lb)listFrozen=lb.scrollTop;
+ }catch(e){}
+},90);
 function cartLines(){try{return [].slice.call(document.querySelectorAll('.orderline'));}catch(e){return [];}}
 function inCart(el){try{return !!lineOf(el);}catch(e){return false;}}
 /* the till's own model, reached the way its components reach it */
@@ -693,12 +835,108 @@ window.__posxNavTry=function(d){
    came from the keyboard the pane is the cart from that moment, and a click of his own leaves the
    list where it is. */
 var prevLines=-1;
+/* a line he just added is grey like the rest until he sets its quantity; the till keeps it
+   selected underneath, only the paint waits. the till re-draws the row a moment after it
+   appears and keeps re-drawing it while it is the selected row, so the row is found again from
+   the line itself on every tick and the class is put back on whatever element now draws it. */
+var quietLine=null,quietOff=true,quietGrey='#ebebeb',quietCssDone=false,quietAt=0;
+function quietCss(){
+ if(quietCssDone)return;
+ try{
+  if(document.getElementById('posxQuietCss')){quietCssDone=true;return;}
+  var st=document.createElement('style');st.id='posxQuietCss';
+  st.textContent='.pos .order .orderline.posx-new-line.posx-new-line,.pos .order .orderline.posx-new-line.posx-new-line td,.pos .order .orderline.posx-new-line.posx-new-line div{background-color:#ebebeb !important}';
+  (document.head||document.documentElement).appendChild(st);
+  quietCssDone=true;
+ }catch(e){}
+}
+function quietEl(){
+ try{
+  if(!quietLine)return null;
+  if(orderLines().indexOf(quietLine)<0)return null;
+  var el=elForLine(quietLine);
+  if(el)return el;
+  var rows=uniq('.order-container .orderline'),i,name='';
+  try{name=String((quietLine.product&&quietLine.product.display_name)||'').slice(0,14);}catch(e){}
+  if(name){for(i=rows.length-1;i>=0;i--){if(String(rows[i].innerText||'').indexOf(name)>=0)return rows[i];}}
+  return rows.length?rows[rows.length-1]:null;
+ }catch(e){return null;}
+}
+function applyQuiet(){
+ if(quietOff||!quietLine)return;
+ try{
+  var el=quietEl();
+  if(!el)return;
+  if(String(el.className||'').indexOf('posx-new-line')<0)el.classList.add('posx-new-line');
+  paint(el,quietGrey);
+  var q=el.querySelectorAll('td,div'),k;
+  for(k=0;k<q.length;k++)paint(q[k],quietGrey);
+ }catch(e){}
+}
+function quietEnd(){
+ try{
+  var el=quietEl();
+  quietOff=true;quietLine=null;
+  if(el){el.classList.remove('posx-new-line');unpaint(el);var q=el.querySelectorAll('td,div'),k;for(k=0;k<q.length;k++)unpaint(q[k]);}
+ }catch(e){quietOff=true;}
+}
+function quietNewLine(line){
+ try{
+  if(!line)return;
+  quietCss();
+  /* only the line he just added waits; a mark left on an older row by an earlier add is cleared */
+  try{var stale=uniq('.order-container .orderline.posx-new-line'),si;for(si=0;si<stale.length;si++){stale[si].classList.remove('posx-new-line');unpaint(stale[si]);}}catch(e){}
+  quietLine=line;quietOff=false;quietAt=Date.now();
+  try{
+   var all=uniq('.order-container .orderline'),i,c;
+   for(i=0;i<all.length;i++){
+    if(String(all[i].className||'').indexOf('selected')>=0)continue;
+    c=window.getComputedStyle?window.getComputedStyle(all[i]).backgroundColor:'';
+    if(c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent'){quietGrey=c;break;}
+   }
+  }catch(e){}
+  if(!quietGrey||quietGrey==='rgba(0, 0, 0, 0)'||quietGrey==='transparent')quietGrey='#ebebeb';
+  applyQuiet();
+  setTimeout(quietEnd,8000);
+ }catch(e){}
+}
+setInterval(applyQuiet,120);
+/* the till sets the quantity to 1 itself when the line appears, which fires an input event we
+   must not read as him typing: only a key he presses on the row ends the wait */
+try{
+ document.addEventListener('keydown',function(ev){
+  try{
+   if(quietOff||!ev||!ev.key)return;
+   var k=String(ev.key);
+   if(!(k.length===1||k==='Backspace'||k==='Delete'))return;
+   var el=quietEl(),a=document.activeElement;
+   if(el&&a&&(a===el||el.contains(a)))quietEnd();
+  }catch(e){}
+ },true);
+ document.addEventListener('input',function(ev){
+  try{
+   if(quietOff)return;
+   /* the till writes 1 into the quantity itself when the line appears; that is not him */
+   if(Date.now()-quietAt<600)return;
+   var el=quietEl(),t=ev&&ev.target;
+   if(el&&t&&(t===el||el.contains(t)))quietEnd();
+  }catch(e){}
+ },true);
+ document.addEventListener('change',function(ev){
+  try{
+   if(quietOff)return;
+   var el=quietEl(),t=ev&&ev.target;
+   if(el&&t&&(t===el||el.contains(t)))quietEnd();
+  }catch(e){}
+ },true);
+}catch(e){}
 function paneWatch(){
  try{
   var ls=orderLines(),n=ls.length;
   if(prevLines<0){prevLines=n;return;}
   if(n>prevLines){
    addAt=Date.now();
+   try{quietNewLine(ls[ls.length-1]);}catch(eQ){}
    if(Date.now()-mouseAddAt>700&&Date.now()-leftCartAt>200){
     panel='cart';
     var l=ls[ls.length-1];
@@ -721,6 +959,54 @@ setInterval(function(){
   listSig=sig;
  }catch(e){}
 },250);
+/* Backspace is taken in the capture phase, before the theme's own listener: the theme both
+   deletes the line and lets the same key fall into the quantity box of the line that moved up,
+   which is what set the neighbour to 0. one key, one delete, and nobody else sees the key. */
+try{
+ window.addEventListener('keydown',function(ev){
+  try{
+   if(!ev||ev.key!=='Backspace')return;
+   var D=window.__posxBS||(window.__posxBS={seen:0,took:0,killed:0,why:'',snap:0});
+   D.seen++;
+   /* the delete rework is NOT in this release: unless it is switched on explicitly the key is left
+      entirely to the till, exactly as it behaves today */
+   if(document.documentElement.getAttribute('data-posx-delete')!=='on'){D.why='release-off';return;}
+   if(ev.ctrlKey||ev.altKey||ev.metaKey){D.why='mod';return;}
+   if(String(location.pathname||'').indexOf('/pos')!==0){D.why='path';return;}
+   if(!on('backspace')){D.why='off';return;}
+   /* a dialog on top of the till does not make Backspace the theme's: it would delete the line
+      behind the dialog and leave the next one at zero. while a popup is up the key is swallowed */
+   if(popupUp()){D.why='popup-taken';take(ev);return;}
+   if(rfScreen()){D.why='rf';return;}
+   var ae=document.activeElement;
+   if(typing(ae)){
+    var okQ=false;
+    try{
+     var ln0=lineOf(ae);
+     if(ln0&&ae&&ae.tagName==='INPUT'){
+      var v=String(ae.value==null?'':ae.value).replace(/[^0-9.\-]/g,'');
+      var num=v===''?0:parseFloat(v);
+      if(!isFinite(num)||num<=1)okQ=true;
+     }
+    }catch(eQ){}
+    if(!okQ)return;
+   }
+   var ln=cartLine();
+   if(!ln){D.why='noline';return;}
+   /* the key is ours from here: stop it before the theme sees it, then delete once - and a
+      repeat inside the guard window deletes nothing but still never reaches the theme */
+   take(ev);D.took++;D.why='took';
+   if(Date.now()-delAt<350)return;
+   var pair=cartPair(),idx=-1,i;
+   for(i=0;i<pair.length;i++){if(pair[i].el===ln){idx=i;break;}}
+   if(killLine(ln)){
+    D.killed++;D.snap=(window.__posxBS&&window.__posxBS.snap)||0;
+    delAt=Date.now();delIdx=idx;delGen++;
+    reanchorAfterDelete(idx,delGen);
+   }else{D.why='killfailed';}
+  }catch(e){}
+ },true);
+}catch(e){}
 window.addEventListener('keydown',function(ev){
  try{
   if(!ev||ev.ctrlKey||ev.altKey||ev.metaKey)return;
@@ -758,6 +1044,13 @@ window.addEventListener('keydown',function(ev){
    if(rfScreen()&&rfStep(ev.key==='ArrowDown'?1:-1)){take(ev);return;}
    /* a cart with no lines cannot hold the arrows: the pane falls back to the list at once */
    if(panel==='cart'&&!orderLines().length)panel='list';
+   /* he is walking whatever holds the cursor: a stale pane of ours must never send his Up into
+      the cart while he stands in the list, which is what made the cart ride up with him */
+   if(tileOf(document.activeElement))panel='list';
+   /* a focused search box is the list, whatever our stored pane says: after an item goes into
+      the cart the pane stays on the cart, and Down in the search box was being handed to the
+      cart and swallowed, so the list never walked (his "arrows stop working") */
+   if(typing(document.activeElement)&&inSearch(document.activeElement))panel='list';
    if(on('nav')&&(panel==='cart'||inCart(document.activeElement))){
     var lb0=listPane(),lbTop=listRest!==null?listRest:(lb0?lb0.scrollTop:null);
     var moved=cartStep(ev.key==='ArrowDown'?1:-1);
@@ -813,6 +1106,7 @@ window.addEventListener('keydown',function(ev){
   /* the refund screen owns Backspace: it either goes back to the search box or it is the box's
      own key. deleting a sale line from behind that screen is never what he asked for. */
   if(rfScreen())return;
+  if(Date.now()-delAt<350)return;
   var ae=document.activeElement;
   if(typing(ae)){
    var okQ=false;
@@ -828,7 +1122,15 @@ window.addEventListener('keydown',function(ev){
   }
   var ln=cartLine();
   if(!ln)return;
-  if(killLine(ln)){take(ev);}
+  var pair=cartPair(),idx=-1,i;
+  for(i=0;i<pair.length;i++){if(pair[i].el===ln){idx=i;break;}}
+  if(killLine(ln)){
+   take(ev);
+   delAt=Date.now();delIdx=idx;
+   var gen=++delGen;
+   dropHold();
+   reanchorAfterDelete(idx,gen);
+  }
  }catch(e){}
 },true);
 })();
