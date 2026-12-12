@@ -4,7 +4,7 @@ if(location.pathname.indexOf('/pos')!==0)return;
 function on(k){try{if(document.documentElement.getAttribute('data-posx-'+k)==='off')return false;if(localStorage.getItem('posx-'+k)==='off')return false;}catch(e){}return true;}
 function take(ev){try{ev.preventDefault();ev.stopPropagation();}catch(e){}try{ev.stopImmediatePropagation();}catch(e){}}
 /* ---- the product list: Down and Up walk it, Enter picks the row the walk stands on ---- */
-var lastTile=null,lastTileIdx=-1,lastPid=null,swallowUp=0;
+var lastTile=null,lastTileIdx=-1,lastPid=null,swallowUp=0,enterSyncGen=0;
 function visTiles(){
  try{
   var all=[].slice.call(document.querySelectorAll('article.product, .product, tr[data-product-id], [data-product-id]')),out=[],seen={},i,el,pid,r;
@@ -56,6 +56,7 @@ function inSearch(el){
 }
 function listStep(d){
  try{
+  dropHold();
   if(popupUp())return false;
   var a=document.activeElement;
   if(typing(a)&&!inSearch(a))return false;
@@ -408,16 +409,41 @@ function focusLineNow(line){
    that had the focus. while nothing at all is focused the line is asked for again, and only then,
    so a click of his own ends it at once. */
 var holdLine=null,holdUntil=0,holdPane=0;
+var userTouchAt=0;
+/* when he last asked to be out of the cart (Left or Tab): a line the till adds a moment later
+   must not take the pane back from him */
+var leftCartAt=0;
+try{document.addEventListener('mousedown',function(){userTouchAt=Date.now();},true);}catch(e){}
+try{document.addEventListener('pointerdown',function(){userTouchAt=Date.now();},true);}catch(e){}
+/* after Enter the cart keeps the focus even when the till hands it to its numpad, but a touch
+   of his own in that window wins: that is him choosing the keypad. */
+function enterFocusGuard(line,ms,armed){
+ if(!line)return;
+ if(armed&&userTouchAt>=armed)return;
+ var until=Date.now()+(ms||900);
+ (function again(){
+  if(Date.now()>until)return;
+  try{
+   if(armed&&userTouchAt>=armed){until=0;return;}
+   if(panel!=='cart')return;
+   var a=document.activeElement;
+   if(!(a===line||inCart(a)))focusLineNow(line);
+  }catch(e){}
+  setTimeout(again,80);
+ })();
+}
 function holdLineFocus(line,ms){
  holdLine=line;holdUntil=Date.now()+(ms||1200);
  if(ms>0)holdPane=Date.now()+(ms||1200);
  (function again(){
   if(Date.now()>holdUntil)return;
+  /* he has left the cart: a hold armed a moment ago must not drag him back */
+  if(panel!=='cart')return;
   try{
    /* the till hands the focus back to a product row a moment after Enter, and an empty body in
       between: either way the cashier asked for the cart, so the line takes it back */
    var a=document.activeElement;
-   var lost=!a||a===document.body||a===document.documentElement||!!tileOf(a);
+   var lost=!a||a===document.body||a===document.documentElement||(!!tileOf(a)&&panel!=='list');
    if(lost){
     if(Date.now()<holdPane)panel='cart';
     focusLineNow(holdLine);
@@ -426,12 +452,75 @@ function holdLineFocus(line,ms){
   setTimeout(again,80);
  })();
 }
+/* a barcode fills the search box and the till rebuilds the results panel, so the Down that
+   follows can arrive while the list has no rows yet: the key used to be lost. one Down is
+   remembered and the first row is taken the moment the list has rows, once, within 1.5 s. a list
+   that already has rows is untouched and marks its first row at once, exactly as before. */
+var downPending=0,downWatch=null,downDir=0;
+function disarmDown(){
+ try{if(downWatch)downWatch.disconnect();}catch(e){}
+ downWatch=null;downPending=0;downDir=0;
+}
+function armDown(d){
+ downPending=Date.now();downDir=(d>0?1:-1);
+ try{
+  if(downWatch)return true;
+  downWatch=new MutationObserver(function(){
+   try{
+    if(!downPending)return;
+    if(Date.now()-downPending>1500){disarmDown();return;}
+    var a=document.activeElement;
+    var here=!a||a===document.body||a===document.documentElement||(typing(a)&&inSearch(a));
+    if(!here){disarmDown();return;}
+    var ts=visTiles();
+    if(!ts.length)return;
+    var t=(downDir>0?ts[0]:ts[ts.length-1]);
+    disarmDown();
+    focusTile(t);
+   }catch(e){}
+  });
+  downWatch.observe(document.body||document.documentElement,{childList:true,subtree:true});
+ }catch(e){}
+ return true;
+}
+/* read-only: why a Down would or would not move the walk right now. nothing is changed by asking. */
+window.__posxDownDiag=function(){
+ try{
+  var a=document.activeElement,ts=visTiles();
+  return {active:dn(a),typing:typing(a),inSearch:inSearch(a),panel:panel,
+   tiles:ts.length,firstTile:ts.length?dn(ts[0]):null,
+   tileOfActive:dn(tileOf(a)),pending:!!downPending,
+   cartLines:orderLines().length,popup:popupUp()};
+ }catch(e){return {err:String(e&&e.message||e)};}
+};
+function tillSelRow(){
+ try{
+  var els=uniq('.order-container .orderline');if(!els.length)els=uniq('.orderline');
+  for(var i=0;i<els.length;i++){if(String(els[i].className||'').indexOf('selected')>=0)return els[i];}
+ }catch(e){}
+ return null;
+}
+function alignToTill(){
+ try{
+  if(panel!=='cart')return false;
+  var r=tillSelRow();if(!r)return false;
+  var p=cartPair(),i;
+  for(i=0;i<p.length;i++){if(p[i].el===r){cartRef=p[i].ln;lastCart=p[i].ln;break;}}
+  var q=null;try{q=r.querySelector('input');}catch(e){}
+  var t=q||r;
+  try{t.focus({preventScroll:true});}catch(e){try{r.focus({preventScroll:true});}catch(e2){}}
+  return true;
+ }catch(e){return false;}
+}
 function selectCartLine(line){
  if(!line)return false;
  try{var o=orderOf();if(o&&o.select_orderline&&o.get_selected_orderline()!==line)o.select_orderline(line);}catch(e){}
  cartRef=line;lastCart=line;panel='cart';
  focusLineNow(line);
  holdLineFocus(line,1200);
+ /* the till re-renders a moment later and marks its own row: follow that mark */
+ setTimeout(function(){try{alignToTill();}catch(e){}},80);
+ setTimeout(function(){try{alignToTill();}catch(e){}},240);
  return true;
 }
 function selCartLine(){
@@ -470,8 +559,10 @@ function toCart(){
   return selectCartLine(line);
  }catch(e){return false;}
 }
+function dropHold(){holdUntil=0;holdPane=0;holdLine=null;enterSyncGen++;}
 function toList(){
  try{
+  dropHold();
   if(popupUp())return false;
   if(rfScreen())return false;
   /* the way back is a state of ours, not a focus: it has to work even when the till has already
@@ -485,6 +576,7 @@ function toList(){
   if(!t)t=ts[0];
   var okL=focusTile(t);
   panel='list';
+  leftCartAt=Date.now();
   return okL;
  }catch(e){return false;}
 }
@@ -517,7 +609,7 @@ function paneWatch(){
   if(prevLines<0){prevLines=n;return;}
   if(n>prevLines){
    addAt=Date.now();
-   if(Date.now()-mouseAddAt>700){
+   if(Date.now()-mouseAddAt>700&&Date.now()-leftCartAt>200){
     panel='cart';
     var l=ls[ls.length-1];
     if(l){cartRef=l;holdLineFocus(l,1800);}
@@ -550,6 +642,7 @@ window.addEventListener('keydown',function(ev){
     try{sbt.focus();}catch(eT){}
     try{var vt=String(sbt.value||'');if(vt&&sbt.select){sbt.select();}else if(sbt.setSelectionRange){sbt.setSelectionRange(0,0);}}catch(eT2){}
     panel='list';
+    leftCartAt=Date.now();
     take(ev);return;
    }
   }
@@ -577,6 +670,9 @@ window.addEventListener('keydown',function(ev){
    if(panel==='cart'&&!orderLines().length)panel='list';
    if(on('nav')&&(panel==='cart'||inCart(document.activeElement))){cartStep(ev.key==='ArrowDown'?1:-1);take(ev);return;}
    if(listStep(ev.key==='ArrowDown'?1:-1)){take(ev);return;}
+   /* the results panel can be a moment away from being drawn, which is what a barcode does to it:
+      the key is kept rather than dropped, and the first row is taken as soon as it exists */
+   if(typing(document.activeElement)&&inSearch(document.activeElement)){armDown(ev.key==='ArrowDown'?1:-1);take(ev);return;}
    return;
   }
   if(ev.key==='Enter'){
@@ -593,11 +689,17 @@ window.addEventListener('keydown',function(ev){
        focus does next: the till moves it to its numpad once the line is added, and it sets its
        own selected line a moment later, which is why the line is looked for again below. */
     panel='cart';
+    var g=++enterSyncGen;
+    var armedAt=Date.now();
     var sync=function(){
+     if(g!==enterSyncGen)return;
+     /* he has already left the cart with Left, Right or Tab: the late passes must not
+        put the pane back into the cart behind him */
+     if(panel!=='cart')return;
      try{
       var l=orderSel();
       if(!l){var ls=orderLines();l=ls.length?ls[ls.length-1]:null;}
-      if(l){cartRef=l;panel='cart';holdLineFocus(l,900);}
+      if(l){cartRef=l;panel='cart';holdLineFocus(l,900);enterFocusGuard(l,900,armedAt);}
      }catch(e3){}
     };
     setTimeout(sync,60);setTimeout(sync,300);setTimeout(sync,700);
@@ -608,6 +710,9 @@ window.addEventListener('keydown',function(ev){
   if(ev.key!=='Backspace')return;
   if(!on('backspace'))return;
   if(popupUp())return;
+  /* the refund screen owns Backspace: it either goes back to the search box or it is the box's
+     own key. deleting a sale line from behind that screen is never what he asked for. */
+  if(rfScreen())return;
   var ae=document.activeElement;
   if(typing(ae)){
    var okQ=false;
