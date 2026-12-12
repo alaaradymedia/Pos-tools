@@ -109,6 +109,13 @@ function shown(el){ try{ if(!el) return false; var r = el.getBoundingClientRect(
 function searchBox(){
   try{
     var sc = screen(); if(!sc) return null;
+    /* 2.14.203: this till draws the product search input outside the products widget, so the
+       placeholder is what identifies it: any visible box whose placeholder names the products. */
+    var ins = sc.querySelectorAll('input');
+    for(var k=0;k<ins.length;k++){
+      var ph = String(ins[k].placeholder || '');
+      if(ph.indexOf('\u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a') >= 0 && shown(ins[k])) return ins[k];
+    }
     /* the products search box is the one inside the products widget; the customer box in the cart
        pane has its own placeholder and is never ours to walk from */
     var cands = [
@@ -247,23 +254,69 @@ function mark(el, which){
 }
 
 /* ---------- walking ---------- */
-function focusEl(el){
+function focusEl(el, forList){
   try{
     if(!el) return false;
     if(!el.hasAttribute('tabindex')) el.setAttribute('tabindex','-1');
-    el.focus({preventScroll:false});
+    /* 2.14.202: a focus without preventScroll lets the browser scroll every ancestor to reach the
+       element. that is what moved the other pane - the till re-focuses its selected cart line on
+       every selection change, and the browser dragged the cart to it while he was walking the
+       list. our own focus must therefore never scroll anything; the list is moved by
+       keepRowInView below, and only ever by its own scrollTop. */
+    el.focus({preventScroll:true});
+    if(forList) keepRowInView(el);
     return document.activeElement === el || el.contains(document.activeElement);
   }catch(e){ return false; }
+}
+function listBox(){
+  try{
+    var sc = screen(); if(!sc) return null;
+    return sc.querySelector('.product-list-container') || sc.querySelector('.product-list');
+  }catch(e){ return null; }
+}
+/* the list is scrolled by us, by the smallest amount that brings the row inside, and only the list
+   container is written - never an ancestor, never the cart. */
+function keepRowInView(el){
+  try{
+    var box = listBox(); if(!box || !el) return;
+    var r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+    var pad = 10;
+    if(r.top < b.top + pad){ box.scrollTop = box.scrollTop - (b.top + pad - r.top); }
+    else if(r.bottom > b.bottom - pad){ box.scrollTop = box.scrollTop + (r.bottom - (b.bottom - pad)); }
+  }catch(e){}
+}
+function cartBox(){
+  try{
+    var sc = screen(); if(!sc) return null;
+    return sc.querySelector('.order-container') || sc.querySelector('.orderlines');
+  }catch(e){ return null; }
+}
+function cartScroll(){ var b = cartBox(); return b ? b.scrollTop : null; }
+/* the till focuses its own selected line after every selection change, and the browser scrolls the
+   cart to reach it. this puts the cart back where it was, for list keys only, at three points just
+   after the key: the animation frame and two short delays, which covers the till's own repaint. */
+function holdCart(v){
+  if(v === null || v === undefined) return;
+  var fix = function(){ try{ var b = cartBox(); if(b && b.scrollTop !== v) b.scrollTop = v; }catch(e){} };
+  try{ if(window.requestAnimationFrame) window.requestAnimationFrame(fix); }catch(e){}
+  try{ setTimeout(fix, 20); }catch(e){}
+  try{ setTimeout(fix, 60); }catch(e){}
+  /* the till repaints its cart line later than 60 ms on a slow key, so the same restore is repeated
+     twice more; it only ever writes the cart back to the value it had before the key. */
+  try{ setTimeout(fix, 150); }catch(e){}
+  try{ setTimeout(fix, 400); }catch(e){}
 }
 function listStep(dir){
   var rows = listRows();
   if(!rows.length) return false;
+  var cartBefore = cartScroll();
   var cur = null;
   for(var i=0;i<rows.length;i++){ if(rows[i].classList.contains(SEL)){ cur = i; break; } }
   var n = cur === null ? (dir > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, cur + dir));
   var row = rows[n];
   mark(row, PANE.list);
-  focusEl(row);
+  focusEl(row, true);
+  holdCart(cartBefore);
   lastPid = pidOf(row);
   return true;
 }
@@ -276,21 +329,17 @@ function cartStep(dir){
   var cur = sel ? lines.indexOf(sel) : -1;
   var n = cur < 0 ? (dir > 0 ? 0 : lines.length - 1) : Math.max(0, Math.min(lines.length - 1, cur + dir));
   try{ o.select_orderline(lines[n]); }catch(e){}
-  paintCartLine(lines[n]);
+  /* 2.14.203: the cart has exactly one indicator and it is the till's own selected line. we paint
+     nothing in the cart - our fill landing on a second row is what made two lines look chosen. */
+  clearSel();
+  pane = PANE.cart;
   return true;
 }
 /* the row for a given order line is the row at that line's position */
 function paintCartLine(line){
-  try{
-    var o = order(); if(!o || !line) return false;
-    var lines = o.get_orderlines ? o.get_orderlines() : [];
-    var idx = lines.indexOf(line);
-    var rows = cartRows();
-    if(idx < 0 || !rows[idx]) return false;
-    mark(rows[idx], PANE.cart);
-    focusEl(rows[idx]);
-    return true;
-  }catch(e){ return false; }
+  /* 2.14.203: kept only so an old caller cannot paint. the cart is the till's to colour. */
+  try{ clearSel(); }catch(e){}
+  return true;
 }
 function addCurrent(){
   var rows = listRows();
@@ -323,7 +372,8 @@ function toCart(){
     if(!lines.length) return false;
     var line = lines[lines.length - 1];
     try{ o.select_orderline(line); }catch(e){}
-    return paintCartLine(line);
+    clearSel();
+    return true;
   }catch(e){ return false; }
 }
 function toList(){
@@ -336,7 +386,7 @@ function toList(){
   }catch(e){}
   var row = pid !== null ? rowForPid(pid) : null;
   if(!row && lastPid !== null) row = rowForPid(lastPid);
-  if(row){ mark(row, PANE.list); focusEl(row); lastPid = pidOf(row); return true; }
+  if(row){ var cb = cartScroll(); mark(row, PANE.list); focusEl(row, true); holdCart(cb); lastPid = pidOf(row); return true; }
   return listStep(1);
 }
 function deleteLine(){
@@ -477,13 +527,14 @@ setInterval(function(){
       if(again){ mark(again, PANE.list); }
       return;
     }
+    /* 2.14.203: never put our paint back on a cart row. if any is still there, take it off and
+       leave the row to the till's own selected class. */
     var crows = cartRows();
-    var any = false;
-    for(var j=0;j<crows.length;j++){ if(crows[j].classList.contains(SEL)){ any = true; break; } }
-    if(!any && crows.length){ mark(crows[crows.length-1], PANE.cart); }
+    for(var j=0;j<crows.length;j++){
+      if(crows[j].classList.contains(SEL)){ try{ crows[j].classList.remove(SEL); unpaintBg(crows[j]); }catch(e){} }
+    }
   }catch(e){}
 }, 400);
 
 })();
-
 ;(function(){ window.__posxGateH.end("kb201"); })();
