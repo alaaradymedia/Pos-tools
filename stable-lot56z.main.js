@@ -1,5 +1,10 @@
 ;(function(){
 'use strict';
+/* 2.14.195: the forced re-render is off by default. calling c.render() on the till's own Owl
+   components left an order row with an undefined handler, which Owl reports as
+   Invalid handler (expected a function, received: undefined) on the next event on that row. the
+   flag stays so it can be turned back on in the console if the cart ever needs it. */
+window.__posxNoForceRender=true;
 function __posGate(){ try{ return (String(location.pathname||'').indexOf('/pos')===0)||!!document.querySelector('.pos-content'); }catch(e){ return false; } }
 var __posRan=false, __posTries=0;
 function __posBody(){
