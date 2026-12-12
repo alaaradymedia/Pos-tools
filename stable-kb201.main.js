@@ -295,6 +295,54 @@ function cartScroll(){ var b = cartBox(); return b ? b.scrollTop : null; }
 /* the till focuses its own selected line after every selection change, and the browser scrolls the
    cart to reach it. this puts the cart back where it was, for list keys only, at three points just
    after the key: the animation frame and two short delays, which covers the till's own repaint. */
+function holdLine(target){
+  if(!target) return;
+  var fix = function(){
+    try{
+      var o = order(); if(!o) return;
+      var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+      if(sel !== target){ o.select_orderline(target); }
+    }catch(e){}
+  };
+  try{ if(window.requestAnimationFrame) window.requestAnimationFrame(fix); }catch(e){}
+  try{ setTimeout(fix, 20); }catch(e){}
+  try{ setTimeout(fix, 60); }catch(e){}
+}
+function scrollChain(){
+  var out = [];
+  try{
+    var b = cartBox(); if(!b) return out;
+    out.push(b);
+    var n = b.parentElement;
+    while(n && n !== document.body && n !== document.documentElement){
+      try{
+        var st = window.getComputedStyle(n);
+        var ov = String(st.overflowY || '');
+        if((ov === 'auto' || ov === 'scroll' || ov === 'overlay') && n.scrollHeight > n.clientHeight + 1) out.push(n);
+      }catch(e){}
+      n = n.parentElement;
+    }
+  }catch(e){}
+  return out;
+}
+function scrollSnapshot(){
+  var els = scrollChain(), snap = [];
+  for(var i=0;i<els.length;i++){ snap.push([els[i], els[i].scrollTop]); }
+  return snap;
+}
+function holdScroll(snap){
+  if(!snap || !snap.length) return;
+  var fix = function(){
+    for(var i=0;i<snap.length;i++){
+      try{ var e = snap[i][0], v = snap[i][1]; if(e && e.scrollTop !== v) e.scrollTop = v; }catch(err){}
+    }
+  };
+  try{ if(window.requestAnimationFrame) window.requestAnimationFrame(fix); }catch(e){}
+  try{ setTimeout(fix, 20); }catch(e){}
+  try{ setTimeout(fix, 60); }catch(e){}
+  try{ setTimeout(fix, 150); }catch(e){}
+  try{ setTimeout(fix, 400); }catch(e){}
+}
 function holdCart(v){
   if(v === null || v === undefined) return;
   var fix = function(){ try{ var b = cartBox(); if(b && b.scrollTop !== v) b.scrollTop = v; }catch(e){} };
@@ -309,14 +357,14 @@ function holdCart(v){
 function listStep(dir){
   var rows = listRows();
   if(!rows.length) return false;
-  var cartBefore = cartScroll();
+  var scrollBefore = scrollSnapshot();
   var cur = null;
   for(var i=0;i<rows.length;i++){ if(rows[i].classList.contains(SEL)){ cur = i; break; } }
   var n = cur === null ? (dir > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, cur + dir));
   var row = rows[n];
   mark(row, PANE.list);
   focusEl(row, true);
-  holdCart(cartBefore);
+  holdScroll(scrollBefore);
   lastPid = pidOf(row);
   return true;
 }
@@ -328,9 +376,13 @@ function cartStep(dir){
   var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
   var cur = sel ? lines.indexOf(sel) : -1;
   var n = cur < 0 ? (dir > 0 ? 0 : lines.length - 1) : Math.max(0, Math.min(lines.length - 1, cur + dir));
-  try{ o.select_orderline(lines[n]); }catch(e){}
-  /* 2.14.203: the cart has exactly one indicator and it is the till's own selected line. we paint
-     nothing in the cart - our fill landing on a second row is what made two lines look chosen. */
+  /* 2.14.205: measured on the till - with our module stopped, the till's own arrow handler already
+     moves its selected line by exactly one. our extra move on the same key was the skip he saw. so
+     the cart key is left to the till: we clear our paint and step in only if the till did nothing. */
+  /* 2.14.206: nothing of ours touches the cart selection. measured twice on the till - with this
+     module stopped the till's own handler moves its selected line by exactly one per press, and
+     every move of ours on the same key showed up as a skipped line. our only job here is to take
+     our own paint off the cart rows and remember which pane the cursor is in. */
   clearSel();
   pane = PANE.cart;
   return true;
@@ -386,7 +438,7 @@ function toList(){
   }catch(e){}
   var row = pid !== null ? rowForPid(pid) : null;
   if(!row && lastPid !== null) row = rowForPid(lastPid);
-  if(row){ var cb = cartScroll(); mark(row, PANE.list); focusEl(row, true); holdCart(cb); lastPid = pidOf(row); return true; }
+  if(row){ var sb = scrollSnapshot(); mark(row, PANE.list); focusEl(row, true); holdScroll(sb); lastPid = pidOf(row); return true; }
   return listStep(1);
 }
 function deleteLine(){
@@ -455,10 +507,10 @@ document.addEventListener('keydown', function(ev){
     }
     if(ev.key === 'ArrowDown' || ev.key === 'ArrowUp'){
       var dir = ev.key === 'ArrowDown' ? 1 : -1;
-      if(pane === PANE.cart){ if(cartStep(dir)){ ev.preventDefault(); ev.stopPropagation(); } return; }
+      if(pane === PANE.cart){ cartStep(dir); return; }
       if(inSearch || typingHere){ if(listStep(dir)){ ev.preventDefault(); ev.stopPropagation(); } return; }
       if(pane === PANE.list){ if(listStep(dir)){ ev.preventDefault(); ev.stopPropagation(); } return; }
-      if(cartStep(dir)){ ev.preventDefault(); ev.stopPropagation(); }
+      cartStep(dir);
       return;
     }
     if(ev.key === 'Enter'){
