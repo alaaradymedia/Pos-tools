@@ -241,6 +241,10 @@ function clearSel(){
 }
 function mark(el, which){
   clearSel();
+  /* 2.14.212: he wants the till's own selection and nothing of ours. this function no longer paints:
+     no class, no inline background, no stylesheet. it only keeps the cursor's bookkeeping. */
+  if(el){ pane = which; }
+  return;
   if(!el) return;
   if(onRefund()) return;
   css();
@@ -310,6 +314,7 @@ function holdLine(target){
 }
 function paintTillSelection(){
   try{
+    return;
     if(onRefund()) return;
     var o = order(); if(!o) return;
     var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
@@ -366,6 +371,7 @@ function holdList(snap){
   try{ setTimeout(fix, 60); }catch(e){}
   try{ setTimeout(fix, 150); }catch(e){}
   try{ setTimeout(fix, 400); }catch(e){}
+  try{ setTimeout(fix, 800); }catch(e){}
 }
 function scrollChain(){
   var out = [];
@@ -401,6 +407,7 @@ function holdScroll(snap){
   try{ setTimeout(fix, 60); }catch(e){}
   try{ setTimeout(fix, 150); }catch(e){}
   try{ setTimeout(fix, 400); }catch(e){}
+  try{ setTimeout(fix, 800); }catch(e){}
 }
 function holdCart(v){
   if(v === null || v === undefined) return;
@@ -412,6 +419,7 @@ function holdCart(v){
      twice more; it only ever writes the cart back to the value it had before the key. */
   try{ setTimeout(fix, 150); }catch(e){}
   try{ setTimeout(fix, 400); }catch(e){}
+  try{ setTimeout(fix, 800); }catch(e){}
 }
 function listStep(dir){
   var rows = listRows();
@@ -591,7 +599,9 @@ document.addEventListener('keydown', function(ev){
       return;
     }
     if(ev.key === 'ArrowLeft'){
-      if(typingHere) return;
+      /* 2.14.213: Left must always take the cursor back to the list, first press, from the cart.
+         only the search box keeps Left for its own caret. */
+      if(inSearch) return;
       if(toList()){ ev.preventDefault(); ev.stopPropagation(); }
       return;
     }
