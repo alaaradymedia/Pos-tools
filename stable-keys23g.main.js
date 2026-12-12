@@ -1580,8 +1580,9 @@ function toTop(){
   var d=0;
   while(n&&d<8){
    try{if(n.scrollTop)n.scrollTop=0;}catch(e){}
-   if(n===sc)break;
-   n=n.parentNode;d++;
+   /* 2.14.195: the list itself only. zeroing every ancestor up to the screen took the cart's own
+      scroll with it, which is the items list and the cart moving together under his hand. */
+   break;
   }
   return true;
  }catch(e){}
