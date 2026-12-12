@@ -1206,6 +1206,8 @@ function numBuf(){
  }catch(e){return null;}
 }
 function digitKey(k){
+ /* 2.14.200: the digit take-and-replay is off; typing behaves like the untouched POS. */
+ if(!window.__posxDigitOn)return;
  if(!gapOn())return;
  var NB=numBuf();
  if(!NB||!NB.state)return;
@@ -1376,6 +1378,7 @@ function results(){
    skips keeps the class otherwise, and its edge stays painted on the screen after the frame has
    already moved to another row. one mark at a time, and never a second one left behind. */
 function clearMarks(){
+ if(!window.__posxMarkOn)return;
  try{
   var all=document.querySelectorAll('article.product, [data-product-id]');
   for(var i=0;i<all.length;i++){all[i].classList.remove(FOCUSCLS);
@@ -1397,6 +1400,7 @@ function clearMarks(){
    the row is already in view. the same helper is used on every list this till walks: the cashier
    list, the customers, the search results and the orders on the refund screen. */
 function keepVisible(el){
+ if(!window.__posxMarkOn)return false;
  try{
   if(!el||!el.getBoundingClientRect)return false;
   var r=el.getBoundingClientRect();
@@ -1422,6 +1426,9 @@ function keepVisible(el){
  return false;
 }
 function markResult(el){
+ /* 2.14.200: the marking layer is off. he asked for no colours and no selection of ours on the
+    list; the allocation logic is untouched. switch on with window.__posxMarkOn=true. */
+ if(!window.__posxMarkOn)return el;
  try{
   var prev=document.activeElement;
   clearMarks();
@@ -2082,6 +2089,8 @@ function typingEl(el){
 }
 function cartCss(){
  try{
+  /* 2.14.200: the blue frame on the selected cart line is off - he asked for no frame at all. */
+  if(!window.__posxMarkOn)return;
   var rule='.order-container .orderline.selected{outline:2px solid #317faf !important;outline-offset:-2px;}';
   var st=document.getElementById('posxCartCss');
   if(!st){ st=document.createElement('style'); st.id='posxCartCss'; (document.head||document.documentElement).appendChild(st); }
