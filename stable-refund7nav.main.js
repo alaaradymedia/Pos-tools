@@ -86,6 +86,31 @@ function scrollToRow(el,dir){
  }catch(e){}
 }
 var selIdx=-1,loadedIdx=-1,inCart=false,lineIdx=0;
+/* the selected return line must read as an ordinary row, not as a hole: it takes the same grey
+   every other line has, read from one of them, instead of having its paint stripped to white. */
+function quietPaint(on){
+ try{
+  var box=cartBox();if(!box)return;
+  var ls=lines();if(!ls.length)return;
+  var grey='',i,k;
+  for(i=0;i<ls.length;i++){
+   if(String(ls[i].className||'').indexOf('selected')>=0)continue;
+   var c=window.getComputedStyle?window.getComputedStyle(ls[i]).backgroundColor:'';
+   if(c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent'){grey=c;break;}
+  }
+  if(!grey)grey='rgb(245, 245, 245)';
+  for(i=0;i<ls.length;i++){
+   var el=ls[i],kids=el.querySelectorAll('td,div');
+   if(on){
+    el.style.setProperty('background-color',grey,'important');
+    for(k=0;k<kids.length;k++)kids[k].style.setProperty('background-color',grey,'important');
+   }else{
+    el.style.removeProperty('background-color');
+    for(k=0;k<kids.length;k++)kids[k].style.removeProperty('background-color');
+   }
+  }
+ }catch(e){}
+}
 function quiet(on){
  try{
   var h=document.documentElement;
@@ -95,8 +120,9 @@ function quiet(on){
 }
 function syncQuiet(){
  try{
-  if(!screen()){quiet(false);return;}
+  if(!screen()){quiet(false);quietPaint(false);return;}
   quiet(!inCart);
+  quietPaint(!inCart);
  }catch(e){}
 }
 setInterval(syncQuiet,150);
