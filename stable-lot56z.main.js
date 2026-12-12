@@ -1,3 +1,64 @@
+;/* 2.14.197 gate harness: a module gated through this can be stopped and started again at runtime.
+   the module body registers its listeners and intervals inside begin/end, so off means the
+   listeners are removed and the intervals cleared, not merely ignored. registrations that a module
+   makes a moment after its body ends are still attributed to it, and while it is stopped they are
+   refused outright, so a late init cannot sneak a listener back in. */
+;(function(){
+ var W=window;
+ if(W.__posxGateH) return;
+ var H=W.__posxGateH={feat:{},cap:null,late:null,lateUntil:0};
+ var oWA=W.addEventListener,oDA=document.addEventListener,oWR=W.removeEventListener,oDR=document.removeEventListener,oSI=W.setInterval,oCI=W.clearInterval;
+ function tgt(){ if(H.cap&&H.feat[H.cap]) return H.cap; if(H.late&&Date.now()<H.lateUntil&&H.feat[H.late]) return H.late; return null; }
+ W.addEventListener=function(t,f,c){ var k=tgt(); if(k){ H.feat[k].regs.push(['w',t,f,c]); if(H.feat[k].active===false) return; } return oWA.call(W,t,f,c); };
+ document.addEventListener=function(t,f,c){ var k=tgt(); if(k){ H.feat[k].regs.push(['d',t,f,c]); if(H.feat[k].active===false) return; } return oDA.call(document,t,f,c); };
+ W.setInterval=function(f,ms){ var k=tgt(); var rec={f:f,ms:ms,id:null}; if(k&&H.feat[k].active===false){ H.feat[k].ivs.push(rec); return 0; } var id=oSI.call(W,f,ms); rec.id=id; if(k) H.feat[k].ivs.push(rec); return id; };
+ function attr(n){ try{ return document.documentElement.getAttribute('data-posx-'+n); }catch(e){ return null; } }
+ H.on=function(k){
+  var s=H.feat[k]; if(!s) return true;
+  if(attr('master')==='off') return false;
+  for(var i=0;i<s.attrs.length;i++){ var v=attr(s.attrs[i]); if(v==='off') return false; if(v==='on') return true; }
+  return true;
+ };
+ H.stop=function(k){
+  var s=H.feat[k]; if(!s||!s.active) return;
+  s.active=false; try{window.__posxLocked=true;}catch(e){}
+  for(var i=0;i<s.regs.length;i++){ var r=s.regs[i]; try{ if(r[0]==='w') oWR.call(W,r[1],r[2],r[3]); else oDR.call(document,r[1],r[2],r[3]); }catch(e){} }
+  for(var j=0;j<s.ivs.length;j++){ try{ oCI.call(W,s.ivs[j].id); }catch(e){} }
+ };
+ H.start=function(k){
+  var s=H.feat[k]; if(!s||s.active) return;
+  s.active=true; try{window.__posxLocked=false;}catch(e){}
+  for(var i=0;i<s.regs.length;i++){ var r=s.regs[i]; try{ if(r[0]==='w') oWA.call(W,r[1],r[2],r[3]); else oDA.call(document,r[1],r[2],r[3]); }catch(e){} }
+  for(var j=0;j<s.ivs.length;j++){ var v=s.ivs[j]; try{ v.id=oSI.call(W,v.f,v.ms); }catch(e){} }
+ };
+ H.watch=function(k){
+  var s=H.feat[k]; if(!s||s.watched) return; s.watched=true;
+  var names=['master'].concat(s.attrs);
+  for(var i=0;i<names.length;i++){
+   (function(n){ try{ oWA.call(W,'posx-'+n,function(){ if(H.on(k)) H.start(k); else H.stop(k); }); }catch(e){} })(names[i]);
+  }
+  try{
+   var mo=new MutationObserver(function(){ if(H.on(k)) H.start(k); else H.stop(k); });
+   mo.observe(document.documentElement,{attributes:true,attributeFilter:names.map(function(n){return 'data-posx-'+n;})});
+  }catch(e){}
+ };
+ H.begin=function(k,attrs){
+  if(!H.feat[k]) H.feat[k]={regs:[],ivs:[],active:true,attrs:attrs||[]};
+  H.cap=k; H.late=null; H.watch(k); return H;
+ };
+ H.end=function(k){ H.cap=null; H.late=k; H.lateUntil=Date.now()+5000; if(!H.on(k)) H.stop(k); return H; };
+ H.state=function(){ var o={}; for(var k in H.feat){ if(H.feat.hasOwnProperty(k)) o[k]={active:H.feat[k].active,regs:H.feat[k].regs.length,ivs:H.feat[k].ivs.length}; } return o; };
+})();
+;(function(){ window.__posxGateH.begin("lot56z",["ltview", "lotview"]); })();
+
+;/* 2.14.197: the popup's bridge writes data-posx-ltview (key ltview) while this file reads
+   data-posx-lotview, so the switch never reached it. mirror the bridge's name onto the one this
+   file already reads, at load and on every change. */
+;(function(){
+ function sync(){ try{ var v=document.documentElement.getAttribute('data-posx-ltview'); if(v!==null) document.documentElement.setAttribute('data-posx-lotview',v); }catch(e){} }
+ sync();
+ try{ new MutationObserver(sync).observe(document.documentElement,{attributes:true,attributeFilter:['data-posx-ltview']}); }catch(e){}
+})();
 ;(function(){
 'use strict';
 /* 2.14.195: the forced re-render is off by default. calling c.render() on the till's own Owl
@@ -8,7 +69,7 @@ window.__posxNoForceRender=true;
 function __posGate(){ try{ return (String(location.pathname||'').indexOf('/pos')===0)||!!document.querySelector('.pos-content'); }catch(e){ return false; } }
 var __posRan=false, __posTries=0;
 function __posBody(){
-;(function(){try{if(window.__lot56Fix)return;window.__lot56Fix=1;var tries=0,timer=null,P=null;function find(){try{var m=window.odoo&&window.odoo.__DEBUG__&&window.odoo.__DEBUG__.services;if(!m)return null;var R=m['point_of_sale.Registries'],M=m['point_of_sale.models'];if(!R||!M||!R.Model||!M.Order)return null;var C=R.Model.get(M.Order);return C&&C.prototype?C.prototype:null;}catch(e){return null;}}function patch(name){try{var f=P[name];if(typeof f!=='function')return;P[name]=function(){try{var ps=this&&this.pos;if(ps&&!ps.programs){ps.programs=[];}}catch(e){}return f.apply(this,arguments);};}catch(e){}}function install(){if(P)return true;var p=find();if(!p)return false;P=p;patch('_updateRewards');patch('set_partner');return true;}function loop(){timer=null;if(P)return;if(install())return;if(++tries<960)timer=setTimeout(loop,250);}try{loop();}catch(e){}}catch(e){}})();
+;(function(){try{if(window.__lot56Fix)return;window.__lot56Fix=1;var tries=0,timer=null,P=null;function find(){try{var m=window.odoo&&window.odoo.__DEBUG__&&window.odoo.__DEBUG__.services;if(!m)return null;var R=m['point_of_sale.Registries'],M=m['point_of_sale.models'];if(!R||!M||!R.Model||!M.Order)return null;var C=R.Model.get(M.Order);return C&&C.prototype?C.prototype:null;}catch(e){return null;}}function patch(name){try{var f=P[name];if(typeof f!=='function')return;P[name]=function(){if(window.__posxLocked)return f.apply(this,arguments);try{var ps=this&&this.pos;if(ps&&!ps.programs){ps.programs=[];}}catch(e){}return f.apply(this,arguments);};}catch(e){}}function install(){if(P)return true;var p=find();if(!p)return false;P=p;patch('_updateRewards');patch('set_partner');return true;}function loop(){timer=null;if(P)return;if(install())return;if(++tries<960)timer=setTimeout(loop,250);}try{loop();}catch(e){}}catch(e){}})();
 /*! \u00a9 \u062a\u0635\u0645\u064a\u0645 \u0648\u062a\u0646\u0641\u064a\u0630 \u0639\u0644\u0627\u0621 \u0631\u0627\u0636\u064a \u00b7 Alaa Rady \u00b7 All rights reserved. Unauthorized copying or reuse is prohibited. */
 /* lot allocation on one cart line, lot codes hidden in the cart: quantity stays on the line, the lots under it are filled
    nearest expiry first and spill across lots. Watches the cart, so a quantity typed at the
@@ -112,7 +173,7 @@ function patchBypass(pos){
  try{
   if(pos.__posxBypass||typeof pos.should_bypass_qty_check!=='function')return;
   var orig=pos.should_bypass_qty_check;
-  pos.should_bypass_qty_check=function(){
+  pos.should_bypass_qty_check=function(){if(window.__posxLocked)return orig.apply(this,arguments);
    try{if(busy)return true;}catch(e){}
    return orig.apply(this,arguments);
   };
@@ -656,7 +717,7 @@ function patch(line){
  if(P.__posxLotPatch)return true;
  var orig=P.set_quantity;
  if(typeof orig!=='function')return false;
- P.set_quantity=function(quantity,keep_price){
+ P.set_quantity=function(quantity,keep_price){if(window.__posxLocked)return orig.apply(this,arguments);
   /* a quantity typed at the till goes through here, and the POS's own check refuses anything
      above the first lot's stock. the number is let through untouched and the watch below fills
      the lots on its next pass, outside this call. */
@@ -862,7 +923,7 @@ function patchOrder(order){
   var P=Object.getPrototypeOf(order);
   if(!P||typeof P.add_product!=='function')return;
   var orig=P.add_product;
-  P.add_product=function(product,options){
+  P.add_product=function(product,options){if(window.__posxLocked)return orig.apply(this,arguments);
    var tAdd=Date.now();
    var p=null;
    /* an add that carries a quantity while the history screen is open is the POS rebuilding a
@@ -2696,3 +2757,4 @@ __posStart();
 var __posPoll=setInterval(function(){ __posTries++; if(__posTries>150){ try{clearInterval(__posPoll);}catch(e){} return; } __posStart(); }, 2000);
 try{ window.addEventListener('hashchange',__posStart); }catch(e){}
 })();
+;(function(){ window.__posxGateH.end("lot56z"); })();
