@@ -198,8 +198,8 @@ function css(){
     st.id = 'posxKb201Css';
     /* one plain fill, the same in the list and in the cart. nothing else: no outline, no border,
        no shadow, no frame. the !important is needed because the till paints cells inline. */
-    st.textContent = '.' + SEL + ',' + '.' + SEL + ' td,' + '.' + SEL + ' div{background-color:#dbe9f6 !important;' +
-                     'outline:none !important;box-shadow:none !important;}';
+    st.textContent = '.' + SEL + ',' + '.' + SEL + ' td,' + '.' + SEL + ' div{background-color:#4a86e8 !important;' +
+                     'outline:none !important;box-shadow:none !important;border:none !important;}';
     (document.head || document.documentElement).appendChild(st);
   }catch(e){}
 }
@@ -207,7 +207,7 @@ function css(){
    !important beats any stylesheet rule - which is why the selected row looked different in the
    three tabs. so the fill is written inline, with its priority, and the value it replaced is kept
    on the element and put back the moment the cursor leaves. one fill, the same everywhere. */
-var FILL = '#dbe9f6';
+var FILL = '#4a86e8';          /* 2.14.208: saturated enough to read as a move, light enough to keep the till's own text colour readable */
 var BGATTR = 'data-posx201-bg';
 function paintBg(el){
   try{
@@ -308,6 +308,65 @@ function holdLine(target){
   try{ setTimeout(fix, 20); }catch(e){}
   try{ setTimeout(fix, 60); }catch(e){}
 }
+function paintTillSelection(){
+  try{
+    if(onRefund()) return;
+    var o = order(); if(!o) return;
+    var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+    if(!sel) return;
+    var lines = o.get_orderlines ? o.get_orderlines() : [];
+    var idx = lines.indexOf(sel);
+    var rows = cartRows();
+    if(idx < 0 || !rows[idx]) return;
+    /* 2.14.210: this painter touches cart rows only. it never clears the list's mark, so each pane
+       keeps exactly one filled row and the cart's row follows the till's own selection. */
+    for(var i=0;i<rows.length;i++){
+      if(i !== idx && rows[i].classList.contains(SEL)){ try{ rows[i].classList.remove(SEL); unpaintBg(rows[i]); }catch(e){} }
+    }
+    if(!rows[idx].classList.contains(SEL)){
+      css();
+      rows[idx].classList.add(SEL);
+      paintBg(rows[idx]);
+      var kids = rows[idx].querySelectorAll('td, div');
+      for(var k=0;k<kids.length;k++) paintBg(kids[k]);
+    }
+  }catch(e){}
+}
+function listBoxes(){
+  var out = [];
+  try{
+    var b = listBox(); if(!b) return out;
+    out.push(b);
+    var n = b.parentElement;
+    while(n && n !== document.body && n !== document.documentElement){
+      try{
+        var st = window.getComputedStyle(n);
+        var ov = String(st.overflowY || '');
+        if((ov === 'auto' || ov === 'scroll' || ov === 'overlay') && n.scrollHeight > n.clientHeight + 1) out.push(n);
+      }catch(e){}
+      n = n.parentElement;
+    }
+  }catch(e){}
+  return out;
+}
+function listSnapshot(){
+  var els = listBoxes(), snap = [];
+  for(var i=0;i<els.length;i++){ snap.push([els[i], els[i].scrollTop]); }
+  return snap;
+}
+function holdList(snap){
+  if(!snap || !snap.length) return;
+  var fix = function(){
+    for(var i=0;i<snap.length;i++){
+      try{ var e = snap[i][0], v = snap[i][1]; if(e && e.scrollTop !== v) e.scrollTop = v; }catch(err){}
+    }
+  };
+  try{ if(window.requestAnimationFrame) window.requestAnimationFrame(fix); }catch(e){}
+  try{ setTimeout(fix, 20); }catch(e){}
+  try{ setTimeout(fix, 60); }catch(e){}
+  try{ setTimeout(fix, 150); }catch(e){}
+  try{ setTimeout(fix, 400); }catch(e){}
+}
 function scrollChain(){
   var out = [];
   try{
@@ -383,8 +442,13 @@ function cartStep(dir){
      module stopped the till's own handler moves its selected line by exactly one per press, and
      every move of ours on the same key showed up as a skipped line. our only job here is to take
      our own paint off the cart rows and remember which pane the cursor is in. */
+  var listBefore = listSnapshot();
   clearSel();
   pane = PANE.cart;
+  paintTillSelection();
+  try{ setTimeout(paintTillSelection, 60); }catch(e){}
+  try{ setTimeout(paintTillSelection, 200); }catch(e){}
+  holdList(listBefore);
   return true;
 }
 /* the row for a given order line is the row at that line's position */
@@ -507,8 +571,11 @@ document.addEventListener('keydown', function(ev){
     }
     if(ev.key === 'ArrowDown' || ev.key === 'ArrowUp'){
       var dir = ev.key === 'ArrowDown' ? 1 : -1;
+      /* 2.14.209: a key pressed while the cursor is in the search box walks the list, whatever pane
+         the cursor was in before. the cart check used to come first, so the cart moved instead. */
+      if(inSearch){ if(listStep(dir)){ ev.preventDefault(); ev.stopPropagation(); } return; }
       if(pane === PANE.cart){ cartStep(dir); return; }
-      if(inSearch || typingHere){ if(listStep(dir)){ ev.preventDefault(); ev.stopPropagation(); } return; }
+      if(typingHere){ if(listStep(dir)){ ev.preventDefault(); ev.stopPropagation(); } return; }
       if(pane === PANE.list){ if(listStep(dir)){ ev.preventDefault(); ev.stopPropagation(); } return; }
       cartStep(dir);
       return;
@@ -569,6 +636,9 @@ setInterval(function(){
 }, 200);
 setInterval(function(){
   try{
+    /* 2.14.211: the cart's row is painted whatever pane the cursor is in - his mouse can move the
+       till's selection too, and that row must carry the same fill as the list. */
+    paintTillSelection();
     if(!pane) return;
     if(pane === PANE.list){
       var row = null;
@@ -579,12 +649,7 @@ setInterval(function(){
       if(again){ mark(again, PANE.list); }
       return;
     }
-    /* 2.14.203: never put our paint back on a cart row. if any is still there, take it off and
-       leave the row to the till's own selected class. */
-    var crows = cartRows();
-    for(var j=0;j<crows.length;j++){
-      if(crows[j].classList.contains(SEL)){ try{ crows[j].classList.remove(SEL); unpaintBg(crows[j]); }catch(e){} }
-    }
+
   }catch(e){}
 }, 400);
 
