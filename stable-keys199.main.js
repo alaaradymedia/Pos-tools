@@ -546,26 +546,10 @@ var panel='list',cartRef=null,lastCart=null;
 /* the theme scrolls the other pane on the same key; undoing that on the scroll event itself is
    invisible, where undoing it 20 to 400 ms later is the movement he sees */
 var cartFrozen=null,listFrozen=null;
-try{
- document.addEventListener('scroll',function(ev){
-  try{
-   var t=ev&&ev.target;
-   if(!t||!t.classList)return;
-   var isCart=t.classList.contains('order-container')||t.classList.contains('order-scroller');
-   var isList=t.classList.contains('product_list')||t.classList.contains('product-list')||t.classList.contains('product-list-container');
-   if(Date.now()-userTouchAt<400)return;
-   if(isCart&&panel!=='cart'&&cartFrozen!==null&&t.scrollTop!==cartFrozen)t.scrollTop=cartFrozen;
-   if(isList&&panel==='cart'&&listFrozen!==null&&t.scrollTop!==listFrozen)t.scrollTop=listFrozen;
-  }catch(e){}
- },true);
-}catch(e){}
-setInterval(function(){
- try{
-  var cb=cartPane(),lb=listPane();
-  if(cb)cartFrozen=cb.scrollTop;
-  if(lb)listFrozen=lb.scrollTop;
- }catch(e){}
-},90);
+/* 2.14.195: the cross-pane freeze is gone. scrolling one pane must never write the other pane's
+   scrollTop. with the cart as the active pane it pinned the items list at its old offset, so the
+   list jumped back whenever he scrolled it, and the cart dragged the list with it. a pane written
+   under a scroll is also what repaints a row for a fraction of a second. */
 function cartLines(){try{return [].slice.call(document.querySelectorAll('.orderline'));}catch(e){return [];}}
 function inCart(el){try{return !!lineOf(el);}catch(e){return false;}}
 /* the till's own model, reached the way its components reach it */
@@ -863,8 +847,6 @@ function quietEl(){
  }catch(e){return null;}
 }
 function applyQuiet(){
- /* 2.14.194: off, and stays off: the 120 ms repaint of the newest row is what is being removed */
- quietOff=true;quietLine=null;return;
  if(quietOff||!quietLine)return;
  try{
   var el=quietEl();
@@ -883,9 +865,6 @@ function quietEnd(){
  }catch(e){quietOff=true;}
 }
 function quietNewLine(line){
- /* 2.14.194: the newest line no longer waits grey. the keeper is switched off here, at its only
-    entry point, so nothing is marked and nothing is re-painted on a row after an add. */
- quietOff=true;quietLine=null;return;
  try{
   if(!line)return;
   quietCss();
@@ -1059,15 +1038,15 @@ window.addEventListener('keydown',function(ev){
    if(on('nav')&&(panel==='cart'||inCart(document.activeElement))){
     var lb0=listPane(),lbTop=listRest!==null?listRest:(lb0?lb0.scrollTop:null);
     var moved=cartStep(ev.key==='ArrowDown'?1:-1);
-    keepPane(lb0,lbTop);
+    void 0;
     if(moved){take(ev);return;}
     return;
    }
    /* the theme has already answered this key by the time this file runs, so the live scroll
       position is the one it just moved: the remembered one from before the key is the target */
    var cb0=cartPane(),cbTop=cartRest!==null?cartRest:(cb0?cb0.scrollTop:null);
-   if(listStep(ev.key==='ArrowDown'?1:-1)){keepPane(cb0,cbTop);take(ev);return;}
-   keepPane(cb0,cbTop);
+   if(listStep(ev.key==='ArrowDown'?1:-1)){void 0;take(ev);return;}
+   void 0;
    /* the results panel can be a moment away from being drawn, which is what a barcode does to it:
       the key is kept rather than dropped, and the first row is taken as soon as it exists */
    if(typing(document.activeElement)&&inSearch(document.activeElement)){armDown(ev.key==='ArrowDown'?1:-1);take(ev);return;}
