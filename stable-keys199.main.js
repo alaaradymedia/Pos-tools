@@ -29,12 +29,60 @@ function indexOfPid(ts,pid){
  try{for(var i=0;i<ts.length;i++){if(ts[i].getAttribute&&ts[i].getAttribute('data-product-id')===String(pid))return i;}}catch(e){}
  return -1;
 }
-function focusTile(t){
+/* one scroll rule for every panel. the cursor keeps a margin of rows above and below it, so the
+   list does not creep one row at a time: nothing moves until he crosses into the margin, then the
+   panel jumps a comfortable chunk and he is back in open space. at the true ends the panel sits
+   flush at its own end, so the last row reaches the bottom edge and the first the top. */
+var SCROLLOFF=3;
+function scrollBox(el){
+ try{
+  var n=el&&el.parentNode;
+  while(n&&n!==document.body&&n.nodeType===1){
+   try{
+    var oy='';
+    try{oy=String((window.getComputedStyle&&window.getComputedStyle(n)||{}).overflowY||'');}catch(e){}
+    if(n.scrollHeight>n.clientHeight+2&&(oy==='auto'||oy==='scroll'||oy==='overlay'))return n;
+   }catch(e){}
+   n=n.parentNode;
+  }
+ }catch(e){}
+ return null;
+}
+function scrollToRow(el,dir){
+ try{
+  if(!el)return;
+  var box=scrollBox(el);
+  if(!box){try{el.scrollIntoView({block:dir>0?'end':'start'});}catch(e){try{el.scrollIntoView();}catch(e2){}}return;}
+  var er=el.getBoundingClientRect?el.getBoundingClientRect():null;
+  var br=box.getBoundingClientRect?box.getBoundingClientRect():null;
+  var top,h,H=box.clientHeight,maxTop=box.scrollHeight-H;
+  if(er&&br){top=(er.top-br.top)+box.scrollTop;h=er.height||0;}
+  else{top=0;var p=el;while(p&&p!==box){top+=(p.offsetTop||0);p=p.offsetParent;}h=el.offsetHeight||0;}
+  if(!h)h=40;
+  var rowH=h;
+  if(top+h>=box.scrollHeight-2){if(box.scrollTop!==maxTop)box.scrollTop=maxTop;return;}
+  if(top<=2){if(box.scrollTop!==0)box.scrollTop=0;return;}
+  var visible=Math.max(1,Math.floor(H/rowH));
+  var keep=Math.max(1,Math.min(SCROLLOFF,Math.floor((visible-1)/3)));
+  var margin=keep*rowH;
+  var viewTop=box.scrollTop,viewBottom=viewTop+H;
+  if(top-margin<viewTop){
+   var up=Math.max(0,top-Math.floor((H-h)*2/3));
+   if(up!==viewTop)box.scrollTop=up;
+   return;
+  }
+  if(top+h+margin>viewBottom){
+   var dn=Math.min(maxTop,top-Math.floor((H-h)/3));
+   if(dn!==viewTop)box.scrollTop=dn;
+  }
+ }catch(e){}
+}
+function focusTile(t,dir){
  try{
   if(!t)return false;
   if(!t.hasAttribute('tabindex'))t.setAttribute('tabindex','-1');
   t.focus({preventScroll:true});
-  try{t.scrollIntoView({block:'nearest'});}catch(e){}
+  scrollToRow(t,dir>0?1:-1);
   if(document.activeElement===t){
    lastTile=t;panel='list';
    var pid=pidOf(t);if(pid!==null&&pid!=='')lastPid=pid;
@@ -71,7 +119,7 @@ function listStep(d){
   var n;
   if(idx<0)n=(d>0?0:ts.length-1);
   else{n=idx+d;if(n<0)n=0;if(n>ts.length-1)n=ts.length-1;}
-  if(n!==idx||idx<0)focusTile(ts[n]);
+  if(n!==idx||idx<0)focusTile(ts[n],d);
   swallowUp=Date.now()+400;
   return true;
  }catch(e){return false;}
@@ -329,7 +377,7 @@ function ensureFocus(){
   var a=document.activeElement;
   if(a&&a!==document.body&&a!==document.documentElement)return;
   var t=visTiles()[0];
-  if(t)focusTile(t);
+  if(t)focusTile(t,1);
  }catch(e){}
 }
 setInterval(function(){try{ensureFocus();}catch(e){}},700);
@@ -341,6 +389,40 @@ setInterval(function(){try{ensureFocus();}catch(e){}},700);
    on the body. so the line is chosen through the till's own selection (order.select_orderline),
    the same path its own click takes, and the cart is walked by the line itself, not by whichever
    element happens to carry the focus. */
+/* walking one pane must never move the other one. the theme answers the same arrow key on its own
+   listener, registered before this file, and it scrolls the cart while the cursor is in the list
+   (his exact reproduction: both panes at their end, Up in the list, the cart rides up with him).
+   the pane that is not being walked is remembered continuously and put back after the key. */
+var cartRest=null,listRest=null;
+function paneBox(sel){
+ try{
+  var all=[].slice.call(document.querySelectorAll(sel)),i;
+  for(i=0;i<all.length;i++){
+   var e=all[i];
+   if(e.scrollHeight>e.clientHeight+2)return e;
+  }
+ }catch(e){}
+ return null;
+}
+function cartPane(){return paneBox('.order-container, .order-scroller, .orderlines-scroll');}
+function listPane(){return paneBox('.product_list, .product-list, .product-list-container');}
+setInterval(function(){
+ try{
+  var cb=cartPane(),lb=listPane();
+  if(cb&&panel!=='cart')cartRest=cb.scrollTop;
+  if(lb&&panel==='cart')listRest=lb.scrollTop;
+ }catch(e){}
+},70);
+function keepPane(el,top){
+ if(!el||top===null||top===undefined)return;
+ var put=function(){
+  try{
+   if(Date.now()-userTouchAt<400)return;
+   if(el.scrollTop!==top)el.scrollTop=top;
+  }catch(e){}
+ };
+ setTimeout(put,20);setTimeout(put,80);setTimeout(put,200);setTimeout(put,400);
+}
 var panel='list',cartRef=null,lastCart=null;
 function cartLines(){try{return [].slice.call(document.querySelectorAll('.orderline'));}catch(e){return [];}}
 function inCart(el){try{return !!lineOf(el);}catch(e){return false;}}
@@ -393,7 +475,8 @@ function elForLine(line){
  for(i=0;i<p.length;i++){if(p[i].ln===line)return p[i].el;}
  return null;
 }
-function focusLineNow(line){
+var lastDir=1;
+function focusLineNow(line,dir,noScroll){
  var el=elForLine(line);
  if(!el)return false;
  try{
@@ -401,7 +484,7 @@ function focusLineNow(line){
   var q=null;try{q=el.querySelector('input');}catch(e){}
   var t=q||el;
   try{t.focus({preventScroll:true});}catch(e){try{t.focus();}catch(e2){}}
-  try{el.scrollIntoView({block:'nearest'});}catch(e){}
+  if(!noScroll)scrollToRow(el,dir>0?1:-1);
   return !!(document.activeElement===t||el.contains(document.activeElement));
  }catch(e){return false;}
 }
@@ -420,14 +503,17 @@ try{document.addEventListener('pointerdown',function(){userTouchAt=Date.now();},
 function enterFocusGuard(line,ms,armed){
  if(!line)return;
  if(armed&&userTouchAt>=armed)return;
+ var gen=enterSyncGen;
  var until=Date.now()+(ms||900);
  (function again(){
   if(Date.now()>until)return;
+  /* one owner of the focus: a list walk or a pane change after this was armed ends the guard */
+  if(gen!==enterSyncGen){until=0;return;}
   try{
    if(armed&&userTouchAt>=armed){until=0;return;}
    if(panel!=='cart')return;
    var a=document.activeElement;
-   if(!(a===line||inCart(a)))focusLineNow(line);
+   if(!(a===line||inCart(a)))focusLineNow(line,lastDir,true);
   }catch(e){}
   setTimeout(again,80);
  })();
@@ -446,7 +532,7 @@ function holdLineFocus(line,ms){
    var lost=!a||a===document.body||a===document.documentElement||(!!tileOf(a)&&panel!=='list');
    if(lost){
     if(Date.now()<holdPane)panel='cart';
-    focusLineNow(holdLine);
+    focusLineNow(holdLine,lastDir,true);
    }
   }catch(e){}
   setTimeout(again,80);
@@ -475,8 +561,9 @@ function armDown(d){
     var ts=visTiles();
     if(!ts.length)return;
     var t=(downDir>0?ts[0]:ts[ts.length-1]);
+    var dd=downDir;
     disarmDown();
-    focusTile(t);
+    focusTile(t,dd);
    }catch(e){}
   });
   downWatch.observe(document.body||document.documentElement,{childList:true,subtree:true});
@@ -500,27 +587,30 @@ function tillSelRow(){
  }catch(e){}
  return null;
 }
-function alignToTill(){
- try{
-  if(panel!=='cart')return false;
-  var r=tillSelRow();if(!r)return false;
-  var p=cartPair(),i;
-  for(i=0;i<p.length;i++){if(p[i].el===r){cartRef=p[i].ln;lastCart=p[i].ln;break;}}
-  var q=null;try{q=r.querySelector('input');}catch(e){}
-  var t=q||r;
-  try{t.focus({preventScroll:true});}catch(e){try{r.focus({preventScroll:true});}catch(e2){}}
-  return true;
- }catch(e){return false;}
-}
-function selectCartLine(line){
+/* the theme answers the same arrow key on its own listener, which is registered before this file
+   loads: one press moved the till two lines while the focus moved one, and that is the line he
+   saw skipped with the ring on it. our target is re-asserted for a moment after the key, and only
+   while no newer key has replaced it. */
+var selGen=0;
+function selectCartLine(line,dir){
  if(!line)return false;
+ if(dir)lastDir=dir;
  try{var o=orderOf();if(o&&o.select_orderline&&o.get_selected_orderline()!==line)o.select_orderline(line);}catch(e){}
  cartRef=line;lastCart=line;panel='cart';
- focusLineNow(line);
+ focusLineNow(line,dir);
  holdLineFocus(line,1200);
- /* the till re-renders a moment later and marks its own row: follow that mark */
- setTimeout(function(){try{alignToTill();}catch(e){}},80);
- setTimeout(function(){try{alignToTill();}catch(e){}},240);
+ var g=++selGen;
+ [70,180,360].forEach(function(ms){
+  setTimeout(function(){
+   try{
+    if(g!==selGen||panel!=='cart')return;
+    var o=orderOf();if(!o)return;
+    if(o.get_selected_orderline()!==cartRef){o.select_orderline(cartRef);}
+    var el=elForLine(cartRef);
+    if(el&&document.activeElement!==el&&!el.contains(document.activeElement))focusLineNow(cartRef,dir);
+   }catch(e){}
+  },ms);
+ });
  return true;
 }
 function selCartLine(){
@@ -543,7 +633,7 @@ function cartStep(d){
   if(i<0)i=ls.length-1;
   var n=i+d;if(n<0)n=0;if(n>ls.length-1)n=ls.length-1;
   if(n===i)return false;
-  return selectCartLine(ls[n]);
+  return selectCartLine(ls[n],d);
  }catch(e){return false;}
 }
 function toCart(){
@@ -556,7 +646,7 @@ function toCart(){
   var ls=orderLines();if(!ls.length)return false;
   var line=orderSel();
   if(!line||ls.indexOf(line)<0)line=ls[ls.length-1];
-  return selectCartLine(line);
+  return selectCartLine(line,-1);
  }catch(e){return false;}
 }
 function dropHold(){holdUntil=0;holdPane=0;holdLine=null;enterSyncGen++;}
@@ -668,8 +758,18 @@ window.addEventListener('keydown',function(ev){
    if(rfScreen()&&rfStep(ev.key==='ArrowDown'?1:-1)){take(ev);return;}
    /* a cart with no lines cannot hold the arrows: the pane falls back to the list at once */
    if(panel==='cart'&&!orderLines().length)panel='list';
-   if(on('nav')&&(panel==='cart'||inCart(document.activeElement))){cartStep(ev.key==='ArrowDown'?1:-1);take(ev);return;}
-   if(listStep(ev.key==='ArrowDown'?1:-1)){take(ev);return;}
+   if(on('nav')&&(panel==='cart'||inCart(document.activeElement))){
+    var lb0=listPane(),lbTop=listRest!==null?listRest:(lb0?lb0.scrollTop:null);
+    var moved=cartStep(ev.key==='ArrowDown'?1:-1);
+    keepPane(lb0,lbTop);
+    if(moved){take(ev);return;}
+    return;
+   }
+   /* the theme has already answered this key by the time this file runs, so the live scroll
+      position is the one it just moved: the remembered one from before the key is the target */
+   var cb0=cartPane(),cbTop=cartRest!==null?cartRest:(cb0?cb0.scrollTop:null);
+   if(listStep(ev.key==='ArrowDown'?1:-1)){keepPane(cb0,cbTop);take(ev);return;}
+   keepPane(cb0,cbTop);
    /* the results panel can be a moment away from being drawn, which is what a barcode does to it:
       the key is kept rather than dropped, and the first row is taken as soon as it exists */
    if(typing(document.activeElement)&&inSearch(document.activeElement)){armDown(ev.key==='ArrowDown'?1:-1);take(ev);return;}
