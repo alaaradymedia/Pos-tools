@@ -1079,9 +1079,21 @@ window.addEventListener('keydown',function(ev){
       cart and swallowed, so the list never walked (his "arrows stop working") */
    if(typing(document.activeElement)&&inSearch(document.activeElement))panel='list';
    if(on('nav')&&(panel==='cart'||inCart(document.activeElement))){
-    var lb0=listPane(),lbTop=listRest!==null?listRest:(lb0?lb0.scrollTop:null);
+    /* 2.14.198: moving in the basket must not move the items list. the theme scrolls the list when
+       the cart's selection changes, so the list's own position is read before the key and put back
+       three times inside the first 80ms. this is the only place in this file that writes the list's
+       scrollTop: no wheel, no scroll listener, no timer, no pointer interaction. the basket's own
+       scrolling is left to the till. */
+    var lb0=listPane(),lbTop=lb0?lb0.scrollTop:null;
     var moved=cartStep(ev.key==='ArrowDown'?1:-1);
-    void 0;
+    if(lb0&&lbTop!==null){
+     var keepList=function(){
+      try{ if(lb0.isConnected&&Math.abs(lb0.scrollTop-lbTop)>0.5) lb0.scrollTop=lbTop; }catch(e){}
+     };
+     try{ if(window.requestAnimationFrame) window.requestAnimationFrame(keepList); }catch(e){}
+     setTimeout(keepList,20);
+     setTimeout(keepList,80);
+    }
     if(moved){take(ev);return;}
     return;
    }
