@@ -321,9 +321,23 @@ function listBox(){
 }
 /* the list is scrolled by us, by the smallest amount that brings the row inside, and only the list
    container is written - never an ancestor, never the cart. */
+/* 2.14.221: the list is drawn two ways on the till - cards in the grid view and table rows in the
+   list view he actually works in. the scrolling element is not the same one in both, so it is found
+   from the row itself: the nearest ancestor that really scrolls. */
+function scrollParentOf(el){
+  try{
+    var n = el && el.parentElement;
+    while(n){
+      var st = window.getComputedStyle(n);
+      if(/(auto|scroll|overlay)/.test(String(st.overflowY || '')) && n.scrollHeight > n.clientHeight + 1) return n;
+      n = n.parentElement;
+    }
+  }catch(e){}
+  return null;
+}
 function keepRowInView(el){
   try{
-    var box = listBox(); if(!box || !el) return;
+    var box = scrollParentOf(el) || listBox(); if(!box || !el) return;
     var r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
     var pad = 14;
     if(r.top < b.top + pad){ box.scrollTop = box.scrollTop - (b.top + pad - r.top); }
