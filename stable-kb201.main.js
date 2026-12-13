@@ -239,11 +239,38 @@ function clearSel(){
     }
   }catch(e){}
 }
+/* 2.14.215: the colour we paint the list row with is the one the till itself uses for its selected
+   cart line, read from the live page every time. no colour of our own is ever written. */
+function tillSelBg(){
+  try{
+    var rows = cartRows();
+    var bad = {'rgba(0, 0, 0, 0)':1,'transparent':1,'rgb(255, 255, 255)':1};
+    for(var i=0;i<rows.length;i++){
+      if(!rows[i].classList.contains('selected')) continue;
+      var probe = [rows[i]].concat([].slice.call(rows[i].querySelectorAll('td, div, span')));
+      for(var j=0;j<probe.length;j++){
+        var c = window.getComputedStyle(probe[j]).backgroundColor;
+        if(c && !bad[c]) return c;
+      }
+    }
+  }catch(e){}
+  return 'rgb(235, 235, 235)';
+}
 function mark(el, which){
   clearSel();
-  /* 2.14.212: he wants the till's own selection and nothing of ours. this function no longer paints:
-     no class, no inline background, no stylesheet. it only keeps the cursor's bookkeeping. */
-  if(el){ pane = which; }
+  if(!el){ return; }
+  pane = which;
+  /* the cart is the till's to colour; only the list carries a marker of ours, and it wears the
+     till's own selected colour. */
+  if(which !== PANE.list) return;
+  if(onRefund()) return;
+  var fill = tillSelBg();
+  try{ el.classList.add(SEL); }catch(e){}
+  try{
+    el.style.setProperty('background-color', fill, 'important');
+    var kids = el.querySelectorAll('td, div');
+    for(var i=0;i<kids.length;i++){ kids[i].style.setProperty('background-color', fill, 'important'); }
+  }catch(e){}
   return;
   if(!el) return;
   if(onRefund()) return;
@@ -299,6 +326,20 @@ function cartScroll(){ var b = cartBox(); return b ? b.scrollTop : null; }
 /* the till focuses its own selected line after every selection change, and the browser scrolls the
    cart to reach it. this puts the cart back where it was, for list keys only, at three points just
    after the key: the animation frame and two short delays, which covers the till's own repaint. */
+/* 2.14.215: walking the list must not move the till's selected cart line either. */
+function holdSelLine(target){
+  if(!target) return;
+  var fix = function(){
+    try{
+      var o = order(); if(!o) return;
+      var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+      if(sel !== target){ o.select_orderline(target); }
+    }catch(e){}
+  };
+  try{ if(window.requestAnimationFrame) window.requestAnimationFrame(fix); }catch(e){}
+  try{ setTimeout(fix, 20); }catch(e){}
+  try{ setTimeout(fix, 60); }catch(e){}
+}
 function holdLine(target){
   if(!target) return;
   var fix = function(){
@@ -424,14 +465,31 @@ function holdCart(v){
 function listStep(dir){
   var rows = listRows();
   if(!rows.length) return false;
-  var scrollBefore = scrollSnapshot();
+  /* 2.14.218: the till answers an arrow key before we do - its own handler runs first, moves its
+     selected cart line by one and scrolls its list by one row. so the state we must put back is the
+     state from just BEFORE the key, sampled continuously, not the state we can read at key time. */
+  var scrollBefore = seenScroll || scrollSnapshot();
+  var cartBefore = seenCart;
+  var selBefore = (seenSel !== undefined) ? seenSel : (function(){ try{ var o=order(); return o&&o.get_selected_orderline?o.get_selected_orderline():null; }catch(e){ return null; } })();
   var cur = null;
   for(var i=0;i<rows.length;i++){ if(rows[i].classList.contains(SEL)){ cur = i; break; } }
-  var n = cur === null ? (dir > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, cur + dir));
+  var n;
+  if(cur === null){
+    /* 2.14.218: with nothing marked, start at the row at the top of the list. starting at the last
+       row is what threw the list to its bottom on the first press. */
+    var lb = listBox(); var top = lb ? lb.getBoundingClientRect().top : 0;
+    var best = 0, bestd = 1e9;
+    for(var k=0;k<rows.length;k++){ var rb = rows[k].getBoundingClientRect(); var d = Math.abs(rb.top - top); if(d < bestd){ bestd = d; best = k; } }
+    n = best;
+  } else {
+    n = Math.max(0, Math.min(rows.length - 1, cur + dir));
+  }
   var row = rows[n];
   mark(row, PANE.list);
   focusEl(row, true);
   holdScroll(scrollBefore);
+  holdCart(cartBefore);
+  holdSelLine(selBefore);
   lastPid = pidOf(row);
   return true;
 }
@@ -635,6 +693,17 @@ function watchOrder(){
   }catch(e){}
 }
 setInterval(watchOrder, 150);
+/* 2.14.218: the till's own arrow handler runs before ours, so what we need to put back has to be
+   sampled before the key arrives: the till's selected cart line, the cart's scroll, the list's scroll. */
+var seenSel = null, seenCart = null, seenScroll = null;
+setInterval(function(){
+  try{
+    var o = order(); if(!o) return;
+    seenSel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+    seenCart = cartScroll();
+    seenScroll = scrollSnapshot();
+  }catch(e){}
+}, 100);
 /* the refund screen is the till's own: nothing of ours paints there, so the refund cart keeps
    exactly the colours the till gives it and never a white line of our making. */
 function onRefund(){
