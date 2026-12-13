@@ -215,13 +215,13 @@ function css(){
    on the element and put back the moment the cursor leaves. one fill, the same everywhere. */
 var FILL = '#4a86e8';          /* 2.14.208: saturated enough to read as a move, light enough to keep the till's own text colour readable */
 var BGATTR = 'data-posx201-bg';
-function paintBg(el){
+function paintBg(el, color){
   try{
     if(!el || el.nodeType !== 1) return;
     if(el.getAttribute(BGATTR) === null){
       el.setAttribute(BGATTR, (el.style.getPropertyValue('background-color') || '') + '|' + (el.style.getPropertyPriority('background-color') || ''));
     }
-    el.style.setProperty('background-color', FILL, 'important');
+    el.style.setProperty('background-color', color || FILL, 'important');
   }catch(e){}
 }
 function unpaintBg(el){
@@ -277,10 +277,13 @@ function mark(el, which){
   var fill = tillSelBg();
   try{ el.classList.add(SEL); }catch(e){}
   if(!fill) return;
+  /* 2.14.220: the fill is written through paintBg, which keeps the value it replaced on the element.
+     writing the inline style directly is what left a trail: clearSel can only take off a fill it can
+     find, and it finds them by that record. exactly one row carries the fill, the one the cursor is on. */
+  paintBg(el, fill);
   try{
-    el.style.setProperty('background-color', fill, 'important');
     var kids = el.querySelectorAll('td, div');
-    for(var i=0;i<kids.length;i++){ kids[i].style.setProperty('background-color', fill, 'important'); }
+    for(var i=0;i<kids.length;i++){ paintBg(kids[i], fill); }
   }catch(e){}
   return;
   if(!el) return;
@@ -455,8 +458,10 @@ function holdScroll(snap, row){
     }
     /* 2.14.219: putting the list back is only half the job - the row the cursor just moved to has to
        be on screen with room around it, and the scroll that put it there must survive every later
-       restore of the same key. */
-    if(row) keepRowInView(row);
+       restore of the same key. 2.14.220: once the row is in view the snapshot becomes that settled
+       position, so every later timer restores the same value instead of yanking the list back and
+       forth - which is what made the scrollbar thumb look stuck. */
+    if(row){ keepRowInView(row); try{ snap = scrollSnapshot(); }catch(e){} }
   };
   try{ if(window.requestAnimationFrame) window.requestAnimationFrame(fix); }catch(e){}
   try{ setTimeout(fix, 20); }catch(e){}
@@ -502,7 +507,11 @@ function listStep(dir){
   var row = rows[n];
   mark(row, PANE.list);
   focusEl(row, true);
-  holdScroll(scrollBefore, row);
+  /* 2.14.220: the list is the till's to scroll. measured on the till with this module stopped, one
+     Down press moves its list by exactly one row (40 px), smoothly, and the scrollbar follows. our
+     restore of the pre-key scroll then fought that and threw the list 157 px at a time, which is what
+     read as the scrollbar not tracking. only the row has to be on screen, with room around it. */
+  keepRowInView(row);
   holdCart(cartBefore);
   holdSelLine(selBefore);
   lastPid = pidOf(row);
