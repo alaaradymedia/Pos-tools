@@ -258,6 +258,15 @@ function clearSel(){
 /* 2.14.215: the colour we paint the list row with is the one the till itself uses for its selected
    cart line, read from the live page every time. no colour of our own is ever written. */
 var lastGoodBg = null;
+function lightEnough(c){
+  try{
+    var m = String(c).match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    if(!m) return false;
+    var r = +m[1]/255, g = +m[2]/255, b = +m[3]/255;
+    var lum = 0.2126*r + 0.7152*g + 0.0722*b;
+    return lum > 0.55;
+  }catch(e){ return false; }
+}
 function tillSelBg(){
   /* 2.14.219: the fill is the till's own selected cart row, read live. when no cart line is selected
      yet we keep the last fill we saw; if we have never seen one we paint nothing at all, rather than
@@ -270,7 +279,10 @@ function tillSelBg(){
       var probe = [rows[i]].concat([].slice.call(rows[i].querySelectorAll('td, div, span')));
       for(var j=0;j<probe.length;j++){
         var c = window.getComputedStyle(probe[j]).backgroundColor;
-        if(c && !bad[c]){ lastGoodBg = c; return c; }
+        /* 2.14.229: only a LIGHT tint is the till's selection fill. the till also paints a dark blue
+           on a row it is pointing at, and taking that as the selection colour is what put a dark
+           blue on the list row while the cart's own line stayed light blue. */
+        if(c && !bad[c] && lightEnough(c)){ lastGoodBg = c; return c; }
       }
     }
   }catch(e){}
