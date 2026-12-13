@@ -1,13 +1,14 @@
 /* 2.14.231 - pane handoff for the kb201 keyboard module. Loaded after kb201.
    kb201 gives Up/Down to the cart only while the focus sits inside .order-container, and the till
    pulls the focus back to its own cart line after every key. The result was that Right cleared the
-   list mark but the next Up/Down walked the list again, and one list step later the cart took the
-   keys. This module keeps the focus on the pane the cursor is actually in: Right puts it in the
-   cart, Left puts it in the list, and after every Up/Down it is put back where the mark says. */
+   list mark but the next Up/Down walked the list again. This module remembers which pane the cursor
+   is in - Right means cart, Left means list, a click in either pane means that pane - and keeps the
+   focus there after every key, so the first press in either direction is the right one. */
 (function(){
   if (window.__posxKb231p) return;
   window.__posxKb231p = 1;
-  var SEL = '.posx-kb201-sel', CART = '.order-container .orderline';
+  var CART_ROW = '.order-container .orderline';
+  var wantCart = false;
   function focusEl(el){
     if (!el || !el.focus) return false;
     try {
@@ -17,7 +18,7 @@
     } catch (e) { return false; }
   }
   function cartTarget(){
-    var rows = document.querySelectorAll(CART), first = null;
+    var rows = document.querySelectorAll(CART_ROW), first = null;
     for (var i = 0; i < rows.length; i++) {
       if (!first) first = rows[i];
       if (rows[i].classList.contains('selected')) return rows[i];
@@ -30,20 +31,25 @@
   function typing(t){
     return !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
   }
-  function toCart(){ return focusEl(cartTarget()); }
-  function toList(){ return focusEl(listTarget()); }
+  function place(){
+    if (wantCart) return focusEl(cartTarget());
+    return focusEl(listTarget());
+  }
+  function placeSoon(){
+    place();
+    setTimeout(place, 40);
+    setTimeout(place, 150);
+  }
+  document.addEventListener('mousedown', function(ev){
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    if (t.closest('.order-container')) wantCart = true;
+    else if (t.closest('.product-list') || t.closest('.product-list-container')) wantCart = false;
+  }, true);
   document.addEventListener('keyup', function(ev){
     if (!ev || typing(ev.target)) return;
-    if (ev.key === 'ArrowRight') {
-      toCart();
-      [40, 120, 250, 400].forEach(function(ms){ setTimeout(toCart, ms); });
-      return;
-    }
-    if (ev.key === 'ArrowLeft') { toList(); setTimeout(toList, 40); return; }
-    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
-      var keep = function(){ if (document.querySelector(SEL)) toList(); else toCart(); };
-      keep();
-      setTimeout(keep, 40);
-    }
+    if (ev.key === 'ArrowRight') { wantCart = true; placeSoon(); return; }
+    if (ev.key === 'ArrowLeft') { wantCart = false; placeSoon(); return; }
+    if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') placeSoon();
   }, true);
 })();
