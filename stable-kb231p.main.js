@@ -26,6 +26,12 @@
     return first;
   }
   function listTarget(){
+    /* the marked row itself, the way kb201 focuses it - focusing the container instead made the
+       next Down re-select the same row instead of stepping past it */
+    var marked = document.querySelector('.posx-kb201-sel');
+    if (marked) return marked;
+    var row = document.querySelector('.product-list [data-product-id], .product-list-container [data-product-id]');
+    if (row) return row;
     return document.querySelector('.product-list') || document.querySelector('.product-list-container');
   }
   function typing(t){
