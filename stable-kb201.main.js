@@ -198,8 +198,14 @@ function css(){
     st.id = 'posxKb201Css';
     /* one plain fill, the same in the list and in the cart. nothing else: no outline, no border,
        no shadow, no frame. the !important is needed because the till paints cells inline. */
+    /* 2.14.219: the selected card must never be clipped at an edge. the till scrolls its own
+       selection into view, so the room is asked for on the scroll container (scroll-padding) and on
+       the row itself (scroll-margin): both are honoured by the browser's own scrollIntoView, and
+       the first and last line then sit fully visible with room above and below. */
     st.textContent = '.' + SEL + ',' + '.' + SEL + ' td,' + '.' + SEL + ' div{background-color:#4a86e8 !important;' +
-                     'outline:none !important;box-shadow:none !important;border:none !important;}';
+                     'outline:none !important;box-shadow:none !important;border:none !important;}' +
+                     '.order-container,.product-list-container,.orders{scroll-padding-block:14px !important;}' +
+                     '.order-container .orderline,.product-list .product,.product-list tr,.orders tbody tr{scroll-margin-block:14px !important;}';
     (document.head || document.documentElement).appendChild(st);
   }catch(e){}
 }
@@ -241,7 +247,11 @@ function clearSel(){
 }
 /* 2.14.215: the colour we paint the list row with is the one the till itself uses for its selected
    cart line, read from the live page every time. no colour of our own is ever written. */
+var lastGoodBg = null;
 function tillSelBg(){
+  /* 2.14.219: the fill is the till's own selected cart row, read live. when no cart line is selected
+     yet we keep the last fill we saw; if we have never seen one we paint nothing at all, rather than
+     a grey of our own making. */
   try{
     var rows = cartRows();
     var bad = {'rgba(0, 0, 0, 0)':1,'transparent':1,'rgb(255, 255, 255)':1};
@@ -250,11 +260,11 @@ function tillSelBg(){
       var probe = [rows[i]].concat([].slice.call(rows[i].querySelectorAll('td, div, span')));
       for(var j=0;j<probe.length;j++){
         var c = window.getComputedStyle(probe[j]).backgroundColor;
-        if(c && !bad[c]) return c;
+        if(c && !bad[c]){ lastGoodBg = c; return c; }
       }
     }
   }catch(e){}
-  return 'rgb(235, 235, 235)';
+  return lastGoodBg;
 }
 function mark(el, which){
   clearSel();
@@ -266,6 +276,7 @@ function mark(el, which){
   if(onRefund()) return;
   var fill = tillSelBg();
   try{ el.classList.add(SEL); }catch(e){}
+  if(!fill) return;
   try{
     el.style.setProperty('background-color', fill, 'important');
     var kids = el.querySelectorAll('td, div');
@@ -311,7 +322,7 @@ function keepRowInView(el){
   try{
     var box = listBox(); if(!box || !el) return;
     var r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-    var pad = 10;
+    var pad = 14;
     if(r.top < b.top + pad){ box.scrollTop = box.scrollTop - (b.top + pad - r.top); }
     else if(r.bottom > b.bottom - pad){ box.scrollTop = box.scrollTop + (r.bottom - (b.bottom - pad)); }
   }catch(e){}
@@ -436,12 +447,16 @@ function scrollSnapshot(){
   for(var i=0;i<els.length;i++){ snap.push([els[i], els[i].scrollTop]); }
   return snap;
 }
-function holdScroll(snap){
+function holdScroll(snap, row){
   if(!snap || !snap.length) return;
   var fix = function(){
     for(var i=0;i<snap.length;i++){
       try{ var e = snap[i][0], v = snap[i][1]; if(e && e.scrollTop !== v) e.scrollTop = v; }catch(err){}
     }
+    /* 2.14.219: putting the list back is only half the job - the row the cursor just moved to has to
+       be on screen with room around it, and the scroll that put it there must survive every later
+       restore of the same key. */
+    if(row) keepRowInView(row);
   };
   try{ if(window.requestAnimationFrame) window.requestAnimationFrame(fix); }catch(e){}
   try{ setTimeout(fix, 20); }catch(e){}
@@ -487,7 +502,7 @@ function listStep(dir){
   var row = rows[n];
   mark(row, PANE.list);
   focusEl(row, true);
-  holdScroll(scrollBefore);
+  holdScroll(scrollBefore, row);
   holdCart(cartBefore);
   holdSelLine(selBefore);
   lastPid = pidOf(row);
@@ -696,12 +711,39 @@ setInterval(watchOrder, 150);
 /* 2.14.218: the till's own arrow handler runs before ours, so what we need to put back has to be
    sampled before the key arrives: the till's selected cart line, the cart's scroll, the list's scroll. */
 var seenSel = null, seenCart = null, seenScroll = null;
+/* 2.14.219: the till brings its selected cart line in view with no room around it - measured on the
+   till, the selected row's top sat exactly on the cart's top edge. this keeps 14 px of air above
+   and below it, the same room the list asks for, and only ever moves the cart by the difference. */
+function padCartSelection(){
+  try{
+    if(pane === PANE.list) return;
+    var b = cartBox(); if(!b) return;
+    var o = order(); if(!o) return;
+    var sel = o.get_selected_orderline ? o.get_selected_orderline() : null; if(!sel) return;
+    var lines = o.get_orderlines ? o.get_orderlines() : [];
+    var idx = lines.indexOf(sel); if(idx < 0) return;
+    var rows = cartRows(); var row = rows[idx]; if(!row) return;
+    var pad = 14;
+    var rb = row.getBoundingClientRect(), bb = b.getBoundingClientRect();
+    if(rb.top < bb.top + pad){ b.scrollTop = b.scrollTop - (bb.top + pad - rb.top); }
+    else if(rb.bottom > bb.bottom - pad){ b.scrollTop = b.scrollTop + (rb.bottom - (bb.bottom - pad)); }
+  }catch(e){}
+}
+var lastPadded = null;
 setInterval(function(){
   try{
     var o = order(); if(!o) return;
-    seenSel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+    var s = o.get_selected_orderline ? o.get_selected_orderline() : null;
+    seenSel = s;
     seenCart = cartScroll();
     seenScroll = scrollSnapshot();
+    if(s !== lastPadded){
+      lastPadded = s;
+      padCartSelection();
+      try{ setTimeout(padCartSelection, 20); }catch(e){}
+      try{ setTimeout(padCartSelection, 60); }catch(e){}
+      try{ setTimeout(padCartSelection, 150); }catch(e){}
+    }
   }catch(e){}
 }, 100);
 /* the refund screen is the till's own: nothing of ours paints there, so the refund cart keeps
