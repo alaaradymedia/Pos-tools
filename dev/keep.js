@@ -645,8 +645,9 @@
      القسم 4 — إجمالي الشيفت.
 
      على شاشته: بوكس صغير في الشريط العلوي مكتوب فيه كلمة الشيفت وإجمالي كاش الشيفت المفتوح. لو
-     وقف عليه بالماوس يطلعله بيان الحركات اللي عملت الرقم (نفقات وإيرادات وتحصيل العملاء)، ولو
-     داس عليه يطلب من السيرفر تاني.
+     وقف عليه بالماوس يطلب الرقم من السيرفر ويطلعله بيان الحركات اللي عملت الرقم (نفقات وإيرادات
+     وتحصيل العملاء)، ولو داس عليه يطلب تاني، وبيتحدّث كمان بعد أي بيع أو استرداد يخلص.
+     مفيش أي قراءة دورية في الخلفية.
 
      بيستخدم: مفيش سويتش ومفيش تخزين.
      الرقم = مبيعات كاش الجلسة المفتوحة، وبتتقري من:
@@ -664,7 +665,7 @@
   (function shiftTotal() {
     var state = { sessionId: 0, configId: 0, total: 0, text: '', statement: [], receipts: [], loading: false };
     var box = null, tip = null, cssAdded = false;
-    var placeTimer = null, dataTimer = null;
+    var placeTimer = null;
 
     function rpc(model, method, args, kwargs) {
       return fetch('/web/dataset/call_kw', {
@@ -889,7 +890,7 @@
         var b = document.createElement('b');
         b.textContent = state.sessionId ? money(state.total) : '\u2014';
         box.appendChild(b);
-        box.addEventListener('mouseenter', showTip);
+        box.addEventListener('mouseenter', function () { fetchTotals(); showTip(); });
         box.addEventListener('mouseleave', hideTip);
         box.addEventListener('click', function () { fetchTotals(); });
         state.text = '';
@@ -902,20 +903,43 @@
       return true;
     }
 
+    /* بعد أي بيع أو استرداد: بنستنى لحظة لحد ما الشاشة ترجع، وبعدها بنقرا الرقم تاني. مفيش
+       مؤقت دوري، فالخلفية فاضية تماماً لما محدش بيستخدم البوكس. */
+    var afterSaleTimer = null;
+    function afterSale() {
+      if (afterSaleTimer) clearTimeout(afterSaleTimer);
+      afterSaleTimer = setTimeout(function () {
+        afterSaleTimer = null;
+        resolveSession().then(fetchTotals);
+      }, 1500);
+    }
+    function onDocumentClick(ev) {
+      try {
+        var t = ev.target;
+        if (!t || !t.closest) return;
+        if (t.closest('.payment-screen .button, .cash-move .button.confirm, .receipt-screen .button')) afterSale();
+      } catch (e) {}
+    }
+    function onVisible() {
+      if (!document.hidden) resolveSession().then(fetchTotals);
+    }
+
     function startShift() {
       state.loading = false;
       mount();
       resolveSession().then(fetchTotals);
+      /* الشريط بيتحرك مع رسم الشاشة، فبنثبّت البوكس كل 1500 مللي. الده مش قراءة من السيرفر،
+         ده بس مكان البوكس في الشريط. */
       placeTimer = setInterval(mount, 1500);
-      dataTimer = setInterval(function () {
-        if (document.hidden) return;
-        resolveSession().then(fetchTotals);
-      }, 12000);
+      document.addEventListener('click', onDocumentClick, true);
+      document.addEventListener('visibilitychange', onVisible);
     }
 
     function stopShift() {
       if (placeTimer) { clearInterval(placeTimer); placeTimer = null; }
-      if (dataTimer) { clearInterval(dataTimer); dataTimer = null; }
+      if (afterSaleTimer) { clearTimeout(afterSaleTimer); afterSaleTimer = null; }
+      document.removeEventListener('click', onDocumentClick, true);
+      document.removeEventListener('visibilitychange', onVisible);
       hideTip();
       if (tip && tip.parentNode) tip.parentNode.removeChild(tip);
       tip = null;
