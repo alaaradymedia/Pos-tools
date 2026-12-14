@@ -77,7 +77,20 @@ try{
 'use strict';
 if(window.__posxKb201) return;
 window.__posxKb201 = 1;
-if(String(location.pathname||'').indexOf('/pos') !== 0) return;
+ /* 2.15.5: the till is not always mounted under /pos - opened from the Odoo menu the same screen can live
+    under another path. the gate is now the one the other modules already use: a /pos path, or the POS screen
+    element being on the page. measured with the page served at a non-/pos path: before this the module
+    returned here and did nothing, loaded and with no error. */
+ /* 2.15.5: the till is not always mounted under /pos. The gate must not be decided once at document_start:
+    measured 14 Dec, a page served at /shop/pos-check with the OR-gate above still had no keyboard, because
+    at document_start neither .pos-content nor .product-screen exists yet - the POS draws them later. So the
+    gate is asked again every 500 ms for up to 60 s and the module starts the first time it passes. On a /pos
+    path it passes immediately and nothing is deferred. */
+ function __posGateOk(){ try{ return String(location.pathname||'').indexOf('/pos')===0 || !!document.querySelector('.pos-content') || !!document.querySelector('.product-screen'); }catch(e){ return false; } }
+ var __posStarted=false;
+ function __posStart(){ if(__posStarted) return; __posStarted=true; try{ __posBody(); }catch(e){} }
+ function __posWait(){ var n=0; var iv=setInterval(function(){ n++; if(__posGateOk()){ clearInterval(iv); __posStart(); } else if(n>120){ clearInterval(iv); } },500); }
+ function __posBody(){
 
 var SEL = 'posx-kb201-sel';
 var cartMode = false;   /* 2.15.0: true while the cursor is in the cart - the list must not re-mark itself then */          /* the one row the cursor stands on */
@@ -1193,7 +1206,8 @@ setInterval(function(){
 window.__posxKb201Reset = function(){ try{ lastPid = null; clearSel(); }catch(e){} };
 
 
-
+ }
+ if(__posGateOk()) __posStart(); else __posWait();
 })();
 ;(function(){ window.__posxGateH.end("kb201"); })();
 
