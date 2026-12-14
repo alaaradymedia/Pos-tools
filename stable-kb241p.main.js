@@ -12,6 +12,11 @@
  if(window.__px241) return; window.__px241=1;
  var SEL='posx-kb201-sel', C='rgb(211, 231, 243)';
  var GIMG="url(\"data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%204.4'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0,0%20L100,0%20L100.00,0.40%20L97.50,0.41%20L95.00,0.46%20L92.50,0.55%20L90.00,0.67%20L87.50,0.84%20L85.00,1.03%20L82.50,1.26%20L80.00,1.52%20L77.50,1.79%20L75.00,2.08%20L72.50,2.37%20L70.00,2.66%20L67.50,2.94%20L65.00,3.19%20L62.50,3.42%20L60.00,3.62%20L57.50,3.78%20L55.00,3.90%20L52.50,3.98%20L50.00,4.00%20L47.50,3.98%20L45.00,3.90%20L42.50,3.78%20L40.00,3.62%20L37.50,3.42%20L35.00,3.19%20L32.50,2.94%20L30.00,2.66%20L27.50,2.37%20L25.00,2.08%20L22.50,1.79%20L20.00,1.52%20L17.50,1.26%20L15.00,1.03%20L12.50,0.84%20L10.00,0.67%20L7.50,0.55%20L5.00,0.46%20L2.50,0.41%20L0.00,0.40%20Z'%20fill='%23000'/%3E%3C/svg%3E\"), url(\"data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%204.4'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0,4.40%20L100,4.40%20L100.00,4.00%20L97.50,3.99%20L95.00,3.94%20L92.50,3.85%20L90.00,3.73%20L87.50,3.56%20L85.00,3.37%20L82.50,3.14%20L80.00,2.88%20L77.50,2.61%20L75.00,2.32%20L72.50,2.03%20L70.00,1.74%20L67.50,1.46%20L65.00,1.21%20L62.50,0.98%20L60.00,0.78%20L57.50,0.62%20L55.00,0.50%20L52.50,0.42%20L50.00,0.40%20L47.50,0.42%20L45.00,0.50%20L42.50,0.62%20L40.00,0.78%20L37.50,0.98%20L35.00,1.21%20L32.50,1.46%20L30.00,1.74%20L27.50,2.03%20L25.00,2.32%20L22.50,2.61%20L20.00,2.88%20L17.50,3.14%20L15.00,3.37%20L12.50,3.56%20L10.00,3.73%20L7.50,3.85%20L5.00,3.94%20L2.50,3.99%20L0.00,4.00%20Z'%20fill='%23000'/%3E%3C/svg%3E\")";
+ /* 2.15.8: the till's own highlight on the cart's selected row is never suppressed. he said the row
+    whitens the moment he goes back to the items list, which is exactly when the old suppression
+    switched on; the cart row keeps whatever colour the till gives it, and we only add our own mark
+    when the cursor is in the cart. the attribute is set here so the rule below can never apply. */
+ try{ document.documentElement.setAttribute('data-posx-nativesel','off'); }catch(x){}
  var ST={runs:0,paintList:0,paintCart:0,err:null};
  try{ window.__px242State=ST; }catch(x){}
  function scn(){ return document.querySelector('.product-screen') || document; }
@@ -114,21 +119,23 @@
       if(sl){ var ls=o.get_orderlines(); var ix=ls.indexOf(sl); if(ix>=0&&cr[ix]) sel=cr[ix]; }
     }catch(x){}
    }
-   var native = (document.documentElement.getAttribute('data-posx-nativesel')==='off');
+   /* 2.15.8: the cart's own highlight is never suppressed, so the cart branch below always writes our
+      own blue and the two lines together; the list keeps its suppression exactly as proven, because a
+      second highlight beside our mark in the list would be a second mark on screen. */
+   var native = false;
    for(i=0;i<cr.length;i++){
     if(!listActive && cr[i]===sel){
       /* the blue and the two lines in ONE write, from the same constant the list uses: one element,
          one source, so no frame can show one without the other. */
-      if(native){ gradOn(cr[i]); } else { fillOn(cr[i]); gradOn(cr[i]); }
-      try{ if(cr[i].getAttribute('data-posx242hide')!==null){ cr[i].removeAttribute('data-posx242hide'); if(!native) cr[i].style.removeProperty('background-color'); } }catch(x){}
-      if(!native){ fillOn(cr[i]); }
+      fillOn(cr[i]); gradOn(cr[i]);
+      try{ if(cr[i].getAttribute('data-posx242hide')!==null){ cr[i].removeAttribute('data-posx242hide'); } }catch(x){}
       ST.paintCart++;
     } else {
+      /* a cart row we do not mark is left exactly as the till drew it: our lines and our fill come
+         off, the till's own colour stays. nothing of ours writes transparent on a cart row any more. */
       gradOff(cr[i]);
-      if(!native){ fillOff(cr[i]); }
-      /* while the mark is in the list the till's own highlight on its cart line is taken away in the
-         same task, so no frame can show a blue without its lines. */
-      try{ if(cr[i].getAttribute('data-posx242hide')!==null){ cr[i].removeAttribute('data-posx242hide'); if(!native) cr[i].style.removeProperty('background-color'); } }catch(x){}
+      fillOff(cr[i]);
+      try{ if(cr[i].getAttribute('data-posx242hide')!==null){ cr[i].removeAttribute('data-posx242hide'); } }catch(x){}
     }
    }
    try{ document.documentElement.setAttribute('data-posx-listmode', listActive?'1':'0'); }catch(x){}
