@@ -111,7 +111,65 @@ function findPos(){
 }
 
 var cache={};
+/* 2.16.3: the lots come from the server, at the location this session is working in. the client's own
+   get_product_lots() carries no location at all, so a lot it offered could sit in another warehouse and
+   the till refused the line with "\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0648\u0641\u0631\u0629 \u0641\u064a \u0647\u0630\u0627 \u0627\u0644\u0645\u0633\u062a\u0648\u062f\u0639". nothing here changes the
+   distribution itself: the list keeps the same shape (name, quantity, expiration) and planDist reads it
+   as before. if the server cannot answer, the list is empty and no lot is handed - the till asks. */
+var SLOTS={}, SPEND={}, SLOC=null, SLOCT=0;
+function srpc(model,method,args,kw){
+ return fetch('/web/dataset/call_kw',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:model,method:method,args:args,kwargs:kw||{}}})})
+  .then(function(r){return r.json();}).then(function(j){return j&&j.result!==undefined?j.result:null;});
+}
+function sessionLoc(){
+ if(SLOC!==null&&Date.now()-SLOCT<60000)return Promise.resolve(SLOC);
+ var cfg=null; try{cfg=curPos&&curPos.config?curPos.config:(findPos()&&findPos().config);}catch(e){cfg=null;}
+ var pt=cfg&&cfg.picking_type_id?(cfg.picking_type_id.id||cfg.picking_type_id):null;
+ if(!pt){SLOC=0;SLOCT=Date.now();return Promise.resolve(0);}
+ return srpc('stock.picking.type','read',[[pt],['default_location_src_id']]).then(function(r){
+  var loc=(r&&r[0]&&r[0].default_location_src_id)?r[0].default_location_src_id[0]:0;
+  SLOC=loc||0; SLOCT=Date.now(); return SLOC;
+ }).catch(function(){SLOC=0;SLOCT=Date.now();return 0;});
+}
+function fetchServerLots(product){
+ var id=product&&product.id; if(!id)return;
+ if(SPEND[id])return; SPEND[id]=1;
+ var ids=[id];
+ try{ var v=variantsOf(product); for(var i=0;i<v.length;i++){ if(v[i]&&v[i].id&&v[i].id!==id)ids.push(v[i].id); } }catch(e){}
+ sessionLoc().then(function(loc){
+  var dom=[['product_id','in',ids],['lot_id','!=',false]];
+  if(loc)dom.push(['location_id','child_of',loc]);
+  return srpc('stock.quant','search_read',[dom],{fields:['lot_id','quantity'],limit:500});
+ }).then(function(qs){
+  if(!qs||!qs.length){SLOTS[id]={t:Date.now(),v:[]};SPEND[id]=0;return;}
+  var by={};
+  for(var i=0;i<qs.length;i++){ var q=qs[i]; var l=q.lot_id&&q.lot_id[0]; if(!l)continue;
+   by[l]=by[l]||{id:l,name:q.lot_id[1],qty:0}; by[l].qty+=Number(q.quantity||0); }
+  var lids=Object.keys(by).map(function(k){return by[k].id;});
+  return srpc('stock.lot','read',[lids,['name','expiration_date']]).then(function(ls){
+   var ex={}; if(ls)for(var j=0;j<ls.length;j++)ex[ls[j].id]=ls[j].expiration_date||null;
+   var out=[];
+   for(var k in by){ if(!by.hasOwnProperty(k))continue; var b=by[k]; if(!(b.qty>0))continue;
+    var e=ex[b.id]?new Date(String(ex[b.id])).getTime()||0:0;
+    out.push({name:b.name,qty:Math.floor(b.qty),exp:e||1e15}); }
+   out.sort(function(a,b2){return a.exp-b2.exp;});
+   SLOTS[id]={t:Date.now(),v:out}; SPEND[id]=0;
+  });
+ }).catch(function(){SPEND[id]=0;});
+}
 function lotsFor(product){
+ var id=product&&product.id;
+ if(id&&cache[id]&&cache[id].t&&Date.now()-cache[id].t<15000)return cache[id].v;
+ /* the server's answer for this product, once it has one: the only list trusted for a hand */
+ if(id&&SLOTS[id]){
+  if(Date.now()-SLOTS[id].t<15000)return SLOTS[id].v;
+  if(!SPEND[id]){SLOTS[id]=null;}
+ }
+ if(id)fetchServerLots(product);
+ return [];
+}
+function lotsForClient(product){
  var id=product&&product.id;
  if(id&&cache[id]&&cache[id].t&&Date.now()-cache[id].t<15000)return cache[id].v;
  var out=[],lots=[];
