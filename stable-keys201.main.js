@@ -1,3 +1,4 @@
+;window.__posxSrc=window.__posxSrc||{};window.__posxSrc['keys201']='STABLE-keys201';
 ;/* 2.14.197 gate harness: a module gated through this can be stopped and started again at runtime.
    the module body registers its listeners and intervals inside begin/end, so off means the
    listeners are removed and the intervals cleared, not merely ignored. registrations that a module
@@ -1122,7 +1123,11 @@ window.addEventListener('keydown',function(ev){
      same one Tab uses, so the name being walked is shown as chosen, the list scrolls to keep it
      on the screen, and Enter presses it exactly as it does after a Tab. a modified press is left
      alone, and nothing here acts unless that list is the popup that is open. */
-  if((ev.code==='ArrowDown'||ev.code==='ArrowUp')&&cashierPopup()){
+  /* 2.14.261, rule 10: the cashier list's arrows belong to the screen. Its own scroll_cashier walks
+     the `.selected` class, and this branch used to move the mark itself and then swallow the key,
+     which is exactly why Down and Up did nothing on his screen. When the newer module is loaded the
+     key is left alone; if that module is missing this behaves as before. */
+  if(!window.__pxCashierOwn&&(ev.code==='ArrowDown'||ev.code==='ArrowUp')&&cashierPopup()){
    if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
    if(!cashierMove(ev.code==='ArrowUp'?-1:1))return;
    ev.preventDefault();
