@@ -75,15 +75,7 @@
 'use strict';
 if(window.__posxKb201) return;
 window.__posxKb201 = 1;
-/* 2.14.242: the POS screen is not always mounted under /pos. keep the /pos check and also accept the
-   screen element, asked again every 500 ms for up to 60 s - at document_start neither .pos-content nor
-   .product-screen exists yet, so a one-shot check can never pass on another path. measured: on a page
-   served at a non-/pos path the module returned here and stayed dead, loaded and with no error. */
-function __pgOk(){ try{ return String(location.pathname||'').indexOf('/pos')===0 || !!document.querySelector('.pos-content') || !!document.querySelector('.product-screen'); }catch(e){ return false; } }
-var __pgStarted=false;
-function __pgStart(){ if(__pgStarted) return; __pgStarted=true; try{ __pgBody(); }catch(e){} }
-function __pgWait(){ var n=0; var iv=setInterval(function(){ n++; if(__pgOk()){ clearInterval(iv); __pgStart(); } else if(n>120){ clearInterval(iv); } },500); }
-function __pgBody(){
+if(String(location.pathname||'').indexOf('/pos') !== 0) return;
 
 var SEL = 'posx-kb201-sel';          /* the one row the cursor stands on */
 var PANE = { list: 'list', cart: 'cart' };
@@ -297,8 +289,6 @@ function tillSelBg(){
   return lastGoodBg;
 }
 function mark(el, which){
-  /* 2.14.242: one shared pane flag for every module that paints. */
-  try{ window.__posxPane = (which === PANE.list ? 'list' : 'cart'); }catch(e){}
   css();
   clearSel();
   if(!el){ return; }
@@ -404,8 +394,7 @@ function holdSelLine(target){
     try{
       var o = order(); if(!o) return;
       var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
-      /* 2.14.242: never call into the till's component - measured: these calls re-render it and left the
-       page unable to answer for over 60 s. the till moves its own selection; ours is paint only. */
+      if(sel !== target){ o.select_orderline(target); }
     }catch(e){}
   };
   try{ if(window.requestAnimationFrame) window.requestAnimationFrame(fix); }catch(e){}
@@ -428,8 +417,7 @@ function holdLine(target){
     try{
       var o = order(); if(!o) return;
       var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
-      /* 2.14.242: never call into the till's component - measured: these calls re-render it and left the
-       page unable to answer for over 60 s. the till moves its own selection; ours is paint only. */
+      if(sel !== target){ o.select_orderline(target); }
     }catch(e){}
   };
   try{ if(window.requestAnimationFrame) window.requestAnimationFrame(fix); }catch(e){}
@@ -572,11 +560,8 @@ function listStep(dir){
     for(var k=0;k<rows.length;k++){ var rb = rows[k].getBoundingClientRect(); var d = Math.abs(rb.top - top); if(d < bestd){ bestd = d; best = k; } }
     n = best;
   } else {
-    /* 2.14.243 (his voice note): the list cursor is a ring, not a line - one more Down at the last
-       item comes back to the first, one more Up at the first goes to the last. */
-    n = ((cur + dir) % rows.length + rows.length) % rows.length;
+    n = Math.max(0, Math.min(rows.length - 1, cur + dir));
   }
-  try{ (window.__pxStepLog=window.__pxStepLog||[]).push({rows:rows.length,cur:cur,n:n,dir:dir}); if(window.__pxStepLog.length>40) window.__pxStepLog.shift(); }catch(e){}
   var row = rows[n];
   mark(row, PANE.list);
   focusEl(row, true);
@@ -596,9 +581,6 @@ function listStep(dir){
   return true;
 }
 function cartStep(dir){
-  /* 2.14.245: when our cart cursor is live, it owns the step - the till's own selection is stale after
-     an add and its Up from a stale line did nothing. */
-  try{ if(window.__posxCartStep && window.__posxCartStep(dir)) return true; }catch(e){}
   var o = order(); if(!o) return false;
   var lines = o.get_orderlines ? o.get_orderlines() : [];
   if(!lines.length) return false;
@@ -629,7 +611,6 @@ function paintCartLine(line){
   return true;
 }
 function addCurrent(){
-  try{ window.__pxAddLog=window.__pxAddLog||[]; window.__pxAddLog.push({called:1}); }catch(e){}
   var rows = listRows();
   var target = null;
   for(var i=0;i<rows.length;i++){ if(rows[i].classList.contains(SEL)){ target = rows[i]; break; } }
@@ -644,7 +625,6 @@ function addCurrent(){
     var prod = pid && p && p.db && p.db.product_by_id ? p.db.product_by_id[pid] : null;
     if(prod){ order().add_product(prod, { merge:false }); added = true; }
   }catch(e){}
-  try{ window.__pxAddLog.push({pid:String(pid), added:!!added}); }catch(e){}
   if(!added){ try{ target.click(); added = true; }catch(e2){ return false; } }
   /* the till redraws both panes the moment the line lands, so the cart rows can be missing for a
      few hundred milliseconds. the cursor is claimed for the cart straight away and the move is
@@ -663,7 +643,7 @@ function toCart(){
        jump to the last line, which is what read as "Right moves down". with nothing selected the
        first line is taken so the cart always shows a coloured line. */
     var cur = o.get_selected_orderline ? o.get_selected_orderline() : null;
-    /* 2.14.242: no select_orderline - see holdLine. */
+    try{ o.select_orderline(cur || lines[0]); }catch(e){}
     clearSel();
     paintTillSelection();
     /* 2.14.223: the focus goes to the cart's row, which is what tells the arrow keys the cart owns
@@ -757,7 +737,6 @@ document.addEventListener('keydown', function(ev){
     var inSearch = !!(t && searchBox() && (t === searchBox() || (searchBox().contains && searchBox().contains(t))));
     /* the customer box in the cart pane: its keys belong to the till, not to the list walk */
     var inCustomer = !!(t && t.tagName === 'INPUT' && String(t.placeholder||'').indexOf('\u0639\u0645\u064a\u0644') >= 0);
-    try{ window.__pxKeyLog=window.__pxKeyLog||[]; window.__pxKeyLog.push({k:ev.key,inCustomer:!!inCustomer,popup:popupOpen(),typing:!!typingHere,inSearch:!!inSearch,t:(ev.target&&(ev.target.tagName+'#'+(ev.target.id||'')+'.'+String(ev.target.className||'').slice(0,18)))||''}); if(window.__pxKeyLog.length>40) window.__pxKeyLog.shift(); }catch(e){}
     if(inCustomer && ev.key !== 'Tab') return;
     /* a dialog of the till's own - the discount popup, a lot picker, a confirmation - owns its keys.
        Tab inside a popup is the popup's, not ours. */
@@ -783,25 +762,13 @@ document.addEventListener('keydown', function(ev){
          a stale flag was making Down do nothing after a tab switch, and making the cart and the list
          answer the same key. */
       var inCartPane = !!(t && t.closest && t.closest('.order-container'));
-      /* 2.14.244: a cart row carrying our mark means the basket owns Up and Down, whatever the focus
-         is. focus alone was never the right test: after an add the focus is nowhere, and Up took the
-         cursor out of the basket. only Left hands the keys back to the list. */
-      var cartMarked = null;
-      try{ var _cm=document.querySelectorAll('.order-container .orderline');
-        for(var _ci=0;_ci<_cm.length;_ci++){ if(String(_cm[_ci].style.getPropertyValue('background-color')).replace(/\s/g,'')==='rgb(211,231,243)'){ cartMarked=_cm[_ci]; break; } }
-      }catch(e){}
-      if(cartMarked) inCartPane = true;
       if(!inSearch && !typingHere && inCartPane){ cartStep(dir); return; }
       if(listStep(dir)){ ev.preventDefault(); ev.stopPropagation(); }
       return;
     }
     if(ev.key === 'Enter'){
       if(typingHere && !inSearch) return;      /* quantity entry belongs to the till */
-      /* 2.14.246: the mark in the list is what decides this, not a remembered pane. Left returns early
-         while the search box has the focus, so the pane stayed at cart and Enter added nothing after
-         coming back from the basket - measured: list mark on 36169, cart unchanged at three lines. */
-      var _lm=null; try{ _lm=document.querySelector('.product-list .'+SEL); }catch(e){}
-      if(pane === PANE.list || _lm){ if(addCurrent()){ ev.preventDefault(); ev.stopPropagation(); } return; }
+      if(pane === PANE.list){ if(addCurrent()){ ev.preventDefault(); ev.stopPropagation(); } return; }
       return;
     }
     if(ev.key === 'ArrowRight'){
@@ -881,7 +848,7 @@ setInterval(function(){
     seenCart = cartScroll();
     seenScroll = scrollSnapshot();
     if(pane === PANE.list && listHoldSel){
-      /* 2.14.242: no select_orderline - see holdLine. */
+      if(s !== listHoldSel){ try{ o.select_orderline(listHoldSel); }catch(e){} }
       var cb = cartBox();
       if(cb && listHoldCart !== null && cb.scrollTop !== listHoldCart){ try{ cb.scrollTop = listHoldCart; }catch(e){} }
     } else if(pane !== PANE.list){ listHoldSel = null; listHoldCart = null; }
@@ -922,7 +889,5 @@ setInterval(function(){
   }catch(e){}
 }, 400);
 
-}
-if(__pgOk()) __pgStart(); else __pgWait();
 })();
 ;(function(){ window.__posxGateH.end("kb201"); })();
