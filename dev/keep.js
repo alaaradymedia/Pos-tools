@@ -630,4 +630,668 @@
     KEEP.install('version');
   })();
 
+
+  /* =====================================================================================
+     SECTION 4 — إجمالي الشيفت (the shift total).
+     On his screen: a small box in the top bar reading "الشيفت" and the cash total of the open
+     shift. Hovering it lists the movements that make the number (نفقات / إيرادات and customer
+     collections); clicking it asks the server again.
+     Uses: no switch and no storage. The figure is: cash sales of the open session
+     (pos.payment on methods 1,5,6) + the cash in/out lines of the session
+     (account.bank.statement.line with pos_cash_in_out) + the customer collections
+     (cash.customer.payment on journals 7,12,13).
+     Ported from shift.main.js: same three reads, same order, same total, same formatting.
+     Delete this section and the box is simply not there.
+     ===================================================================================== */
+  (function shiftTotal() {
+    var state = { sessionId: 0, configId: 0, total: 0, text: '', statement: [], receipts: [], loading: false };
+    var box = null, tip = null, cssAdded = false;
+    var placeTimer = null, dataTimer = null;
+
+    function rpc(model, method, args, kwargs) {
+      return fetch('/web/dataset/call_kw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args, kwargs: kwargs || {} }, id: 1 })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.error) throw new Error('rpc');
+        return j.result;
+      });
+    }
+
+    /* the config this page belongs to: from the address, or from the till's own state */
+    function currentConfigId() {
+      try {
+        var m = /[?&]config_id=(\d+)/.exec(location.href);
+        if (m) return +m[1];
+      } catch (e) {}
+      try {
+        var p = KEEP.pos();
+        if (p && p.config && p.config.id) return p.config.id;
+      } catch (e) {}
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        var found = null;
+        (function walk(n, depth) {
+          if (!n || found || depth > 40) return;
+          var c = n.component;
+          if (c && c.env && c.env.pos && c.env.pos.config) { found = c; return; }
+          var ch = n.children || {};
+          for (var k in ch) walk(ch[k], depth + 1);
+        })(root && root.__owl__, 0);
+        if (found && found.env.pos.config) return found.env.pos.config.id;
+      } catch (e) {}
+      return 0;
+    }
+
+    /* the cash desk and the sale desk are two configs with the same branch name: "Oscar POS1
+       (Dr Ahmed)" and "Oscar POS1 (receive)" or the like. This is how the original finds the
+       twin that actually holds the cash. */
+    function branchName(name) {
+      return String(name || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*POS\s*\d+\s*/i, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function resolveSession() {
+      return rpc('pos.config', 'search_read', [[]], { fields: ['id', 'name', 'user_type'], limit: 50 }).then(function (configs) {
+        var myId = currentConfigId(), mine = null, i;
+        for (i = 0; i < configs.length; i++) if (configs[i].id === myId) mine = configs[i];
+        if (!mine) { state.sessionId = 0; state.configId = 0; return 0; }
+        var cashConfig = null;
+        if (mine.user_type === 'receive') cashConfig = mine;
+        else {
+          var branch = branchName(mine.name);
+          for (i = 0; i < configs.length; i++) {
+            if (configs[i].user_type === 'receive' && branchName(configs[i].name) === branch) { cashConfig = configs[i]; break; }
+          }
+        }
+        if (!cashConfig) { state.sessionId = 0; state.configId = 0; return 0; }
+        state.configId = cashConfig.id;
+        return rpc('pos.session', 'search_read', [[['config_id', '=', cashConfig.id], ['state', '=', 'opened']]], { fields: ['id', 'name'], limit: 1, order: 'id desc' }).then(function (rows) {
+          var row = rows && rows[0];
+          var sid = row ? row.id : 0;
+          if (sid !== state.sessionId) {
+            state.sessionId = sid;
+            state.total = 0;
+            state.statement = [];
+            state.receipts = [];
+            state.text = '';
+          }
+          return sid;
+        });
+      });
+    }
+
+    function money(n) {
+      try {
+        var neg = n < 0, abs = Math.abs(n);
+        var parts = (Math.round(abs * 100) / 100).toFixed(2).split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        return (neg ? '-' : '') + parts[0] + '.' + parts[1];
+      } catch (e) { return String(n); }
+    }
+
+    function fetchTotals() {
+      if (state.loading || !state.sessionId) return Promise.resolve();
+      state.loading = true;
+      var sid = state.sessionId;
+      var sales = rpc('pos.payment', 'read_group', [[['session_id', '=', sid], ['payment_method_id', 'in', [1, 5, 6]]], ['amount:sum'], []], {});
+      var moves = rpc('account.bank.statement.line', 'search_read', [[['pos_cash_in_out', '=', true], ['pos_session_id', '=', sid]]], { fields: ['amount', 'cash_in_out_reason', 'payment_ref'], limit: 200, order: 'id asc' });
+      var collects = rpc('cash.customer.payment', 'search_read', [[['pos_session_id', '=', sid], ['journal_id', 'in', [7, 12, 13]]]], { fields: ['amount', 'partner_id', 'reference'], limit: 200, order: 'id asc' });
+      return Promise.all([sales, moves, collects]).then(function (res) {
+        state.loading = false;
+        if (sid !== state.sessionId) return;
+        var cashSales = 0;
+        try { var first = res[0] && res[0][0]; cashSales = first ? (+first.amount || 0) : 0; } catch (e) {}
+        var moveRows = res[1] || [], collectRows = res[2] || [];
+        var moveSum = 0, collectSum = 0;
+        moveRows.forEach(function (r) { moveSum += +r.amount || 0; });
+        collectRows.forEach(function (r) { collectSum += +r.amount || 0; });
+        state.total = cashSales + moveSum + collectSum;
+        state.statement = moveRows;
+        state.receipts = collectRows;
+        paint();
+      }).catch(function () { state.loading = false; });
+    }
+
+    function paint() {
+      if (!box) return;
+      var value = state.sessionId ? money(state.total) : '\u2014';
+      var line = '\u0627\u0644\u0634\u064a\u0641\u062a ' + value;
+      if (state.text !== line) {
+        state.text = line;
+        box.lastChild.textContent = value;
+      }
+    }
+
+    function buildTip() {
+      if (!tip) {
+        tip = document.createElement('div');
+        tip.id = 'posx-keep-shift-tip';
+        tip.style.cssText = 'position:fixed;display:none;z-index:1;background:#fff;color:#4a4f5c;border-radius:8px;' +
+          'box-shadow:0 4px 16px rgba(0,0,0,.25);padding:8px 12px;max-width:320px;max-height:300px;overflow-y:auto;' +
+          'font:12px/1.6 Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl;text-align:right';
+        (document.querySelector('.pos') || document.body).appendChild(tip);
+      }
+      var html = '';
+      if (!state.statement.length && !state.receipts.length) {
+        html += '<div style="opacity:.6">\u0644\u0627 \u062a\u0648\u062c\u062f \u062d\u0631\u0643\u0627\u062a \u0628\u0639\u062f</div>';
+      }
+      state.statement.forEach(function (row) {
+        var amount = +row.amount || 0;
+        var reason = row.cash_in_out_reason || row.payment_ref || '';
+        var kind = amount < 0 ? '\u0646\u0641\u0642\u0627\u062a' : '\u0625\u064a\u0631\u0627\u062f\u0627\u062a';
+        html += '<div style="display:flex;justify-content:space-between;gap:12px"><span style="white-space:nowrap">' +
+          '<span style="font-weight:600;color:' + (amount < 0 ? '#c0392b' : '#1e8e5a') + '">' + money(amount) + '</span> ' +
+          '<span style="opacity:.55;font-size:11px">' + kind + '</span></span>' +
+          '<span style="opacity:.8">(' + String(reason).replace(/\n/g, ' ') + ')</span></div>';
+      });
+      if (state.receipts.length) {
+        html += '<div style="border-top:1px solid #eee;margin:4px 0 2px;padding-top:4px;font-weight:600">\u0627\u0644\u0639\u0645\u0644\u0627\u0621:</div>';
+        state.receipts.forEach(function (row) {
+          var who = row.partner_id ? row.partner_id[1] : '?';
+          var ref = '';
+          var m = /\s-\s(.+)$/.exec(row.reference || '');
+          if (m) ref = m[1].trim();
+          html += '<div style="display:flex;justify-content:space-between;gap:12px">' +
+            '<span style="font-weight:600;color:#1e8e5a">' + money(+row.amount || 0) + '</span>' +
+            '<span style="opacity:.8">' + who + (ref ? ' (' + ref + ')' : '') + '</span></div>';
+        });
+      }
+      tip.innerHTML = html;
+      return tip;
+    }
+
+    function showTip() {
+      var el = buildTip();
+      if (!box) return;
+      var r = box.getBoundingClientRect();
+      el.style.display = 'block';
+      var w = el.offsetWidth, h = el.offsetHeight;
+      var left = Math.min(Math.max(4, r.right - w), window.innerWidth - w - 4);
+      var top = r.bottom + 6;
+      if (top + h > window.innerHeight - 4) top = Math.max(4, r.top - h - 6);
+      el.style.left = left + 'px';
+      el.style.top = top + 'px';
+    }
+    function hideTip() { if (tip) tip.style.display = 'none'; }
+
+    function visibleHeader() {
+      try {
+        var all = document.querySelectorAll('.pos-topheader');
+        for (var i = 0; i < all.length; i++) {
+          var el = all[i];
+          if (!el.isConnected) continue;
+          if (el.checkVisibility) { if (el.checkVisibility({ checkVisibilityCSS: true })) return el; }
+          else if (el.offsetWidth || el.offsetHeight) return el;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    /* where the box goes: right after the commissions button, else after the refresh icon, else
+       at the end of the status buttons - the same order the original uses. */
+    function slotFor(header) {
+      try {
+        var c = header.querySelector('.commissions_button');
+        if (c && c.parentNode) return { parent: c.parentNode, before: c.nextSibling };
+        var r = header.querySelector('#__posxRefresh');
+        if (r && r.parentNode) return { parent: r.parentNode, before: r.nextSibling };
+        var s = header.querySelector('.status-buttons');
+        if (s) return { parent: s, before: null };
+      } catch (e) {}
+      return { parent: header, before: header.firstChild };
+    }
+
+    function css() {
+      if (cssAdded || document.getElementById('__posxKeepShiftCss')) return;
+      var st = document.createElement('style');
+      st.id = '__posxKeepShiftCss';
+      st.textContent = '#posx-keep-shift-box{display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;' +
+        'box-sizing:border-box;width:122px;min-width:122px;max-width:122px;height:22px;line-height:22px;padding:0 10px;' +
+        'margin:0 6px;border-radius:6px;contain:layout style;overflow:hidden;background:#fff;color:#4a4f5c;' +
+        'box-shadow:0 0 0 1px #dee2e6,0 1px 0 rgba(0,0,0,.08);white-space:nowrap;cursor:default;' +
+        'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}' +
+        '#posx-keep-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;width:70px;' +
+        'min-width:70px;max-width:70px;display:inline-block;text-align:left;overflow:hidden;white-space:nowrap}';
+      (document.head || document.documentElement).appendChild(st);
+      cssAdded = true;
+    }
+
+    function mount() {
+      var header = visibleHeader();
+      if (!header) {
+        if (box && box.isConnected && box.parentNode) box.parentNode.removeChild(box);
+        return false;
+      }
+      if (!box) {
+        css();
+        box = document.createElement('div');
+        box.id = 'posx-keep-shift-box';
+        box.appendChild(document.createTextNode('\u0627\u0644\u0634\u064a\u0641\u062a '));
+        var b = document.createElement('b');
+        b.textContent = state.sessionId ? money(state.total) : '\u2014';
+        box.appendChild(b);
+        box.addEventListener('mouseenter', showTip);
+        box.addEventListener('mouseleave', hideTip);
+        box.addEventListener('click', function () { fetchTotals(); });
+        state.text = '';
+      }
+      if (!box.isConnected || (box.closest && box.closest('.pos-topheader') !== header)) {
+        var slot = slotFor(header);
+        slot.parent.insertBefore(box, slot.before);
+      }
+      paint();
+      return true;
+    }
+
+    function startShift() {
+      state.loading = false;
+      mount();
+      resolveSession().then(fetchTotals);
+      placeTimer = setInterval(mount, 1500);
+      dataTimer = setInterval(function () {
+        if (document.hidden) return;
+        resolveSession().then(fetchTotals);
+      }, 12000);
+    }
+
+    function stopShift() {
+      if (placeTimer) { clearInterval(placeTimer); placeTimer = null; }
+      if (dataTimer) { clearInterval(dataTimer); dataTimer = null; }
+      hideTip();
+      if (tip && tip.parentNode) tip.parentNode.removeChild(tip);
+      tip = null;
+      if (box && box.parentNode) box.parentNode.removeChild(box);
+      box = null;
+      var st = document.getElementById('__posxKeepShiftCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+      cssAdded = false;
+      state.text = '';
+    }
+
+    KEEP.register({
+      name: 'shift',
+      group: 'header',
+      label: '\u0625\u062c\u0645\u0627\u0644\u064a \u0627\u0644\u0634\u064a\u0641\u062a',
+      install: startShift,
+      remove: stopShift
+    });
+    KEEP.install('shift');
+  })();
+
+
+  /* =====================================================================================
+     SECTION 5 — زر التحديث (the refresh button).
+     On his screen: a small refresh icon in the top bar, right after the commissions button.
+     Clicking it pulls what changed on the server since the last pull - new products, changed
+     products, stock of this session's location, new lots - into the till's own database and
+     redraws the list. No F5, no page reload, and nothing he typed in the cart is touched.
+     Uses: no switch and no storage. Ported from refresh.main.js: same three delta reads, the
+     same barcode/variant/sibling widening, the same quant and lot merge, the same order.
+     Delete this section and the icon is simply not there.
+     ===================================================================================== */
+  (function refreshButton() {
+    var state = { busy: false, last: Date.now(), button: null, observer: null, observerTimer: null, toast: null, toastTimer: null };
+    var cssAdded = false;
+
+    /* the till's own environment: pos + services.rpc. Read from the running Owl root, the way the
+       original does; the pos model alone is not enough because the refresh needs its rpc. */
+    function environment() {
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        var found = null;
+        (function walk(n, depth) {
+          if (!n || found || depth > 14) return;
+          var c = n.component;
+          if (c && c.env && c.env.pos && c.env.pos.db) { found = c.env; return; }
+          var ch = n.children || {};
+          for (var k in ch) walk(ch[k], depth + 1);
+        })(root && root.__owl__, 0);
+        if (found) return found;
+      } catch (e) {}
+      try {
+        var apps = window.owl && window.owl.App && window.owl.App.apps;
+        var env = null;
+        if (apps) apps.forEach(function (a) {
+          try {
+            var e2 = a.env || (a.root && a.root.component && a.root.component.env);
+            if (!env && e2 && e2.pos && e2.pos.db) env = e2;
+          } catch (e) {}
+        });
+        if (env) return env;
+      } catch (e) {}
+      try {
+        var p = KEEP.pos();
+        if (p && p.db) return { pos: p, services: { rpc: rpcCall }, env: null };
+      } catch (e) {}
+      return null;
+    }
+
+    /* a plain rpc, used only when the till's own rpc service cannot be reached */
+    function rpcCall(model, method, args, kwargs) {
+      return fetch('/web/dataset/call_kw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args, kwargs: kwargs || {} } })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.error) throw new Error('rpc');
+        return j.result;
+      });
+    }
+
+    function odooDateTime(ms) {
+      var d = new Date(ms);
+      function p2(n) { return (n < 10 ? '0' : '') + n; }
+      return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate()) + ' ' +
+             p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) + ':' + p2(d.getUTCSeconds());
+    }
+
+    function spin(on) {
+      try {
+        if (!state.button) return;
+        state.button.style.background = on ? 'rgba(255,167,38,.35)' : 'transparent';
+        var icon = state.button.firstChild;
+        if (icon) icon.style.animation = on ? 'posxkeepspin .8s linear infinite' : 'none';
+      } catch (e) {}
+    }
+
+    function toast(text, kind) {
+      try {
+        if (!state.toast) {
+          state.toast = document.createElement('div');
+          state.toast.id = 'posx-keep-toast';
+          state.toast.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;' +
+            'padding:8px 16px;border-radius:8px;font:600 13px Tahoma,Arial,sans-serif;color:#fff;direction:rtl;' +
+            'pointer-events:none;transition:opacity .2s';
+          document.body.appendChild(state.toast);
+        }
+        state.toast.textContent = text;
+        state.toast.style.background = kind === 'err' ? '#c0392b' : kind === 'busy' ? '#f39c12' : '#1e8e5a';
+        state.toast.style.opacity = '1';
+        if (state.toastTimer) clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(function () {
+          try { if (state.toast) state.toast.style.opacity = '0'; } catch (e) {}
+        }, 2200);
+      } catch (e) {}
+    }
+
+    function css() {
+      if (cssAdded || document.getElementById('__posxKeepRfCss')) return;
+      var st = document.createElement('style');
+      st.id = '__posxKeepRfCss';
+      st.textContent = '@keyframes posxkeepspin{to{transform:rotate(360deg)}}' +
+        '#__posxKeepRefresh:hover{background:rgba(255,255,255,.18)!important}';
+      (document.head || document.documentElement).appendChild(st);
+      cssAdded = true;
+    }
+
+    function placeButton() {
+      try {
+        var anchor = document.querySelector('.pos-topheader .status-buttons .commissions_button');
+        if (!anchor || !anchor.parentNode) return;
+        var host = anchor.parentNode;
+        var before = anchor.nextSibling;
+        if (before && before.id === 'posx-keep-shift-box') before = before.nextSibling;
+        if (state.button && state.button.parentNode === host && state.button.previousSibling === anchor) return;
+        css();
+        if (!state.button) {
+          var b = document.createElement('div');
+          b.id = '__posxKeepRefresh';
+          b.className = 'oe_status';
+          b.title = '\u062a\u062d\u062f\u064a\u062b \u0627\u0644\u0623\u0635\u0646\u0627\u0641';
+          b.style.cssText = 'display:flex;align-items:center;justify-content:center;width:34px;height:48px;' +
+            'color:#fff;cursor:pointer;user-select:none;-webkit-user-select:none';
+          var i = document.createElement('i');
+          i.className = 'fa fa-refresh';
+          i.style.cssText = 'font-size:17px;display:inline-block';
+          b.appendChild(i);
+          b.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            runRefresh();
+          });
+          state.button = b;
+        }
+        host.insertBefore(state.button, before);
+      } catch (e) {}
+    }
+
+    /* the pull itself */
+    async function runRefresh() {
+      if (state.busy) return;
+      var env = environment();
+      if (!env || !env.pos) { toast('\u062a\u0639\u0630\u0651\u0631 \u0627\u0644\u062a\u062d\u062f\u064a\u062b', 'err'); return; }
+      state.busy = true;
+      spin(true);
+      toast('\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u062d\u062f\u064a\u062b...', 'busy');
+      var startedAt = performance.now();
+      var info = { calls: [], newItems: 0, changed: 0, quants: 0 };
+      try {
+        var pos = env.pos;
+        var rpc = (env.services && env.services.rpc) || rpcCall;
+        var db = pos.db;
+        var locationId = pos.config.location_id[0];
+        var sessionId = (pos.pos_session && pos.pos_session.id) || (pos.session && pos.session.id) ||
+                        (window.odoo && window.odoo.pos_session_id) || 0;
+        var now = Date.now();
+        var offset = 0;
+        try {
+          var head = await fetch('/web/static/src/img/favicon.ico', { method: 'HEAD', cache: 'no-store' });
+          var dateHeader = head.headers.get('Date');
+          if (dateHeader) offset = new Date(dateHeader).getTime() - Date.now();
+        } catch (e) {}
+        info.clockOffsetSec = Math.round(offset / 1000);
+        var since = odooDateTime(state.last + offset - 1800000);
+        var maxQuantId = 0;
+        for (var pid in db.quant_by_product) {
+          var arr = db.quant_by_product[pid];
+          for (var qi = 0; qi < arr.length; qi++) if (arr[qi].id > maxQuantId) maxQuantId = arr[qi].id;
+        }
+        info.since = since;
+        info.maxQ = maxQuantId;
+
+        /* the till's rpc service takes (route, params) on this build, which is not the shape this
+           refresh sends, so the calls go through the plain /web/dataset/call_kw route instead -
+           the same one the rest of this file uses and the same one the till answers. */
+        async function call(tag, params) {
+          var t0 = performance.now();
+          var res = await rpcCall(params.model, params.method, params.args, params.kwargs || {});
+          info.calls.push(tag + ':' + Math.round(performance.now() - t0) + 'ms/' + (res && res.length));
+          return res;
+        }
+
+        var first = await Promise.all([
+          call('ids', { model: 'product.product', method: 'search', args: [[['available_in_pos', '=', true]]] }),
+          call('changed', { model: 'product.product', method: 'search', args: [[['available_in_pos', '=', true], ['write_date', '>=', since]]] }),
+          call('quantsNew', { model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params', args: [sessionId, { domain: [['location_id', '=', locationId], '|', ['write_date', '>=', since], ['id', '>', maxQuantId]] }] })
+        ]);
+        var allIds = first[0], changedIds = first[1], newQuants = first[2];
+
+        var wanted = {};
+        try {
+          var barcodeLines = await call('barcodeLines', { model: 'product.template.barcode', method: 'search_read', args: [[['write_date', '>=', since]], ['product_id']], kwargs: {} });
+          barcodeLines.forEach(function (row) { if (row.product_id && row.product_id[0]) wanted[row.product_id[0]] = 1; });
+        } catch (e) { info.barcodeLinesErr = String(e && e.message || e); }
+
+        var brandNew = 0;
+        allIds.forEach(function (id) { if (!db.product_by_id[id]) { wanted[id] = 1; brandNew++; } });
+        changedIds.forEach(function (id) { wanted[id] = 1; });
+
+        var templates = {};
+        newQuants.forEach(function (q) {
+          var pid2 = q.product_id[0];
+          wanted[pid2] = 1;
+          var prod = db.product_by_id[pid2];
+          if (!prod) return;
+          var masterId = prod.master_variant_id && prod.master_variant_id[0];
+          if (masterId) wanted[masterId] = 1;
+          var master = masterId && db.product_by_id[masterId];
+          var siblings = (master && master.non_master_variant_ids || []).concat(prod.non_master_variant_ids || []);
+          siblings.forEach(function (sid) { wanted[sid] = 1; });
+          var tmpl = prod.product_tmpl_id;
+          tmpl = Array.isArray(tmpl) ? tmpl[0] : tmpl;
+          if (tmpl) templates[tmpl] = 1;
+        });
+        var templateIds = Object.keys(templates).map(Number);
+        if (templateIds.length) {
+          try {
+            var siblingIds = await call('siblings', { model: 'product.product', method: 'search', args: [[['product_tmpl_id', 'in', templateIds], ['available_in_pos', '=', true]]] });
+            siblingIds.forEach(function (id) { wanted[id] = 1; });
+          } catch (e) {}
+        }
+
+        var wantedIds = Object.keys(wanted).map(Number);
+        info.newItems = brandNew;
+        info.changed = wantedIds.length - brandNew;
+
+        var freshProducts = [], freshQuants = [];
+        if (wantedIds.length) {
+          var pending = [];
+          for (var off = 0; off < wantedIds.length; off += 500) {
+            (function (slice) {
+              pending.push(call('products', { model: 'pos.session', method: 'get_pos_ui_product_product_by_params', args: [sessionId, { domain: [['id', 'in', slice]] }] }).then(function (rows) {
+                freshProducts = freshProducts.concat(rows);
+              }));
+            })(wantedIds.slice(off, off + 500));
+          }
+          pending.push(call('quantsOfNew', { model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params', args: [sessionId, { domain: [['location_id', '=', locationId], ['product_id', 'in', wantedIds]] }] }).then(function (rows) {
+            freshQuants = rows;
+          }));
+          await Promise.all(pending);
+        }
+
+        /* merge the products into the till's own database, keeping its barcode index honest */
+        var toLoad = [], updated = 0;
+        var copyFields = ['has_bom_lines', 'is_master', 'is_master_variant', 'master_variant_id', 'non_master_variant_ids', 'ratio', 'lst_price', 'tracking', 'taxes_id', 'is_pack', 'max_qty_for_sell', 'barcode', 'default_code', 'multi_barcodes', 'display_name', 'name'];
+        freshProducts.forEach(function (row) {
+          var existing = db.product_by_id[row.id];
+          if (!existing) { toLoad.push(row); return; }
+          var oldBarcode = existing.barcode, oldCode = existing.default_code, oldMulti = existing.multi_barcodes, oldName = existing.display_name;
+          copyFields.forEach(function (field) {
+            if (field in row) { try { existing[field] = row[field]; } catch (e) {} }
+          });
+          try {
+            if (typeof existing.display_name === 'string' && typeof oldName === 'string' && !/^\s*\[/.test(oldName)) {
+              existing.display_name = existing.display_name.replace(/^\s*\[[^\]]*\]\s*/, '');
+            }
+          } catch (e) {}
+          try {
+            if (existing.barcode !== oldBarcode && db.product_by_barcode) {
+              if (oldBarcode && db.product_by_barcode[oldBarcode] === existing) delete db.product_by_barcode[oldBarcode];
+              if (existing.barcode) db.product_by_barcode[existing.barcode] = existing;
+            }
+          } catch (e) {}
+          updated++;
+        });
+        info.updatedProducts = updated;
+        toLoad.forEach(function (row) {
+          try {
+            if (typeof row.display_name === 'string') row.display_name = row.display_name.replace(/^\s*\[[^\]]*\]\s*/, '');
+          } catch (e) {}
+        });
+        if (toLoad.length) { try { pos._loadProductProduct(toLoad); } catch (e) {} }
+
+        /* quants and their lots */
+        var seenQuant = {};
+        var allQuants = newQuants.concat(freshQuants);
+        allQuants.forEach(function (q) {
+          if (seenQuant[q.id]) return;
+          seenQuant[q.id] = 1;
+          var pid3 = q.product_id[0];
+          var list = db.quant_by_product[pid3];
+          if (!list) { db.quant_by_product[pid3] = [q]; }
+          else {
+            var at = -1;
+            for (var k = 0; k < list.length; k++) if (list[k].id === q.id) { at = k; break; }
+            if (at >= 0) list[at] = q; else list.push(q);
+          }
+          if (q.lot_info) { try { pos._add_or_delete_lot(q.lot_info, true); } catch (e) {} }
+        });
+        info.quants = Object.keys(seenQuant).length;
+
+        var lotIds = {};
+        allQuants.forEach(function (q) { if (q.lot_id && q.lot_id[0]) lotIds[q.lot_id[0]] = 1; });
+        var lotList = Object.keys(lotIds).map(Number);
+        info.lotsNeeded = lotList.length;
+        info.lotsAdded = 0;
+        if (lotList.length) {
+          try {
+            var lots = await call('lots', { model: 'stock.lot', method: 'search_read', args: [[['id', 'in', lotList]], ['id', 'name', 'product_id', 'expiration_date', 'lot_tag_name']], kwargs: {} });
+            lots.forEach(function (lot) {
+              var known = db.lot_by_product && db.lot_by_product[lot.product_id[0]];
+              var has = false;
+              if (known) for (var j = 0; j < known.length; j++) if (known[j].id === lot.id) { has = true; break; }
+              if (!has) {
+                try { pos._add_or_delete_lot(lot, true); info.lotsAdded++; } catch (e) {}
+              }
+            });
+          } catch (e) { info.lotsErr = String(e && e.message || e); }
+        }
+
+        state.last = now;
+
+        /* redraw: our search first, else the till's own keyup on the box */
+        try {
+          if (window.__posxKeepSearch && window.__posxKeepSearch.rerender) window.__posxKeepSearch.rerender();
+          else {
+            var input = document.querySelector('.products-widget-control .pos-search-bar input');
+            if (input) input.dispatchEvent(new window.KeyboardEvent('keyup', { bubbles: true, key: 'Process' }));
+          }
+        } catch (e) {}
+        try {
+          var order = pos.get_order && pos.get_order();
+          if (order && order.updateAllShowWarnings) order.updateAllShowWarnings();
+        } catch (e) {}
+
+        info.ms = Math.round(performance.now() - startedAt);
+        window.__posxKeepRefreshLast = info;
+        toast('\u062a\u0645 \u0627\u0644\u062a\u062d\u062f\u064a\u062b', 'ok');
+      } catch (e) {
+        info.err = String(e && e.message || e);
+        window.__posxKeepRefreshLast = info;
+        toast('\u0641\u0634\u0644 \u0627\u0644\u062a\u062d\u062f\u064a\u062b', 'err');
+      }
+      state.busy = false;
+      spin(false);
+    }
+
+    function startRefresh() {
+      placeButton();
+      if (state.observer || !window.MutationObserver) return;
+      state.observer = new MutationObserver(function () {
+        if (state.observerTimer) return;
+        state.observerTimer = setTimeout(function () {
+          state.observerTimer = null;
+          placeButton();
+        }, 200);
+      });
+      state.observer.observe(document.documentElement, { childList: true, subtree: true });
+    }
+
+    function stopRefresh() {
+      try { if (state.observer) state.observer.disconnect(); } catch (e) {}
+      state.observer = null;
+      if (state.observerTimer) { clearTimeout(state.observerTimer); state.observerTimer = null; }
+      if (state.button && state.button.parentNode) state.button.parentNode.removeChild(state.button);
+      state.button = null;
+      if (state.toast && state.toast.parentNode) state.toast.parentNode.removeChild(state.toast);
+      state.toast = null;
+      if (state.toastTimer) { clearTimeout(state.toastTimer); state.toastTimer = null; }
+      var st = document.getElementById('__posxKeepRfCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+      cssAdded = false;
+    }
+
+    KEEP.register({
+      name: 'refresh',
+      group: 'header',
+      label: '\u0632\u0631 \u0627\u0644\u062a\u062d\u062f\u064a\u062b',
+      install: startRefresh,
+      remove: stopRefresh
+    });
+    KEEP.install('refresh');
+    window.__posxKeepRefresh = runRefresh;
+  })();
+
 })();
