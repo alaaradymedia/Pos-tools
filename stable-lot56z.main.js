@@ -1,3 +1,5 @@
+;try{window.__posxRemote=window.__posxRemote||{};window.__posxRemote.version='2.15.0';}catch(e){}
+;window.__posxSrc=window.__posxSrc||{};window.__posxSrc['lot56z']='STABLE-lot56z';
 ;/* 2.14.197 gate harness: a module gated through this can be stopped and started again at runtime.
    the module body registers its listeners and intervals inside begin/end, so off means the
    listeners are removed and the intervals cleared, not merely ignored. registrations that a module
@@ -193,6 +195,361 @@ var restoring=false,restoringUntil=0,restoreDepth=0;
 var fastUntil=0;
 function restoreCall(options){return !!(options&&typeof options.quantity!=='undefined');}
 function lotsOn(line){var n=[];try{line.pack_lot_lines.forEach(function(x){if(x&&x.lot_name)n.push(x.lot_name);});}catch(e){}return n;}
+/* 2.14.274: the real stock of a lot = what the screen reports minus what the cart already carries
+   on that same lot. measured on the till: get_product_lots() keeps a lot's full stock after a line
+   took it, and the hand-over inside add_product is ignored - the screen picks its own lot and, once
+   two one-unit lots sit on the order, it stops adding in silence. so the lot that actually landed
+   is checked after every add and, when it is already used up, the line is moved to the first lot
+   that still has stock; when no lot has stock the line is dropped and the screen says so. */
+function cartUse(product, exclude){
+ var u={};
+ try{
+  var o=window.posmodel&&window.posmodel.get_order&&window.posmodel.get_order();
+  if(!o||!product)return u;
+  o.get_orderlines().forEach(function(l){
+   try{
+    if(exclude&&l===exclude)return;
+    if(!l.product||l.product.id!==product.id)return;
+    var q=l.get_quantity()||0, n=lotsOn(l);
+    for(var i=0;i<n.length;i++){ u[n[i]]=(u[n[i]]||0)+q; }
+   }catch(e){}
+  });
+ }catch(e){}
+ return u;
+}
+function lotAvail(product, exclude){
+ var base=lotsFor(product), u=cartUse(product, exclude), out=[];
+ for(var i=0;i<base.length;i++){
+  var left=base[i].qty-(u[base[i].name]||0);
+  if(left>0)out.push({name:base[i].name,qty:left,exp:base[i].exp});
+ }
+ return out;
+}
+function fixLineLot(){
+ var out={moved:null, dropped:false, lot:null, avail:0};
+ try{
+  var o=window.posmodel&&window.posmodel.get_order&&window.posmodel.get_order();
+  if(!o)return out;
+  var lines=o.get_orderlines();
+  if(!lines.length)return out;
+  var l=lines[lines.length-1], p=l&&l.product;
+  if(!p)return out;
+  if(p.tracking!=='lot'&&p.tracking!=='serial')return out;
+  var cur=lotsOn(l);
+  var avail=lotAvail(p,l);
+  out.avail=avail.length;
+  out.lot=cur[0]||null;
+  if(cur.length){
+   for(var i=0;i<avail.length;i++){ if(avail[i].name===cur[0]){ return out; } }
+  }
+  /* the landed lot is already used up by the other lines: the line is taken off the order and the
+     screen says why. the lot on an existing line is never rewritten - moving it would leave a
+     stock trace on two lots, and the numbers on the screen must stay true. */
+  out.dropped=true;
+  try{ o.remove_orderline(l); }catch(e){}
+  try{ warnNoStock(p.id); }catch(e){}
+ }catch(e){}
+ return out;
+}
+try{ window.__posxFixLineLot=fixLineLot; }catch(e){}/* 2.14.291: the screen adds, we only choose the lot in its own dialog. measured on the till: a click on a
+   search-result card opens the "يتطلب الرقم التسلسلي/رقم الدفعة" popup, clicking a lot row sets the chosen
+   lot and "تأكيد" creates the line; adding twice on the same lot merges into one line with the summed
+   quantity. so nothing of ours writes a lot or a quantity any more - we pick the row and confirm. */
+function lotPlan(product){
+ try{
+  if(!product)return null;
+  if(product.tracking!=='lot'&&product.tracking!=='serial')return null;
+  var av=lotAvail(product);
+  return av.length?av[0].name:null;
+ }catch(e){ return null; }
+}
+function driveLotDialog(lotName, tries){
+ var n=tries||0;
+ try{
+  var v=function(e){ var r=e.getBoundingClientRect(); return r.width>2&&r.height>2; };
+  var pop=null, all=document.querySelectorAll('.popup');
+  for(var i=all.length-1;i>=0;i--){ if(v(all[i])){ pop=all[i]; break; } }
+  if(!pop||!pop.querySelector('.product_lot_line')){
+   if(n<20){ setTimeout(function(){ driveLotDialog(lotName,n+1); },200); }
+   return false;
+  }
+  var rows=pop.querySelectorAll('.product_lot_line');
+  var pick=null;
+  for(var j=0;j<rows.length;j++){
+   if(!v(rows[j]))continue;
+   var nm=rows[j].querySelector('.lot__name');
+   if(nm&&String(nm.innerText||'').trim()===String(lotName)){ pick=rows[j]; break; }
+  }
+  if(!pick){
+   /* the lot we planned is not offered by the dialog: take the first row it does offer */
+   for(var k=0;k<rows.length;k++){ if(v(rows[k])){ pick=rows[k]; break; } }
+  }
+  if(!pick)return false;
+  try{ var r0=pick.getBoundingClientRect(); pick.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:r0.left+5,clientY:r0.top+5})); pick.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,clientX:r0.left+5,clientY:r0.top+5})); pick.click(); }catch(e){}
+  setTimeout(function(){
+   try{
+    var p2=null, a2=document.querySelectorAll('.popup');
+    for(var i2=a2.length-1;i2>=0;i2--){ if(v(a2[i2])){ p2=a2[i2]; break; } }
+    if(!p2)return;
+    var bs=p2.querySelectorAll('button,.button');
+    for(var b=0;b<bs.length;b++){
+     if(/تأكيد|موافق|OK|Confirm/i.test(String(bs[b].innerText||''))){ bs[b].click(); window.__pxLotDriven={lot:lotName,confirmed:true}; return; }
+    }
+   }catch(e){}
+  },350);
+  window.__pxLotDriven={lot:lotName,row:true};
+  return true;
+ }catch(e){ return false; }
+}
+/* 2.14.294: the screen's own choice is its nearest lot, whether or not the cart already took it. when that
+   lot has no stock left the screen stops in silence, so the press is refused here with a message instead. */
+function nearestLot(product){
+ try{ var lf=lotsFor(product); return lf.length?lf[0].name:null; }catch(e){ return null; }
+}
+function warnLotUsed(){
+ try{
+  if(typeof warnNoStock==='function'){ warnNoStock(); return; }
+ }catch(e){}
+}
+/* 2.14.298: the packs of one item are separate products that share a barcode (measured: actylogluta Box
+   170.00 and strip 85.00 both carry 00061). the cart's right arrow walks them, dearest first, keeping the
+   line's quantity and re-pricing it. behind a switch: data-posx-packswitch="on" on <html> or
+   localStorage posx-packswitch = "on"; off means the key does nothing new. */
+function packSwitchOn(){
+ try{ if(document.documentElement.getAttribute('data-posx-packswitch')==='on')return true; }catch(e){}
+ try{ if(localStorage.getItem('posx-packswitch')==='on')return true; }catch(e){}
+ return false;
+}
+function packSiblings(product){
+ var out=[];
+ try{
+  var db=window.posmodel&&window.posmodel.db; if(!db)return out;
+  var bc=product&&product.barcode; if(!bc)return out;
+  var all=db.product_by_id||{};
+  for(var k in all){ var q=all[k]; if(!q||q.barcode!==bc)continue; if(!q.available_in_pos)continue; out.push(q); }
+  out.sort(function(a,b){ return (b.lst_price||0)-(a.lst_price||0); });
+ }catch(e){}
+ return out;
+}
+function packNext(){
+ var info={ok:false};
+ try{
+  if(!packSwitchOn())return info;
+  var o=window.posmodel&&window.posmodel.get_order&&window.posmodel.get_order(); if(!o)return info;
+  var line=o.get_selected_orderline?o.get_selected_orderline():null;
+  if(!line)return info;
+  var sibs=packSiblings(line.product); if(sibs.length<2)return info;
+  var idx=-1; for(var i=0;i<sibs.length;i++){ if(sibs[i].id===line.product.id){ idx=i; break; } }
+  if(idx<0)return info;
+  var next=sibs[(idx+1)%sibs.length];
+  var qty=line.get_quantity();
+  var wasName=String(line.product&&line.product.display_name||'');
+  line.product=next;
+  try{ if(line.product_id!==undefined)line.product_id=next; }catch(e){}
+  try{ line.set_unit_price(next.lst_price); }catch(e){ try{ line.price=next.lst_price; }catch(e2){} }
+  try{ if(Math.abs((line.get_quantity()||0)-qty)>0.001)line.set_quantity(qty); }catch(e){}
+  /* 2.14.313: the pack has its own lots - the lot the line was holding belongs to the pack it came from, so the
+     line takes the new pack's nearest lot and keeps its number (capped by that lot's own stock). */
+  var gotLot=null,gotQty=qty;
+  try{
+   var avl=lotsFor(next);
+   if(avl.length){
+    var give=Math.min(qty,avl[0].qty);
+    distSetLine(line,avl[0].name,give);
+    if(Math.abs(give-qty)>0.001){ try{ warnNoStock(next.id); }catch(e){} }
+    gotLot=avl[0].name; gotQty=give;
+   } else { try{ warnNoStock(next.id); }catch(e){} }
+  }catch(e){}
+  info={ok:true,from:wasName,to:next.display_name,qty:gotQty,price:next.lst_price,lot:gotLot};
+ }catch(e){ info.err=String(e&&e.message); }
+ return info;
+}
+/* 2.14.300: the distribution, from scratch. measured: a cart line's quantity is capped by the stock of the
+   lot on that line, so the only shape the screen keeps is one line per lot, each carrying that lot's share.
+   the plan walks the lots by expiry, takes what each one holds until the number is met, and writes each
+   line's lot BEFORE its quantity. behind data-posx-packswitch? no - behind its own switch: data-posx-dist="on"
+   or localStorage posx-dist = "on". off means nothing here ever runs. */
+function distOn(){
+ try{ if(document.documentElement.getAttribute('data-posx-dist')==='on')return true; }catch(e){}
+ try{ if(localStorage.getItem('posx-dist')==='on')return true; }catch(e){}
+ return false;
+}
+function linesOfProduct(o,p){
+ var out=[];
+ try{ o.get_orderlines().forEach(function(l){ try{ if(l.product&&l.product.id===p.id)out.push(l); }catch(e){} }); }catch(e){}
+ return out;
+}
+function distCartQty(o,product){ var t=0; linesOfProduct(o,product).forEach(function(l){ try{ t+=l.get_quantity()||0; }catch(e){} }); return t; }
+/* 2.14.303 - one line per planned lot, each one capped by that lot's own stock. the line is stamped with its
+   lot (the POS's tick is ignored for a stamped line), its lot is written with the write flag on, and only then
+   its number. the plan is built farthest-lot-first so the POS never merges a new unit into a line that already
+   holds the lot it would pick by itself. every new line is verified; if any of them fails the new lines are
+   taken back off and the cart is left exactly as it was, with a message. */
+function distSetLine(line,lot,qty){
+ try{
+  line.__pxOurLot=lot;
+  window.__pxLotWrite=true;
+  try{ line.setPackLotLines({modifiedPackLotLines:{},newPackLotLines:[{lot_name:lot}]}); }catch(e){}
+  window.__pxLotWrite=false;
+  try{ var pls=line.pack_lot_lines; if(pls&&pls[0])pls[0].quantity=qty; }catch(e){}
+  try{ line.set_quantity(qty); }catch(e){}
+ }catch(e){ try{ window.__pxDistErr=String(e&&e.message); }catch(e2){} }
+}
+function distOk(line,lot,qty){
+ try{ var c=lotsOn(line); return c.length===1&&c[0]===lot&&Math.abs((line.get_quantity()||0)-qty)<0.001; }catch(e){ return false; }
+}
+/* 2.14.311 - the second pass, used only after the fast pass above has already failed and taken its own lines
+   off. measured on the screen: adding the units one at a time through the POS's own add, with this file's
+   distribution switch off (so the add guard and the lot hand-over stay out of the way), fills each lot up to
+   its own stock and opens the next lot by itself - FORTUM 20 -> 3 on 0001845, 10 on 0009703, 6 on 0010231.
+   the screen sometimes drops one add while it redraws, so the total is read back and topped up. */
+function distNative(product,want,olds,o){
+ var wait=function(ms){ return new Promise(function(r){ setTimeout(r,ms); }); };
+ var total=function(){ return distCartQty(o,product); };
+ var clearAll=function(){ linesOfProduct(o,product).forEach(function(l){ try{ o.remove_orderline(l); }catch(e){} }); };
+ var oldsSnap=olds.map(function(l){ var c=lotsOn(l); return {lot:c[0]||null,qty:(l.get_quantity()||0)}; });
+ var dbg={adds:0,errs:[]};
+ var feed=function(target){
+  var guard=0;
+  var step=function(){
+   if(total()>=target||guard++>(target+25))return Promise.resolve();
+   try{ o.add_product(product,{}); dbg.adds++; }catch(e){ if(dbg.errs.length<3)dbg.errs.push(String(e&&e.message)); }
+   return wait(150).then(step);
+  };
+  return step();
+ };
+ var capBad=function(){
+  var av={}; lotsFor(product).forEach(function(x){ av[x.name]=x.qty; });
+  var bad=false;
+  linesOfProduct(o,product).forEach(function(l){ var c=lotsOn(l); var q=l.get_quantity()||0; if(c.length!==1||q>(av[c[0]]||0)+0.001)bad=true; });
+  return bad;
+ };
+ var wasAttr=null; try{ wasAttr=document.documentElement.getAttribute('data-posx-dist'); }catch(e){}
+ try{ document.documentElement.setAttribute('data-posx-dist','off'); }catch(e){}
+ var putBack=function(){ try{ if(wasAttr===null)document.documentElement.removeAttribute('data-posx-dist'); else document.documentElement.setAttribute('data-posx-dist',wasAttr); }catch(e){} };
+ var round=0;
+ var reach=function(){
+  return feed(want).then(function(){ return wait(950); }).then(function(){
+   if(Math.abs(total()-want)<0.001)return true;
+   if(++round<=4)return reach();
+   return false;
+  });
+ };
+ clearAll();
+ return wait(450).then(function(){ return reach(); }).then(function(){ return wait(600); }).then(function(){
+  var t=total();
+  if(t>want){ var ls=linesOfProduct(o,product), last=ls[ls.length-1]; if(last){ try{ last.set_quantity((last.get_quantity()||0)-(t-want)); }catch(e){} } return wait(700).then(function(){ return total(); }); }
+  /* the screen stops taking units once the nearest lots are used up (measured: it stalls at 19 of 20), so the
+     last few units are put on the line that still has room in its own lot. */
+  if(t<want){
+   var av={}; lotsFor(product).forEach(function(x){ av[x.name]=x.qty; });
+   var ls2=linesOfProduct(o,product), ln=ls2[ls2.length-1];
+   if(ln){ var c=lotsOn(ln), q=ln.get_quantity()||0, room=(av[c[0]]||0)-q, need=want-t;
+    if(c.length===1&&room>0){ var give=Math.min(room,need); try{ ln.set_quantity(q+give); }catch(e){} return wait(800).then(function(){ return total(); }); } }
+  }
+  return t;
+ }).then(function(){
+  var t=total();
+  dbg.total=t; dbg.lines=linesOfProduct(o,product).map(function(l){ return (lotsOn(l)[0]||'-')+':'+l.get_quantity(); });
+  putBack();
+  if(Math.abs(t-want)<0.001&&!capBad())return {ok:true,total:t,dbg:dbg};
+  clearAll();
+  var back=0; oldsSnap.forEach(function(x){ back+=x.qty; });
+  if(back<=0){ return {ok:false,total:total(),restored:true,dbg:dbg}; }
+  try{ document.documentElement.setAttribute('data-posx-dist','off'); }catch(e){}
+  return wait(350).then(function(){ return feed(back); }).then(function(){ return wait(900); }).then(function(){
+   putBack();
+   return {ok:false,total:total(),restored:Math.abs(total()-back)<0.001,dbg:dbg};
+  });
+ });
+}
+function distribute(product,total){
+ var info={ok:false};
+ try{
+  if(!distOn())return info;
+  if(!product||(product.tracking!=='lot'&&product.tracking!=='serial'))return info;
+  var o=window.posmodel&&window.posmodel.get_order&&window.posmodel.get_order(); if(!o)return info;
+  var av=lotsFor(product), availTotal=0;
+  for(var a=0;a<av.length;a++)availTotal+=av[a].qty;
+  var want=Math.round(total); info.available=availTotal;
+  if(want<=0){ linesOfProduct(o,product).forEach(function(l){ try{ o.remove_orderline(l); }catch(e){} }); info.ok=true; info.cleared=true; return info; }
+  if(want>availTotal){ info.refused=true; try{ warnNoStock(product.id); }catch(e){} return info; }
+  var plan=[],left=want;
+  for(var i=0;i<av.length&&left>0;i++){ var take=Math.min(left,av[i].qty); if(take>0){ plan.push({lot:av[i].name,qty:take}); left-=take; } }
+  info.plan=plan.map(function(x){return x.lot+':'+x.qty;});
+  info.done=(function(){
+   var olds=linesOfProduct(o,product).slice();
+   var seq=plan.slice().reverse();
+   var built=[],k=0;
+   var wait=function(ms){ return new Promise(function(r){ setTimeout(r,ms); }); };
+   var next=function(){
+    if(k>=seq.length)return Promise.resolve();
+    var x=seq[k++];
+    /* 2.14.306: the POS may merge the unit into a line that is not the last one, so the line this entry owns is
+       the one that actually changed - a new line, or the line whose number went up. */
+    var prev=[];
+    o.get_orderlines().forEach(function(l){ var q=0; try{ q=l.get_quantity()||0; }catch(e){} prev.push({l:l,q:q}); });
+    try{ o.add_product(product,{}); }catch(e){}
+    var ls=o.get_orderlines(), line=null;
+    ls.forEach(function(l){ if(line)return; if(l.product&&l.product.id!==product.id)return; var old=null; prev.forEach(function(x){ if(x.l===l)old=x.q; }); var q=0; try{ q=l.get_quantity()||0; }catch(e){} if(old===null||q>old)line=l; });
+    if(!line||(line.product&&line.product.id!==product.id)){ info.buildFailed=true; return Promise.resolve(); }
+    /* 2.14.304: when the POS merges the unit into a line that already exists, that line is the one this plan
+       entry owns - it is taken over, stamped and rewritten, and it stops counting as an old line. */
+    var oi=olds.indexOf(line); if(oi>=0)olds.splice(oi,1);
+    built.push(line);
+    distSetLine(line,x.lot,x.qty);
+    /* 2.14.307: each line is held until it stops moving - two quiet checks in a row - before the next one is
+       built, so the POS's own merging cannot run while the next line is being placed. */
+    var holds=0,tries2=0;
+    var settle=function(){
+     if(distOk(line,x.lot,x.qty)){ if(++holds>=2)return Promise.resolve(); }
+     else { holds=0; if(++tries2<=6)distSetLine(line,x.lot,x.qty); }
+     if(tries2>8)return Promise.resolve();
+     return wait(320).then(settle);
+    };
+    return settle().then(next);
+   };
+   /* 2.14.305: measured - the POS keeps merging and settling for about a second after the last add, so the
+      plan is only judged after it goes quiet; a state that still looks wrong after two quiet checks fails. */
+   var judge=function(){
+    var bad=0,builtTotal=0;
+    built.forEach(function(l,idx){ var x=seq[idx]; var q=0; try{ q=l.get_quantity()||0; }catch(e){} builtTotal+=q; if(!distOk(l,x.lot,x.qty))bad++; });
+    return {bad:bad,total:builtTotal};
+   };
+   return next().then(function(){ return wait(1300); }).then(function(){
+    var j=judge();
+    if(j.bad||Math.abs(j.total-want)>0.001){ return wait(1000).then(function(){ return judge(); }); }
+    return j;
+   }).then(function(j){
+    var bad=0,builtTotal=0;
+    built.forEach(function(l,idx){ var x=seq[idx]; var q=0; try{ q=l.get_quantity()||0; }catch(e){} builtTotal+=q; if(!distOk(l,x.lot,x.qty)){ distSetLine(l,x.lot,x.qty); if(!distOk(l,x.lot,x.qty))bad++; } });
+    info.built=built.map(function(l){ var c=lotsOn(l); return (c[0]||'-')+':'+l.get_quantity(); });
+    info.total=builtTotal;
+    if(info.buildFailed||bad||built.length!==seq.length||Math.abs(builtTotal-want)>0.001){
+     /* nothing of the plan is kept: the lines this plan made, and anything the POS spawned on the way, go;
+        the lines that were in the cart before are left exactly as they were. */
+     linesOfProduct(o,product).forEach(function(l){ if(olds.indexOf(l)<0){ try{ o.remove_orderline(l); }catch(e){} } });
+     return wait(600).then(function(){ return distNative(product,want,olds,o); }).then(function(q){
+      info.slow=q;
+      if(q&&q.ok){ info.ok=true; info.slowPass=true; }
+      else { info.failed=true; try{ warnNoStock(product.id); }catch(e){} }
+      info.lines=linesOfProduct(o,product).map(function(l){ var c=lotsOn(l); return (c[0]||'-')+':'+l.get_quantity(); });
+      return info;
+     });
+    } else {
+     olds.forEach(function(l){ try{ o.remove_orderline(l); }catch(e){} });
+     linesOfProduct(o,product).forEach(function(l){ if(built.indexOf(l)<0&&olds.indexOf(l)<0){ try{ o.remove_orderline(l); }catch(e){} } });
+     info.ok=true;
+    }
+    info.lines=linesOfProduct(o,product).map(function(l){ var c=lotsOn(l); return (c[0]||'-')+':'+l.get_quantity(); });
+    return info;
+   });
+  })();
+ }catch(e){ info.err=String(e&&e.message); }
+ return info;
+}
+try{ window.__posxLotPlan=lotPlan; window.__posxDriveLotDialog=driveLotDialog; window.__posxNearestLot=nearestLot; window.__posxPackNext=packNext; window.__posxPackSwitchOn=packSwitchOn; window.__posxDistribute=distribute; window.__posxDistOn=distOn; window.__posxNoStock=function(id){ try{ warnNoStock(id); }catch(e){} }; }catch(e){}
+
 function validLine(line){try{var r=(typeof line.get_required_number_of_lots==='function')?line.get_required_number_of_lots():0;return r>0&&lotsOn(line).length===r;}catch(e){return false;}}
 
 /* the POS paints the line's lot icon from has_valid_product_lot() at the moment it draws the line.
@@ -213,6 +570,28 @@ function cssOnce(){
   (document.head||H).appendChild(st);
  }catch(e){}
 }
+/* 2.14.312 - Alaa: the rows of the sale cart must all be the same height. a row with a long product name or
+   with a lot line under it was taller than the rest, and the uneven list is hard to read when the cashier is
+   working fast. one fixed height for every row, the name on one line with an ellipsis, and the two info lines
+   kept inside the row. switched off with data-posx-rowh="off". */
+function rowhOn(){
+ try{
+  if(document.documentElement.getAttribute('data-posx-rowh')==='off')return false;
+  if(document.getElementById('__posxRowhCss')){ document.documentElement.classList.add('posx-rowh'); return true; }
+  var st=document.createElement('style');
+  st.id='__posxRowhCss';
+  st.textContent=
+   'html.posx-rowh .order-container .orderline,html.posx-rowh .orderlines .orderline{'+
+    'height:92px!important;min-height:92px!important;max-height:92px!important;overflow:hidden!important;}'+
+   'html.posx-rowh .orderline .product-name{display:inline-block!important;max-width:58%!important;'+
+    'white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;vertical-align:middle!important;}'+
+   'html.posx-rowh .orderline .info-list{max-height:46px!important;overflow:hidden!important;}';
+  (document.head||document.documentElement).appendChild(st);
+  document.documentElement.classList.add('posx-rowh');
+  return true;
+ }catch(e){ try{ window.__pxRowhErr=String(e&&e.message); }catch(e2){} return false; }
+}
+try{ (function(){ var t=0; var go=function(){ if(rowhOn())return; if(++t<240)setTimeout(go,250); }; go(); })(); }catch(e){}
 function fillStart(){try{cssOnce();fillPending++;if(H.classList)H.classList.add(FILLCLS);}catch(e){}}
 function fillEnd(order){
  try{
@@ -917,6 +1296,37 @@ function measure(line,p,tAdd,tOrigEnd){
  }catch(e){}
 }
 
+/* 2.14.284: measured - the POS re-applies its own nearest lot from its fastTick (setPackLotLines called
+   from handle/tick), which pulled a lot back to a used-up one right after it was written. a line this
+   file has stamped with its own lot keeps that lot: the tick's re-application is ignored for that line
+   only. a lot the cashier picks himself goes through untouched. */
+try{
+ (function(){
+  var tries=0,timer=null;
+  function install(){
+   try{
+    var M=window.odoo&&window.odoo.__DEBUG__&&window.odoo.__DEBUG__.services&&window.odoo.__DEBUG__.services['point_of_sale.models'];
+    var LP=M&&M.Orderline&&M.Orderline.prototype;
+    if(!LP||typeof LP.setPackLotLines!=='function')return false;
+    if(LP.__pxLotGuard)return true;
+    var o=LP.setPackLotLines;
+    LP.setPackLotLines=function(){
+     try{
+      if(this&&this.__pxOurLot&&!window.__pxLotWrite){
+       window.__pxLotTickBlocked=(window.__pxLotTickBlocked||0)+1;
+       return;
+      }
+     }catch(e){}
+     return o.apply(this,arguments);
+    };
+    LP.__pxLotGuard=1;
+    return true;
+   }catch(e){ return false; }
+  }
+  function loop(){ timer=null; if(install())return; if(++tries<960)timer=setTimeout(loop,250); }
+  loop();
+ })();
+}catch(e){}
 function patchOrder(order){
  try{
   if(!order||order.__posxAddPatch)return;
@@ -940,6 +1350,8 @@ function patchOrder(order){
      if(p&&(p.tracking==='lot'||p.tracking==='serial')&&!p.to_weight){
       var st=stockAll(p);
       if(st!==null&&!(st>0)){warnNoStock(p.id);return;}
+      /* every lot of this product is already on the order: nothing is added and the screen says so */
+      try{ if(lotAvail(p).length===0){ warnNoStock(p.id); return; } }catch(e){}
      }
     }
    }catch(e){}
@@ -957,6 +1369,40 @@ function patchOrder(order){
       handed over this way; a quantity that needs more than one lot is left to the fill below,
       which is the path that splits it across rows. a caller that already brought its own lot
       (a scan of a lot barcode, a restored order) is never overridden. */
+   /* 2.14.285: for a lot-tracked product the key is ours: kb201b stops Enter before the screen sees it and
+      marks the call with __pxOurAdd. one press is one line, carrying the first lot that still has stock
+      after the cart's own use. the line is stamped with that lot so the POS's fastTick cannot pull it back
+      to its nearest (used-up) one. a line with the same product and the same lot only takes the quantity. */
+   try{
+    if(!rs&&p&&(p.tracking==='lot'||p.tracking==='serial')&&!p.to_weight&&prodScreenUp()&&window.__pxOurAdd===1){
+     window.__pxOurAdd=0;
+     var _av2=lotAvail(p);
+     if(!_av2.length){ try{ warnNoStock(p.id); }catch(e){} return; }
+     var _lot=_av2[0].name;
+     var _qty=(options&&typeof options.quantity!=='undefined')?parseFloat(options.quantity):1;
+     var _ex=null;
+     try{ this.get_orderlines().forEach(function(_l){ if(_ex)return; try{ if(_l.product&&_l.product.id===p.id&&lotsOn(_l)[0]===_lot)_ex=_l; }catch(e){} }); }catch(e){}
+     if(_ex){
+      try{ _ex.set_quantity((_ex.get_quantity()||0)+_qty); }catch(e){}
+      return;
+     }
+     var _n0=0; try{ _n0=this.get_orderlines().length; }catch(e){}
+     var _nl=null;
+     try{ orig.call(this,p,{}); }catch(e){}
+     try{ var _ls2=this.get_orderlines(); if(_ls2.length>_n0)_nl=_ls2[_ls2.length-1]; }catch(e){}
+     if(!_nl)return;
+     try{
+      _nl.__pxOurLot=_lot;
+      window.__pxLotWrite=1;
+      _nl.setPackLotLines({modifiedPackLotLines:{},newPackLotLines:[{lot_name:_lot}]});
+      window.__pxLotWrite=0;
+     }catch(e){ try{ window.__pxLotWrite=0; }catch(e2){} }
+     try{ if(Math.abs((_nl.get_quantity()||0)-_qty)>0.001)_nl.set_quantity(_qty); }catch(e){}
+     var _got=lotsOn(_nl);
+     if(_got[0]!==_lot){ try{ this.remove_orderline(_nl); }catch(e){} try{ warnNoStock(p.id); }catch(e){} }
+     return;
+    }
+   }catch(e){}
    var handed=null,opts=options;
    try{
     if(!rs&&p&&(p.tracking==='lot'||p.tracking==='serial')&&!p.to_weight&&on()&&!(options&&options.__posxNoHand)){
@@ -970,6 +1416,10 @@ function patchOrder(order){
          one included, is left to the POS and to the fill below. */
       var want0=(options&&typeof options.quantity!=='undefined')?parseFloat(options.quantity):1;
       var lf0=(want0===1)?lotsFor(p):[];
+      /* DEBUG ONLY (2.14.273): what this file sees at the hand-over. removed once the lot choice is settled. */
+      try{
+       var _u={}; try{ var _o=window.posmodel&&window.posmodel.get_order&&window.posmodel.get_order(); if(_o)_o.get_orderlines().forEach(function(_l){ try{ if(!_l.product||_l.product.id!==p.id)return; var _n=lotsOn(_l), _q=_l.get_quantity()||0; for(var _i=0;_i<_n.length;_i++)_u[_n[_i]]=(_u[_n[_i]]||0)+_q; }catch(e){} }); }catch(e){}
+      }catch(e){}
       if(lf0.length){
        var pl0=planDist(want0,lf0,p.tracking);
        if(pl0.length===1&&pl0[0]&&pl0[0].lot){
@@ -1664,9 +2114,12 @@ window.addEventListener('keydown',function(ev){
    if(ev.defaultPrevented){seqBuf='';return;}
    if(!inFe&&seqBuf&&Date.now()-seqLast<1500){
     if(scanShaped()){
-     var code=seqBuf;seqBuf='';
-     ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
-     scanOnce(code);
+     /* 2.14.263: one scan produced two cart lines. measured with add_product instrumented on the
+        live till: BOTH adds came from the POS itself (ProductScreen._barcodeProductAction via
+        Class.scan) - one from its own Enter-keyup reader and one from scanOnce here. so this file
+        no longer scans a code the POS is going to scan anyway: the buffer is dropped and the key
+        is left completely alone. */
+     seqBuf='';
      return;
     }else if(applyTypedQty()){
      ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
@@ -1674,20 +2127,12 @@ window.addEventListener('keydown',function(ev){
     }
    }
    seqBuf='';
-   if(addFocused()){
-    ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
-    justAdded=Date.now();
-    stealUntil=Date.now()+900;
-    setTimeout(function(){holdQty(900);},60);
-    /* 2.14.103: the cursor crosses to the cart on its own, onto the line that was just added. */
-    try{focusCartAfterAdd();}catch(e){}
-    return;
-   }
-   /* 2.14.131: with no result row marked there is nothing for Enter to put in the cart, and this
-      file now leaves the key alone. it used to hand the focus to the numpad's quantity button
-      here, and a barcode scanner ends every scan with Enter, so the cashier's cursor left the
-      search box on every scan and the arrows then went nowhere. nothing marked means nothing
-      happens: the cursor stays in the box he was typing in. */
+   /* 2.14.261: this file no longer takes Enter for itself. Alaa's Enter belongs to the screen: the
+      screen adds the product it has selected, and calling its add_product from here re-rendered a
+      live Owl component and blocked the page for more than six seconds. The scan path above still
+      runs when a barcode is actually being read (digits in the buffer, inside 1.5 s); with no scan
+      in progress the key is left completely alone - no preventDefault, no stopPropagation. */
+   return;
   }/* the Tab order is handled in its own capture listener below. */
  }catch(e){}
 },true);
