@@ -13,8 +13,9 @@
   "kb229p.main.js",
   "kb231p.main.js",
   "kb232p.main.js",
-  "kb261p.main.js",
   "kb255p.main.js",
-  "undo1.main.js"
+  "kb261p.main.js",
+  "undo1.main.js",
+  "search.main.js"
  ]
 }
