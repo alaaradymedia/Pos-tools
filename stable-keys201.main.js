@@ -1172,41 +1172,6 @@ window.addEventListener('keydown',function(ev){
    press(lb);
    return;
   }
-  /* 2.14.259 (ported from 2.15.2): inside the discount popup Right takes the percentage and Left the
-     fixed amount. the radio's own label is pressed so the till's handler runs as it does on a click,
-     and the cursor goes back into the value box. */
-  if((ev.code==='ArrowRight'||ev.code==='ArrowLeft')&&document.querySelector('input.sh_discount_value')){
-   var _pr=document.getElementById('discount_percentage_radio'),_fr=document.getElementById('discount_fixed_radio');
-   var _want=(ev.code==='ArrowRight')?_pr:_fr;
-   if(_want){
-    ev.preventDefault(); ev.stopPropagation(); try{ev.stopImmediatePropagation();}catch(e){}
-    try{ var _lb=_want.closest('label')||_want; press(_lb); }catch(e){}
-    try{ var _vi=document.querySelector('input.sh_discount_value'); if(_vi){ _vi.focus(); } }catch(e){}
-    return;
-   }
-  }
-  /* 2.14.259 (ported from 2.15.2): F1 opens the discount - the page received the key and nothing
-     handled it, so it presses the till's own discount button the way the mouse does, then the
-     global-discount button if that only armed the keypad, then puts the cursor in the value box. */
-  if(ev.code==='F1'){
-   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey)return;
-   try{ if(popupOpen())return; }catch(e){}
-   var _d=discButtonEl();
-   if(_d){ ev.preventDefault(); ev.stopPropagation(); try{ev.stopImmediatePropagation();}catch(e){} press(_d); }
-   setTimeout(function(){
-    try{
-     var _i=document.querySelector('input.sh_discount_value');
-     if(!_i){
-      var _bs=document.querySelectorAll('button,.button,[role=button],div'),_g=null,_k;
-      for(_k=0;_k<_bs.length;_k++){ var _r=_bs[_k].getBoundingClientRect(); if(_r.width<30||_r.height<15) continue;
-       var _t=String(_bs[_k].innerText||'').replace(/\s+/g,' ').trim(); if(_t.indexOf('\u0627\u0644\u062e\u0635\u0645 \u0627\u0644\u0639\u0627\u0644\u0645\u064a')>=0&&_t.length<26){ _g=_bs[_k]; break; } }
-      if(_g) press(_g);
-      setTimeout(function(){ try{ var _j=document.querySelector('input.sh_discount_value'); if(_j){ _j.focus(); if(_j.select)_j.select(); } }catch(e){} },250);
-     } else { _i.focus(); if(_i.select)_i.select(); }
-    }catch(e){}
-   },250);
-   return;
-  }
   if(ev.code!=='F2')return;
   /* F2 is a function key: it never types a character, so it works wherever the cursor is,
      including inside the search box. only a modifier press is left alone. */
