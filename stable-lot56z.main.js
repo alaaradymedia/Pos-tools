@@ -1304,7 +1304,30 @@ function scanOnce(code){
  },160);
 }
 
+function cartHasMark(){
+ try{ var cr=document.querySelectorAll('.order-container .orderline');
+  for(var i=0;i<cr.length;i++){ if(String(cr[i].style.getPropertyValue('background-color')).replace(/\s/g,'')==='rgb(211,231,243)') return true; }
+ }catch(e){}
+ return false;
+}
 function addFocused(){
+ /* 2.14.249: the row the mark stands on decides what Enter adds. this used the focused element, and
+    after the cursor had been in the basket the focus sat on a different row - so Enter was taken here
+    and added nothing (measured: cart 3 lines, quantity 3.00 unchanged, kb201's Enter never reached). */
+ var mk=null; try{ mk=document.querySelector('.product-list .posx-kb201-sel'); }catch(e){}
+ if(mk){ var mpid=mk.getAttribute('data-product-id'); if(mpid){
+   var pos0=findPos(), pr0=pos0&&pos0.db&&pos0.db.product_by_id&&pos0.db.product_by_id[mpid], o0=pos0&&pos0.get_order&&pos0.get_order();
+   if(pr0&&o0){
+    var _b=null,_a=null,_e=null;
+    try{ _b=o0.get_orderlines().length+'/'+o0.get_orderlines().reduce(function(x,l){return x+l.get_quantity();},0); }catch(e){}
+    if(Date.now()-lastAddAt<500){ try{ window.__pxAFL=(window.__pxAFL||[]).concat([{pid:mpid,skip:'500ms'}]); }catch(e){} return true; }
+    lastAddAt=Date.now();
+    try{ o0.add_product(pr0,{}); }catch(e){ _e=String(e&&e.message||e); }
+    try{ _a=o0.get_orderlines().length+'/'+o0.get_orderlines().reduce(function(x,l){return x+l.get_quantity();},0); }catch(e){}
+    try{ window.__px242LastAdd=String(mpid); window.__px242AddSeq=(window.__px242AddSeq||0)+1; }catch(e){}
+    return true;
+   }
+ } }
  var a=document.activeElement;
  var art=(a&&a.closest)?a.closest('article.product, [data-product-id]'):null;
  if(!art)return false;
@@ -1317,6 +1340,7 @@ function addFocused(){
  if(Date.now()-lastAddAt<500)return true;
  lastAddAt=Date.now();
  try{o.add_product(pr,{});}catch(e){return false;}
+ try{ window.__px242LastAdd=String(pid); window.__px242AddSeq=(window.__px242AddSeq||0)+1; }catch(e){}
  return true;
 }
 function steal(){
@@ -1662,7 +1686,11 @@ window.addEventListener('keydown',function(ev){
       row click that puts the item in the cart. acting on it a second time is how one scan
       became two cart lines, so this file keeps its hands off an Enter someone else took. */
    if(ev.defaultPrevented){seqBuf='';return;}
-   if(!inFe&&seqBuf&&Date.now()-seqLast<1500){
+   /* 2.14.250: a typed quantity belongs to the basket, and the basket owns the keys only while a cart
+      row carries our mark. one rule for the whole screen. a stale buffer must never take Enter on the
+      list side - measured: barcode digits left in this buffer ate the Enter that should have added. */
+   if(!cartHasMark()) seqBuf='';
+   if(!inFe&&seqBuf&&Date.now()-seqLast<1500&&cartHasMark()){
     if(scanShaped()){
      var code=seqBuf;seqBuf='';
      ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
