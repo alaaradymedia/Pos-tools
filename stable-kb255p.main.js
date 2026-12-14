@@ -11,7 +11,18 @@ try{
    Nothing in this file writes an amount, a colour of its own, or the till's own selection. */
 (function(){
  if(window.__posxKb255p) return; window.__posxKb255p=1;
- if(String(location.pathname||'').indexOf('/pos')!==0) return;
+ /* 2.15.5: the till is not always mounted under /pos - opened from the Odoo menu the same screen can live
+    under another path. the gate is now the one the other modules already use: a /pos path, or the POS screen
+    element being on the page. measured with the page served at a non-/pos path: before this the module
+    returned here and did nothing, loaded and with no error. */
+ /* 2.15.5: the gate is asked again every 500 ms for up to 60 s instead of once at document_start - at
+    document_start neither .pos-content nor .product-screen exists yet, so a one-shot check can never pass
+    on a page whose path does not start with /pos. */
+ function __p255ok(){ try{ return String(location.pathname||'').indexOf('/pos')===0 || !!document.querySelector('.pos-content') || !!document.querySelector('.product-screen'); }catch(e){ return false; } }
+ var __p255started=false;
+ function __p255start(){ if(__p255started) return; __p255started=true; try{ __p255body(); }catch(e){} }
+ function __p255wait(){ var n=0; var iv=setInterval(function(){ n++; if(__p255ok()){ clearInterval(iv); __p255start(); } else if(n>120){ clearInterval(iv); } },500); }
+ function __p255body(){
  var SEL='posx-kb201-sel', BGATTR='data-posx201-bg', FILL='rgb(211, 231, 243)';
  var LABELS=['الكل','أصناف فيها رصيد','أصناف بدون رصيد'];
  var ST={clicks:0,resets:0,released:0,hook:0,err:null};
@@ -132,6 +143,8 @@ try{
    }catch(e){ ST.err=String(e&&e.message||e); }
   }, true);
  }catch(e){ ST.err='ae:'+e; }
+ }
+ if(__p255ok()) __p255start(); else __p255wait();
 })();
 
 }catch(e){}
