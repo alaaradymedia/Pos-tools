@@ -95,12 +95,6 @@ function boot(){
 var H=document.documentElement;
 try{H.setAttribute('data-posx-lot','1');}catch(e){}
 function on(){return H.getAttribute('data-posx-lotview')!=='off';}
-/* 2.16.1 (his words: "شيل موضوع اللوت إنه يختار تلقائي، ده رجعنا للسيستم الأصلي في الحتة دي"):
-   the lot is his to choose. with this on, nothing here hands a lot to the add, nothing writes one
-   after the add, and the watch below never plans a lot for a line: the line arrives without a lot,
-   the till's own lot list opens on it, and the lot that lands is the one he picked. switch back with
-   data-posx-lotmanual="off" on <html>. */
-function manual(){ try{ return H.getAttribute('data-posx-lotmanual')!=='off'; }catch(e){ return true; } }
 
 function findPos(){
  var root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root;
@@ -965,7 +959,7 @@ function patchOrder(order){
       (a scan of a lot barcode, a restored order) is never overridden. */
    var handed=null,opts=options;
    try{
-    if(!manual()&&!rs&&p&&(p.tracking==='lot'||p.tracking==='serial')&&!p.to_weight&&on()&&!(options&&options.__posxNoHand)){
+    if(!rs&&p&&(p.tracking==='lot'||p.tracking==='serial')&&!p.to_weight&&on()&&!(options&&options.__posxNoHand)){
      var dIn=(options&&options.draftPackLotLines)||null;
      var dNew=dIn&&dIn.newPackLotLines;
      if(!(dNew&&dNew.length)){
@@ -1040,7 +1034,7 @@ function patchOrder(order){
          the watch, which is the wait that left the row without its number for a moment. */
       var hn=false;
       try{var hnl=lotsOn(nl);hn=!!(handed&&hnl.length===1&&hnl[0]===handed);}catch(e){hn=false;}
-      if(!hn&&!manual()){try{handle(nl,nl.get_quantity());}catch(e){}}
+      if(!hn){try{handle(nl,nl.get_quantity());}catch(e){}}
      }
      if(nl)measure(nl,p,tAdd,tOrigEnd);
     }
@@ -1236,9 +1230,6 @@ function digitKey(k){
    Enter a short human-speed number is written on the line as the quantity. a scan-shaped
    burst is left to the POS and to the barcode reader, exactly as before. */
 var seqBuf='',seqLast=0,seqFast=0;
-/* the digits he has typed are readable from outside, so the lot picker can tell "Enter belongs to the
-   quantity" from "Enter belongs to the lot" without guessing. read-only. */
-try{ window.__pxSeqState=function(){ return {buf:String(seqBuf||''), at:seqLast}; }; }catch(e){}
 function noteDigit(k){
  var now=Date.now();
  if(!seqBuf||now-seqLast>GAP){seqBuf=k;seqFast=0;}
@@ -1737,7 +1728,7 @@ function tick(){
   for(var i=0;i<ls.length;i++){
    var ln=ls[i];
    if(ln.__posxGid){if(seen[ln.__posxGid])continue;seen[ln.__posxGid]=1;}
-   if(!manual()){ try{handle(ln,ln.get_quantity());}catch(e){} }
+   try{handle(ln,ln.get_quantity());}catch(e){}
   }
   decorate(order);
   syncIcons(order);
