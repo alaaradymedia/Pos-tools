@@ -1,30 +1,30 @@
-/* keep.js — the fresh build he asked for: a small, plain, sectioned file that adds only what he
-   named, on top of the untouched original till. Loaded by the POS Capture bookmark.
+/* keep.js — البناء الجديد اللي طلبه: ملف صغير، عادي، مقسّم أقسام، بيضيف اللي هو سمّاه بس، فوق تيل
+   أودو الأصلي من غير أي تعديل فيه. بيتحمّل من bookmark اسمه POS Capture.
 
-   How this file is organised, and the rule it is written by:
-     - one section per feature, in his order;
-     - each section says at its top what it does on his screen, and which switch or storage key it
-       uses, if any;
-     - no section needs another one to work. Delete a section and the rest still runs. The only
-       shared thing is section 0, which is just "how to reach the till", not a feature;
-     - plain code: real names, comments, nothing minified, nothing packed, nothing renamed.
+   إزاي الملف منظّم، والقاعدة اللي مكتوب بيها:
+     - قسم لكل ميزة، بترتيبه هو؛
+     - كل قسم مكتوب فوقه بالعربي: بيعمل إيه على شاشته، والمفتاح أو مفتاح التخزين اللي بيستخدمه؛
+     - مفيش قسم محتاج قسم تاني عشان يشتغل. لو شلت قسم، الباقي بيفضل شغال. الحاجة المشتركة الوحيدة
+       هي القسم 0، وهي بس "إزاي نوصل للتيل"، مش ميزة؛
+     - كود عادي: أسماء حقيقية، تعليقات، مفيش تصغير ولا تشفير ولا إعادة تسمية.
 
-   Sections in this file today:
-     0. how to reach the till (shared, not a feature)
-     1. the registry and its switches: every feature below can be turned off on its own, and off
-        means the feature's effect is gone, not hidden. No master switch: the bookmark is the on,
-        and a page refresh is the off.
-     2. our search: prefix search by name, code and barcode, the three stock tabs
-        (الكل / أصناف فيها رصيد / أصناف بدون رصيد), and the cursor already in the search box
-     3. the version label under the logo
+   الأقسام اللي في الملف دلوقتي:
+     0. إزاي نوصل للتيل (مشترك، مش ميزة)
+     1. الـregistry ومفاتيحه: كل ميزة تحت ليها مفتاح لوحدها، والمقفول معناه إن أثر الميزة اتشال
+        فعلاً مش اتخفي. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وrefresh للصفحة هو الإطفاء الحقيقي
+     2. البحث بتاعنا: بحث بالبادئة بالاسم والكود والباركود، والتابات التلاتة
+        (الكل / أصناف فيها رصيد / أصناف بدون رصيد)، والمؤشر جوه خانة البحث أول ما الشاشة تفتح
+     3. رقم النسخة تحت اللوجو
+     4. إجمالي الشيفت
+     5. زر التحديث (أيقونة تجيب الأصناف من السيرفر من غير F5)
 
-   Not in this file yet: refresh, shift total, payment method change, unit return.
+   لسه مش في الملف: تغيير طريقة الدفع، والمرتجع بالوحدات.
 */
 (function () {
   'use strict';
 
   /* =====================================================================================
-     SECTION 0 — how to reach the till.  Not a feature; every other section reads from here.
+     القسم 0 — إزاي نوصل للتيل. مش ميزة؛ كل الأقسام التانية بتقرا من هنا.
      ===================================================================================== */
   var KEEP = window.__posxKeep || (window.__posxKeep = {});
 
@@ -39,8 +39,8 @@
     } catch (e) { return null; }
   };
 
-  /* the till keeps its product database on the pos model. two older routes are tried first only
-     when that one is missing, because on this shop's build it is always there. */
+  /* قاعدة بيانات الأصناف بتاعة التيل ماسكة على pos model. الطريقتين الأقدم بيتجربوا بس لو
+     دي مش موجودة، لأنها على بناء الصيدلية دي موجودة دايماً. */
   KEEP.db = function () {
     try {
       var p = KEEP.pos();
@@ -60,22 +60,20 @@
   };
 
   /* =====================================================================================
-     SECTION 1 — the registry and its switches.
-     On his screen: nothing by itself. It is the list every feature registers into, and what the
-     master switch pulls. Each entry is one thing he can switch on or off on its own; entries
-     that belong together carry the same group, so a menu can show one heading with the options
-     inside it, each with its own switch.
+     القسم 1 — الـregistry ومفاتيحه.
+     على شاشته: مفيش حاجة لوحده. ده السجل اللي كل ميزة بتسجّل نفسها فيه، وهو اللي بيسمح إن أي
+     ميزة تحت تتقفل وتسيب التيل زي ما كان بالظبط. المداخل اللي بتروح لنفس المكان بتاخد نفس
+     المجموعة (group)، عشان القائمة تعرض عنوان واحد وتحته الخيارات، وكل خيار بمفتاحه.
 
-     One entry is: {
-       name:    a stable id, e.g. "search.tabs"
-       group:   which heading it sits under, e.g. "search"
-       label:   what he reads on screen
-       install: turns the feature on - must be safe to run twice
-       remove:  turns it off - must undo everything install did, so the till behaves as if the
-                feature was never there
+     شكل المدخل: {
+       name:    اسم ثابت، مثلاً "search.tabs"
+       group:   العنوان اللي بيقعد تحته، مثلاً "search"
+       label:   اللي بيقراه على الشاشة
+       install: بيشغّل الميزة — لازم يكون آمن لو اتنفذ مرتين
+       remove:  بيقفلها — لازم يشيل كل حاجة install عملها، عشان التيل يتصرف كأن الميزة ما كانتش
      }
-     Off is real: remove() puts the till's own method back, deletes our DOM and stops our timers.
-     Nothing here is cosmetic.
+     المقفول حقيقي: remove() بترجّع دالة أودو الأصلية، وبتشيل الـDOM بتاعنا، وبتوقف الـtimers.
+     مفيش حاجة هنا شكلية.
      ===================================================================================== */
   if (KEEP.installed) return;            // same page, second click: do nothing at all
   KEEP.installed = true;
@@ -117,7 +115,7 @@
     }
     return out;
   };
-  /* a whole heading on or off, and every option inside it follows */
+  /* عنوان كامل يتقفل أو يتفتح، وكل خيار جواه يمشي وراه */
   KEEP.installGroup = function (group) {
     var names = KEEP.group(group);
     for (var i = 0; i < names.length; i++) KEEP.install(names[i]);
@@ -127,10 +125,9 @@
     for (var i = 0; i < names.length; i++) KEEP.remove(names[i]);
   };
 
-  /* There is deliberately no master switch while we work by bookmarklet: clicking the bookmark
-     turns everything on, and a page refresh is the real off - the page comes back untouched,
-     with nothing of this file in it. What exists is one switch per feature, so a single feature
-     can be stopped without losing the rest. */
+  /* مفيش مفتاح رئيسي بقصد طول ما إحنا شغالين بالـbookmarklet: كليك الـbookmark بيشغّل كل حاجة،
+     وrefresh للصفحة هو الإطفاء الحقيقي — الصفحة بترجع زي ما كانت ومفيش فيها أي حاجة من الملف ده.
+     اللي موجود مفتاح لكل ميزة، عشان ميزة واحدة تتقفل من غير ما الباقي يضيع. */
   window.__posxKeepSwitch = {
     install: KEEP.install,
     remove: KEEP.remove,
@@ -146,18 +143,17 @@
   try { document.documentElement.setAttribute('data-posx-keep', 'on'); } catch (e) {}
 
   /* =====================================================================================
-     SECTION 2 — our search.
-     On his screen: typing in the search box lists the products whose name starts with what he
-     typed (and matches a code or a barcode), the three tabs above the list switch between
-     everything, the products that have stock, and the products that have none, and the cursor
-     is already inside the search box when the sale screen opens.
-     Uses: localStorage key "posx-stock-mode" for the tab he picked last.  No switch, no key.
-     Delete this whole section and the till searches its own way again.
+     القسم 2 — البحث بتاعنا.
+     على شاشته: يكتب في خانة البحث فتظهر الأصناف اللي اسمها يبدأ باللي كتبه (وكمان يطابق كود أو
+     باركود)، والتابات التلاتة فوق القائمة تبدّل بين الكل، والأصناف اللي فيها رصيد، واللي بدون
+     رصيد، والمؤشر بيكون جوه خانة البحث أول ما شاشة البيع تفتح.
+     بيستخدم: مفتاح localStorage اسمه "posx-stock-mode" للتاب اللي اختاره آخر مرة. مفيش سويتش
+     ومفيش اختصار. لو شلت القسم ده كله، التيل بيرجع يبحث بطريقته.
      ===================================================================================== */
   (function search() {
 
-    /* ---- text: the same normalisation the till's own search uses, so an Arabic name typed
-       without hamza still matches, and "(Box)" / "(Unit)" / "(Pill)" do not get in the way. */
+    /* ---- النصوص: نفس التطبيع اللي بحث التيل بيستخدمه، عشان الاسم العربي المكتوب من غير همزة
+       يطابق، و"(Box)" و"(Unit)" و"(Pill)" ميعطلوش البحث. */
     function normalize(s) {
       s = String(s || '');
       if (!/[^\x00-\x7F]/.test(s)) return s.toLowerCase().replace(/\s+/g, ' ').trim();
@@ -172,7 +168,7 @@
       return String(p.display_name || p.name || '').replace(/^\s*\[[^\]]*\]\s*/, '');
     }
 
-    /* ---- the query: words separated by * or %, a leading * means "anywhere in the name". */
+    /* ---- الاستعلام: كلمات مفصولة بـ* أو %، والنجمة في الأول معناها "في أي مكان في الاسم". */
     function parseQuery(q) {
       q = stripPackWords(normalize(q));
       if (!q || q.replace(/[*%]/g, '') === '') return null;
@@ -210,8 +206,8 @@
       return false;
     }
 
-    /* ---- stock: the figure the till shows on the card.  total_available_quantity is the one
-       that matches the number he sees; qty_available can read 0 on lot-tracked products. */
+    /* ---- الرصيد: نفس الرقم اللي التيل بيعرضه على الكارت. total_available_quantity هو اللي
+       بيطابق اللي بيشوفه؛ qty_available ممكن يقرا صفر على الأصناف اللي باللوطات. */
     function stockOf(p) {
       var q;
       try { q = p.total_available_quantity; } catch (e) {}
@@ -222,8 +218,8 @@
       var t = p.product_tmpl_id;
       return Array.isArray(t) ? t[0] : t;
     }
-    /* a variant with no stock of its own still belongs under "has stock" when a sibling of the
-       same template has stock - that is how the till sells a Box that the Unit card stands for.
+    /* الصنف اللي مالوش رصيد بيدخل تحت "فيها رصيد" لو شقيق من نفس القالب عنده رصيد — كده التيل
+       بيبيع علبة من كارت الوحدة.
        The answer is worked out once for the whole catalogue and reused until the tab changes or
        the list is redrawn, because asking it per product made the first switch of the tab take
        about 1.6 seconds on his catalogue. */
@@ -251,7 +247,7 @@
       return m[t] === true;
     }
 
-    /* ---- the three tabs. */
+    /* ---- التابات التلاتة. */
     var MODES = [
       ['all', '\u0627\u0644\u0643\u0644'],
       ['in', '\u0623\u0635\u0646\u0627\u0641 \u0641\u064A\u0647\u0627 \u0631\u0635\u064A\u062F'],
@@ -275,14 +271,14 @@
       return (q === null) ? true : (q <= 0);
     }
 
-    /* ---- the search itself: the till asks this for every category and every query. */
+    /* ---- البحث نفسه: التيل بينادي ده لكل تصنيف ولكل استعلام. */
     var cache = { key: null, value: null };
     function ourSearch(categoryId, query) {
       var db = this;
       var q = parseQuery(query);
       var m = mode();
       if (!q) {
-        /* an empty box is the plain category list, filtered by the tab only. */
+        /* خانة فاضية معناها قائمة التصنيف العادية، ومفلترة بالتاب بس. */
         var all = db.product_by_category_id[categoryId] || [];
         var out = [];
         for (var i = 0; i < all.length; i++) {
@@ -317,10 +313,9 @@
       return collator ? collator.compare(x, y) : x.localeCompare(y);
     }
 
-    /* ---- installing: replace the till's search once, and put it back when this file is removed.
-       Two entries are replaced, because the till uses one of them when the box has text and the
-       other one when the box is empty - a tab that only filtered the typed search would look
-       dead every time the cashier cleared the box. */
+    /* ---- التركيب: نستبدل بحث التيل مرة واحدة، ونرجّعه لما الملف يتشال. بنستبدل مدخلين، لأن
+       التيل بيستخدم واحد لما الخانة فيها نص والتاني لما تكون فاضية — تاب بيفلتر البحث المكتوب بس
+       هيبان ميّت كل مرة الكاشير يفضّي الخانة. */
     var installed = [], installedCat = [];
     function installCategoryFilter(db) {
       if (typeof db.get_product_by_category !== 'function') return;
@@ -353,7 +348,7 @@
       return true;
     }
 
-    /* ---- the tabs on screen: three small buttons above the product list. */
+    /* ---- التابات على الشاشة: تلات أزرار صغيرة فوق قائمة الأصناف. */
     var tabsEl = null;
     function searchInput() {
       return document.querySelector('.products-widget-control .pos-search-bar input') ||
@@ -405,8 +400,8 @@
       paintTabs();
     }
 
-    /* ---- redraw the list after a tab change.  The product widget owns the list; it is asked to
-       render again rather than rebuilt by hand. */
+    /* ---- إعادة رسم القائمة بعد تغيير التاب. القائمة ملك الـproduct widget، فبنطلب منه يرسم
+       تاني بدل ما نبنيها بإيدينا. */
     function productWidget() {
       try {
         var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
@@ -426,12 +421,12 @@
       cache = { key: null };
       var w = productWidget();
       if (w && typeof w.render === 'function') { try { w.render(); return; } catch (e) {} }
-      /* no component reachable: nudge the till the way its own search does, with an input event */
+      /* مفيش component نوصل له: بننبّه التيل بطريقته هو، بـinput event على الخانة */
       var inp = searchInput();
       if (inp) { try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {} }
     }
 
-    /* ---- the cursor in the search box when the sale screen opens. */
+    /* ---- المؤشر في خانة البحث أول ما شاشة البيع تفتح. */
     var focused = false;
     function focusSearch() {
       var inp = searchInput();
@@ -440,9 +435,9 @@
       try { inp.focus(); inp.select && inp.select(); focused = true; } catch (e) {}
     }
 
-    /* ---- warm-up: after the screen has settled, walk the catalogue once with our own matcher
-       and build the stock map, so his first search is already warm. It runs on idle, it changes
-       nothing on the screen, and it stops the moment the section is switched off. */
+    /* ---- التسخين: بعد ما الشاشة تستقر، بنمشي على الكتالوج مرة واحدة بمطابقنا وبنبني خريطة
+       الرصيد، عشان أول بحث عنده يبقى دافي. بيجري في وقت الخمول، ومش بيغيّر حاجة على الشاشة،
+       وبيقف في اللحظة اللي القسم يتقفل فيها. */
     var warmTimer = null;
     function warmUp() {
       warmTimer = null;
@@ -470,7 +465,7 @@
       } catch (e) { run(); }
     }
 
-    /* ---- start: install, then keep the tabs present as the screen is redrawn. */
+    /* ---- التشغيل: نركّب، وبعدها نحافظ على التابات موجودة كل ما الشاشة ترسم تاني. */
     function start() {
       if (!installSearch()) return false;
       window.__posxStockMode = mode();
@@ -487,7 +482,7 @@
       return true;
     }
 
-    /* start: install, then keep the tabs present as the screen is redrawn. Safe to call twice. */
+    /* التشغيل: نركّب، وبعدها نحافظ على التابات موجودة كل ما الشاشة ترسم تاني. آمن لو اتنفذ مرتين. */
     var retryTimer = null, tries = 0;
     function startFeature() {
       tries = 0;
@@ -498,13 +493,12 @@
       })();
     }
 
-    /* stop: put the till's own search back, remove the tabs, drop the observer and the timers.
-       After this runs, the till searches exactly as it did before the bookmark was clicked. */
+    /* الإطفاء: نرجّع بحث التيل، ونشيل التابات، ونفصل الـobserver والـtimers. بعد تنفيذها التيل
+       بيبحث بالظبط زي ما كان قبل ما الـbookmark يتكليك. */
     function stopFeature() {
       if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
       if (warmTimer) { clearTimeout(warmTimer); warmTimer = null; }
-      /* only the search replacement is undone here. The tabs are their own entry and stay
-         exactly as they are - switching the search off must not take them with it. */
+      /* هنا بنرجّع بديل البحث بس. التابات مدخل لوحده وبتفضل زي ما هي — قفل البحث مش بياخدها معاه. */
       for (var i = 0; i < installed.length; i++) {
         var pair = installed[i];
         pair[0].search_product_in_category = pair[1];
@@ -513,15 +507,14 @@
       installed = [];
       focused = false;
       cache = { key: null };
-      /* the list is redrawn once more, now by the till's own search */
+      /* القائمة تترسم مرة كمان، دلوقتي ببحث التيل نفسه */
       try {
         var inp = searchInput();
         if (inp) inp.dispatchEvent(new Event('input', { bubbles: true }));
       } catch (e) {}
     }
 
-    /* two entries in the same heading: the search itself, and the three tabs that filter it.
-       Each can be switched off without the other. */
+    /* مدخلين تحت نفس العنوان: البحث نفسه، والتابات اللي بتفلتره. كل واحد بيتقفل من غير التاني. */
     KEEP.register({
       name: 'search.match',
       group: 'search',
@@ -532,9 +525,8 @@
     KEEP.install('search.match');
     KEEP.removeSearch = stopFeature;
 
-    /* the three tabs are their own entry: they can be switched off and the search still works,
-       and the other way round. The tab is also what filters the list when the box is empty, so
-       that filter is installed and removed with it. */
+    /* التابات مدخل لوحدها: تتقفل والبحث يفضل شغال، والعكس. والتاب هي كمان اللي بتفلتر القائمة
+       لما الخانة تكون فاضية، فالفلتر ده بيتحط ويتشال معاها. */
     function installTabs() {
       var db = KEEP.db();
       if (db) installCategoryFilter(db);
@@ -576,11 +568,11 @@
   })();
 
   /* =====================================================================================
-     SECTION 3 — the version label.
-     On his screen: the version number in small letters under the logo in the top bar, so he can
-     see at a glance which build he is running.
-     Uses: the attribute data-posx-keep-ver on <html>; no storage, no keys.
-     Delete this section and the number simply is not shown.
+     القسم 3 — رقم النسخة.
+     على شاشته: رقم النسخة بحروف صغيرة تحت اللوجو في الشريط العلوي، عشان يشوف بنظرة واحدة هو
+     شغّال على أنهي بناء.
+     بيستخدم: الخاصية data-posx-keep-ver على <html>؛ مفيش تخزين ومفيش اختصارات.
+     لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
     var VERSION = '1.0.0';
@@ -632,16 +624,15 @@
 
 
   /* =====================================================================================
-     SECTION 4 — إجمالي الشيفت (the shift total).
-     On his screen: a small box in the top bar reading "الشيفت" and the cash total of the open
-     shift. Hovering it lists the movements that make the number (نفقات / إيرادات and customer
-     collections); clicking it asks the server again.
-     Uses: no switch and no storage. The figure is: cash sales of the open session
-     (pos.payment on methods 1,5,6) + the cash in/out lines of the session
-     (account.bank.statement.line with pos_cash_in_out) + the customer collections
-     (cash.customer.payment on journals 7,12,13).
-     Ported from shift.main.js: same three reads, same order, same total, same formatting.
-     Delete this section and the box is simply not there.
+     القسم 4 — إجمالي الشيفت.
+     على شاشته: بوكس صغير في الشريط العلوي مكتوب فيه "الشيفت" وإجمالي كاش الشيفت المفتوح. لو وقف
+     عليه بالماوس يطلعله بيان الحركات اللي عملت الرقم (نفقات / إيرادات وتحصيل العملاء)، ولو داس
+     عليه يطلب من السيرفر تاني.
+     بيستخدم: مفيش سويتش ومفيش تخزين. الرقم = مبيعات كاش الجلسة المفتوحة (pos.payment على طرق
+     1 و5 و6) + حركات الكاش إن/آوت بتاعة الجلسة (account.bank.statement.line اللي عليها
+     pos_cash_in_out) + تحصيل العملاء (cash.customer.payment على جورنال 7 و12 و13).
+     منقول من shift.main.js: نفس التلات قراءات، ونفس الترتيب، ونفس الإجمالي، ونفس التنسيق.
+     لو شلت القسم ده، البوكس مش بيظهر خلاص.
      ===================================================================================== */
   (function shiftTotal() {
     var state = { sessionId: 0, configId: 0, total: 0, text: '', statement: [], receipts: [], loading: false };
@@ -660,7 +651,7 @@
       });
     }
 
-    /* the config this page belongs to: from the address, or from the till's own state */
+    /* إعداد الصفحة دي: من العنوان، أو من حالة التيل نفسها */
     function currentConfigId() {
       try {
         var m = /[?&]config_id=(\d+)/.exec(location.href);
@@ -685,9 +676,8 @@
       return 0;
     }
 
-    /* the cash desk and the sale desk are two configs with the same branch name: "Oscar POS1
-       (Dr Ahmed)" and "Oscar POS1 (receive)" or the like. This is how the original finds the
-       twin that actually holds the cash. */
+    /* كاشير الكاش وكاشير البيع إعدادين بنفس اسم الفرع: "Oscar POS1 (Dr Ahmed)" و"Oscar POS1
+       (receive)" أو زي كده. ودي طريقة الأصل في إيجاد التوأم اللي ماسك الكاش فعلاً. */
     function branchName(name) {
       return String(name || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*POS\s*\d+\s*/i, ' ').replace(/\s+/g, ' ').trim();
     }
@@ -829,8 +819,8 @@
       return null;
     }
 
-    /* where the box goes: right after the commissions button, else after the refresh icon, else
-       at the end of the status buttons - the same order the original uses. */
+    /* مكان البوكس: بعد زر العمولات على طول، وإلا بعد أيقونة التحديث، وإلا في آخر أزرار الحالة —
+       نفس الترتيب اللي الأصل بيستخدمه. */
     function slotFor(header) {
       try {
         var c = header.querySelector('.commissions_button');
@@ -922,21 +912,21 @@
 
 
   /* =====================================================================================
-     SECTION 5 — زر التحديث (the refresh button).
-     On his screen: a small refresh icon in the top bar, right after the commissions button.
-     Clicking it pulls what changed on the server since the last pull - new products, changed
-     products, stock of this session's location, new lots - into the till's own database and
-     redraws the list. No F5, no page reload, and nothing he typed in the cart is touched.
-     Uses: no switch and no storage. Ported from refresh.main.js: same three delta reads, the
-     same barcode/variant/sibling widening, the same quant and lot merge, the same order.
-     Delete this section and the icon is simply not there.
+     القسم 5 — زر التحديث.
+     على شاشته: أيقونة تحديث صغيرة في الشريط العلوي، بعد زر العمولات على طول. لما يدوس عليها
+     بيجيب اللي اتغيّر على السيرفر من آخر سحب — أصناف جديدة، وأصناف اتعدلت، ورصيد مستودع الجلسة،
+     ولوطات جديدة — ويحطهم في قاعدة التيل نفسه ويعيد رسم القائمة. مفيش F5 ومفيش إعادة تحميل
+     للصفحة، ومفيش أي حاجة كتبها في السلة بتتلمس.
+     بيستخدم: مفيش سويتش ومفيش تخزين. منقول من refresh.main.js: نفس التلات قراءات التفاضلية،
+     ونفس توسيع الباركود والـvariants والشقيقات، ونفس دمج الأرصدة واللوطات، ونفس الترتيب.
+     لو شلت القسم ده، الأيقونة مش بتظهر خلاص.
      ===================================================================================== */
   (function refreshButton() {
     var state = { busy: false, last: Date.now(), button: null, observer: null, observerTimer: null, toast: null, toastTimer: null };
     var cssAdded = false;
 
-    /* the till's own environment: pos + services.rpc. Read from the running Owl root, the way the
-       original does; the pos model alone is not enough because the refresh needs its rpc. */
+    /* بيئة التيل: pos + services.rpc. بتتقري من الـOwl root الشغال، زي ما الأصل بيعمل؛ الـpos
+       لوحده مش كفاية لأن التحديث محتاج الـrpc بتاعه. */
     function environment() {
       try {
         var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
@@ -968,7 +958,7 @@
       return null;
     }
 
-    /* a plain rpc, used only when the till's own rpc service cannot be reached */
+    /* rpc عادي، بيتستخدم بس لما نبض التيل نفسه مش متاح */
     function rpcCall(model, method, args, kwargs) {
       return fetch('/web/dataset/call_kw', {
         method: 'POST',
@@ -1057,7 +1047,7 @@
       } catch (e) {}
     }
 
-    /* the pull itself */
+    /* السحب نفسه */
     async function runRefresh() {
       if (state.busy) return;
       var env = environment();
@@ -1091,9 +1081,9 @@
         info.since = since;
         info.maxQ = maxQuantId;
 
-        /* the till's rpc service takes (route, params) on this build, which is not the shape this
-           refresh sends, so the calls go through the plain /web/dataset/call_kw route instead -
-           the same one the rest of this file uses and the same one the till answers. */
+        /* خدمة الـrpc في التيل ده بتاخد (route, params)، وده مش شكل اللي التحديث بيبعته، فالنداءات
+           بتروح على /web/dataset/call_kw مباشرة — نفس المسار اللي باقي الملف بيستخدمه ونفس اللي
+           التيل بيرد عليه. */
         async function call(tag, params) {
           var t0 = performance.now();
           var res = await rpcCall(params.model, params.method, params.args, params.kwargs || {});
@@ -1161,7 +1151,7 @@
           await Promise.all(pending);
         }
 
-        /* merge the products into the till's own database, keeping its barcode index honest */
+        /* دمج الأصناف في قاعدة التيل مع الحفاظ على فهرس الباركود مظبوط */
         var toLoad = [], updated = 0;
         var copyFields = ['has_bom_lines', 'is_master', 'is_master_variant', 'master_variant_id', 'non_master_variant_ids', 'ratio', 'lst_price', 'tracking', 'taxes_id', 'is_pack', 'max_qty_for_sell', 'barcode', 'default_code', 'multi_barcodes', 'display_name', 'name'];
         freshProducts.forEach(function (row) {
@@ -1192,7 +1182,7 @@
         });
         if (toLoad.length) { try { pos._loadProductProduct(toLoad); } catch (e) {} }
 
-        /* quants and their lots */
+        /* الأرصدة ولوطاتها */
         var seenQuant = {};
         var allQuants = newQuants.concat(freshQuants);
         allQuants.forEach(function (q) {
@@ -1231,7 +1221,7 @@
 
         state.last = now;
 
-        /* redraw: our search first, else the till's own keyup on the box */
+        /* إعادة الرسم: بحثنا الأول، وإلا keyup بتاع التيل على الخانة */
         try {
           if (window.__posxKeepSearch && window.__posxKeepSearch.rerender) window.__posxKeepSearch.rerender();
           else {
