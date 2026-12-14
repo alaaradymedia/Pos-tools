@@ -1,3 +1,4 @@
+;window.__posxSrc=window.__posxSrc||{};window.__posxSrc['kb255p']='STABLE-kb255p';
 try{
 /* 2.14.255: the tab rule, from Alaa's recording.
    With the search box empty, changing the stock tab starts the list from the top: the row our
@@ -88,9 +89,34 @@ try{
    }
   }catch(e){ ST.err=String(e&&e.message||e); }
  }
+ function standingPid(){
+  /* the product he is standing on, by its own id: the tab rule follows the product, not the row */
+  try{
+   var all=document.querySelectorAll('.'+SEL+', ['+BGATTR+']'), i, p, c, k;
+   for(i=0;i<all.length;i++){
+    p=all[i].getAttribute&&all[i].getAttribute('data-product-id');
+    if(p) return p;
+    c=all[i].closest&&all[i].closest('[data-product-id]');
+    if(c) return c.getAttribute('data-product-id');
+    k=all[i].querySelector&&all[i].querySelector('[data-product-id]');
+    if(k) return k.getAttribute('data-product-id');
+   }
+  }catch(e){}
+  return null;
+ }
+ /* 2.14.261, Alaa's final tab rule: with the search box EMPTY a tab change drops the mark and the
+    first Down starts at the first item of the new tab; while he is TYPING in the search box the
+    mark follows the same product into the new tab, by product id, and is dropped if that product
+    is not there. The old code returned early when the box was not empty, so nothing followed. */
  function reset(){
-  if(!searchEmpty()) return;
   if(!rows().length) return;
+  if(!searchEmpty()){
+   var pidTyping=standingPid();
+   if(!pidTyping) return;
+   ST.resets++;
+   try{ if(window.__posxTabRestore) window.__posxTabRestore(pidTyping); }catch(e){}
+   return;
+  }
   ST.resets++;
   try{ if(window.__posxKb201Reset){ window.__posxKb201Reset(); ST.hook++; } }catch(e){ ST.err=String(e&&e.message||e); }
   release(); toTop();
