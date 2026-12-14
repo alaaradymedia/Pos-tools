@@ -26,7 +26,7 @@ try{
 
  var SEL='posx-kb201-sel',C='rgb(211, 231, 243)',OL='inset 0 3px 0 0 #000, inset 0 -3px 0 0 #000';
  var GIMG="url(\"data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%204.4'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0,0%20L100,0%20L100.00,0.40%20L97.50,0.41%20L95.00,0.46%20L92.50,0.55%20L90.00,0.67%20L87.50,0.84%20L85.00,1.03%20L82.50,1.26%20L80.00,1.52%20L77.50,1.79%20L75.00,2.08%20L72.50,2.37%20L70.00,2.66%20L67.50,2.94%20L65.00,3.19%20L62.50,3.42%20L60.00,3.62%20L57.50,3.78%20L55.00,3.90%20L52.50,3.98%20L50.00,4.00%20L47.50,3.98%20L45.00,3.90%20L42.50,3.78%20L40.00,3.62%20L37.50,3.42%20L35.00,3.19%20L32.50,2.94%20L30.00,2.66%20L27.50,2.37%20L25.00,2.08%20L22.50,1.79%20L20.00,1.52%20L17.50,1.26%20L15.00,1.03%20L12.50,0.84%20L10.00,0.67%20L7.50,0.55%20L5.00,0.46%20L2.50,0.41%20L0.00,0.40%20Z'%20fill='%23000'/%3E%3C/svg%3E\"), url(\"data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20100%204.4'%20preserveAspectRatio='none'%3E%3Cpath%20d='M0,4.40%20L100,4.40%20L100.00,4.00%20L97.50,3.99%20L95.00,3.94%20L92.50,3.85%20L90.00,3.73%20L87.50,3.56%20L85.00,3.37%20L82.50,3.14%20L80.00,2.88%20L77.50,2.61%20L75.00,2.32%20L72.50,2.03%20L70.00,1.74%20L67.50,1.46%20L65.00,1.21%20L62.50,0.98%20L60.00,0.78%20L57.50,0.62%20L55.00,0.50%20L52.50,0.42%20L50.00,0.40%20L47.50,0.42%20L45.00,0.50%20L42.50,0.62%20L40.00,0.78%20L37.50,0.98%20L35.00,1.21%20L32.50,1.46%20L30.00,1.74%20L27.50,2.03%20L25.00,2.32%20L22.50,2.61%20L20.00,2.88%20L17.50,3.14%20L15.00,3.37%20L12.50,3.56%20L10.00,3.73%20L7.50,3.85%20L5.00,3.94%20L2.50,3.99%20L0.00,4.00%20Z'%20fill='%23000'/%3E%3C/svg%3E\")";
- function gradOn(e){ try{ if(!e||!e.style)return; if(e.style.getPropertyValue('background-image')===GIMG&&e.style.getPropertyValue('background-size')==='100% 3.3px, 100% 3.3px')return; e.style.setProperty('background-image',GIMG,'important'); e.style.setProperty('background-position','left top, left bottom','important'); e.style.setProperty('background-size','100% 3.3px, 100% 3.3px','important'); e.style.setProperty('background-repeat','no-repeat, no-repeat','important'); }catch(x){} }
+ function gradOn(e){ try{ if(!e||!e.style)return; if(e.style.getPropertyValue('background-image')===GIMG&&e.style.getPropertyValue('background-size')==='100% 3.3px, 100% 3.3px')return; e.style.setProperty('background-image',GIMG,'important'); e.style.setProperty('background-position','0 2px, 0 calc(100% - 2px)','important'); e.style.setProperty('background-size','100% 3.3px, 100% 3.3px','important'); e.style.setProperty('background-repeat','no-repeat, no-repeat','important'); }catch(x){} }
  function gradOff(e){ try{ if(!e||!e.style)return; ['background-image','background-position','background-size','background-repeat'].forEach(function(p){ if(e.style.getPropertyValue(p)) e.style.removeProperty(p); }); }catch(x){} }
  var busy=0,seq=0,pending=0,order=new WeakMap(),holdPid=null,primed=0,lastSig='',lastCount=0,lastTouch=null,lastCart=null,normalBg=null;
  /* 2.14.261, rule 11: the element a mouse pick landed on, so a click shows exactly the mark a key
@@ -319,9 +319,12 @@ runs:0,mark:0,painted:0,lines:0,adds:0,ev:0,hold:null,cart:0,steps:0,clicks:0,er
      items; nothing in the refund cart is marked until he presses Right. Clicking the invoice makes
      the till redraw the table, so the mark is put back on the row that is there afterwards -
      measured on the live till: the immediate paint was thrown away with the old row. */
-  paintR(r); clearR(r); lastInv=r; mouseAt={el:r,t:Date.now()};
+  /* 2.15.1, rule 9 again (Alaa, 14 Dec): while he walks the invoice list there is no mark of ours on
+     any invoice row - no fill and no lines. the row keeps the till's own pale blue and nothing else.
+     the row is still clicked, because that is what makes the till load that receipt's items. */
+  clearR(null); lastInv=r; mouseAt={el:r,t:Date.now()};
   var want=ridx;
-  var repaint=function(){ try{ var a=rinvoices(), e=a[want]; if(e){ paintR(e); clearR(e); } }catch(x){} };
+  var repaint=function(){ try{ var a=rinvoices(), e=a[want]; if(e && lastInv!==e){ lastInv=e; } }catch(x){} };
   try{ setTimeout(repaint,60); setTimeout(repaint,180); setTimeout(repaint,400); }catch(x){}
   ST.steps++;
  }
@@ -360,8 +363,9 @@ runs:0,mark:0,painted:0,lines:0,adds:0,ev:0,hold:null,cart:0,steps:0,clicks:0,er
      if(_bg0==='rgb(211, 231, 243)'||_im0){ keepLine=_ls0[_i0]; break; }
    }
    var inv0=(lastInv&&lastInv.isConnected)?lastInv:(rs.length?rs[0]:null);
-   clearR(keepLine, inv0);
-   if(inv0){ try{ paintR(inv0); lastInv=inv0; }catch(x){} try{ inv0.focus(); }catch(x){} }
+   /* 2.15.1: back on the invoice list nothing of ours is painted - rule 9. */
+   clearR(null);
+   if(inv0){ lastInv=inv0; try{ inv0.focus(); }catch(x){} }
    ev.preventDefault(); ev.stopPropagation();
    return;
   }
@@ -404,7 +408,7 @@ runs:0,mark:0,painted:0,lines:0,adds:0,ev:0,hold:null,cart:0,steps:0,clicks:0,er
     var line=t.closest('.orderline'), inv=t.closest('tbody tr');
     if(line && rscr().contains(line)){
      var idxL=rlines().indexOf(line);
-     paintR(line); clearR(line, keepInv()); mouseAt={el:line,t:Date.now()}; RL.line++;
+     paintR(line); clearR(line, keepInv()); if(lastInv&&lastInv.isConnected){ try{ paintR(lastInv); }catch(x){} } mouseAt={el:line,t:Date.now()}; RL.line++;
      /* the till redraws the refund line on the click, so the paint is put back on the line that is
         there afterwards - same treatment the invoice row gets. */
      var repaintL=function(){ try{ var ls=rlines(); var best=ls[idxL>=0?idxL:0];
@@ -414,9 +418,9 @@ runs:0,mark:0,painted:0,lines:0,adds:0,ev:0,hold:null,cart:0,steps:0,clicks:0,er
     }
     if(inv && rscr().contains(inv)){
      var want=sig(inv);
-     paintR(inv); clearR(inv); lastInv=inv; mouseAt={el:inv,t:Date.now()}; RL.inv++; RL.clicks++;
-     try{ setTimeout(function(){ repaintInv(want); },60); setTimeout(function(){ repaintInv(want); },200); setTimeout(function(){ repaintInv(want); },450); }catch(x){}
-     try{ setTimeout(markFirstLine,700); setTimeout(markFirstLine,1300); }catch(x){}
+     /* 2.15.1: a click on an invoice behaves like Down - the till loads the receipt and nothing of ours
+        is painted on the row. */
+     clearR(null); lastInv=inv; mouseAt={el:inv,t:Date.now()}; RL.inv++; RL.clicks++;
     }
    }catch(x){ RL.err=String(x&&x.message||x); }
   }
