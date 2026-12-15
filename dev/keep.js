@@ -38,7 +38,7 @@
      18. علامة «!» الرمادية على كل صنف: رصيد الفروع التانية، بتتفتح بالدوس.
      19. إصلاح مرجع سطر المرتجع عند الحفظ: تحويل «pos.order.line(N,)» لرقم قبل ما الطلب يخرج.
 
-   رقم النسخة: 1.8.3 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
+   رقم النسخة: 1.8.7 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
    بمفاتيح، ومفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
@@ -984,7 +984,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.8.3';
+    var VERSION = '1.8.7';
     var label = null, timer = null;
 
     function place() {
@@ -995,21 +995,27 @@
         if (!label) {
           label = document.createElement('div');
           label.id = '__posxKeepVer';
-          /* صف واحد وسط الصندوق: الزر ورقم النسخة جنب بعض ومفيش أي حساب أماكن */
-          label.style.cssText = 'position:absolute;width:60px;display:flex;align-items:center;' +
-            'justify-content:center;gap:1px;' +
-            'font:600 9.5px Tahoma,Arial,sans-serif;color:#d7e6f0;line-height:1;' +
+          /* صف واحد وسط الصندوق: الزر ورقم النسخة جنب بعض. العرض على قد المحتوى (auto) مش 60px
+             ثابتة — العرض الثابت كان بيزنق الرقم والزر على بعض ويقصهم. */
+          label.style.cssText = 'position:absolute;width:auto;height:auto;display:flex;align-items:center;' +
+            'justify-content:center;gap:3px;padding:0 1px;box-sizing:border-box;' +
+            'font:600 10px Tahoma,Arial,sans-serif;color:#d7e6f0;line-height:16px;' +
             'pointer-events:none;white-space:nowrap;';
         }
         if (label.parentNode !== top) top.appendChild(label);
-        var r = logo.getBoundingClientRect(), hr = top.getBoundingClientRect();
-        label.style.left = Math.round(r.left - hr.left + r.width / 2 - 30) + 'px';
-        label.style.top = Math.round(r.bottom - hr.top + 3) + 'px';
-        /* النص في SPAN لوحده: زر الأدوات قاعد جوه نفس العنصر ومحتاج يقف على أول النص بالظبط،
-           والكتابة على العنصر كله كانت بتمسحه كل مرة. */
+        /* النص الأول، وبعدين القياس: بنقيس بعد ما الرقم يتكتب عشان العرض يبقى عرضه الحقيقي. */
         var txt = label.querySelector('#__posxKeepVerTxt');
         if (!txt) { txt = document.createElement('span'); txt.id = '__posxKeepVerTxt'; label.appendChild(txt); }
         if (txt.textContent !== VERSION) txt.textContent = VERSION;
+        var r = logo.getBoundingClientRect(), hr = top.getBoundingClientRect();
+        var lr = label.getBoundingClientRect();
+        var lw = Math.round(lr.width) || 60, lh = Math.round(lr.height) || 16;
+        var ty = Math.round(r.bottom - hr.top + 3);
+        /* لو الشريط مش سايب مساحة تحت اللوجو، بنرفع الصندوق جوه حدوده بدل ما يتقص من تحت */
+        var maxTy = Math.round(hr.height - lh - 1);
+        if (maxTy >= 0 && ty > maxTy) ty = maxTy;
+        label.style.left = Math.round(r.left - hr.left + r.width / 2 - lw / 2) + 'px';
+        label.style.top = ty + 'px';
       } catch (e) {}
     }
 
@@ -1375,6 +1381,9 @@
       state.loading = false;
       mount();
       resolveSession().then(fetchTotals);
+      /* تغيير طريقة الدفع بيحرّك الشيفت زي المحفظة: القسم 6 بينادي الدالة دي بعد ما التغيير
+         يتأكد على السيرفر، فالشيفت بيقرا أرقامه من السيرفر في اللحظة نفسها مش مع المؤقت. */
+      try { window.__posxShiftRefresh = fetchTotals; } catch (e) {}
       /* الشريط بيتحرك مع رسم الشاشة، فبنثبّت البوكس كل 1500 مللي. الده مش قراءة من السيرفر،
          ده بس مكان البوكس في الشريط. */
       placeTimer = setInterval(mount, 1500);
@@ -1385,6 +1394,7 @@
     }
 
     function stopShift() {
+      try { if (window.__posxShiftRefresh === fetchTotals) delete window.__posxShiftRefresh; } catch (e) {}
       if (placeTimer) { clearInterval(placeTimer); placeTimer = null; }
       if (hookTimer) { clearInterval(hookTimer); hookTimer = null; }
       if (afterSaleTimer) { clearTimeout(afterSaleTimer); afterSaleTimer = null; }
@@ -1974,6 +1984,8 @@ function changeLine(orderId,paymentId,methodId,partnerId){
   /* اللي عايز يعرف إن فيه سطر اتغير (سطر «طريقة الدفع اتغيرت» في شاشة المرتجع) بيسمع من هنا.
      المستمع ده بيتسجّل بس لما مفتاحه يكون مفتوح، ولو مفيش مستمع مفيش أي حاجة بتحصل. */
   try{ if(typeof window.__posxPcPatched==='function') window.__posxPcPatched(orderId,paymentId,before,after); }catch(e){}
+  /* الشيفت بيتحرك في اللحظة: بنقرا أرقام الجلسة من السيرفر بعد ما التغيير اتأكد، مش مع المؤقت. */
+  try{ if(typeof window.__posxShiftRefresh==='function') window.__posxShiftRefresh(); }catch(e){}
   L('changed line',paymentId,'to',methodId,'on',orderId);
   var res={ok:true,after:after,msg:''};
   /* أثر التغيير: سطر على الفاتورة نفسها، بس لو مفتاحه مفتوح. لو الكتابة فشلت التغيير بيفضل تام،
@@ -3114,10 +3126,51 @@ if(__pcGate())KEEP.apply('payment');
       }, 60);
     }
 
+    /* «مرتجع بالكامل» لازم يرجّع الفاتورة زي ما اتباعت بالظبط. لو الكاشير مالمسش صندوق
+       الوحدة، الوحدة والكمية بيتاخدوا من سطر الفاتورة نفسه - مش من الوحدة اللي الصندوق
+       واقف عليها. لو هو اختار وحدة بنفسه، اختياره بيكسب وبنمشي. */
+    function mirrorInvoice(screen) {
+      var order;
+      try { order = screen.getSelectedSyncedOrder(); } catch (e) { return false; }
+      if (!order || !order.orderlines) return false;
+      var pos = screen.env.pos, changed = false;
+      order.orderlines.forEach(function (line) {
+        try {
+          if (state.choice[line.id]) return;
+          var detail = screen._getToRefundDetail(line);
+          if (!detail || detail.destinationOrderUid) return;
+          var free = tidy(line.quantity - (line.refunded_qty || 0));
+          if (!(free > 0)) return;
+          var prodId = (line.product && line.product.id) || detail.orderline.productId;
+          if (prodId && detail.orderline.productId !== prodId) { detail.orderline.productId = prodId; changed = true; }
+          var pr = priceOf(pos, line.product);
+          if (pr != null && detail.orderline.price !== pr) { detail.orderline.price = pr; changed = true; }
+          if (detail.qty !== free) { detail.qty = free; changed = true; }
+          if (detail.orderline.orderUid !== order.uid) { detail.orderline.orderUid = order.uid; changed = true; }
+        } catch (e) {}
+      });
+      if (changed) { try { screen.render(true); } catch (e) {} }
+      return changed;
+    }
+
+    /* بنسمع الدوسة قبل التيل (capture) عشان القيم تبقى مضبوطة قبل ما التيل يقراها */
+    function onFullRefund(ev) {
+      try {
+        if (!state.on) return;
+        var t = ev.target;
+        var btn = t && t.closest ? t.closest('.button') : null;
+        if (!btn) return;
+        if ((btn.textContent || '').trim() !== '\u0645\u0631\u062a\u062c\u0639 \u0628\u0627\u0644\u0643\u0627\u0645\u0644') return;
+        var screen = findScreen();
+        if (screen) mirrorInvoice(screen);
+      } catch (e) {}
+    }
+
     function start() {
       if (state.on) return;
       state.on = true;
       addStyle();
+      document.addEventListener('click', onFullRefund, true);
       state.observer = new MutationObserver(function () {
         if (state.renderTimer) return;
         state.renderTimer = setTimeout(function () {
@@ -3131,6 +3184,7 @@ if(__pcGate())KEEP.apply('payment');
 
     function stop() {
       state.on = false;
+      try { document.removeEventListener('click', onFullRefund, true); } catch (e) {}
       if (state.observer) { try { state.observer.disconnect(); } catch (e) {} state.observer = null; }
       if (state.renderTimer) { clearTimeout(state.renderTimer); state.renderTimer = null; }
       if (state.screenEl) {
@@ -3483,6 +3537,7 @@ if(__pcGate())KEEP.apply('payment');
       attach();
     }
     function stop() {
+      stopPoll();
       if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
       if (state.timer) { clearTimeout(state.timer); state.timer = null; }
       if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
@@ -4061,7 +4116,7 @@ if(__pcGate())KEEP.apply('payment');
     var ACT = '\u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
     /* عنوان بلوك الأثر كما بيكتبه القسم 14 في ملاحظة الفاتورة - بنقرا بيه التاريخ من الملاحظة. */
     var HEAD = '\u0623\u062b\u0631 \u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
-    var state = { mo: null, timer: null, patched: null, current: null };
+    var state = { mo: null, timer: null, patched: null, shown: null, seq: 0, poll: null };
 
     function bar() { return document.getElementById(BAR_ID); }
     function line() { return document.getElementById(LINE_ID); }
@@ -4107,7 +4162,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!l) { l = document.createElement('div'); l.id = LINE_ID; }
       if (l.parentNode !== h.box || l.previousSibling !== h.bar) h.box.insertBefore(l, h.bar.nextSibling);
       if (l.textContent !== text) l.textContent = text;
-      state.current = orderId;
+      state.shown = String(orderId);
     }
     /* الفاتورة المختارة على الشاشة */
     function selId() {
@@ -4145,10 +4200,13 @@ if(__pcGate())KEEP.apply('payment');
       return out;
     }
     function renderHistory(orderId) {
-      if (!host()) { drop(); return; }
+      /* رقم دورة: لو الكاشير داس فاتورة تانية والرد بتاع الأولى وصل متأخر، بنرميه. */
+      var seq = ++state.seq;
       readNote(orderId).then(function (note) {
+        if (seq !== state.seq) return;
         var list = parseNote(note), h = host();
-        if (!list.length || !h) { drop(); return; }
+        if (!h) return;                       /* الشريط لسه ماجاش: المحاولة الجاية تحطها */
+        if (!list.length) { drop(); state.shown = String(orderId); return; }
         css();
         var l = line();
         if (!l) { l = document.createElement('div'); l.id = LINE_ID; }
@@ -4168,7 +4226,7 @@ if(__pcGate())KEEP.apply('payment');
             '</div>';
         }
         if (l.innerHTML !== html) l.innerHTML = html;
-        state.current = String(orderId);
+        state.shown = String(orderId);
       });
     }
     function esc(t) {
@@ -4180,16 +4238,24 @@ if(__pcGate())KEEP.apply('payment');
       t = String(t == null ? '' : t);
       return t ? '\u2068' + esc(t) + '\u2069' : '';
     }
-    /* الشاشة اتقفلت أو اتغيّرت: السطر بينزل معاها، ولو فيه فاتورة مختارة بنقرا تاريخها */
-    function sync() {
-      var b = bar();
-      if (!b) { drop(); state.current = null; state.tried = null; return; }
+    /* المحاولة الدورية: مش مستنية أي حركة في الصفحة. كل 400 مللي بنبص الفاتورة المختارة،
+       ولو اتغيّرت عن اللي معروض بنقرا تاريخها. كده السطر بيظهر مع كل دوسة، مش لما الصدفة
+       تجيب حركة DOM في نفس اللحظة. */
+    function tick() {
+      if (!bar()) { if (line()) drop(); state.shown = null; return; }
       var id = selId();
-      if (!id) { if (state.current == null) drop(); return; }
-      if (String(id) === String(state.current)) return;
-      if (String(id) === String(state.tried) && line()) return;
-      state.tried = id;
+      if (!id) return;
+      if (String(id) === String(state.shown)) return;
       renderHistory(id);
+    }
+    function sync() { try { tick(); } catch (e) {} }
+    function startPoll() {
+      if (state.poll) return;
+      state.poll = setInterval(function () { try { tick(); } catch (e) {} }, 400);
+    }
+    function stopPoll() {
+      if (state.poll) { clearInterval(state.poll); state.poll = null; }
+      state.shown = null;
     }
     /* من حالتي الدفع قبل وبعد: اسم الطريقة القديمة والجديدة */
     function names(before, after, paymentId) {
@@ -4209,7 +4275,8 @@ if(__pcGate())KEEP.apply('payment');
         if (!KEEP.isOn('refund.paychanged')) return;
         var n = names(before, after, paymentId);
         if (n) show(orderId, '\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0627\u062a\u063a\u064a\u0631\u062a: \u0645\u0646 ' + n.from + ' \u0625\u0644\u0649 ' + n.to);
-        state.tried = null;
+        /* بعد أي تغيير بنعيد القراءة من السيرفر، فالسطر بيبقى هو اللي على الفاتورة مش اللي في الذاكرة */
+        state.shown = null;
         setTimeout(function () { try { renderHistory(orderId); } catch (e) {} }, 600);
       } catch (e) {}
     }
@@ -4249,6 +4316,7 @@ if(__pcGate())KEEP.apply('payment');
     function start() {
       if (state.mo) return;
       wrap();
+      startPoll();
       var attach = function () {
         if (state.mo) return;
         if (!document.body) { state.timer = setTimeout(attach, 300); return; }
@@ -4267,7 +4335,7 @@ if(__pcGate())KEEP.apply('payment');
       if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
       unwrap();
       drop();
-      state.current = null;
+      state.shown = null;
     }
 
     KEEP.register({
