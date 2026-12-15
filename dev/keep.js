@@ -40,8 +40,11 @@
      20. اختصارات الكيبورد: F8 تحديث، R استرداد، Q بيع سريع، F1 خصم عالمي، Enter و Esc في
          شاشة المرتجع، و Esc و End لإغلاق الجلسة. كل اختصار بمفتاحه، والحروف بتشتغل بره
          خانة البحث بس.
+     21. التنقل بالكيبورد في شاشة البيع: الباركود الجديد بيشيل نص البحث، Down للنتايج و Enter
+         يضيف، Tab يرجع للبحث، يمين وشمال بين السلة والنتايج، فوق وتحت جوّه السلة، وأول Down
+         بيعلّم «الكل»، و PageUp يقلب التابات. كل بند بمفتاحه، والماوس شغال زي ما هو.
 
-   رقم النسخة: 1.9.0 — نفس الملف المنظّم، وزاد عليه القسم 20: اختصارات الكيبورد، كل واحد
+   رقم النسخة: 1.9.1 — نفس الملف المنظّم، وزاد عليه القسم 20: اختصارات الكيبورد، كل واحد
    بمفتاحه. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
@@ -243,7 +246,8 @@
       refund: '\u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f',
       print: '\u0627\u0644\u0637\u0628\u0627\u0639\u0629',
       loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621',
-      keys: '\u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a \u0627\u0644\u0643\u064a\u0628\u0648\u0631\u062f'
+      keys: '\u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a \u0627\u0644\u0643\u064a\u0628\u0648\u0631\u062f',
+      nav: '\u0627\u0644\u062a\u0646\u0642\u0644 \u0628\u0627\u0644\u0643\u064a\u0628\u0648\u0631\u062f'
     };
     /* كل شكل اللوحة في مكان واحد، بنفس ألوان أدوات التيل، ومفيش ستايل مكرر على العناصر */
     var CSS = [
@@ -988,7 +992,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.0';
+    var VERSION = '1.9.1';
     var label = null, timer = null;
 
     function place() {
@@ -5613,6 +5617,549 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('keys.close');
 
+  })();
+
+  /* =====================================================================================
+     القسم 21 — التنقل بالكيبورد في شاشة البيع.
+
+     على شاشته: يشتغل على شاشة البيع بالكيبورد من غير ما يسيب مكانه، والماوس بيفضل شغال زي
+     ما هو بالظبط: الصفوف اللي بنعلّم عليها بتتضاف لها علامة بصرية بس، والدوس بالماوس بيفضل
+     زي ما كان.
+       الباركود  لو المؤشر في خانة البحث واتقرأ باركود تاني، النص القديم بيتشال لوحده.
+       Down      من خانة البحث بينزل على نتايج البحث، وبعدين فوق وتحت بين النتايج، و Enter
+                 بيضيف الصنف المختار للسلة وهو محدد.
+       Tab       بيرجّع المؤشر لخانة البحث من أي مكان، والنص اللي فيها بيتحدد عشان يكتب فوقه.
+       Right     من نتايج البحث للسلة. Left من السلة لنتايج البحث اللي كانت ظاهرة.
+       Up/Down   جوّه السلة بين سطورها.
+       PageUp    بيقلب بين التابات التلاتة: الكل / أصناف فيها رصيد / أصناف بدون رصيد.
+       وأول ما الشاشة تفتح ومفيش بحث: أول Down بيعلّم على «الكل»، وتاني Down بيدخل النتايج.
+
+     كل حاجة هنا بتقرا المفاتيح من مكانها على الكيبورد (code) مش من الحرف، عشان العربي
+     والإنجليزي يبقوا زي بعض، ومفيش اختصارين بيشتغلوا على دوسة واحدة.
+
+     المفاتيح اللي بتحط علامة على صف أو تاب بتشيل العلامة الأولى لما تقف حاجة تانية، والعلامة
+     بتعاد لو التيل رسم القائمة من جديد.
+     ===================================================================================== */
+  (function () {
+    var ZONE_SEARCH = 'search', ZONE_RESULTS = 'results', ZONE_CART = 'cart';
+    var zone = ZONE_SEARCH;
+    var idx = -1;
+    var cartIdx = -1;
+    var markedRow = null;
+    var markedTab = null;
+    var markTimer = null;
+
+    function isShown(el) {
+      if (!el) return false;
+      if (el.classList && el.classList.contains('oe_hidden')) return false;
+      try {
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      } catch (e) {}
+      return true;
+    }
+
+    function popupOpen() {
+      var list = document.querySelectorAll('.modal-dialog, .popup, #posxPcOv, #__posxKeepPanel');
+      for (var i = 0; i < list.length; i++) {
+        if (isShown(list[i])) return true;
+      }
+      return false;
+    }
+
+    function productScreen() {
+      return isShown(document.querySelector('.product-screen'));
+    }
+
+    /* خانة بحث الأصناف مش خانة بحث العميل: الاتنين بنفس الكلاس، والفرق إن بتاعت الأصناف
+       جوّه صندوق اسمه sb-product. من غير التفريق ده، المؤشر كان بيروح لخانة العميل. */
+    function searchInput() {
+      var list = document.querySelectorAll('.pos-search-bar input');
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].closest && list[i].closest('.sb-product')) return list[i];
+      }
+      return document.querySelector('.products-widget-control .pos-search-bar input') ||
+        document.querySelector('.pos-search-bar input');
+    }
+
+    function rows() {
+      return Array.prototype.slice.call(document.querySelectorAll('tr[data-product-id]'));
+    }
+
+    function lineEls() {
+      return Array.prototype.slice.call(document.querySelectorAll('.order-container .orderline'));
+    }
+
+    /* التابات التلاتة بتاعتنا: أزرار جوّه صندوق التابات، ولكل واحد data-mode */
+    function tabButtons() {
+      var own = Array.prototype.slice.call(document.querySelectorAll('#__posxKeepTabs button[data-mode]'));
+      if (own.length) return own;
+      return Array.prototype.slice.call(document.querySelectorAll('button')).filter(function (b) {
+        var t = (b.textContent || '').trim();
+        return t === '\u0627\u0644\u0643\u0644' ||
+          t === '\u0623\u0635\u0646\u0627\u0641 \u0641\u064a\u0647\u0627 \u0631\u0635\u064a\u062f' ||
+          t === '\u0623\u0635\u0646\u0627\u0641 \u0628\u062f\u0648\u0646 \u0631\u0635\u064a\u062f';
+      });
+    }
+
+    /* التاب الشغال دلوقتي: اللي لونه مش أبيض. التابات نفسها بتلوّن الشغال في القسم 2. */
+    function activeTabIndex(list) {
+      for (var i = 0; i < list.length; i++) {
+        try {
+          var bg = window.getComputedStyle(list[i]).backgroundColor;
+          if (bg && bg !== 'rgb(255, 255, 255)' && bg !== 'rgba(0, 0, 0, 0)') return i;
+        } catch (e) {}
+      }
+      return 0;
+    }
+
+    function order() {
+      try {
+        var p = KEEP.pos();
+        return p && p.get_order ? p.get_order() : null;
+      } catch (e) { return null; }
+    }
+
+    /* ---- العلامة على الصف اللي إحنا واقفين عليه ----
+       كلاس في ستايل واحد، مش ستايل مباشر على الصف: التيل بيرسم الصفوف من جديد مع كل تغيير
+       وبيمسح الستايل المباشر، فالكلاس بيفضل والستايل بتاعه في مكان واحد. */
+    var NAV_ROW = 'posx-nav-row', NAV_TAB = 'posx-nav-tab';
+    function addCss() {
+      if (document.getElementById('__posxNavCss')) return;
+      var st = document.createElement('style');
+      st.id = '__posxNavCss';
+      st.textContent =
+        'tr.' + NAV_ROW + '{outline:2px solid #0a84ff!important;outline-offset:-2px!important;background:rgba(10,132,255,.08)!important}' +
+        'button.' + NAV_TAB + '{outline:2px solid #0a84ff!important;outline-offset:2px!important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function dropCss() {
+      var st = document.getElementById('__posxNavCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+
+    /* بنشيل العلامة من أي صف شايلها، مش من اللي في إيدينا بس: التيل بيستبدل الصفوف، فممكن
+       يكون الصف اللي علّمناه اتشال من الصفحة والصف الجديد خد الكلاس معاه. */
+    function clearRowMark() {
+      try {
+        if (markedRow) markedRow.classList.remove(NAV_ROW);
+        var stray = document.querySelectorAll('tr.' + NAV_ROW);
+        for (var i = 0; i < stray.length; i++) stray[i].classList.remove(NAV_ROW);
+      } catch (e) {}
+      markedRow = null;
+    }
+
+    function markRow(i) {
+      var list = rows();
+      var el = list[i];
+      if (!el) return;
+      if (markedRow === el && el.classList.contains(NAV_ROW)) return;
+      clearRowMark();
+      try {
+        addCss();
+        el.classList.add(NAV_ROW);
+        if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+      } catch (e) {}
+      markedRow = el;
+    }
+
+    function clearTabMark() {
+      try {
+        if (markedTab) markedTab.classList.remove(NAV_TAB);
+        var stray = document.querySelectorAll('button.' + NAV_TAB);
+        for (var i = 0; i < stray.length; i++) stray[i].classList.remove(NAV_TAB);
+      } catch (e) {}
+      markedTab = null;
+    }
+
+    function markTab(btn) {
+      if (!btn) return;
+      if (markedTab === btn && btn.classList.contains(NAV_TAB)) return;
+      clearTabMark();
+      try {
+        addCss();
+        btn.classList.add(NAV_TAB);
+      } catch (e) {}
+      markedTab = btn;
+    }
+
+    /* التيل بيرسم القائمة من جديد مع كل حرف، فالعلامة بتضيع. بنعيدها طول ما إحنا في النتايج. */
+    function keepMark() {
+      if (zone !== ZONE_RESULTS) return;
+      if (!markedRow || !document.body.contains(markedRow) || !markedRow.classList.contains(NAV_ROW)) {
+        markedRow = null;
+        markRow(idx);
+      }
+    }
+    function startMarkLoop() {
+      if (markTimer) return;
+      markTimer = setInterval(keepMark, 400);
+    }
+    function stopMarkLoop() {
+      if (markTimer) { clearInterval(markTimer); markTimer = null; }
+      clearRowMark();
+      clearTabMark();
+    }
+
+    function focusSearch(selectAll) {
+      var inp = searchInput();
+      if (!inp) return false;
+      try {
+        inp.focus({ preventScroll: true });
+        var v = inp.value || '';
+        if (selectAll && v) inp.select();
+        else inp.setSelectionRange(v.length, v.length);
+      } catch (e) {}
+      return true;
+    }
+
+    function selectCartLine(i) {
+      var o = order();
+      var lines = o && o.get_orderlines ? o.get_orderlines() : [];
+      if (!lines.length) return false;
+      if (i < 0) i = 0;
+      if (i > lines.length - 1) i = lines.length - 1;
+      cartIdx = i;
+      try { o.select_orderline(lines[i]); } catch (e) { return false; }
+      return true;
+    }
+
+    /* ---- 1) الباركود: قراءة تانية بتشيل النص القديم بدل ما تضيف عليه ---- */
+    var barcodeKey = null;
+    var lastCharAt = 0;
+    var fastRun = 0;
+
+    function onBarcodeKey(ev) {
+      var inp = searchInput();
+      if (!inp || ev.target !== inp) return;
+      var k = ev.key || '';
+      if (k.length !== 1) { fastRun = 0; return; }
+      var now = Date.now();
+      if (now - lastCharAt < 45) fastRun++; else fastRun = 1;
+      lastCharAt = now;
+      /* حرفين ورا بعض بسرعة = بداية قراءة باركود، مش كتابة عادية */
+      if (fastRun < 2) return;
+      var scanSoFar = fastRun - 1;
+      var v = inp.value || '';
+      if (v.length <= scanSoFar) return;
+      var keep = v.slice(v.length - scanSoFar);
+      try {
+        inp.value = keep;
+        inp.setSelectionRange(keep.length, keep.length);
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      } catch (e) {}
+    }
+    function startBarcodeKey() {
+      if (barcodeKey) return;
+      barcodeKey = onBarcodeKey;
+      document.addEventListener('keydown', barcodeKey, true);
+    }
+    function stopBarcodeKey() {
+      if (!barcodeKey) return;
+      document.removeEventListener('keydown', barcodeKey, true);
+      barcodeKey = null;
+      lastCharAt = 0;
+      fastRun = 0;
+    }
+
+    /* ---- 2) النتايج: نزول من البحث، فوق وتحت بين النتايج، و Enter يضيف ---- */
+    var resultsKey = null;
+
+    function onResultsKey(ev) {
+      if (popupOpen() || !productScreen()) return;
+      var down = ev.code === 'ArrowDown';
+      var up = ev.code === 'ArrowUp';
+      var enter = ev.key === 'Enter';
+      if (!down && !up && !enter) return;
+      var list = rows();
+      if (!list.length) return;
+
+      if (zone === ZONE_SEARCH) {
+        if (!down) return;
+        if (document.activeElement !== searchInput()) return;
+        /* لو الشاشة فاضية ومفيش بحث، أول Down من حق بند «أول Down» (بيعلّم «الكل»). البند
+           ده مسجّل بعدنا، فبننسحب هنا عشان مايتنفذش الاتنين على دوسة واحدة. */
+        if (KEEP.isOn('nav.firstdown') && !((searchInput().value || '').trim())) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        zone = ZONE_RESULTS;
+        idx = 0;
+        markRow(idx);
+        startMarkLoop();
+        return;
+      }
+
+      if (zone !== ZONE_RESULTS) return;
+
+      if (down || up) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        idx = down ? Math.min(idx + 1, list.length - 1) : Math.max(idx - 1, 0);
+        markRow(idx);
+        return;
+      }
+
+      /* Enter: نفس دوسة الماوس على الصف، فالصنف بيتضاف بنفس طريقة التيل */
+      var row = list[idx];
+      if (!row) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      try { row.click(); } catch (e) {}
+      setTimeout(function () {
+        var lines = lineEls();
+        zone = ZONE_CART;
+        cartIdx = lines.length - 1;
+        clearRowMark();
+        clearTabMark();
+      }, 400);
+    }
+    function startResultsKey() {
+      if (resultsKey) return;
+      resultsKey = onResultsKey;
+      document.addEventListener('keydown', resultsKey, true);
+    }
+    function stopResultsKey() {
+      if (!resultsKey) return;
+      document.removeEventListener('keydown', resultsKey, true);
+      resultsKey = null;
+      if (zone === ZONE_RESULTS) { zone = ZONE_SEARCH; idx = -1; }
+      stopMarkLoop();
+    }
+
+    /* ---- 3) Tab: رجوع للمؤشر على خانة البحث والنص متحدد ---- */
+    var tabKey = null;
+    function onTabKey(ev) {
+      if (ev.key !== 'Tab' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (popupOpen() || !productScreen()) return;
+      if (!searchInput()) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      clearRowMark();
+      clearTabMark();
+      zone = ZONE_SEARCH;
+      idx = -1;
+      focusSearch(true);
+    }
+    function startTabKey() {
+      if (tabKey) return;
+      tabKey = onTabKey;
+      document.addEventListener('keydown', tabKey, true);
+    }
+    function stopTabKey() {
+      if (!tabKey) return;
+      document.removeEventListener('keydown', tabKey, true);
+      tabKey = null;
+    }
+
+    /* ---- 4) السلة والنتايج: يمين للسلة وشمال للنتايج ---- */
+    var cartListKey = null;
+    function onCartListKey(ev) {
+      if (popupOpen() || !productScreen()) return;
+      var right = ev.code === 'ArrowRight';
+      var left = ev.code === 'ArrowLeft';
+      if (!right && !left) return;
+
+      if (right) {
+        if (zone === ZONE_CART) return;
+        var lines = lineEls();
+        if (!lines.length) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        clearRowMark();
+        clearTabMark();
+        zone = ZONE_CART;
+        if (cartIdx < 0 || cartIdx > lines.length - 1) cartIdx = lines.length - 1;
+        selectCartLine(cartIdx);
+        return;
+      }
+
+      /* شمال: من السلة لنتايج البحث اللي كانت ظاهرة */
+      if (zone !== ZONE_CART) return;
+      var list = rows();
+      if (!list.length) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      zone = ZONE_RESULTS;
+      if (idx < 0) idx = 0;
+      if (idx > list.length - 1) idx = list.length - 1;
+      markRow(idx);
+      startMarkLoop();
+    }
+    function startCartListKey() {
+      if (cartListKey) return;
+      cartListKey = onCartListKey;
+      document.addEventListener('keydown', cartListKey, true);
+    }
+    function stopCartListKey() {
+      if (!cartListKey) return;
+      document.removeEventListener('keydown', cartListKey, true);
+      cartListKey = null;
+    }
+
+    /* ---- 5) جوّه السلة: فوق وتحت بين السطور ---- */
+    var cartItemsKey = null;
+    function onCartItemsKey(ev) {
+      if (popupOpen() || !productScreen()) return;
+      var down = ev.code === 'ArrowDown';
+      var up = ev.code === 'ArrowUp';
+      if (!down && !up) return;
+      if (zone === ZONE_RESULTS) return;
+      var lines = lineEls();
+      if (!lines.length) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      zone = ZONE_CART;
+      var o = order();
+      var cur = -1;
+      try {
+        if (o && o.get_selected_orderline && o.get_selected_orderline()) {
+          cur = o.get_orderlines().indexOf(o.get_selected_orderline());
+        }
+      } catch (e) {}
+      if (cur < 0) cur = cartIdx;
+      if (cur < 0) cur = down ? -1 : lines.length;
+      selectCartLine(down ? cur + 1 : cur - 1);
+    }
+    function startCartItemsKey() {
+      if (cartItemsKey) return;
+      cartItemsKey = onCartItemsKey;
+      document.addEventListener('keydown', cartItemsKey, true);
+    }
+    function stopCartItemsKey() {
+      if (!cartItemsKey) return;
+      document.removeEventListener('keydown', cartItemsKey, true);
+      cartItemsKey = null;
+    }
+
+    /* ---- 6) أول Down على شاشة فاضية: بيعلّم «الكل»، وتاني Down بيدخل النتايج ---- */
+    var firstDownKey = null;
+    function onFirstDownKey(ev) {
+      if (ev.code !== 'ArrowDown') return;
+      if (popupOpen() || !productScreen()) return;
+      if (zone !== ZONE_SEARCH) return;
+      var inp = searchInput();
+      if (!inp || (inp.value || '').trim()) return;
+      if (!rows().length) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      var tabs = tabButtons();
+      var all = tabs[0];
+      if (!markedTab) {
+        markTab(all);
+        return;
+      }
+      clearTabMark();
+      zone = ZONE_RESULTS;
+      idx = 0;
+      markRow(idx);
+      startMarkLoop();
+    }
+    function startFirstDownKey() {
+      if (firstDownKey) return;
+      firstDownKey = onFirstDownKey;
+      document.addEventListener('keydown', firstDownKey, true);
+    }
+    function stopFirstDownKey() {
+      if (!firstDownKey) return;
+      document.removeEventListener('keydown', firstDownKey, true);
+      firstDownKey = null;
+      clearTabMark();
+    }
+
+    /* ---- 7) PageUp: يقلب بين التابات التلاتة ---- */
+    var tabsKey = null;
+    function onTabsKey(ev) {
+      if (ev.key !== 'PageUp' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (popupOpen() || !productScreen()) return;
+      var tabs = tabButtons();
+      if (tabs.length < 2) return;
+      var at = activeTabIndex(tabs);
+      var next = tabs[(at + 1) % tabs.length];
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      clearTabMark();
+      clearRowMark();
+      zone = ZONE_SEARCH;
+      idx = -1;
+      try { next.click(); } catch (e) {}
+    }
+    function startTabsKey() {
+      if (tabsKey) return;
+      tabsKey = onTabsKey;
+      document.addEventListener('keydown', tabsKey, true);
+    }
+    function stopTabsKey() {
+      if (!tabsKey) return;
+      document.removeEventListener('keydown', tabsKey, true);
+      tabsKey = null;
+      clearTabMark();
+    }
+
+    /* ---- التسجيل: كل بند بمفتاحه ---- */
+    KEEP.register({
+      name: 'nav.barcode',
+      group: 'nav',
+      label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0627\u0644\u062c\u062f\u064a\u062f \u0628\u064a\u0634\u064a\u0644 \u0646\u0635 \u0627\u0644\u0628\u062d\u062b \u0627\u0644\u0642\u062f\u064a\u0645',
+      install: startBarcodeKey,
+      remove: stopBarcodeKey
+    });
+    KEEP.apply('nav.barcode');
+
+    KEEP.register({
+      name: 'nav.results',
+      group: 'nav',
+      label: 'Down \u0644\u0644\u0646\u062a\u0627\u064a\u062c\u060c \u0641\u0648\u0642 \u0648\u062a\u062d\u062a \u0628\u064a\u0646\u0647\u0627\u060c Enter \u064a\u0636\u064a\u0641 \u0644\u0644\u0633\u0644\u0629',
+      install: startResultsKey,
+      remove: stopResultsKey
+    });
+    KEEP.apply('nav.results');
+
+    KEEP.register({
+      name: 'nav.tab',
+      group: 'nav',
+      label: 'Tab \u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0645\u0624\u0634\u0631 \u0644\u0644\u0628\u062d\u062b \u0648\u0627\u0644\u0646\u0635 \u0645\u062a\u062d\u062f\u062f',
+      install: startTabKey,
+      remove: stopTabKey
+    });
+    KEEP.apply('nav.tab');
+
+    KEEP.register({
+      name: 'nav.cartlist',
+      group: 'nav',
+      label: '\u064a\u0645\u064a\u0646 \u0648\u0634\u0645\u0627\u0644 \u0628\u064a\u0646 \u0627\u0644\u0633\u0644\u0629 \u0648\u0646\u062a\u0627\u064a\u062c \u0627\u0644\u0628\u062d\u062b',
+      install: startCartListKey,
+      remove: stopCartListKey
+    });
+    KEEP.apply('nav.cartlist');
+
+    KEEP.register({
+      name: 'nav.cartitems',
+      group: 'nav',
+      label: '\u0641\u0648\u0642 \u0648\u062a\u062d\u062a \u0628\u064a\u0646 \u0633\u0637\u0648\u0631 \u0627\u0644\u0633\u0644\u0629',
+      install: startCartItemsKey,
+      remove: stopCartItemsKey
+    });
+    KEEP.apply('nav.cartitems');
+
+    KEEP.register({
+      name: 'nav.firstdown',
+      group: 'nav',
+      label: '\u0623\u0648\u0644 Down \u0628\u064a\u0639\u0644\u0651\u0645 \u00ab\u0627\u0644\u0643\u0644\u00bb \u0648\u062a\u0627\u0646\u064a Down \u0628\u064a\u062f\u062e\u0644 \u0627\u0644\u0646\u062a\u0627\u064a\u062c',
+      install: startFirstDownKey,
+      remove: stopFirstDownKey
+    });
+    KEEP.apply('nav.firstdown');
+
+    KEEP.register({
+      name: 'nav.tabs',
+      group: 'nav',
+      label: 'PageUp \u064a\u0642\u0644\u0628 \u0628\u064a\u0646 \u0627\u0644\u062a\u0627\u0628\u0627\u062a',
+      install: startTabsKey,
+      remove: stopTabsKey
+    });
+    KEEP.apply('nav.tabs');
   })();
 
 })();
