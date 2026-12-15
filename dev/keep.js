@@ -28,7 +28,7 @@
      8. المرتجع بالوحدات في شاشة مرتجع الطلبات.
      9. منع رسالة الخطأ عند فتح شاشة البيع (حارس برامج الولاء).
 
-   رقم النسخة: 1.1.2 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
+   رقم النسخة: 1.1.3 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
    بمفاتيح، ومفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
@@ -814,7 +814,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.1.2';
+    var VERSION = '1.1.3';
     var label = null, timer = null;
 
     function place() {
@@ -2881,7 +2881,11 @@
      ===================================================================================== */
   (function loyaltyGuard() {
     var ATTR = 'data-posx-keep-lguard';
-    var P = null, orig = null, own = false, wrap = null, timer = null, tries = 0;
+    /* بابين في نفس الموديول بيقروا بيانات لسه ماجاتش: _updateRewards بيقرا length، وset_partner
+       بيقرا filter. الاتنين بيتقفلوا هنا، لأنهم عيب واحد مش عيبين. */
+    var P = null, timer = null, tries = 0;
+    var orig = null, own = false, wrap = null;
+    var origPartner = null, ownPartner = false, wrapPartner = null;
 
     function find() {
       try {
@@ -2897,15 +2901,35 @@
       if (P) return true;
       var p = find();
       if (!p) return false;
-      if (typeof p._updateRewards !== 'function') return true;
-      orig = p._updateRewards;
-      own = Object.prototype.hasOwnProperty.call(p, '_updateRewards');
-      wrap = function () {
-        var ps = this && this.pos;
-        if (ps && !ps.programs) return;
-        return orig.apply(this, arguments);
-      };
-      p._updateRewards = wrap;
+      if (typeof p._updateRewards === 'function') {
+        orig = p._updateRewards;
+        own = Object.prototype.hasOwnProperty.call(p, '_updateRewards');
+        wrap = function () {
+          var ps = this && this.pos;
+          if (ps && !ps.programs) return;
+          return orig.apply(this, arguments);
+        };
+        p._updateRewards = wrap;
+      }
+      if (typeof p.set_partner === 'function') {
+        origPartner = p.set_partner;
+        ownPartner = Object.prototype.hasOwnProperty.call(p, 'set_partner');
+        /* set_partner لازم يكمل شغله - العميل بيتكتب على الطلب منه - فمش بنرجّع. بنحط قايمة برامج
+           فاضية للحظة النداء بس: أودو نفسه بيتصرف مع القايمة الفاضية كإن مفيش برامج، والعميل
+           بيتكتب زي ما هو، وبعدها القيمة الأصلية بترجع كما كانت. */
+        wrapPartner = function () {
+          var ps = this && this.pos;
+          if (ps && !ps.programs) {
+            var had = Object.prototype.hasOwnProperty.call(ps, 'programs');
+            var prev = ps.programs;
+            ps.programs = [];
+            try { return origPartner.apply(this, arguments); }
+            finally { if (had) ps.programs = prev; else { try { delete ps.programs; } catch (e) {} } }
+          }
+          return origPartner.apply(this, arguments);
+        };
+        p.set_partner = wrapPartner;
+      }
       P = p;
       return true;
     }
@@ -2930,17 +2954,20 @@
       if (timer) { clearTimeout(timer); timer = null; }
       if (P) {
         try {
-          if (P._updateRewards === wrap) {
+          if (wrap && P._updateRewards === wrap) {
             if (own) P._updateRewards = orig; else delete P._updateRewards;
+          }
+          if (wrapPartner && P.set_partner === wrapPartner) {
+            if (ownPartner) P.set_partner = origPartner; else delete P.set_partner;
           }
         } catch (e) {}
       }
-      P = null; orig = null; wrap = null;
+      P = null; orig = null; wrap = null; origPartner = null; wrapPartner = null;
       try { window.__posxLguardLoader = 0; } catch (e) {}
       try { document.documentElement.removeAttribute(ATTR); } catch (e) {}
     }
     function state() {
-      return { on: !!P, installed: !!P, tries: tries };
+      return { on: !!P, installed: !!P, tries: tries, rewards: !!(P && wrap && P._updateRewards === wrap), partner: !!(P && wrapPartner && P.set_partner === wrapPartner) };
     }
 
     KEEP.register({
