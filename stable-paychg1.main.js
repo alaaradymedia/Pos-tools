@@ -185,7 +185,7 @@ function selectedInvoice(){
 
 /* the change itself: one payment line, one new method, nothing else moves. reads, writes, reads
    back and only then says it worked. */
-function changeLine(orderId,paymentId,methodId){
+function changeLine(orderId,paymentId,methodId,partnerId){
  busy=true;
  var before=null;
  return loadOrder(orderId).then(function(st){
@@ -198,7 +198,12 @@ function changeLine(orderId,paymentId,methodId){
   for(i=0;i<st.payments.length;i++){if(st.payments[i].id===paymentId){line=st.payments[i];break;}}
   if(!line)throw new Error('سطر الدفع مش موجود على الفاتورة');
   if(line.payment_method_id&&line.payment_method_id[0]===methodId)throw new Error('الفاتورة على الطريقة دي بالفعل');
-  return kw('pos.payment','write',[[paymentId],{payment_method_id:methodId}]);
+  /* credit needs a customer on the invoice: it is written first, then the method */
+  var chain=Promise.resolve();
+  if(partnerId&&!(st.order.partner_id&&st.order.partner_id[0])){
+   chain=chain.then(function(){return kw('pos.order','write',[[orderId],{partner_id:partnerId}]);});
+  }
+  return chain.then(function(){return kw('pos.payment','write',[[paymentId],{payment_method_id:methodId}]);});
  }).then(function(){
   return loadOrder(orderId);
  }).then(function(after){
@@ -220,6 +225,7 @@ function changeLine(orderId,paymentId,methodId){
   if(num(before.order.amount_total)!==num(after.order.amount_total))ok=false;
   busy=false;
   if(!ok)return {ok:false,msg:'التغيير ماتأكدش على السيرفر — الفاتورة زي ما هي',after:after};
+  patchClient(orderId,paymentId,before,after);
   L('changed line',paymentId,'to',methodId,'on',orderId);
   return {ok:true,after:after,msg:''};
  }).catch(function(e){
@@ -260,6 +266,14 @@ function css(){
    '#posxPcDlg .pc-m button:hover:not(:disabled){border-color:#337ab7}'+
    '#posxPcDlg .pc-m button.sel{background:#337ab7;border-color:#337ab7;color:#fff}'+
    '#posxPcDlg .pc-m button:disabled{opacity:.4;cursor:default}'+
+   '#posxPcDlg .pc-pick{margin-bottom:4px}'+
+   '#posxPcDlg .pc-inp{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cfcfcf;border-radius:4px;font:inherit;margin-bottom:8px}'+
+   '#posxPcDlg .pc-clist{max-height:230px;overflow:auto;display:flex;flex-direction:column;gap:4px;margin-bottom:10px}'+
+   '#posxPcDlg .pc-cust{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid #e0e0e0;border-radius:4px;background:#fafafa;color:inherit;font:inherit;cursor:pointer;text-align:right}'+
+   '#posxPcDlg .pc-cust:hover{border-color:#337ab7;background:#f2f7fb}'+
+   '#posxPcDlg .pc-cph{color:#6b7785;font-size:12px}'+
+   '#posxPcDlg .pc-empty{padding:10px;color:#6b7785}'+
+   '#posxPcDlg .pc-back{font:inherit;padding:6px 14px;border:1px solid #cfcfcf;border-radius:4px;background:#fff;cursor:pointer}'+
    '#posxPcDlg .pc-msg{margin-top:12px;padding:8px 10px;border-radius:4px;display:none}'+
    '#posxPcDlg .pc-msg.err{display:block;background:#fdecea;border:1px solid #e6b0aa;color:#a93226}'+
    '#posxPcDlg .pc-f{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid #eee;background:#fafafa}'+
@@ -433,25 +447,21 @@ function openDialog(){
    linesBox.appendChild(grid);
   }
   paintMethods();
-  okBtn.addEventListener('click',function(ev){
-   ev.preventDefault();ev.stopPropagation();
-   if(!picked||!chosen||busy)return;
+  var curPartner=st.order.partner_id?st.order.partner_id[0]:0;
+  function run(target,newM,partnerId){
    busy=true;okBtn.disabled=true;cancel.disabled=true;msg.className='pc-msg';msg.textContent='';
    okBtn.textContent='جاري التنفيذ...';
-   var target=picked,newM=chosen;
-   changeLine(inv.id,target,newM.id).then(function(r){
+   changeLine(inv.id,target,newM.id,partnerId).then(function(r){
     busy=false;
     if(r.ok){
-     var nm='',text='';
-     var list=r.after.payments||[],names=[];
+     var nm='',names=[],list=r.after.payments||[];
      for(var i=0;i<list.length;i++){
       var m=list[i].payment_method_id?list[i].payment_method_id[1]:'';
       names.push(m);
       if(list[i].id===target)nm=m;
      }
-     text=names.join(',');
      closeDialog();
-     paintRow(inv.name,text);
+     paintRow(inv.name,names.join(','));
      toast('تم تغيير طريقة الدفع إلى '+(nm||newM.name));
      refreshSoon();
     }else{
@@ -459,6 +469,51 @@ function openDialog(){
      msg.className='pc-msg err';msg.textContent=r.msg||'ماحصلش تغيير';
     }
    });
+  }
+  /* credit with no customer on the invoice: the customer list opens by itself, and the method
+     completes only after a customer is picked. closing it leaves the invoice exactly as it was. */
+  function askCustomer(target,newM){
+   var wrap=el('div','pc-pick');
+   wrap.appendChild(el('div','pc-lbl','الفاتورة على \u0622\u062c\u0644 لازم يكون عليها عميل. اختار العميل'));
+   var inp=document.createElement('input');
+   inp.type='text';inp.className='pc-inp';inp.setAttribute('placeholder','اسم العميل أو التليفون');
+   inp.setAttribute('autocomplete','off');
+   wrap.appendChild(inp);
+   var list=el('div','pc-clist');
+   wrap.appendChild(list);
+   var back=el('button','pc-back','رجوع');back.type='button';
+   wrap.appendChild(back);
+   linesBox.textContent='';
+   linesBox.appendChild(wrap);
+   okBtn.disabled=true;
+   function paint(){
+    var rows=searchPartners(inp.value,40);
+    list.textContent='';
+    if(!rows.length){list.appendChild(el('div','pc-empty','مفيش عميل بالاسم ده'));return;}
+    rows.forEach(function(r){
+     var b=el('button','pc-cust');b.type='button';
+     var nm=el('span',null,r.name||('#'+r.id));
+     b.appendChild(nm);
+     if(r.phone)b.appendChild(el('span','pc-cph',r.phone));
+     b.addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();run(target,newM,r.id);});
+     list.appendChild(b);
+    });
+   }
+   inp.addEventListener('input',paint);
+   inp.addEventListener('keydown',function(ev){ev.stopPropagation();});
+   back.addEventListener('click',function(ev){
+    ev.preventDefault();ev.stopPropagation();
+    closeDialog();
+   });
+   paint();
+   setTimeout(function(){try{inp.focus({preventScroll:true});}catch(e){}},40);
+  }
+  okBtn.addEventListener('click',function(ev){
+   ev.preventDefault();ev.stopPropagation();
+   if(!picked||!chosen||busy)return;
+   var target=picked,newM=chosen;
+   if(isCreditMethod(newM)&&!curPartner){askCustomer(target,newM);return;}
+   run(target,newM,0);
   });
   repaint();
  }).catch(function(e){
@@ -466,6 +521,66 @@ function openDialog(){
   msg.className='pc-msg err';msg.textContent=String((e&&e.message)||e);
  });
 }
+/* --- the till's own copies of the invoice ------------------------------------------------
+   the refund screen keeps its orders in pos.TICKET_SCREEN_STATE.syncedOrders and re-uses the
+   copy it built the first time it saw an invoice, so a method changed on the server keeps the
+   old text on that screen until the page is reloaded. after a change we put the new method
+   into the copy the screen is holding, so the label, the refund prefill and anything else that
+   reads the order all show what the server now has. */
+function patchClient(orderId,paymentId,before,after){
+ try{
+  var pos=store();if(!pos)return;
+  var was=null,now=null,i;
+  for(i=0;i<before.payments.length;i++){if(before.payments[i].id===paymentId){was=before.payments[i];break;}}
+  for(i=0;i<after.payments.length;i++){if(after.payments[i].id===paymentId){now=after.payments[i];break;}}
+  if(!was||!now)return;
+  var oldMid=was.payment_method_id?was.payment_method_id[0]:0;
+  var newMid=now.payment_method_id?now.payment_method_id[0]:0;
+  var newName=now.payment_method_id?now.payment_method_id[1]:'';
+  var pm=(pos.payment_methods_by_id||{})[newMid];
+  if(!pm&&pos.payment_methods){for(i=0;i<pos.payment_methods.length;i++){if(pos.payment_methods[i].id===newMid){pm=pos.payment_methods[i];break;}}}
+  var amt=num(was.amount);
+  function fix(o){
+   try{
+    var lines=(o&&o.paymentlines)||[];
+    for(var k=0;k<lines.length;k++){
+     var l=lines[k],lm=l.payment_method&&l.payment_method.id;
+     if(lm===oldMid&&Math.abs(num(l.amount)-amt)<0.005){
+      if(pm)l.payment_method=pm;
+      l.name=newName||(pm&&pm.name)||l.name;
+      return true;
+     }
+    }
+   }catch(e){}
+   return false;
+  }
+  var hit=0;
+  var st=pos.TICKET_SCREEN_STATE&&pos.TICKET_SCREEN_STATE.syncedOrders;
+  if(st&&st.cache){for(var k in st.cache){var o=st.cache[k];if(o&&(o.id===orderId||o.backendId===orderId)){if(fix(o))hit++;}}}
+  try{(pos.get_order_list()||[]).forEach(function(o){if(o&&(o.backendId===orderId||o.id===orderId)){if(fix(o))hit++;}});}catch(e){}
+  L('client copies patched',hit);
+ }catch(e){L('patchClient',e&&e.message);}
+}
+/* credit: a sale on account has to be against a customer */
+function isCreditMethod(m){return !!m&&(/customer\s*account/i.test(m.name||'')||/\u0622\u062c\u0644/.test(m.name||''));}
+function partnerLabel(p){return String(p.name||p.display_name||'').trim();}
+function partnerPhone(p){return String(p.phone||p.mobile||'').trim();}
+function searchPartners(term,limit){
+ var out=[],pos=store();
+ try{
+  var all=(pos&&pos.db&&pos.db.partner_by_id)||{},t=String(term||'').trim().toLowerCase(),n=0;
+  for(var k in all){
+   var p=all[k];if(!p)continue;
+   var nm=partnerLabel(p),ph=partnerPhone(p);
+   if(t&&nm.toLowerCase().indexOf(t)<0&&ph.indexOf(t)<0)continue;
+   out.push({id:p.id,name:nm,phone:ph});
+   if(out.length>=(limit||40))break;
+  }
+  out.sort(function(a,b){return a.name.localeCompare(b.name);});
+ }catch(e){}
+ return out;
+}
+
 /* the invoice list keeps showing the method it was read with, so the row is repainted with the
    methods the server confirmed. only the one cell that holds payment-method names is touched:
    every comma-separated part of it must be a method this POS knows. */
@@ -539,6 +654,6 @@ function stop(){
 function sync(v){on=(v!=='off');if(on)start();else stop();}
 window.addEventListener(EVT,function(e){sync(e&&e.detail);});
 sync(document.documentElement.getAttribute(ATTR)||'on');
-window.__posxPayChg={state:function(){return {on:on,busy:busy,methods:methodList().length,sel:selectedInvoice()};},changeLine:changeLine,open:openDialog};
+window.__posxPayChg={state:function(){return {on:on,busy:busy,methods:methodList().length,sel:selectedInvoice()};},changeLine:changeLine,patchClient:patchClient,open:openDialog};
 })();
 ;(function(){ window.__posxGateH.end("paychg1"); })();
