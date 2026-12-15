@@ -40,7 +40,7 @@
      20. اختصارات الكيبورد: F8 تحديث، R استرداد، Q بيع سريع، F1 خصم عالمي، و Enter و Esc
          في شاشة المرتجع. كل اختصار بمفتاحه، والحروف بتشتغل بره خانة البحث بس.
 
-   رقم النسخة: 1.8.8 — نفس الملف المنظّم، وزاد عليه القسم 20: اختصارات الكيبورد، كل واحد
+   رقم النسخة: 1.8.9 — نفس الملف المنظّم، وزاد عليه القسم 20: اختصارات الكيبورد، كل واحد
    بمفتاحه. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
@@ -987,7 +987,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.8.8';
+    var VERSION = '1.8.9';
     var label = null, timer = null;
 
     function place() {
@@ -5252,11 +5252,12 @@ if(__pcGate())KEEP.apply('payment');
       try { el.click(); return true; } catch (e) { return false; }
     }
 
-    /* الحرف من مكانه على الكيبورد (code)، ولو المتصفح مابلّغش عنه بنقبل الحرف العربي
-       والإنجليزي. كده الاختصار شغال بالعربي والإنجليزي بنفس المفتاح. */
+    /* الحرف من مكانه على الكيبورد (code) هو الحكم الوحيد لما المتصفح يبلّغ عنه. السبب: في
+       الكيبورد العربي مفتاح R بيطلع حرف «ق»، فلو قبلنا الحرف كمان، مفتاح R كان بيشغّل البيع
+       السريع مع الاسترداد. الحرف العربي والإنجليزي بيتقبلوا بس لو مفيش code خالص. */
     function isLetter(ev, code, latin, arabic) {
       if (!ev) return false;
-      if (ev.code === code) return true;
+      if (ev.code) return ev.code === code;
       var key = ev.key || '';
       if (key === latin || key === latin.toUpperCase()) return true;
       return !!(arabic && key === arabic);
@@ -5327,7 +5328,7 @@ if(__pcGate())KEEP.apply('payment');
       var btn = refundControl();
       if (!btn) return;
       ev.preventDefault();
-      ev.stopPropagation();
+      ev.stopImmediatePropagation();
       click(btn);
     }
     function startRefundKey() {
@@ -5349,7 +5350,7 @@ if(__pcGate())KEEP.apply('payment');
       var btn = quickSaleControl();
       if (!btn) return;
       ev.preventDefault();
-      ev.stopPropagation();
+      ev.stopImmediatePropagation();
       click(btn);
     }
     function startQuickKey() {
