@@ -31,8 +31,14 @@
     11. الخصم والسعر الأصلي على سطر الصنف، وفي شاشة الاسترداد.
     12. المرتجع من غير طريقة دفع محددة.
     13. تفصيل الكمية تحت الكمية الفعلية.
+    14. أثر تغيير طريقة الدفع على الفاتورة في الباك إند.
+    15. سطر «طريقة الدفع اتغيرت» تحت شريط تغيير طريقة الدفع في شاشة المرتجع.
+     16. زر العرض كقائمة بدل المربعات.
+     17. علامة «!» الحمرا على الأصناف اللي رصيدها صفر.
+     18. علامة «!» الرمادية على كل صنف: رصيد الفروع التانية، بتتفتح بالدوس.
+     19. إصلاح مرجع سطر المرتجع عند الحفظ: تحويل «pos.order.line(N,)» لرقم قبل ما الطلب يخرج.
 
-   رقم النسخة: 1.2.1 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
+   رقم النسخة: 1.8.3 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
    بمفاتيح، ومفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
@@ -237,8 +243,15 @@
     };
     /* كل شكل اللوحة في مكان واحد، بنفس ألوان أدوات التيل، ومفيش ستايل مكرر على العناصر */
     var CSS = [
-      '#__posxKeepBtn{position:absolute;width:15px;height:15px;padding:0;margin:0;border:0;background:transparent;',
-      'color:#d7e6f0;font:600 11px/15px Tahoma,Arial,sans-serif;text-align:center;cursor:pointer;opacity:.7;z-index:9}',
+      /* الزر بيبان: مربع أبيض صريح بحد رقيق بلون الشريط، ومساحة دوس 19px. قبل كده كان 15px بلون
+         فاتح وشفافية 70% على شريط أزرق، فكان بيضيع جانب رقم النسخة. */
+      /* الزر قاعد جوه عنصر رقم النسخة نفسه، ملزوق على شماله: بيتحرك معاه أوتوماتيك، ومحتاجش
+         أي حساب مكان ولا أي مؤقت. عنصر الرقم ممنوع من الدوس، فالزر بيفتح الدوس لنفسه. */
+      '#__posxKeepBtn{flex:0 0 auto;width:16px;height:16px;padding:0;margin:0;',
+      'border:0;background:transparent;pointer-events:auto;',
+      'color:#d7e6f0;font:400 13px/16px Tahoma,Arial,sans-serif;text-align:center;cursor:pointer;',
+      'opacity:.85}',
+      '#__posxKeepBtn:hover{opacity:1;color:#fff}',
       '#__posxKeepPanel{position:fixed;top:46px;right:8px;width:300px;max-height:70vh;overflow:auto;direction:rtl;',
       'background:#f5f5f5;border:1px solid #e0e0e0;box-shadow:0 6px 18px rgba(0,0,0,.25);',
       'font:12px Roboto,Tahoma,Arial,sans-serif;color:#4a4f59;z-index:100000}',
@@ -264,7 +277,7 @@
       '#__posxKeepPanel .pk-f{padding:8px 12px;font-size:10.5px;line-height:1.55;color:#80848f;text-align:right}'
     ].join('');
 
-    var btn = null, tries = 0, timer = null, box = null, listening = false, css = null;
+    var btn = null, tries = 0, okCount = 0, timer = null, box = null, listening = false, css = null;
 
     function addCss() {
       if (css) return;
@@ -278,9 +291,10 @@
 
     function place() {
       try {
-        var top = document.querySelector('.pos-topheader');
-        var logo = top && top.querySelector('.pos-branding .pos-logo, img.pos-logo');
-        if (!top || !logo) return false;
+        /* المرجع الوحيد: عنصر رقم النسخة اللي تحت اللوجو. بنحط الزر جواه، فمكانه هو مكان
+           الرقم بالظبط، ولو الرقم اتحرك الزر بيتحرك معاه. مفيش رجوع لطرف الشريط. */
+        var ver = document.getElementById('__posxKeepVer');
+        if (!ver) return false;
         if (!btn) {
           btn = document.createElement('button');
           btn.id = '__posxKeepBtn';
@@ -291,21 +305,24 @@
             ev.preventDefault(); ev.stopPropagation(); toggle();
           });
         }
-        if (btn.parentNode !== top) top.appendChild(btn);
-        /* الزر على يمين رقم النسخة، مش على شماله: اللوجو ملزوق في حرف الشاشة، فالشمال بيطلع
-           بره الشاشة. الرقم عرضه 60px متوسّط على اللوجو، فالزر بيقعد بعده بـ4px. */
-        var r = logo.getBoundingClientRect(), hr = top.getBoundingClientRect();
-        btn.style.left = Math.round(r.left - hr.left + r.width / 2 + 34) + 'px';
-        btn.style.top = Math.round(r.bottom - hr.top + 2) + 'px';
+        /* الزر أول عنصر في الصف، قبل رقم النسخة: ملزوق فيه ووسط الصندوق معاه */
+        if (btn.parentNode !== ver || ver.firstChild !== btn) ver.insertBefore(btn, ver.firstChild);
         return true;
       } catch (e) { return false; }
     }
-    /* محاولة محدودة: 40 مرة كل نص ثانية، وبعدها بنبطّل. مفيش مؤقت بيفضل شغال على التيل */
+    /* نفس أسلوب رقم النسخة: بنحاول كل ثانية لحد ما ينزل، وبعدها المؤقت بيقف. الشريط هنا بياخد
+       40-60 ثانية، فمحاولة محدودة بـ20 ثانية كانت بتخلص قبل ما الشريط يظهر. سقف أمان 120 محاولة
+       (دقيقتين) عشان مفيش مؤقت يفضل شغال على التيل للأبد. */
     function waitForTop() {
       timer = null;
-      if (place()) return;
-      if (++tries >= 40) return;
-      timer = setTimeout(waitForTop, 500);
+      var ok = place();
+      tries++;
+      if (ok) okCount++;
+      if (tries >= 120) return;
+      /* بعد ما الزر يظهر بنعيد القياس 8 ثواني كمان كل ثانية: رقم النسخة بياخد لحظة لحد ما
+         يستقر مكانه، والقياس قبل كده بيطلع بمكان غلط. بعد كده المؤقت بيقف خالص. */
+      if (ok && okCount > 8) return;
+      timer = setTimeout(waitForTop, 1000);
     }
 
     function el(tag, cls, text) {
@@ -506,11 +523,20 @@
       try { return localStorage.getItem(MODE_KEY) || 'all'; } catch (e) { return 'all'; }
     }
     function setMode(m) {
-      templateStock = null;
+      /* الرصيد مابيتغيّرش لما الكاشير يدوس تاب، فمفيش سبب نرمي خريطة الرصيد ونبنيها تاني كل
+         دوسة - ده اللي كان بيخلي «أصناف فيها رصيد» تتقل نص ثانية عن التانيتين. */
       try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
       window.__posxStockMode = m;
-      paintTabs();
-      rerender();
+      try { pinColumns(true); } catch (e) {}   /* نثبّت الأعمدة على رسم التيل قبل ما القائمة تتغيّر */
+      paintTabs();                       /* اللون الأول، قبل أي شغل تقيل */
+      requestAnimationFrame(function () {
+        rerender();
+        /* القائمة اتغيّرت: نثبّت الأعمدة تاني على رسم التيل الطبيعي لما نبقى على «الكل» */
+        /* العروض بتتقاس مرة واحدة في عمر الصفحة، وبعد كده بتتطبّق زي ما هي. إعادة القياس كل
+           مرة كانت بتطلّع رقم مختلف شوية (خطوط تفصيل الكمية بتظهر بعد الرسم)، والأعمدة تتحرك
+           تاني - وده بالظبط اللي بنمنعه. */
+        setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 80);
+      });
     }
     function passesMode(db, p, m) {
       if (m === 'all') return true;
@@ -775,13 +801,143 @@
 
     /* التابات مدخل لوحدها: تتقفل والبحث يفضل شغال، والعكس. والتاب هي كمان اللي بتفلتر القائمة
        لما الخانة تكون فاضية، فالفلتر ده بيتحط ويتشال معاها. */
+    /* ---- تثبيت عروض الأعمدة ----
+       التيل بيرسم عرض كل عمود حسب أوسع محتوى في القائمة. أول ما التاب يغيّر القائمة، أوسع محتوى
+       بيتغيّر، فالأعمدة بتتحرك (المقاس: الكود والكمية والسعر بيتزحزحوا 9 بكسل بين «الكل» و«فيها
+       رصيد»). الحل: نقيس عروض الأعمدة اللي التيل نفسه رسمها، ونثبّتها، ونسيب عمود الاسم ياخد
+       الباقي. القياس بيحصل وعلاماتنا مخفية، عشان الرقم يبقى رقم التيل مش رقمنا. */
+    var COLS = 'posx-cols', MEAS = 'posx-measure', colsW = null, pinTimer = null, tabsRetry = null, lastCols = null, pinTries = 0;
+    function listTable() {
+      var tr = document.querySelector('tr[data-product-id]');
+      return tr && tr.closest ? tr.closest('table') : null;
+    }
+    function colsCss() {
+      var st = document.getElementById('posxColsCss');
+      if (!st) {
+        st = document.createElement('style');
+        st.id = 'posxColsCss';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      /* وقت القياس بنخفي كل حاجة إحنا ضفناها في الصف (العلامة، زر المتاجر، وسطر تفصيل الكمية)،
+         عشان الرقم يطلع مقاس التيل نفسه بالظبط، مش مقاسنا فوقه. */
+      var css = 'table.' + MEAS + ' div.posx-keep-qb{display:none!important}' +
+        'table.' + MEAS + ' button.posx-stores-mark{display:none!important}' +
+        'table.' + MEAS + ' tr.posx-zero>td.posx-flagcell::before{content:none!important}' +
+        'table.' + MEAS + ' tr.posx-zero>td.posx-flagqty{color:inherit!important;font-weight:inherit!important}';
+      if (colsW) {
+        /* box-sizing ضروري: عرض الخلية في CSS بيتحسب من غير الحشو، والخلايا هنا حشوها 12 بكسل
+           من كل ناحية، فالعمود كان بيطلع أعرض من المقاس بـ24 بكسل (114 بقيت 138). */
+        css += 'table.' + COLS + '{table-layout:fixed}' +
+               'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
+        for (var i = 0; i < colsW.length; i++) {
+          var wpx = (i === 1) ? 'auto' : (colsW[i] + 'px');   /* عمود الاسم بياخد الباقي */
+          /* رؤوس الجدول في التيل ده أبناء مباشرين لـthead (من غير tr)، وفي نسخ تانية جوه tr —
+             بنكتب الشكلين عشان يشتغل في الحالتين. */
+          css += 'table.' + COLS + '>thead>th:nth-child(' + (i + 1) + '){width:' + wpx + '}' +
+                 'table.' + COLS + '>thead>tr>th:nth-child(' + (i + 1) + '){width:' + wpx + '}';
+        }
+      }
+      if (st.textContent !== css) st.textContent = css;
+    }
+    /* القياس بيحصل على مرحلتين: قراءة، وبعد نص ثانية قراءة تانية. لو الرقمين اتطابقوا يبقى
+       القائمة استقرت ونثبّت. لو اختلفوا (لسه بترسم، أو الصور لسه بتتحمّل) بنستنى ونعيد -
+       القياس بدري كان بيطلع عرض صورة أوسع من الحقيقة وعمود اسم أضيق. */
+    function measureCols(t) {
+      var rows = t.querySelectorAll('tr[data-product-id]').length;
+      if (rows < 5) return null;
+      t.classList.remove(COLS);
+      t.classList.add(MEAS);
+      var ths = t.querySelectorAll('thead th');
+      var total = t.getBoundingClientRect().width;
+      var w = null;
+      if (ths.length && total) {
+        w = [];
+        /* بالبكسل مش بالنسبة المئوية: ده مقاس التيل نفسه زي ما هو، من غير أي تقريب. */
+        for (var i = 0; i < ths.length; i++) w.push(Math.round(ths[i].getBoundingClientRect().width));
+      }
+      t.classList.remove(MEAS);
+      return w;
+    }
+    function sameCols(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.6) return false;
+      return true;
+    }
+    /* القياس بيحصل في لحظة أول دوسة على تاب: وقتها القائمة كاملة ومستقرة، والعروض اللي على
+       الشاشة هي عروض التيل نفسه. بنقيس قبل الرسم، فالقائمة بترسم على نفس العروض من أول مرة. */
+    /* القياس لازم يكون قياس التيل وهو مستقر: الصور لسه بتتحمّل بتوسّع عمود الصورة وتضيّق الاسم،
+       فالقراءة بتطلع مش مقاس التيل. بنستنى الصور تخلص، وبنقرا مرتين ورا بعض؛ لو الرقمين
+       مااتطابقوش بنستنى ونعيد، عشان ما نثبّتش رقم قياس خد في نص الرسم. */
+    function imagesReady(t) {
+      var im = t.querySelectorAll('img'), i;
+      for (i = 0; i < im.length; i++) if (!im[i].complete) return false;
+      return true;
+    }
+    function pinColumns(measure) {
+      var t = listTable();
+      if (!t) return false;
+      colsCss();
+      if (colsW) { t.classList.add(COLS); return true; }
+      if (!measure) {
+        if (!pinTries && mode() === 'all') { pinTries = 1; setTimeout(function () { pinTries = 0; try { pinColumns(true); } catch (e) {} }, 700); }
+        return false;
+      }
+      if (pinTries > 6) return false;
+      /* العروض بتتقاس على «الكل» بس - ده رسم التيل الرئيسي. التانيتين بيعرضوا قوائم مختلفة،
+         فأوسع اسم بيتغيّر والعروض تتحرك، وده بالظبط اللي بنمنعه. */
+      if (mode() !== 'all') return false;
+      var w = measureCols(t);
+      if (!w) return false;
+      if (imagesReady(t) && sameCols(w, lastCols)) {
+        colsW = w; pinTries = 0; lastCols = null;
+        colsCss(); t.classList.add(COLS);
+        return true;
+      }
+      lastCols = w; pinTries++;
+      setTimeout(function () { pinTries--; try { pinColumns(true); } catch (e) {} }, 400);
+      return false;
+    }
+    function unpinColumns() {
+      if (pinTimer) { clearInterval(pinTimer); pinTimer = null; }
+      var ts = document.querySelectorAll('table.' + COLS + ',table.' + MEAS);
+      for (var i = 0; i < ts.length; i++) { ts[i].classList.remove(COLS); ts[i].classList.remove(MEAS); }
+      colsW = null;
+      colsTry = null;
+      colsSeenAt = 0;
+      lastCols = null;
+      pinTries = 0;
+      var st = document.getElementById('posxColsCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+
     function installTabs() {
       var db = KEEP.db();
       if (db) installCategoryFilter(db);
       ensureTabs();
+      /* العروض بتتثبّت أول ما الكاشير يدوس تاب، مش وقت التحميل: ساعتها الصور لسه بتتحمّل
+         والقياس بيطلع غلط. لغاية أول دوسة، الجدول زي ما التيل رسمه بالظبط. */
+      pinColumns(false);
+      /* الملف بيتحمّل من الـbookmark قبل ما الصفحة يكون فيها body، وساعتها التابات ما كانتش
+         بتتبني ولا مرة (المراقب نفسه مابيتحطش). بنعيد المحاولة لحد ما body يبقى موجود. */
+      if (!tabsRetry) {
+        var tn = 0;
+        tabsRetry = setInterval(function () {
+          ensureTabs();
+          if ((tabsEl && tabsEl.parentNode) || ++tn > 60) { clearInterval(tabsRetry); tabsRetry = null; }
+        }, 500);
+      }
       if (!KEEP._tabsObserver && window.MutationObserver && document.body) {
         KEEP._tabsObserver = new MutationObserver(function () {
+          /* الفلتر بيتحط أول ما الداتابيز تبقى جاهزة. وقت التحميل بتبقى مش جاهزة، وكان الفلتر
+             بيضيع كده: التاباب بتشتغل على البحث بس، والقائمة العادية ما بتتفلترش. */
+          if (!installedCat.length) {
+            var d = KEEP.db();
+            if (d) { try { installCategoryFilter(d); } catch (err) {} }
+          }
           ensureTabs();
+          /* بنعيد تركيب التثبيت على الجدول الجديد بس لو العروض اتقاست قبل كده. القياس نفسه
+             بيحصل في لحظة أول دوسة على تاب، مش هنا. */
+          if (colsW && !document.querySelector('table.' + COLS)) pinColumns(false);
           if (!focused) focusSearch();
         });
         KEEP._tabsObserver.observe(document.body, { childList: true, subtree: true });
@@ -791,6 +947,7 @@
     function removeTabs() {
       try { if (KEEP._tabsObserver) KEEP._tabsObserver.disconnect(); } catch (err) {}
       KEEP._tabsObserver = null;
+      if (tabsRetry) { clearInterval(tabsRetry); tabsRetry = null; }
       var rows = document.querySelectorAll('#__posxKeepTabs');
       for (var i = 0; i < rows.length; i++) {
         if (rows[i].parentNode) rows[i].parentNode.removeChild(rows[i]);
@@ -802,6 +959,7 @@
         try { delete cp[0].__posxKeepCat; } catch (err) {}
       }
       installedCat = [];
+      unpinColumns();
       rerender();
     }
     KEEP.register({
@@ -826,7 +984,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.2.1';
+    var VERSION = '1.8.3';
     var label = null, timer = null;
 
     function place() {
@@ -837,16 +995,21 @@
         if (!label) {
           label = document.createElement('div');
           label.id = '__posxKeepVer';
-          label.style.cssText = 'position:absolute;width:60px;text-align:center;' +
+          /* صف واحد وسط الصندوق: الزر ورقم النسخة جنب بعض ومفيش أي حساب أماكن */
+          label.style.cssText = 'position:absolute;width:60px;display:flex;align-items:center;' +
+            'justify-content:center;gap:1px;' +
             'font:600 9.5px Tahoma,Arial,sans-serif;color:#d7e6f0;line-height:1;' +
             'pointer-events:none;white-space:nowrap;';
-          label.textContent = VERSION;
         }
         if (label.parentNode !== top) top.appendChild(label);
         var r = logo.getBoundingClientRect(), hr = top.getBoundingClientRect();
         label.style.left = Math.round(r.left - hr.left + r.width / 2 - 30) + 'px';
         label.style.top = Math.round(r.bottom - hr.top + 3) + 'px';
-        if (label.textContent !== VERSION) label.textContent = VERSION;
+        /* النص في SPAN لوحده: زر الأدوات قاعد جوه نفس العنصر ومحتاج يقف على أول النص بالظبط،
+           والكتابة على العنصر كله كانت بتمسحه كل مرة. */
+        var txt = label.querySelector('#__posxKeepVerTxt');
+        if (!txt) { txt = document.createElement('span'); txt.id = '__posxKeepVerTxt'; label.appendChild(txt); }
+        if (txt.textContent !== VERSION) txt.textContent = VERSION;
       } catch (e) {}
     }
 
@@ -1808,8 +1971,28 @@ function changeLine(orderId,paymentId,methodId,partnerId){
   busy=false;
   if(!ok)return {ok:false,msg:'التغيير ماتأكدش على السيرفر — الفاتورة زي ما هي',after:after};
   patchClient(orderId,paymentId,before,after);
+  /* اللي عايز يعرف إن فيه سطر اتغير (سطر «طريقة الدفع اتغيرت» في شاشة المرتجع) بيسمع من هنا.
+     المستمع ده بيتسجّل بس لما مفتاحه يكون مفتوح، ولو مفيش مستمع مفيش أي حاجة بتحصل. */
+  try{ if(typeof window.__posxPcPatched==='function') window.__posxPcPatched(orderId,paymentId,before,after); }catch(e){}
   L('changed line',paymentId,'to',methodId,'on',orderId);
-  return {ok:true,after:after,msg:''};
+  var res={ok:true,after:after,msg:''};
+  /* أثر التغيير: سطر على الفاتورة نفسها، بس لو مفتاحه مفتوح. لو الكتابة فشلت التغيير بيفضل تام،
+     بس بنقول للكاشير إن الأثر ماتسجلش — مفيش تغيير بيسكت. */
+  if(window.__posxTrail){
+   try{
+    var wasM=null,nowM=null,zz;
+    for(zz=0;zz<b.length;zz++)if(b[zz].id===paymentId){wasM=b[zz].payment_method_id||null;break;}
+    for(zz=0;zz<a.length;zz++)if(a[zz].id===paymentId){nowM=a[zz].payment_method_id||null;break;}
+    return window.__posxTrail.record({
+     orderId:orderId,
+     orderName:(after.order&&(after.order.name||after.order.pos_reference))||'',
+     fromId:wasM?wasM[0]:0,fromName:wasM?wasM[1]:'',
+     toId:nowM?nowM[0]:methodId,toName:nowM?nowM[1]:'',
+     partnerName:(after.order&&after.order.partner_id&&after.order.partner_id[1])||''
+    }).then(function(t){res.trail=!!(t&&t.ok);if(!res.trail)L('trail failed',t&&t.why);return res;});
+   }catch(e){res.trail=false;}
+  }
+  return res;
  }).catch(function(e){
   busy=false;
   L('failed',e&&e.message);
@@ -2067,7 +2250,7 @@ function openDialog(){
      }
      closeDialog();
      paintRow(inv.name,names.join(','));
-     toast('تم تغيير طريقة الدفع إلى '+(nm||newM.name));
+     toast('تم تغيير طريقة الدفع إلى '+(nm||newM.name)+(r.trail===false?' — أثر التغيير ماتسجلش على الفاتورة':''));
      refreshSoon();
     }else{
      okBtn.textContent='تأكيد التغيير';okBtn.disabled=false;cancel.disabled=false;
@@ -2348,6 +2531,7 @@ function install(){
  if(otherCopy()){ KEEP.standdownOff('payment','زر تغيير طريقة الدفع موجود من الإضافة القديمة على الجهاز ده - القسم ده مامسكش حاجة'); return; }
  on=true;
  window.__posxPayChg={__keep:true,state:function(){return {on:on,busy:busy,methods:methodList().length,sel:selectedInvoice()};},changeLine:changeLine,patchClient:patchClient,open:openDialog};
+ try{ if(window.__posxTrailStart) window.__posxTrailStart(); }catch(e){}
  start();
  /* الإضافة القديمة بتتحمّل ملفاتها بعد التحميل بشوية: بنبص تاني مرة واحدة بس بعد 3 ثواني */
  recheck=setTimeout(function(){ recheck=null; if(otherCopy()){ try{ stop(); }catch(e){} on=false; KEEP.standdownOff('payment','زر تغيير طريقة الدفع جاء من الإضافة القديمة بعد ما القسم ده اشتغل - شلت الشريط وسيبت المكان'); } },3000);
@@ -2355,6 +2539,7 @@ function install(){
 function remove(){
  if(recheck){ clearTimeout(recheck); recheck=null; }
  try{ stop(); }catch(e){}
+ try{ if(window.__posxTrailStop) window.__posxTrailStop(); }catch(e){}
  on=false;
  try{ window.__posxPayChg=null; }catch(e){}
 }
@@ -3300,6 +3485,7 @@ if(__pcGate())KEEP.apply('payment');
     function stop() {
       if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
       if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
       clearAll();
       styleOff();
     }
@@ -3332,7 +3518,7 @@ if(__pcGate())KEEP.apply('payment');
     var WORD = '\u062E\u0635\u0645';
     var DISC = '\u0627\u0644\u062E\u0635\u0645';
     var ORIG = '\u0627\u0644\u0633\u0639\u0631\u00A0\u0627\u0644\u0623\u0635\u0644\u064A';
-    var state = { mo: null, timer: null };
+    var state = { mo: null, timer: null, sweep: null };
 
     function pos() { try { return window.posmodel || null; } catch (e) { return null; } }
     function money(x) {
@@ -3489,6 +3675,7 @@ if(__pcGate())KEEP.apply('payment');
     function stop() {
       if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
       if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
       var x = document.querySelectorAll('.' + CLS);
       for (var i = 0; i < x.length; i++) drop(x[i]);
     }
@@ -3559,6 +3746,7 @@ if(__pcGate())KEEP.apply('payment');
     function stop() {
       if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
       if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
       state.done = {};
     }
 
@@ -3587,7 +3775,7 @@ if(__pcGate())KEEP.apply('payment');
   (function qtyBreakdown() {
     var CLS = 'posx-keep-qb';
     var NB = '\u00A0';
-    var state = { mo: null, timer: null };
+    var state = { mo: null, timer: null, sweep: null, busy: 0 };
 
     function pos() { try { return window.posmodel || null; } catch (e) { return null; } }
 
@@ -3607,63 +3795,75 @@ if(__pcGate())KEEP.apply('payment');
       var one, two, few, many;
       if (kind === 'box') { one = '\u0639\u0644\u0628\u0629'; two = '\u0639\u0644\u0628\u062A\u064A\u0646'; few = '\u0639\u0644\u0628'; many = '\u0639\u0644\u0628\u0629'; }
       else if (kind === 'strip') { one = '\u0634\u0631\u064A\u0637'; two = '\u0634\u0631\u064A\u0637\u064A\u0646'; few = '\u0634\u0631\u0627\u0626\u0637'; many = '\u0634\u0631\u064A\u0637'; }
-      else if (kind === 'pill') { one = '\u0642\u0631\u0635'; two = '\u0642\u0631\u0635\u064A\u0646'; few = '\u0627\u0642\u0631\u0627\u0635'; many = '\u0642\u0631\u0635'; }
-      else if (kind === 'sachet') { one = '\u0643\u064A\u0633'; two = '\u0643\u064A\u0633\u064A\u0646'; few = '\u0627\u0643\u064A\u0627\u0633'; many = '\u0643\u064A\u0633'; }
+      else if (kind === 'pill') { one = '\u0642\u0631\u0635'; two = '\u0642\u0631\u0635\u064A\u0646'; few = '\u0623\u0642\u0631\u0627\u0635'; many = '\u0642\u0631\u0635'; }
+      else if (kind === 'sachet') { one = '\u0643\u064A\u0633'; two = '\u0643\u064A\u0633\u064A\u0646'; few = '\u0623\u0643\u064A\u0627\u0633'; many = '\u0643\u064A\u0633'; }
       else { one = '\u0648\u062D\u062F\u0629'; two = '\u0648\u062D\u062F\u062A\u064A\u0646'; few = '\u0648\u062D\u062F\u0627\u062A'; many = '\u0648\u062D\u062F\u0629'; }
-      if (n === 1) return one;
+      if (n === 1) return num(n) + NB + one;
       if (n === 2) return two;
       if (n >= 3 && n <= 10) return num(n) + NB + few;
       return num(n) + NB + many;
     }
 
     /* السطر لصنف واحد، أو null لما مفيش حاجة تتكتب */
-    function textFor(p, db) {
-      if (!p) return null;
+    /* العيلة: الماستر (العلبة) وكل وحداته التانية. بنوصلها من أي صف، عشان كل صفوف الصنف
+       يطلع لها نفس الرقم. */
+    function family(p, db) {
       var ids = [], i;
-      /* الصنف اللي هو نفسه وحدة صغيرة (شريط/قرص/وحدة) مش بياخد تفصيل العيلة: بيكتب رقمه هو
-         بوحدته هو. التفصيل الكامل بيتكتب على صنف العلبة. */
-      var child = (p.is_master === false) && p.master_variant_id && p.master_variant_id[0];
-      if (child) { ids.push(p.id); }
-      else {
-        if (p.master_variant_id && p.master_variant_id[0]) ids.push(p.master_variant_id[0]);
-        var nm = p.non_master_variant_ids || [];
-        for (i = 0; i < nm.length; i++) if (ids.indexOf(nm[i]) < 0) ids.push(nm[i]);
-      }
+      var master = (p.master_variant_id && p.master_variant_id[0]) ? p.master_variant_id[0] : p.id;
+      ids.push(master);
+      var mp = db.product_by_id[master];
+      var nm = (mp && mp.non_master_variant_ids) || [];
+      for (i = 0; i < nm.length; i++) if (ids.indexOf(nm[i]) < 0) ids.push(nm[i]);
       var vs = [];
       for (i = 0; i < ids.length; i++) { var v = db.product_by_id[ids[i]]; if (v) vs.push(v); }
-      if (!vs.length) vs = [p];
-      var levels = [];
+      return vs;
+    }
+    /* نفس قاعدة الإضافة القديمة بالحرف:
+       الأساس = الوحدة اللي نسبتها أكبر (أصغر وحدة)، و T = إجماليها بالوحدة الصغيرة.
+       العلب = floor(T / Sz)، والباقي بيتفصّل على المستويات بالترتيب. رقم العلبة نفسه مش داخل
+       في الحساب، عشان مايتحسبش مرتين. لو أي نسبة مش بتقسم الأساس بالظبط، مفيش سطر خالص. */
+    function textFor(p, db) {
+      if (!p) return null;
+      var vs = family(p, db), lv = [], S = 0, T = 0, boxQ = 0, boxKind = 'box', i, v, r, q;
       for (i = 0; i < vs.length; i++) {
-        var r = Number(vs[i].ratio) || 0;
-        var q = (typeof vs[i].total_available_quantity === 'number') ? vs[i].total_available_quantity : Number(vs[i].qty_available);
-        if (!isFinite(q)) q = 0;
-        levels.push({ r: r, q: q, kind: kindOf(vs[i].display_name || vs[i].name) });
+        v = vs[i]; r = Number(v.ratio);
+        q = (typeof v.total_available_quantity === 'number') ? v.total_available_quantity : Number(v.qty_available);
+        if (!(r >= 1) || !isFinite(q) || q < 0) return null;
+        if (r === 1) { boxKind = kindOf(v.display_name || v.name); boxQ = q; }
+        if (r > 1) lv.push({ r: r, kind: kindOf(v.display_name || v.name) });
+        /* إجمالي الصنف موجود على كل وحدة بوحدتها. بناخد الإجمالي من أصغر وحدة،
+           وعدد العلب المقفولة من صف العلبة نفسه. مفيش جمع صف على صف. */
+        if (r > S) { S = r; T = q; }
       }
-      var smallest = null;
-      for (i = 0; i < levels.length; i++) if (!smallest || levels[i].r > smallest.r) smallest = levels[i];
-      if (!smallest) return null;
-      var total = smallest.q;
-      if (!(total > 0)) return null;
-      var packs = levels.filter(function (l) { return l !== smallest && l.r >= 1; }).sort(function (a, b) { return a.r - b.r; });
-      if (!packs.length) return word(smallest.kind, total);
-      var sz = smallest.r > 0 ? smallest.r : 1;
-      /* العلبة بتتكتب بعددها الحقيقي اللي على الكارت، مش بتحويل من إجمالي الشرائط: لو الكارت
-         بيقول 45 علبة و3 شرائط، بنكتب 45 علبة و3 شرائط (مش 46 علبة). الباقي بعد العلب هو اللي
-         بيتفصّل على الوحدات الصغيرة. */
-      var top = packs[0], boxes = Number(top.q) || 0;
-      var rem = total - boxes * sz;
-      if (rem < 0) rem = 0;
-      var parts = [];
-      if (boxes > 0) parts.push(word(top.kind, boxes));
-      for (i = 1; i < packs.length; i++) {
-        var per = sz / packs[i].r;
-        if (!(per > 0)) continue;
-        var n = Math.floor(rem / per + 1e-9);
-        if (n > 0) { parts.push(word(packs[i].kind, n)); rem -= n * per; }
+      /* صنف مالوش تقسيم: رقمه هو بوحدته */
+      if (!lv.length) {
+        q = (typeof p.total_available_quantity === 'number') ? p.total_available_quantity : Number(p.qty_available);
+        if (!isFinite(q) || !(q > 0)) return null;
+        return word(kindOf(p.display_name || p.name), q);
       }
-      if (rem > 0.001) parts.push(word(smallest.kind, rem));
-      if (!parts.length) return null;
-      return parts.join(' \u0648');
+      if (!(S >= 1) || !isFinite(T) || !(T > 0)) return null;
+      /* كل نسبة لازم تقسم أصغر وحدة بالظبط، وإلا الرقم مايتكتبش */
+      for (i = 0; i < lv.length; i++) if (S % lv[i].r !== 0) return null;
+      lv.sort(function (a, b) { return a.r - b.r; });
+      /* المستوى الصغير من غير اسم (اسمه «Unit» مثلاً): بناخد الكلمة من اسم الصنف نفسه.
+         فوار أو ساشيت = أكياس، وتلات مستويات = قرص، وغير كده = وحدة.
+         عمرو ما بيرجع لشريط لصنف مفيهوش شريط. */
+      if (lv.length && lv[lv.length - 1].kind === 'unit') {
+        var fam = '';
+        for (i = 0; i < vs.length; i++) fam += ' ' + String(vs[i].display_name || vs[i].name || '');
+        if (/sach|\u0641\u0648\u0627\u0631|eff/i.test(fam)) lv[lv.length - 1].kind = 'sachet';
+        else if (lv.length >= 3) lv[lv.length - 1].kind = 'pill';
+      }
+      var boxes = Math.floor(boxQ), rem = T - boxes * S, parts = [];
+      if (!(rem >= 0)) rem = 0;
+      if (boxes > 0) parts.push(word(boxKind, boxes));
+      for (i = 0; i < lv.length && rem > 0; i++) {
+        var u = S / lv[i].r, n = Math.floor(rem / u + 1e-9);
+        rem -= n * u;
+        if (n > 0) parts.push(word(lv[i].kind, n));
+      }
+      if (rem > 0.001) parts.push(word(lv[lv.length - 1].kind, rem));
+      return parts.length ? parts.join(' \u0648') : null;
     }
 
     function fix(tr) {
@@ -3680,21 +3880,26 @@ if(__pcGate())KEEP.apply('payment');
       if (!old) {
         old = document.createElement('div');
         old.className = CLS;
-        old.style.cssText = 'font-size:12px;font-weight:400;color:#8a8f98;margin-top:10px;line-height:1.2;text-align:inherit';
+        old.style.cssText = 'font-size:12px;font-weight:400;color:#8a8f98;margin-top:22px;line-height:1.2;text-align:inherit';
         td.appendChild(old);
       }
       if (old.textContent !== t) old.textContent = t;
     }
     function fixAll() {
       var rs = document.querySelectorAll('tr[data-product-id]');
-      for (var i = 0; i < rs.length; i++) { try { fix(rs[i]); } catch (e) {} }
+      state.busy = 1;
+      try { for (var i = 0; i < rs.length; i++) { try { fix(rs[i]); } catch (e) {} } }
+      finally { state.busy = 0; }
     }
     function onChange(recs) {
       try {
+        if (state.busy) return;               // ده تغيير عملناه إحنا، مش رسم جديد
         var hit = false;
         for (var i = 0; i < recs.length && !hit; i++) {
           var r = recs[i], tg = r.target;
           if (tg && tg.nodeType === 1 && String(tg.className).indexOf(CLS) >= 0) continue;
+          /* أي كتابة جوه صف صنف (تبديل عرض، فلتر، بحث) معناها إن الخلية اترسمت من جديد */
+          if (tg && tg.nodeType === 1 && tg.closest && tg.closest('tr[data-product-id]')) hit = true;
           if (r.type === 'childList') {
             var a = r.addedNodes;
             for (var j = 0; j < a.length; j++) {
@@ -3717,10 +3922,18 @@ if(__pcGate())KEEP.apply('payment');
         try { fixAll(); } catch (e) {}
       };
       attach();
+      /* شبكة أمان: التيل هنا بياخد 40-60 ثانية، وأول رسم للجدول ممكن ييجي قبل ما المراقب يتمسك.
+         بنعمل مسح كل ثانيتين لأول دقيقة، وبعدها بيقف — مفيش مؤقت بيفضل شغال على التيل. */
+      var n = 0;
+      state.sweep = setInterval(function () {
+        try { if (state.mo) fixAll(); } catch (e) {}
+        if (++n >= 30) { clearInterval(state.sweep); state.sweep = null; }
+      }, 2000);
     }
     function stop() {
       if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
       if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
       var x = document.querySelectorAll('div.' + CLS);
       for (var i = 0; i < x.length; i++) if (x[i].parentNode) x[i].parentNode.removeChild(x[i]);
     }
@@ -3733,6 +3946,1141 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('qty.breakdown');
+  })();
+
+
+  /* =====================================================================================
+     14. أثر تغيير طريقة الدفع على الفاتورة
+
+     بيعمل إيه: لما طريقة دفع فاتورة تتغير من شريط تغيير طريقة الدفع، بيكتب سطر في «الملاحظات
+     الداخلية» على الفاتورة نفسها: الوقت، من إيه لإيه، العميل، والكاشير اللي غيّر. اللي يفتح
+     الفاتورة في الباك إند يشوف التغيير، فمحدش يقدر يغيّر طريقة دفع في الخفا.
+
+     ليه هنا بالظبط: pos.order في النسخة دي مالوش chatter (مفيش message_ids أصلاً)، فمفيش سجل
+     رسائل على الفاتورة. حقل note هو المكان الوحيد الموجود على الفاتورة اللي بيظهر في فورم الأوردر
+     في الباك إند، ومش بيطبع على إيصال العميل (الإيصال بيطبع customer_note بتاع السطور بس). يعني
+     مفيش حقل جديد، ومفيش صف دفع جديد، ومفيش أي تغيير في المبلغ أو القيد المحاسبي أو المخزون.
+
+     بيستخدم: مفتاح تغيير طريقة الدفع نفسه (payment). مفيش مفتاح لوحده للأثر.
+     مقفول: مفيش أي كتابة خالص؛ والسطور اللي اتكتبت قبل القفل بتفضل على الفواتير (سجلات سيرفر).
+     ===================================================================================== */
+  (function payTrail() {
+    var api = null;
+    var TAG = '\u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
+    var HEAD = '\u0623\u062b\u0631 \u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
+    var SEP = '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500';
+
+    function pos() { try { return window.posmodel || null; } catch (e) { return null; } }
+    function rpc(model, method, args, kwargs) {
+      return fetch('/web/dataset/call_kw/' + model + '/' + method, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args || [], kwargs: kwargs || {} }, id: 1 })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.error) { var d = (j.error.data || {}); throw new Error(String(d.message || j.error.message || 'rpc')); }
+        return j.result;
+      });
+    }
+    function two(n) { return (n < 10 ? '0' : '') + n; }
+    function stamp(d) {
+      d = d || new Date();
+      var h = d.getHours(), ap = h < 12 ? '\u0635' : '\u0645', h12 = h % 12;
+      if (h12 === 0) h12 = 12;
+      return two(d.getDate()) + '/' + two(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + h12 + ':' + two(d.getMinutes()) + ' ' + ap;
+    }
+    function cashier() {
+      var p = pos(); if (!p) return '';
+      try { if (p.get_cashier) { var c = p.get_cashier(); if (c && c.name) return c.name; } } catch (e) {}
+      try { if (p.cashier && p.cashier.name) return p.cashier.name; } catch (e) {}
+      try { if (p.user && p.user.name) return p.user.name; } catch (e) {}
+      return '';
+    }
+    /* البلوك: عنوان، وبعده كل حاجة في سطر لوحدها. الملاحظة في فورم الأوردر بتتعرض بحقل نص
+       بيحفظ الأسطر (white-space: pre-wrap)، فالسطور بتنزل تحت بعضها زي ما هي مكتوبة هنا. */
+    /* سطر واحد عريض لكل تغيير: النوع، الوقت، من إيه لإيه، العميل، الكاشير، الفاتورة - كله في
+       سطر واحد مفصول بـ·. علامة RTL مخفية في الأول بتخلي اتجاه السطر من اليمين. */
+    function line(ctx) {
+      var from = ctx.fromName || ('#' + ctx.fromId);
+      var to = ctx.toName || ('#' + ctx.toId);
+      var out = [], i;
+      out.push(HEAD);
+      out.push(stamp());
+      out.push(SEP);
+      out.push('\u2022 \u0645\u0646: ' + from);
+      out.push('\u2022 \u0625\u0644\u0649: ' + to);
+      out.push('\u2022 \u0627\u0644\u0639\u0645\u064a\u0644: ' + (ctx.partnerName || '\u0628\u062f\u0648\u0646 \u0639\u0645\u064a\u0644'));
+      var c = cashier();
+      if (c) out.push('\u2022 \u0627\u0644\u0643\u0627\u0634\u064a\u0631: ' + c);
+      if (ctx.orderName) out.push('\u2022 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629: ' + ctx.orderName);
+      for (i = 0; i < out.length; i++) out[i] = '\u200F' + out[i];
+      return out.join('\n');
+    }
+    /* بنقرا الملاحظة الحالية وبنضيف السطر في آخرها؛ لو السطر نفسه موجود مش بنكرره */
+    function record(ctx) {
+      if (!ctx || !ctx.orderId) return Promise.resolve({ ok: false, why: 'no-order' });
+      var text = line(ctx);
+      return rpc('pos.order', 'read', [[ctx.orderId], ['note']]).then(function (rows) {
+        var cur = (rows && rows[0] && rows[0].note) ? String(rows[0].note) : '';
+        if (cur.indexOf(text) >= 0) return { ok: true, skipped: true, text: text };
+        var next = cur ? (cur.replace(/\s+$/, '') + '\n\n' + text) : text;
+        return rpc('pos.order', 'write', [[ctx.orderId], { note: next }]).then(function () { return { ok: true, text: text }; });
+      }).catch(function (e) { return { ok: false, why: String((e && e.message) || e) }; });
+    }
+    api = { record: record, line: line, cashier: cashier };
+
+    /* مفيش مفتاح لوحده للأثر: هو جوه مفتاح تغيير طريقة الدفع نفسه، عشان المفتاح يملك الميزة
+       كلها - الزر والشريط والأثر. مقفول: مفيش كتابة خالص. */
+    function start() { window.__posxTrail = api; }
+    function stop() { try { if (window.__posxTrail === api) window.__posxTrail = null; } catch (e) {} }
+    window.__posxTrailStart = start;
+    window.__posxTrailStop = stop;
+    try { if (KEEP.isOn && KEEP.isOn('payment')) start(); else stop(); } catch (e) {}
+  })();
+
+
+  /* =====================================================================================
+     15. سطر «طريقة الدفع اتغيرت» على شاشة المرتجع
+
+     بيعمل إيه: أول ما طريقة الدفع تتغير من شريطنا، بيظهر تحت الشريط نفسه سطر صغير بلغة التيل:
+     «طريقة الدفع اتغيرت: من كاش إلى بنك». بيفضل ظاهر طول ما الشاشة على نفس الفاتورة، وبينزل
+     تلقائي لو الشاشة قفلت أو اتغيّرت.
+
+     ليه هنا: الشريط بتاعنا هو المكان الوحيد اللي عارف الفاتورة والطريقة القديمة والجديدة في نفس
+     اللحظة اللي التغيير بيحصل فيها. فالسطر معلّق على الشريط، ومش محتاج إن حد يختار فاتورة من جدول
+     التيل، ومستحيل يتلغي لو الجدول مارضيش يستقبل كليك.
+
+     إزاي: بنلف دالة patchClient بتاعة القسم 6 (اللي بتتنادى بعد ما التغيير يتأكد على السيرفر،
+     وبتاخد الحالة قبل وبعد). من الاتنين بنطلع اسم الطريقة القديمة والجديدة، وبنكتب السطر تحت
+     الشريط. مفيش أي تغيير في القسم 6 نفسه، ولو اتقفل السطر بيرجع زي ما كان.
+
+     بيستخدم: مفتاحه refund.paychanged، مجموعة refund.
+     مقفول: مفيش سطر خالص، والشريط زي ما هو.
+     ===================================================================================== */
+  (function payChangedLine() {
+    var LINE_ID = 'posxPcChanged';
+    var BAR_ID = 'posxPcBar';
+    var ACT = '\u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
+    /* عنوان بلوك الأثر كما بيكتبه القسم 14 في ملاحظة الفاتورة - بنقرا بيه التاريخ من الملاحظة. */
+    var HEAD = '\u0623\u062b\u0631 \u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
+    var state = { mo: null, timer: null, patched: null, current: null };
+
+    function bar() { return document.getElementById(BAR_ID); }
+    function line() { return document.getElementById(LINE_ID); }
+    function css() {
+      var id = 'posxPcChangedCss';
+      if (document.getElementById(id)) return;
+      var s = document.createElement('style');
+      s.id = id;
+      /* السطر جوه الشريط نفسه كسطر تاني: الشريط بياخد ارتفاع تلقائي لما السطر يظهر، عشان مايتقصّش
+         ومايتغطاش بأي حاجة فوقه. الارتفاع بيرجع 44px تاني أول ما السطر ينزل. */
+      /* شبكة بأعمدة ثابتة: كل خانة في مكانها بالظبط في كل السطور - التاريخ تحت التاريخ،
+         والساعة تحت الساعة، والكاشير تحت الكاشير - مهما اختلف طول النص في السطر التاني.
+         الفاصل عمود لوحده (حدّ شمال كل خانة) فبيقع على نفس الخط في كل السطور. */
+      s.textContent =
+        '#' + LINE_ID + '{flex:0 0 auto;align-self:flex-start;box-sizing:border-box;width:100%;padding:1px 8px 4px;margin:0;background:#fff;border-bottom:1px solid #e2e6ea;direction:rtl;' +
+        'display:grid;grid-template-columns:132px minmax(0,1fr) minmax(0,1fr) 84px 58px minmax(0,1.1fr);column-gap:0;' +
+        'font:400 11px Roboto,Tahoma,Arial,sans-serif;color:#6b7785;line-height:1.6}' +
+        '#' + LINE_ID + '>div{display:contents}' +
+        '#' + LINE_ID + '>div>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px;border-left:1px solid #e8ecef;text-align:right}' +
+        '#' + LINE_ID + '>div>span:last-child{border-left:0}';
+      (document.head || document.documentElement).appendChild(s);
+    }
+    function drop() {
+      var l = line();
+      if (l && l.parentNode) l.parentNode.removeChild(l);
+    }
+    /* مكان السطر: جوه الـrightpane اللي فيه الشريط، بعد الشريط على طول. الشريط نفسه مايتغيّرش
+       ارتفاعه ولا شكله — السطر عنصر لوحده تحته. (الشريط قاعد جوه صندوق ارتفاعه 44px، ولو حطينا
+       السطر جواه بيتقصّ أو يتغطى بأزرار الشاشة اللي بعده.) */
+    /* مكان السطر: جوه نفس الصندوق اللي فيه الشريط، بعد الشريط على طول. الصندوق ده عمود فليكس،
+       فالسطر بياخد ارتفاعه تحته وقائمة الفواتير بتنزل معاه. بره الصندوق (جنب القائمة) السطر
+       بيتغطى بقائمة الفواتير ومايتشافش خالص. */
+    function host() {
+      var b = bar();
+      if (!b || !b.parentNode) return null;
+      return { box: b.parentNode, bar: b };
+    }
+    function show(orderId, text) {
+      var h = host();
+      if (!h) { drop(); return; }
+      css();
+      var l = line();
+      if (!l) { l = document.createElement('div'); l.id = LINE_ID; }
+      if (l.parentNode !== h.box || l.previousSibling !== h.bar) h.box.insertBefore(l, h.bar.nextSibling);
+      if (l.textContent !== text) l.textContent = text;
+      state.current = orderId;
+    }
+    /* الفاتورة المختارة على الشاشة */
+    function selId() {
+      try {
+        var st = window.__posxPayChg && window.__posxPayChg.state ? window.__posxPayChg.state() : null;
+        var sel = st && st.sel;
+        if (!sel) return null;
+        return sel.id || sel.backendId || sel.server_id || null;
+      } catch (e) { return null; }
+    }
+    /* كل التغييرات المسجلة على الفاتورة، من ملاحظتها على السيرفر: كل واحد بتاريخه وساعته
+       والكاشير اللي عمله. السيرفر هو المرجع، فمهما كان عدد التغييرات كلها بتظهر. */
+    function readNote(orderId) {
+      return fetch('/web/dataset/call_kw/pos.order/read', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: 'pos.order', method: 'read', args: [[orderId], ['note']], kwargs: {} }, id: 1 })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        var rows = j && j.result;
+        return (rows && rows[0] && rows[0].note) ? String(rows[0].note) : '';
+      }).catch(function () { return ''; });
+    }
+    function parseNote(note) {
+      var out = [], parts = String(note || '').split(HEAD), i;
+      for (i = 1; i < parts.length; i++) {
+        var b = parts[i];
+        var when = (b.match(/(\d{2}\/\d{2}\/\d{4}\s+\d{1,2}:\d{2}\s*[\u0635\u0645])/) || [])[1] || '';
+        var from = (b.match(/\u0645\u0646:\s*([^\n\r]+)/) || [])[1] || '';
+        var to = (b.match(/\u0625\u0644\u0649:\s*([^\n\r]+)/) || [])[1] || '';
+        var who = (b.match(/\u0627\u0644\u0643\u0627\u0634\u064a\u0631:\s*([^\n\r]+)/) || [])[1] || '';
+        if (!from && !to) continue;
+        var w2 = when.replace(/\s+/g, ' ').trim();
+        var dm = w2.match(/^\d{2}\/\d{2}\/\d{4}/);
+        out.push({ date: dm ? dm[0] : '', time: dm ? w2.slice(dm[0].length).trim() : w2, from: from.trim(), to: to.trim(), who: who.trim() });
+      }
+      return out;
+    }
+    function renderHistory(orderId) {
+      if (!host()) { drop(); return; }
+      readNote(orderId).then(function (note) {
+        var list = parseNote(note), h = host();
+        if (!list.length || !h) { drop(); return; }
+        css();
+        var l = line();
+        if (!l) { l = document.createElement('div'); l.id = LINE_ID; }
+        if (l.parentNode !== h.box || l.previousSibling !== h.bar) h.box.insertBefore(l, h.bar.nextSibling);
+        var html = '', i;
+        for (i = list.length - 1; i >= 0; i--) {   /* الأحدث فوق */
+          var e = list[i];
+          /* كل خانة معزولة لوحدها (FSI … PDI): الأسماء اللاتينية والأرقام جوه سطر عربي كانت
+             بتتقلب وتبلع اللي جنبها. وكل خانة <span> في عمودها، فالسطور بتتراص تحت بعضها. */
+          html += '<div>' +
+            '<span>' + ACT + '</span>' +
+            '<span>\u0645\u0646 ' + iso(e.from) + '</span>' +
+            '<span>\u0625\u0644\u0649 ' + iso(e.to) + '</span>' +
+            '<span>' + iso(e.date) + '</span>' +
+            '<span>' + iso(e.time) + '</span>' +
+            '<span>' + iso(e.who) + '</span>' +
+            '</div>';
+        }
+        if (l.innerHTML !== html) l.innerHTML = html;
+        state.current = String(orderId);
+      });
+    }
+    function esc(t) {
+      return String(t == null ? '' : t).replace(/[&<>]/g, function (c) { return c === '&' ? '&amp;' : (c === '<' ? '&lt;' : '&gt;'); });
+    }
+    /* عزل ثنائي الاتجاه: U+2068 (FSI) … U+2069 (PDI). كل خانة بتاخد اتجاهها من أول حرف فيها،
+       فالكلمة اللاتينية والرقم مايقلبوش السطر ولا يبلعوا اللي جنبهم. */
+    function iso(t) {
+      t = String(t == null ? '' : t);
+      return t ? '\u2068' + esc(t) + '\u2069' : '';
+    }
+    /* الشاشة اتقفلت أو اتغيّرت: السطر بينزل معاها، ولو فيه فاتورة مختارة بنقرا تاريخها */
+    function sync() {
+      var b = bar();
+      if (!b) { drop(); state.current = null; state.tried = null; return; }
+      var id = selId();
+      if (!id) { if (state.current == null) drop(); return; }
+      if (String(id) === String(state.current)) return;
+      if (String(id) === String(state.tried) && line()) return;
+      state.tried = id;
+      renderHistory(id);
+    }
+    /* من حالتي الدفع قبل وبعد: اسم الطريقة القديمة والجديدة */
+    function names(before, after, paymentId) {
+      var i, was = null, now = null;
+      var b = (before && before.payments) || [], a = (after && after.payments) || [];
+      for (i = 0; i < b.length; i++) if (b[i].id === paymentId) { was = b[i].payment_method_id || null; break; }
+      for (i = 0; i < a.length; i++) if (a[i].id === paymentId) { now = a[i].payment_method_id || null; break; }
+      if (!was || !now) return null;
+      var f = was[1] || '', t = now[1] || '';
+      if (!f || !t || f === t) return null;
+      return { from: f, to: t };
+    }
+    /* السطر بيترسم من المستمع اللي القسم 6 بيناديه بعد ما التغيير يتأكد. القسم 6 بينادي دالته
+       الداخلية مش النسخة اللي على window، فلو لفّينا النسخة بس السطر مايظهرش أبداً. */
+    function onPatched(orderId, paymentId, before, after) {
+      try {
+        if (!KEEP.isOn('refund.paychanged')) return;
+        var n = names(before, after, paymentId);
+        if (n) show(orderId, '\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0627\u062a\u063a\u064a\u0631\u062a: \u0645\u0646 ' + n.from + ' \u0625\u0644\u0649 ' + n.to);
+        state.tried = null;
+        setTimeout(function () { try { renderHistory(orderId); } catch (e) {} }, 600);
+      } catch (e) {}
+    }
+    function wrap() {
+      if (state.hooked) return true;
+      var api = window.__posxPayChg;
+      if (!api || typeof api.patchClient !== 'function') return false;
+      try { window.__posxPcPatched = onPatched; state.hooked = true; } catch (e) {}
+      if (state.patched) return !!state.hooked;
+      var orig = api.patchClient;
+      var own = Object.prototype.hasOwnProperty.call(api, 'patchClient');
+      var fn = function (orderId, paymentId, before, after) {
+        var out;
+        try { out = orig.apply(this, arguments); } catch (e) { throw e; }
+        try {
+          if (KEEP.isOn('refund.paychanged')) {
+            var n = names(before, after, paymentId);
+            if (n) show(orderId, '\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0627\u062a\u063a\u064a\u0631\u062a: \u0645\u0646 ' + n.from + ' \u0625\u0644\u0649 ' + n.to);
+          }
+        } catch (e) {}
+        return out;
+      };
+      api.patchClient = fn;
+      state.patched = { api: api, orig: orig, own: own };
+      return true;
+    }
+    function unwrap() {
+      try { if (window.__posxPcPatched === onPatched) delete window.__posxPcPatched; } catch (e) {}
+      state.hooked = false;
+      if (!state.patched) return;
+      try {
+        if (state.patched.own) state.patched.api.patchClient = state.patched.orig;
+        else delete state.patched.api.patchClient;
+      } catch (e) {}
+      state.patched = null;
+    }
+    function start() {
+      if (state.mo) return;
+      wrap();
+      var attach = function () {
+        if (state.mo) return;
+        if (!document.body) { state.timer = setTimeout(attach, 300); return; }
+        state.mo = new MutationObserver(function () {
+          if (state.timer) return;
+          state.timer = setTimeout(function () { state.timer = null; try { wrap(); sync(); } catch (e) {} }, 200);
+        });
+        state.mo.observe(document.body, { childList: true, subtree: true });
+        try { sync(); } catch (e) {}
+      };
+      attach();
+    }
+    function stop() {
+      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
+      unwrap();
+      drop();
+      state.current = null;
+    }
+
+    KEEP.register({
+      name: 'refund.paychanged',
+      group: 'refund',
+      label: '\u0633\u0637\u0631 \u062a\u063a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('refund.paychanged');
+  })();
+
+  /* =====================================================================================
+     16. الأصناف دايماً على القائمة (صفوف) مش المربعات
+
+     بيعمل إيه: أول ما شاشة الأصناف تظهر، وأي مرة التيل يحاول يرجّعها مربعات (بعد بحث أو تصفية)،
+     بيدوس زر القائمة اللي في الشاشة نفسه، فالأصناف تفضل صفوف.
+
+     ليه بالدوس مش بتغيير حالة من تحت: زرين العرض هما اللي بيقروا الحالة، والدوس هو نفسه اللي
+     بيعمله الكاشير بإيده، فمفيش حالة مخفية بنغيّرها في ضهر التيل.
+
+     بيستخدم: مفتاحه items.listview، مجموعة search.
+     مقفول: مفيش أي دوس خالص، والتيل زي ما هو بالظبط.
+     ===================================================================================== */
+  (function itemsListView() {
+    var state = { mo: null, timer: null, boot: null };
+
+    /* المربعات بتاعة نتايج البحث بتتقفل لوحدها: المربع الواحد هو ARTICLE.product مباشر جوه
+       DIV.product-list، والجدول اللي تحته هو DIV.product_list (بشرطة تحت) - أسماء متشابهة
+       ومختلفة. فبنخفي المربعات المباشرة بس، والجدول بيفضل زي ما هو وبيعرض نفس النتيجة. */
+    function css() {
+      var id = 'posxKeepListCss';
+      if (document.getElementById(id)) return;
+      var st = document.createElement('style');
+      st.id = id;
+      st.textContent = '.products-widget .product-list > .product{display:none !important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function noCss() {
+      var st = document.getElementById('posxKeepListCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+    function force() {
+      var g = document.querySelector('.product_grid_view');
+      var l = document.querySelector('.product_list_view');
+      if (!g || !l) return;
+      css();
+      if (String(l.className).indexOf('highlight') >= 0) return;   // القائمة شغالة أصلاً
+      try { l.click(); } catch (e) {}
+    }
+    function start() {
+      if (state.mo) return;
+      var attach = function () {
+        if (state.mo) return;
+        if (!document.body) { state.timer = setTimeout(attach, 300); return; }
+        state.mo = new MutationObserver(function () {
+          if (state.timer) return;
+          state.timer = setTimeout(function () { state.timer = null; try { force(); } catch (e) {} }, 150);
+        });
+        state.mo.observe(document.body, { childList: true, subtree: true });
+        try { force(); } catch (e) {}
+      };
+      attach();
+      /* التيل بياخد 40-60 ثانية، والزرين ممكن يظهروا متأخرين: بنحاول كل ثانية لأول دقيقة */
+      var n = 0;
+      state.boot = setInterval(function () {
+        try { force(); } catch (e) {}
+        if (++n >= 60) { clearInterval(state.boot); state.boot = null; }
+      }, 1000);
+    }
+    function stop() {
+      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.boot) { clearInterval(state.boot); state.boot = null; }
+      noCss();
+    }
+
+    KEEP.register({
+      name: 'items.listview',
+      group: 'search',
+      label: '\u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u062f\u0627\u064a\u0645\u0627\u064b \u0642\u0627\u0626\u0645\u0629 (\u0635\u0641\u0648\u0641)',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('items.listview');
+  })();
+
+  /* =====================================================================================
+     17. علامة «!» الحمرا على الأصناف اللي رصيدها صفر
+
+     بيعمل إيه: أي صنف ورصيده صفر بياخد دايرة حمرا صغيرة فيها «!» قبل اسمه في القائمة، وعلى
+     الكارت في العرض بالمربعات. ورقم الرصيد نفسه بيتلوّن بنفس أحمر العلامة، عشان العين تلاقيه
+     من غير ما تدوّر. علامة بصرية بس.
+
+     مكانها وحجمها زي القديم بالظبط: في القائمة قبل الاسم جوه خانة الاسم (22 بكسل، جوه النص،
+     مش طايرة فوقه)، وعلى الكارت 30 بكسل في الركن. مفيش أي كتابة في أودو.
+
+     بيستخدم: مفتاحه stock.flag، مجموعة search.
+     مقفول: مفيش أي علامة ولا لون، والقائمة زي ما هي.
+     ===================================================================================== */
+  (function stockFlag() {
+    var CLS = 'posx-zero';          // على الصنف نفسه: الصف أو الكارت
+    var CELL = 'posx-flagcell';     // خانة الاسم
+    var QTY = 'posx-flagqty';       // خانة الرصيد
+    var state = { mo: null, timer: null, sweep: null, busy: 0 };
+
+    function css() {
+      var id = 'posxStockFlagCss';
+      if (document.getElementById(id)) return;
+      var st = document.createElement('style');
+      st.id = id;
+      st.textContent =
+        'tr.' + CLS + '>td.' + CELL + '::before{content:"!";display:inline-block;' +
+        'width:22px;height:22px;line-height:22px;border-radius:50%;background:#d32f2f;color:#fff;' +
+        'font:900 15px/22px Tahoma,Arial,sans-serif;text-align:center;margin:0 6px;vertical-align:middle}' +
+        'tr.' + CLS + '>td.' + QTY + '{color:#d32f2f!important;font-weight:900!important}' +
+        'article.product.' + CLS + '{position:relative}' +
+        'article.product.' + CLS + '::after{content:"!";position:absolute;top:6px;right:6px;' +
+        'width:30px;height:30px;border-radius:50%;background:#d32f2f;color:#fff;' +
+        'font:900 20px/30px Tahoma,Arial,sans-serif;text-align:center;z-index:5;pointer-events:none}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function dropCss() {
+      var st = document.getElementById('posxStockFlagCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+    function productOf(id) {
+      try {
+        var db = KEEP.db();
+        return (db && db.product_by_id && db.product_by_id[id]) || null;
+      } catch (e) { return null; }
+    }
+    function qtyOf(id) {
+      var p = productOf(id);
+      if (!p) return null;
+      var q = (typeof p.total_available_quantity === 'number') ? p.total_available_quantity : Number(p.qty_available);
+      return isFinite(q) ? q : null;
+    }
+    function nameOf(id) {
+      var p = productOf(id);
+      var dn = p ? String(p.display_name || p.name || '').trim() : '';
+      return dn.replace(/^\s*\[[^\]]*\]\s*/, '');
+    }
+    /* خانة الاسم: الخانة اللي نصّها هو اسم الصنف، وإلا التانية */
+    function nameCell(tr) {
+      var dn = nameOf(tr.getAttribute('data-product-id'));
+      var tds = tr.children;
+      if (dn) {
+        for (var i = 0; i < tds.length; i++) {
+          var tx = (tds[i].textContent || '').replace(/!/g, '').trim();
+          if (tx === dn || tx === String(dn)) return tds[i];
+        }
+      }
+      return tds.length > 1 ? tds[1] : null;
+    }
+    /* خانة الرصيد: من عنوان العمود، مرة واحدة لكل جدول */
+    var CIC = null;
+    function qtyCell(tr) {
+      try {
+        var tb = tr.closest && tr.closest('table');
+        if (!tb) return null;
+        if (CIC && CIC.t === tb) return tr.children[CIC.i] || null;
+        var th = tb.querySelectorAll('th');
+        for (var i = 0; i < th.length; i++) {
+          var x = (th[i].textContent || '').toLowerCase();
+          /* اسم العمود عندنا «الكمية الفعلية»، وفي نسخ تانية «في اليد» أو On Hand */
+          if (x.indexOf('on hand') >= 0 || x.indexOf('في اليد') >= 0 || x.indexOf('فياليد') >= 0 ||
+              x.indexOf('الكمية') >= 0 || x.indexOf('الكميه') >= 0) {
+            CIC = { t: tb, i: i };
+            return tr.children[i] || null;
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+    function addClass(el, c) {
+      if (el && String(el.className).indexOf(c) < 0) el.className = (el.className ? el.className + ' ' : '') + c;
+    }
+    function delClass(el, c) {
+      if (el && String(el.className).indexOf(c) >= 0) el.className = String(el.className).replace(c, '').trim();
+    }
+    function markRow(tr) {
+      var zero = (function () { var q = qtyOf(tr.getAttribute('data-product-id')); return q !== null && q <= 0; })();
+      if (zero) {
+        addClass(tr, CLS);
+        addClass(nameCell(tr), CELL);
+        addClass(qtyCell(tr), QTY);
+      } else {
+        delClass(tr, CLS);
+        delClass(nameCell(tr), CELL);
+        delClass(qtyCell(tr), QTY);
+      }
+    }
+    function markCard(card) {
+      var q = qtyOf(card.getAttribute('data-product-id'));
+      if (q !== null && q <= 0) addClass(card, CLS);
+      else delClass(card, CLS);
+    }
+    function scan() {
+      state.busy = 1;
+      CIC = null;
+      try {
+        var rows = document.querySelectorAll('tr[data-product-id]');
+        for (var i = 0; i < rows.length; i++) { try { markRow(rows[i]); } catch (e) {} }
+        var cards = document.querySelectorAll('article.product[data-product-id]');
+        for (var j = 0; j < cards.length; j++) { try { markCard(cards[j]); } catch (e) {} }
+      } finally { state.busy = 0; }
+    }
+    function start() {
+      if (state.mo) return;
+      css();
+      var attach = function () {
+        if (state.mo) return;
+        if (!document.body) { state.timer = setTimeout(attach, 300); return; }
+        state.mo = new MutationObserver(function () {
+          if (state.busy || state.timer) return;
+          state.timer = setTimeout(function () { state.timer = null; try { scan(); } catch (e) {} }, 150);
+        });
+        state.mo.observe(document.body, { childList: true, subtree: true });
+        try { scan(); } catch (e) {}
+      };
+      attach();
+      var n = 0;
+      state.sweep = setInterval(function () {
+        try { scan(); } catch (e) {}
+        if (++n >= 30) { clearInterval(state.sweep); state.sweep = null; }
+      }, 2000);
+    }
+    function stop() {
+      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
+      var els = document.querySelectorAll('.' + CLS);
+      for (var i = 0; i < els.length; i++) els[i].classList.remove(CLS);
+      var cs = document.querySelectorAll('.' + CELL);
+      for (var j = 0; j < cs.length; j++) delClass(cs[j], CELL);
+      var qs = document.querySelectorAll('.' + QTY);
+      for (var k = 0; k < qs.length; k++) delClass(qs[k], QTY);
+      dropCSSAndReset();
+    }
+    function dropCSSAndReset() {
+      CIC = null;
+      dropCss();
+    }
+    KEEP.register({
+      name: 'stock.flag',
+      group: 'search',
+      label: 'علامة «!» الحمرا على الأصناف اللي رصيدها صفر',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('stock.flag');
+  })();
+
+  /* =====================================================================================
+     18. علامة «!» الرمادية على كل صنف: رصيد الفروع التانية
+
+     بيعمل إيه: كل صنف في القائمة وفي العرض بالمربعات بياخد علامة صغيرة رمادية «!» قبل اسمه.
+     العلامة دي رسم بس: مفيش أي طلب للسيرفر وقت الرسم، ولا حتى واحد، عشان القائمة ما تتقلش.
+
+     أول ما الكاشير يدوس على العلامة، بنسأل عن الصنف ده لوحده: رصيده في الفروع التانية بس (الفرع
+     اللي التيل واقف عليه بيتشال من الحساب)، وبيتعرضوا في لوحة صغيرة قصاد الصنف بالكلام اللي
+     بنستخدمه في التيل نفسه (علبة وشريط وقرص). دوسة تانية على نفس الصنف في خلال دقيقتين بتبقى
+     فورية من الكاش.
+
+     قراءة بس: مفيش أي كتابة في أودو. والدوسة على العلامة مابتدخلش الصنف في الفاتورة.
+
+     بيستخدم: مفتاحه stock.stores، مجموعة search.
+     مقفول: مفيش أي علامة ولا لوحة، والقائمة زي ما هي.
+     ===================================================================================== */
+  (function stockStores() {
+    var MARK = 'posx-stores-mark';
+    var PANEL = 'posxStoresPanel';
+    var TTL = 3 * 60 * 1000;
+    var state = { mo: null, timer: null, sweep: null, busy: 0, panel: null, hideT: null,
+                  cache: {}, wh: null, whP: null, cur: null, doc: null, scroll: null, hover: 0 };
+
+    /* ---- الطلبات: نفس مسار الصفحة، قراءة بس ---- */
+    function call(model, method, args, kwargs) {
+      return fetch('/web/dataset/call_kw/' + model + '/' + method, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'call',
+          params: { model: model, method: method, args: args, kwargs: kwargs || {} } })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) throw new Error((j.error.data && j.error.data.message) || j.error.message || 'rpc');
+        return j.result;
+      });
+    }
+
+    /* ---- الفروع: مرة واحدة في العمر، وبتتخزن ---- */
+    var NAMES = { OSCAR: 'أوسكار', SUZAN: 'سوزان', MATAF: 'مطافي' };
+    var ORDER = ['OSCAR', 'SUZAN', 'MATAF'];
+
+    function initWh() {
+      if (state.wh) return Promise.resolve(state.wh);
+      if (state.whP) return state.whP;
+      state.whP = call('stock.warehouse', 'search_read', [[]], { fields: ['name', 'code'], context: { active_test: false } })
+        .then(function (whs) {
+          return call('stock.location', 'search_read', [[['usage', '=', 'internal']]],
+            { fields: ['warehouse_id'], context: { active_test: false } })
+            .then(function (locs) {
+              var byId = {}, locWh = {};
+              (whs || []).forEach(function (w) { byId[w.id] = w; });
+              (locs || []).forEach(function (l) { if (l.warehouse_id) locWh[l.id] = l.warehouse_id[0]; });
+              var pos = KEEP.pos();
+              var cl = pos && pos.config && pos.config.location_id;
+              var cid = cl && (Array.isArray(cl) ? cl[0] : cl);
+              state.wh = { byId: byId, locWh: locWh };
+              state.cur = cid && locWh[cid] ? locWh[cid] : null;
+              return state.wh;
+            });
+        });
+      state.whP.catch(function () { state.whP = null; });
+      return state.whP;
+    }
+    function whName(w) {
+      var c = String((w && w.code) || '').toUpperCase();
+      return NAMES[c] || (w && w.name) || '';
+    }
+    function others() {
+      var byId = state.wh.byId;
+      var ids = Object.keys(byId).map(Number).filter(function (i) { return i !== state.cur; });
+      ids.sort(function (a, b) {
+        var x = ORDER.indexOf(String((byId[a] || {}).code || '').toUpperCase());
+        var y = ORDER.indexOf(String((byId[b] || {}).code || '').toUpperCase());
+        return (x < 0 ? 9 : x) - (y < 0 ? 9 : y);
+      });
+      return ids;
+    }
+
+    /* ---- الكمية بالكلام: علبة وشريط وقرص، زي باقي التيل ---- */
+    function boxWord(n) { return n === 1 ? 'علبة' : n === 2 ? 'علبتين' : (n >= 3 && n <= 10) ? n + ' علب' : n + ' علبة'; }
+    function stripWord(n) { return n === 1 ? 'شريط' : n === 2 ? 'شريطين' : (n >= 3 && n <= 10) ? n + ' شرائط' : n + ' شريط'; }
+    function pillWord(n) { return n === 1 ? 'قرص' : n === 2 ? 'قرصين' : (n >= 3 && n <= 10) ? n + ' اقراص' : n + ' قرص'; }
+
+    /* variants: [{id, display_name, ratio}]، و qty: {variantId: الكمية} لفرع واحد.
+       بترجع الكلام، أو null لما الحساب مش مضمون. */
+    function wordOf(variants, qty) {
+      var boxes = 0, boxSeen = false, levels = {}, bad = false, any = false;
+      for (var kq in qty) { if (qty[kq]) any = true; }
+      if (!any) return 'لا يوجد';
+      variants.forEach(function (v) {
+        var q = qty[v.id] || 0, r = Number(v.ratio) || 0;
+        var name = v.display_name || '';
+        if (/\(\s*box\s*\)\s*$/i.test(name)) {
+          if (boxSeen && boxes && q) bad = true;
+          boxSeen = true; boxes += q; return;
+        }
+        if (r > 1) {
+          var key = String(r);
+          var lv = levels[key] || (levels[key] = { r: r, q: 0, pill: false });
+          lv.q += q;
+          if (/\(\s*pill\s*\)\s*$/i.test(name)) lv.pill = true;
+          return;
+        }
+        if (q) bad = true;                        // رصيد في وحدة من غير نسبة معروفة
+      });
+      if (bad) {
+        if (variants.length === 1 && !/\(\s*(box|pill|unit)\s*\)\s*$/i.test(variants[0].display_name || '') &&
+            !(Number(variants[0].ratio) > 1)) {
+          var only = qty[variants[0].id] || 0;
+          return only > 0 ? String(only) : 'لا يوجد';
+        }
+        return null;
+      }
+      var lvs = Object.keys(levels).map(function (k) { return levels[k]; })
+        .sort(function (a, b) { return a.r - b.r; });
+      if (lvs.length >= 2) lvs[lvs.length - 1].pill = true;
+      if (!Number.isInteger(boxes)) return null;
+      for (var i = 0; i < lvs.length; i++) { if (!Number.isInteger(lvs[i].q)) return null; }
+      if (!lvs.length) {
+        if (boxes < 0) return null;
+        return boxes === 0 ? 'لا يوجد' : boxWord(boxes);
+      }
+      var S = lvs[lvs.length - 1].r;
+      for (var j = 0; j < lvs.length; j++) { if (S % lvs[j].r !== 0) return null; }
+      var total = boxes * S;
+      for (var m = 0; m < lvs.length; m++) total += lvs[m].q * (S / lvs[m].r);
+      if (total < 0) return null;
+      if (total === 0) return 'لا يوجد';
+      var full = Math.floor(total / S), rem = total - full * S, cnt = [];
+      for (var n = 0; n < lvs.length; n++) {
+        var unit = S / lvs[n].r;
+        var c = Math.floor(rem / unit);
+        rem -= c * unit;
+        cnt.push(c);
+      }
+      var parts = [];
+      if (full > 0) parts.push(boxWord(full));
+      for (var y = 0; y < cnt.length; y++) {
+        if (cnt[y] > 0) parts.push(lvs[y].pill ? pillWord(cnt[y]) : stripWord(cnt[y]));
+      }
+      return parts.length ? parts.join(' و') : 'لا يوجد';
+    }
+
+    /* ---- آخر فاتورة شراء للفرع ده: أحدث فاتورة مورد مرحّلة استلمت الصنف ---- */
+    function fmtDate(v) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || '');
+      return m ? (+m[3]) + '/' + (+m[2]) + '/' + m[1] : null;
+    }
+    function lastBillDate(vids, wid) {
+      if (!vids.length) return Promise.resolve(null);
+      return call('purchase.order.line', 'search_read',
+        [[['product_id', 'in', vids], ['order_id.state', 'in', ['purchase', 'done']],
+          ['order_id.picking_type_id.warehouse_id', '=', wid], ['qty_received', '>', 0]]],
+        { fields: ['invoice_lines'], order: 'date_order desc, id desc', limit: 15 })
+        .then(function (lines) {
+          var il = [];
+          (lines || []).forEach(function (l) { (l.invoice_lines || []).forEach(function (i) { il.push(i); }); });
+          if (!il.length) return null;
+          return call('account.move.line', 'read', [il, ['move_id']], {})
+            .then(function (ml) {
+              var ids = {}, out = [];
+              (ml || []).forEach(function (x) { if (x.move_id) ids[x.move_id[0]] = 1; });
+              for (var k in ids) out.push(Number(k));
+              if (!out.length) return null;
+              return call('account.move', 'read', [out, ['invoice_date', 'state', 'move_type']], {})
+                .then(function (mv) {
+                  var best = null;
+                  (mv || []).forEach(function (m) {
+                    if (m.state === 'posted' && m.move_type === 'in_invoice' && m.invoice_date &&
+                        (!best || m.invoice_date > best)) best = m.invoice_date;
+                  });
+                  return best;
+                });
+            });
+        });
+    }
+
+    /* ---- صنف واحد: متغيراته ورصيده في الفروع التانية ---- */
+    function loadItem(tid) {
+      return initWh().then(function () {
+        if (state.cur == null) throw new Error('nocur');
+        var targets = others();
+        return call('product.product', 'search_read', [[['product_tmpl_id', '=', tid]]],
+          { fields: ['display_name', 'ratio'], context: { active_test: false } })
+          .then(function (variants) {
+            variants = variants || [];
+            var vids = variants.map(function (v) { return v.id; });
+            var locIds = Object.keys(state.wh.locWh).map(Number)
+              .filter(function (l) { return targets.indexOf(state.wh.locWh[l]) >= 0; });
+            var quants = (!vids.length || !locIds.length) ? Promise.resolve([]) :
+              call('stock.quant', 'search_read',
+                [[['product_id', 'in', vids], ['location_id', 'in', locIds]]],
+                { fields: ['product_id', 'location_id', 'quantity'], context: { active_test: false } });
+            var dates = Promise.all(targets.map(function (w) {
+              return lastBillDate(vids, w).catch(function () { return undefined; });
+            }));
+            return Promise.all([quants, dates]).then(function (both) {
+              var rows = both[0], ds = both[1];
+              return targets.map(function (w, i) {
+                var qty = {};
+                (rows || []).forEach(function (x) {
+                  if (!x.location_id || !x.product_id) return;
+                  if (state.wh.locWh[x.location_id[0]] === w) {
+                    var id = x.product_id[0];
+                    qty[id] = (qty[id] || 0) + x.quantity;
+                  }
+                });
+                var d = ds[i];
+                return { name: whName(state.wh.byId[w]), text: wordOf(variants, qty),
+                         date: d === undefined ? 'x' : fmtDate(d) };
+              });
+            });
+          });
+      });
+    }
+    function itemOf(tid) {
+      var c = state.cache[tid];
+      if (c && Date.now() - c.t < TTL) return c.p;
+      var p = loadItem(tid);
+      state.cache[tid] = { t: Date.now(), p: p };
+      p.catch(function () { delete state.cache[tid]; });
+      return p;
+    }
+
+    /* ---- الشكل ---- */
+    function css() {
+      var id = 'posxStoresCss';
+      if (document.getElementById(id)) return;
+      var st = document.createElement('style');
+      st.id = id;
+      st.textContent =
+        /* نفس علامة الامتداد القديم بالظبط: 11 بكسل، حد رمادي رفيع، خلفية شفافة، قبل الاسم. */
+        'button.' + MARK + '{display:inline-block;width:11px;height:11px;min-width:11px;' +
+        'box-sizing:border-box;border:1px solid #9aa3ad;border-radius:50%;background:transparent;' +
+        'color:#9aa3ad;font:700 8px/9px Arial,sans-serif;text-align:center;padding:0;margin:0 4px;' +
+        'opacity:.8;vertical-align:1px;cursor:pointer;direction:ltr;unicode-bidi:isolate}' +
+        'button.' + MARK + ':hover,button.' + MARK + '.on{opacity:1}' +
+        '#' + PANEL + '{position:fixed;display:none;z-index:2147483000;direction:rtl;background:#fff;' +
+        'border:1px solid #cfd8dc;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18);' +
+        'padding:9px 12px;font:600 13px/1.8 Tahoma,Arial,sans-serif;color:#263238;min-width:180px}' +
+        '#' + PANEL + ' .posxStoresHead{font:700 11.5px/1.6 Tahoma,Arial,sans-serif;color:#546e7a;' +
+        'border-bottom:1px solid #eceff1;padding-bottom:4px;margin-bottom:4px;max-width:260px;' +
+        'overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+        '#' + PANEL + ' .posxStoresRow{white-space:nowrap}' +
+        '#' + PANEL + ' .posxStoresName{color:#546e7a}' +
+        '#' + PANEL + ' .posxStoresVal{font-weight:900;color:#263238;margin-right:6px}' +
+        '#' + PANEL + ' .posxStoresDate{opacity:.8;margin-right:8px;direction:ltr;unicode-bidi:isolate;' +
+        'display:inline-block;font-weight:600;color:#78909c}' +
+        '#' + PANEL + ' .posxStoresWait{color:#90a4ae}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function dropCss() {
+      var st = document.getElementById('posxStoresCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+
+    /* ---- اللوحة ---- */
+    function panelEl() {
+      if (state.panel && state.panel.parentNode) return state.panel;
+      var d = document.createElement('div');
+      d.id = PANEL;
+      d.setAttribute('dir', 'rtl');
+      d.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      d.addEventListener('mousedown', function (ev) { ev.stopPropagation(); });
+      d.addEventListener('mouseenter', function () { if (state.hideT) { clearTimeout(state.hideT); state.hideT = null; } });
+      d.addEventListener('mouseleave', function () { hideSoon(); });
+      (document.body || document.documentElement).appendChild(d);
+      state.panel = d;
+      return d;
+    }
+    function paint(title, rows, note) {
+      var d = panelEl();
+      while (d.firstChild) d.removeChild(d.firstChild);
+      if (title) {
+        var h = document.createElement('div');
+        h.className = 'posxStoresHead';
+        h.textContent = title;
+        d.appendChild(h);
+      }
+      if (note) {
+        var w = document.createElement('div');
+        w.className = 'posxStoresWait';
+        w.textContent = note;
+        d.appendChild(w);
+        return;
+      }
+      (rows || []).forEach(function (r) {
+        var line = document.createElement('div');
+        line.className = 'posxStoresRow';
+        var n = document.createElement('span');
+        n.className = 'posxStoresName';
+        n.textContent = r.name + ':';
+        var v = document.createElement('span');
+        v.className = 'posxStoresVal';
+        v.textContent = (r.text === null || r.text === undefined) ? '—' : r.text;
+        line.appendChild(n);
+        line.appendChild(v);
+        var dt = document.createElement('span');
+        dt.className = 'posxStoresDate';
+        dt.textContent = r.date === 'x' ? 'غير متاح' : (r.date || '—');
+        line.appendChild(dt);
+        d.appendChild(line);
+      });
+    }
+    function place(mark) {
+      var d = panelEl();
+      d.style.display = 'block';
+      var r = mark.getBoundingClientRect();
+      var w = d.offsetWidth, h = d.offsetHeight;
+      var vw = window.innerWidth, vh = window.innerHeight;
+      var x = r.left + r.width / 2 - w / 2;
+      if (x < 6) x = 6;
+      if (x + w > vw - 6) x = vw - w - 6;
+      var y = r.bottom + 6;
+      if (y + h > vh - 6) y = Math.max(6, r.top - h - 6);
+      d.style.left = Math.round(x) + 'px';
+      d.style.top = Math.round(y) + 'px';
+    }
+    function hide() {
+      if (state.hideT) { clearTimeout(state.hideT); state.hideT = null; }
+      if (state.panel) state.panel.style.display = 'none';
+      var on = document.querySelectorAll('button.' + MARK + '.on');
+      for (var i = 0; i < on.length; i++) on[i].classList.remove('on');
+      state.hover = 0;
+    }
+    function hideSoon() {
+      if (state.hideT) clearTimeout(state.hideT);
+      state.hideT = setTimeout(function () { state.hideT = null; hide(); }, 250);
+    }
+    function show(mark, tid, title) {
+      if (state.hideT) { clearTimeout(state.hideT); state.hideT = null; }
+      var my = ++state.hover;
+      var old = document.querySelectorAll('button.' + MARK + '.on');
+      for (var i = 0; i < old.length; i++) old[i].classList.remove('on');
+      mark.classList.add('on');
+      paint(title, null, '...');
+      place(mark);
+      itemOf(tid).then(function (rows) {
+        if (my !== state.hover) return;
+        paint(title, rows, null);
+        place(mark);
+      }).catch(function (e) {
+        if (my !== state.hover) return;
+        var msg = (e && e.message === 'nocur') ? 'تعذّر تحديد فرع الكاشير' : 'غير متاح';
+        paint(title, null, msg);
+        place(mark);
+      });
+    }
+
+    /* ---- العلامة على الصنف ---- */
+    function productOf(pid) {
+      try { var db = KEEP.db(); return (db && db.product_by_id && db.product_by_id[pid]) || null; }
+      catch (e) { return null; }
+    }
+    function tmplOf(pid) {
+      var p = productOf(pid);
+      if (!p) return null;
+      var t = p.product_tmpl_id;
+      t = Array.isArray(t) ? t[0] : t;
+      return t || null;
+    }
+    /* خانة الاسم: الخانة اللي نصّها هو اسم الصنف، وإلا التانية */
+    function hostOf(el) {
+      if (el.tagName === 'TR') {
+        var p = productOf(el.getAttribute('data-product-id'));
+        var dn = p ? String(p.display_name || '').trim() : '';
+        var tds = el.children;
+        if (dn) {
+          for (var i = 0; i < tds.length; i++) {
+            var tx = (tds[i].textContent || '').replace(/!/g, '').trim();
+            if (tx === dn || tx === dn.replace(/^\s*\[[^\]]*\]\s*/, '')) return tds[i];
+          }
+        }
+        return tds.length > 1 ? tds[1] : null;
+      }
+      return el.querySelector('.product-name');
+    }
+    function decorate(el) {
+      var host = hostOf(el);
+      if (!host) return;
+      var there = host.querySelector('button.' + MARK);
+      if (there) { if (host.firstChild !== there) host.insertBefore(there, host.firstChild); return; }
+      var pid = el.getAttribute('data-product-id');
+      var tid = tmplOf(pid);
+      if (!tid) return;
+      var p = productOf(pid);
+      var title = p ? String(p.display_name || p.name || '').replace(/^\s*\[[^\]]*\]\s*/, '').trim() : '';
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = MARK;
+      b.textContent = '!';
+      b.title = 'رصيد الفروع التانية';
+      b.setAttribute('aria-label', 'رصيد الفروع التانية');
+      b.addEventListener('mousedown', function (ev) { ev.stopPropagation(); });
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        show(b, tid, title);
+      });
+      b.addEventListener('mouseenter', function () { show(b, tid, title); });
+      b.addEventListener('mouseleave', function () { hideSoon(); });
+      host.insertBefore(b, host.firstChild);
+    }
+    function scan() {
+      state.busy = 1;
+      try {
+        var els = document.querySelectorAll('tr[data-product-id],article.product[data-product-id]');
+        for (var i = 0; i < els.length; i++) { try { decorate(els[i]); } catch (e) {} }
+      } finally { state.busy = 0; }
+    }
+
+    /* ---- تشغيل / إطفاء ---- */
+    function start() {
+      if (state.mo) return;
+      css();
+      if (!state.doc) {
+        state.doc = function (ev) {
+          if (!state.panel || state.panel.style.display === 'none') return;
+          var t = ev.target;
+          if (state.panel.contains(t)) return;
+          if (t && t.closest && t.closest('button.' + MARK)) return;
+          hide();
+        };
+        document.addEventListener('mousedown', state.doc, true);
+      }
+      /* القائمة لو اتحركت واللوحة مفتوحة، اللوحة تتقفل - أحسن من لوحة سايبة مكانها فوق صنف تاني */
+      if (!state.scroll) {
+        state.scroll = function () {
+          if (state.panel && state.panel.style.display !== 'none') hide();
+        };
+        window.addEventListener('scroll', state.scroll, true);
+      }
+      var attach = function () {
+        if (state.mo) return;
+        if (!document.body) { state.timer = setTimeout(attach, 300); return; }
+        state.mo = new MutationObserver(function () {
+          if (state.busy || state.timer) return;
+          state.timer = setTimeout(function () { state.timer = null; try { scan(); } catch (e) {} }, 150);
+        });
+        state.mo.observe(document.body, { childList: true, subtree: true });
+        try { scan(); } catch (e) {}
+      };
+      attach();
+      var n = 0;
+      state.sweep = setInterval(function () {
+        try { scan(); } catch (e) {}
+        if (++n >= 30) { clearInterval(state.sweep); state.sweep = null; }
+      }, 2000);
+    }
+    function stop() {
+      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
+      if (state.doc) { try { document.removeEventListener('mousedown', state.doc, true); } catch (e) {} state.doc = null; }
+      if (state.scroll) { try { window.removeEventListener('scroll', state.scroll, true); } catch (e) {} state.scroll = null; }
+      hide();
+      if (state.panel && state.panel.parentNode) state.panel.parentNode.removeChild(state.panel);
+      state.panel = null;
+      var marks = document.querySelectorAll('button.' + MARK);
+      for (var i = 0; i < marks.length; i++) if (marks[i].parentNode) marks[i].parentNode.removeChild(marks[i]);
+      state.cache = {};
+      dropCss();
+    }
+    KEEP.register({
+      name: 'stock.stores',
+      group: 'search',
+      label: 'علامة «!» الرمادية: رصيد الفروع التانية على كل صنف',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('stock.stores');
+  })();
+  /* =====================================================================================
+     19. إصلاح مرجع سطر المرتجع عند الحفظ
+
+     بيعمل إيه: التيل وهو بيحفظ فاتورة المرتجع بيبعت مرجع السطر الأصلي كنص
+     «pos.order.line(122105,)» في خانة refunded_orderline_id، والخانة دي في قاعدة البيانات رقم
+     صحيح. السيرفر بيرفض الحفظ كله بـ invalid input syntax for type integer، والمرتجع ما بيتحفظش
+     خالص. الإصلاح هنا: قبل ما الطلب يخرج، بنحوّل النص ده لرقم عادي (122105).
+
+     شرطين، ومش بنعمل غيرهم:
+       - الخانة الوحيدة اللي بتتلمس هي refunded_orderline_id جوه سطور الطلب. مفيش أي حاجة تانية
+         في الطلب بتتغيّر.
+       - لو القيمة أصلاً رقم، أو مش بالشكل ده، بتعدي زي ما هي من غير أي لمس.
+
+     قراءة وتعديل في الطلب الصادر بس: مفيش أي كتابة في أودو من هنا، ومفيش أي طلب زيادة.
+
+     بيستخدم: مفتاحه refund.linefix، مجموعة refund.
+     مقفول: الطلب بيخرج زي ما التيل بعته بالظبط، والغلط بيرجع زي ما كان.
+     ===================================================================================== */
+  (function refundLineFix() {
+    var FIELD = 'refunded_orderline_id';
+    var SHAPE = /^pos\.order\.line\(\s*(\d+)\s*,?\s*\)$/;
+    var state = { on: false, orig: null, fixed: 0, seen: 0 };
+
+    /* سطر واحد: لو فيه الخانة، وهي نص بالشكل ده، بنحوّلها لرقم. أي حالة تانية بتتساب. */
+    function fixLine(line) {
+      if (!line || typeof line !== 'object') return 0;
+      if (!Object.prototype.hasOwnProperty.call(line, FIELD)) return 0;
+      var v = line[FIELD];
+      if (typeof v !== 'string') return 0;          /* رقم جاهز أو null: ما نلمسش */
+      var m = SHAPE.exec(v.trim());
+      if (!m) return 0;
+      line[FIELD] = Number(m[1]);
+      return 1;
+    }
+    function fixPayload(body) {
+      var orders = body && body.params && body.params.args && body.params.args[0];
+      if (!orders) return 0;
+      var list = Array.isArray(orders) ? orders : [orders];
+      var n = 0;
+      for (var i = 0; i < list.length; i++) {
+        var lines = list[i] && list[i].lines;
+        if (!Array.isArray(lines)) continue;
+        for (var j = 0; j < lines.length; j++) {
+          var l = lines[j];
+          if (Array.isArray(l)) {
+            /* شكل أودو: [0, 0, {…}] أو [1, id, {…}] */
+            for (var k = 2; k < l.length; k++) n += fixLine(l[k]);
+          } else {
+            n += fixLine(l);
+          }
+        }
+      }
+      return n;
+    }
+    function start() {
+      if (state.on) return;
+      state.on = true;
+      state.orig = window.fetch;
+      window.fetch = function (url, opts) {
+        try {
+          if (opts && typeof opts.body === 'string' && opts.body.indexOf('pos.order.line(') >= 0) {
+            state.seen++;
+            var body = JSON.parse(opts.body);
+            var n = fixPayload(body);
+            if (n) {
+              state.fixed += n;
+              opts = { method: opts.method, headers: opts.headers, credentials: opts.credentials,
+                       body: JSON.stringify(body) };
+            }
+          }
+        } catch (e) {}
+        if (opts === undefined) return state.orig.call(this, url);
+        return state.orig.call(this, url, opts);
+      };
+    }
+    function stop() {
+      if (!state.on) return;
+      if (state.orig) { window.fetch = state.orig; state.orig = null; }
+      state.on = false;
+    }
+    KEEP.register({
+      name: 'refund.linefix',
+      group: 'refund',
+      label: 'إصلاح مرجع سطر المرتجع عند الحفظ',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('refund.linefix');
   })();
 
 })();
