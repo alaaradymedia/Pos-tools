@@ -14,9 +14,10 @@
 
    الأقسام اللي في الملف دلوقتي:
      0. إزاي نوصل للتيل (مشترك، مش ميزة)
-     1. سجل الميزات ومفاتيحها: كل ميزة تحت ليها مفتاح لوحدها، والمقفول معناه إن أثر الميزة
-        اتشال فعلاً مش اتخفي. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وعمل تحديث للصفحة هو
-        الإطفاء الحقيقي.
+     1. سجل الميزات ومفاتيحها، واللوحة اللي بتفتح من زر صغير جنب رقم النسخة.
+        كل ميزة تحت ليها مفتاح لوحدها، والمقفول معناه إن أثر الميزة اتشال فعلاً مش اتخفي.
+        المفاتيح بتفتكر نفسها: القسم اللي بيتقفل مابيتحمّلش خالص في أي كليك بعده. مفيش مفتاح رئيسي:
+        الـbookmark هو التشغيل.
      2. البحث بتاعنا: بحث بالبادئة بالاسم والكود والباركود، والتابات التلاتة
         (الكل / أصناف فيها رصيد / أصناف بدون رصيد)، والمؤشر جوه خانة البحث أول ما الشاشة تفتح.
      3. رقم النسخة تحت اللوجو.
@@ -25,8 +26,9 @@
      6. تغيير طريقة الدفع في شاشة فواتير الاسترداد.
      7. منع نافذة الطباعة التلقائية بعد الحفظ.
      8. المرتجع بالوحدات في شاشة مرتجع الطلبات.
+     9. منع رسالة الخطأ عند فتح شاشة البيع (حارس برامج الولاء).
 
-   رقم النسخة: 1.1.1 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
+   رقم النسخة: 1.1.2 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
    بمفاتيح، ومفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
@@ -102,17 +104,53 @@
     }
     return null;
   }
+
+  /* ---- المفاتيح بتفتكر نفسها ----
+     حالة كل قسم متخزنة في المتصفح تحت مفتاح واحد. القسم اللي بيتقفل بيتخزن مقفول، وبعد كده
+     مابيتحمّلش خالص في أي كليك جديد - مش بيتحمّل ويتخبى. ده اللي بيخلي المفتاح مفتاح بجد. */
+  var STORE_KEY = 'posxkeep.v1';
+  function storedAll() {
+    try { var raw = localStorage.getItem(STORE_KEY); return raw ? (JSON.parse(raw) || {}) : {}; }
+    catch (e) { return {}; }
+  }
+  function storedOff(name) {
+    try { return storedAll()[name] === 'off'; } catch (e) { return false; }
+  }
+  function storeSet(name, off) {
+    try {
+      var m = storedAll();
+      if (off) m[name] = 'off'; else delete m[name];
+      localStorage.setItem(STORE_KEY, JSON.stringify(m));
+    } catch (e) {}
+  }
+
+  /* قسم بيسيب المكان بنفسه لأن نسخة تانية من نفس الحاجة موجودة على الصفحة. بنسجّل السبب عشان
+     يبان في اللوحة، وبنحط علامة على الصفحة عشان يبان من غير ما حد يفتح حاجة. */
+  KEEP.standdowns = {};
+  KEEP.standdown = function (name, why) {
+    KEEP.standdowns[name] = why || '';
+    try { document.documentElement.setAttribute('data-posx-keep-standdown', name); } catch (e) {}
+  };
+
   KEEP.install = function (name) {
     var e = findEntry(name);
     if (!e || e.on) return false;
     try { e.install(); } catch (err) { return false; }
     e.on = true;
+    storeSet(name, false);
     try { document.documentElement.setAttribute('data-posx-keep', 'on'); } catch (err) {}
     return true;
   };
+  /* اللي بيتنادى وقت فتح الصفحة: لو القسم متخزن مقفول، مابيتحمّلش خالص */
+  KEEP.apply = function (name) {
+    if (storedOff(name)) return false;
+    return KEEP.install(name);
+  };
   KEEP.remove = function (name) {
     var e = findEntry(name);
-    if (!e || !e.on) return false;
+    if (!e) return false;
+    storeSet(name, true);
+    if (!e.on) return false;
     try { e.remove(); } catch (err) {}
     e.on = false;
     /* لما كل المفاتيح تتقفل، علامة الملف على الصفحة تتشال كمان، عشان الصفحة ترجع زي ما كانت */
@@ -144,13 +182,15 @@
     for (var i = 0; i < names.length; i++) KEEP.remove(names[i]);
   };
 
-  /* مفيش مفتاح رئيسي بقصد طول ما إحنا شغالين بالـbookmarklet: كليك الـbookmark بيشغّل كل حاجة،
-     وrefresh للصفحة هو الإطفاء الحقيقي — الصفحة بترجع زي ما كانت ومفيش فيها أي حاجة من الملف ده.
-     اللي موجود مفتاح لكل ميزة، عشان ميزة واحدة تتقفل من غير ما الباقي يضيع. */
+  /* مفيش مفتاح رئيسي بقصد: كليك الـbookmark بيشغّل الأقسام اللي مفتاحها مفتوح، والقسم المقفول
+     مابيتحمّلش خالص. refresh للصفحة بيرجّعها زي ما كانت، ومفيش فيها أي حاجة من الملف ده. */
   window.__posxKeepSwitch = {
     install: KEEP.install,
+    apply: KEEP.apply,
     remove: KEEP.remove,
     group: KEEP.group,
+    standdown: KEEP.standdown,
+    standdowns: KEEP.standdowns,
     list: function () {
       var out = {};
       for (var i = 0; i < KEEP.entries.length; i++) {
@@ -160,6 +200,176 @@
     }
   };
   try { document.documentElement.setAttribute('data-posx-keep', 'on'); } catch (e) {}
+
+  /* =====================================================================================
+     اللوحة — الوش اللي بيشوفه منه المفاتيح.
+
+     على شاشته: زر صغير (ترس) جانب رقم النسخة تحت اللوجو. بيدوس عليه فتفتح لوحة صغيرة فيها كل
+     قسم ومفتاحه، والمقفول بيبان مقفول. اللوحة بتتبني وقت ما تفتح وبتتشال لما تتقفل، فمفيش
+     حاجة زيادة على شاشة البيع وهو مش محتاجها. Esc أو علامة × بتقفلها.
+
+     المفتاح بيعمل حاجتين في نفس اللحظة: بيشيل أثر القسم من الصفحة دلوقتي، وبيتخزن مقفول عشان
+     القسم ده مابيتحمّلش خالص في الكليك الجاي.
+
+     مفيش مؤقت بيفضل شغال: الملف بيحاول يلاقي الشريط العلوي 40 مرة كل نص ثانية (20 ثانية)، وبعدها
+     بيبطّل. وزر واحد صغير على الشاشة، مش أكتر.
+     ===================================================================================== */
+  (function switchesPanel() {
+    var GROUP_LABEL = {
+      search: '\u0627\u0644\u0628\u062d\u062b',
+      display: '\u0627\u0644\u0634\u0627\u0634\u0629',
+      header: '\u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
+      refund: '\u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f',
+      print: '\u0627\u0644\u0637\u0628\u0627\u0639\u0629',
+      loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621'
+    };
+    /* كل شكل اللوحة في مكان واحد، بنفس ألوان أدوات التيل، ومفيش ستايل مكرر على العناصر */
+    var CSS = [
+      '#__posxKeepBtn{position:absolute;width:15px;height:15px;padding:0;margin:0;border:0;background:transparent;',
+      'color:#d7e6f0;font:600 11px/15px Tahoma,Arial,sans-serif;text-align:center;cursor:pointer;opacity:.7;z-index:9}',
+      '#__posxKeepPanel{position:fixed;top:46px;right:8px;width:300px;max-height:70vh;overflow:auto;direction:rtl;',
+      'background:#f5f5f5;border:1px solid #e0e0e0;box-shadow:0 6px 18px rgba(0,0,0,.25);',
+      'font:12px Roboto,Tahoma,Arial,sans-serif;color:#4a4f59;z-index:100000}',
+      '#__posxKeepPanel .pk-head{display:flex;align-items:center;gap:8px;background:#317faf;color:#fff;padding:8px 12px}',
+      '#__posxKeepPanel .pk-t{flex:1;font-size:13px;font-weight:700;text-align:right}',
+      '#__posxKeepPanel .pk-v{font-size:10.5px;font-weight:600;color:#e0e0e0}',
+      '#__posxKeepPanel .pk-x{border:0;background:transparent;color:#fff;font:700 16px/16px Tahoma;cursor:pointer;padding:0 2px}',
+      '#__posxKeepPanel .pk-g{padding:6px 12px 4px;background:#f5f5f5;text-align:right;',
+      'font:600 10.5px Tahoma,Arial,sans-serif;color:#80848f}',
+      '#__posxKeepPanel .pk-r{position:relative;display:flex;align-items:center;gap:10px;background:#fff;',
+      'border-bottom:1px solid #e0e0e0;padding:8px 12px;cursor:pointer}',
+      '#__posxKeepPanel .pk-r.on::after{content:"";position:absolute;right:0;top:0;bottom:0;width:3px;background:#317faf}',
+      '#__posxKeepPanel .pk-lw{flex:1;min-width:0;text-align:right}',
+      '#__posxKeepPanel .pk-l{font:600 12.5px Roboto,Tahoma,Arial,sans-serif;color:#80848f}',
+      '#__posxKeepPanel .pk-n{margin-top:2px;font:400 10px Tahoma,Arial,sans-serif;line-height:1.45;color:#9aa3ad}',
+      '#__posxKeepPanel .pk-r.on .pk-l{color:#414141}',
+      '#__posxKeepPanel .pk-s{position:relative;flex:0 0 auto;width:32px;height:18px;background:#e0e0e0}',
+      '#__posxKeepPanel .pk-s i{position:absolute;top:2px;right:2px;width:14px;height:14px;background:#fff}',
+      '#__posxKeepPanel .pk-r.on .pk-s{background:#317faf}',
+      '#__posxKeepPanel .pk-r.on .pk-s i{right:16px}',
+      '#__posxKeepPanel .pk-sd{background:#fff;border-bottom:1px solid #e0e0e0;padding:8px 12px;',
+      'font-size:11px;line-height:1.5;color:#8a5a00;text-align:right}',
+      '#__posxKeepPanel .pk-f{padding:8px 12px;font-size:10.5px;line-height:1.55;color:#80848f;text-align:right}'
+    ].join('');
+
+    var btn = null, tries = 0, timer = null, box = null, listening = false, css = null;
+
+    function addCss() {
+      if (css) return;
+      try {
+        css = document.createElement('style');
+        css.id = '__posxKeepCss';
+        css.textContent = CSS;
+        (document.head || document.documentElement).appendChild(css);
+      } catch (e) { css = null; }
+    }
+
+    function place() {
+      try {
+        var top = document.querySelector('.pos-topheader');
+        var logo = top && top.querySelector('.pos-branding .pos-logo, img.pos-logo');
+        if (!top || !logo) return false;
+        if (!btn) {
+          btn = document.createElement('button');
+          btn.id = '__posxKeepBtn';
+          btn.type = 'button';
+          btn.title = '\u0627\u0644\u0623\u062f\u0648\u0627\u062a';
+          btn.textContent = '\u2699';
+          btn.addEventListener('click', function (ev) {
+            ev.preventDefault(); ev.stopPropagation(); toggle();
+          });
+        }
+        if (btn.parentNode !== top) top.appendChild(btn);
+        /* الزر على يمين رقم النسخة، مش على شماله: اللوجو ملزوق في حرف الشاشة، فالشمال بيطلع
+           بره الشاشة. الرقم عرضه 60px متوسّط على اللوجو، فالزر بيقعد بعده بـ4px. */
+        var r = logo.getBoundingClientRect(), hr = top.getBoundingClientRect();
+        btn.style.left = Math.round(r.left - hr.left + r.width / 2 + 34) + 'px';
+        btn.style.top = Math.round(r.bottom - hr.top + 2) + 'px';
+        return true;
+      } catch (e) { return false; }
+    }
+    /* محاولة محدودة: 40 مرة كل نص ثانية، وبعدها بنبطّل. مفيش مؤقت بيفضل شغال على التيل */
+    function waitForTop() {
+      timer = null;
+      if (place()) return;
+      if (++tries >= 40) return;
+      timer = setTimeout(waitForTop, 500);
+    }
+
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function row(entry) {
+      var r = el('div', entry.on ? 'pk-r on' : 'pk-r');
+      var lw = el('div', 'pk-lw');
+      lw.appendChild(el('div', 'pk-l', entry.label));
+      if (entry.note) lw.appendChild(el('div', 'pk-n', entry.note));
+      r.appendChild(lw);
+      var sw = el('span', 'pk-s');
+      sw.appendChild(document.createElement('i'));
+      r.appendChild(sw);
+      r.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        if (entry.on) KEEP.remove(entry.name); else KEEP.install(entry.name);
+        render();
+      });
+      return r;
+    }
+    function render() {
+      var body = box && box.querySelector('.pk-body');
+      if (!body) return;
+      body.textContent = '';
+      var names = Object.keys(KEEP.standdowns || {});
+      for (var i = 0; i < names.length; i++) body.appendChild(el('div', 'pk-sd', KEEP.standdowns[names[i]]));
+      var order = [], seen = {};
+      for (var j = 0; j < KEEP.entries.length; j++) {
+        var g = KEEP.entries[j].group || '';
+        if (!seen[g]) { seen[g] = 1; order.push(g); }
+      }
+      for (var k = 0; k < order.length; k++) {
+        body.appendChild(el('div', 'pk-g', GROUP_LABEL[order[k]] || order[k]));
+        for (var m = 0; m < KEEP.entries.length; m++) {
+          if ((KEEP.entries[m].group || '') === order[k]) body.appendChild(row(KEEP.entries[m]));
+        }
+      }
+      body.appendChild(el('div', 'pk-f',
+        '\u0627\u0644\u0645\u0642\u0641\u0648\u0644 \u0645\u0627\u0628\u064a\u062a\u062d\u0645\u0651\u0644\u0634 \u062e\u0627\u0644\u0635 \u0644\u0645\u0627 \u062a\u0641\u062a\u062d \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a.'));
+    }
+    function onKey(ev) {
+      if (ev && (ev.key === 'Escape' || ev.key === 'Esc')) { ev.stopPropagation(); closePanel(); }
+    }
+    function openPanel() {
+      if (box) return;
+      box = el('div');
+      box.id = '__posxKeepPanel';
+      var head = el('div', 'pk-head');
+      head.appendChild(el('b', 'pk-t', '\u0627\u0644\u0623\u062f\u0648\u0627\u062a'));
+      head.appendChild(el('span', 'pk-v', KEEP.version || ''));
+      var x = el('button', 'pk-x', '\u00d7');
+      x.type = 'button';
+      x.setAttribute('aria-label', '\u0625\u063a\u0644\u0627\u0642');
+      x.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); closePanel(); });
+      head.appendChild(x);
+      box.appendChild(head);
+      box.appendChild(el('div', 'pk-body'));
+      document.body.appendChild(box);
+      render();
+      if (!listening) { document.addEventListener('keydown', onKey, true); listening = true; }
+    }
+    function closePanel() {
+      if (listening) { document.removeEventListener('keydown', onKey, true); listening = false; }
+      try { if (box && box.parentNode) box.parentNode.removeChild(box); } catch (e) {}
+      box = null;
+    }
+    function toggle() { if (box) closePanel(); else openPanel(); }
+
+    window.__posxKeepPanel = { open: openPanel, close: closePanel, isOpen: function () { return !!box; } };
+    addCss();
+    waitForTop();
+  })();
 
   /* =====================================================================================
      القسم 2 — البحث بتاعنا.
@@ -548,7 +758,7 @@
       install: startFeature,
       remove: stopFeature
     });
-    KEEP.install('search.match');
+    KEEP.apply('search.match');
     KEEP.removeSearch = stopFeature;
 
     /* التابات مدخل لوحدها: تتقفل والبحث يفضل شغال، والعكس. والتاب هي كمان اللي بتفلتر القائمة
@@ -589,7 +799,7 @@
       install: installTabs,
       remove: removeTabs
     });
-    KEEP.install('search.tabs');
+    KEEP.apply('search.tabs');
     window.__posxKeepSearch = { mode: mode, setMode: setMode, rerender: rerender, input: searchInput };
   })();
 
@@ -604,7 +814,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.1.1';
+    var VERSION = '1.1.2';
     var label = null, timer = null;
 
     function place() {
@@ -648,7 +858,7 @@
       install: startLabel,
       remove: stopLabel
     });
-    KEEP.install('version');
+    KEEP.apply('version');
   })();
 
 
@@ -1023,7 +1233,7 @@
       install: startShift,
       remove: stopShift
     });
-    KEEP.install('shift');
+    KEEP.apply('shift');
   })();
 
 
@@ -1400,7 +1610,7 @@
       install: startRefresh,
       remove: stopRefresh
     });
-    KEEP.install('refresh');
+    KEEP.apply('refresh');
     window.__posxKeepRefresh = runRefresh;
   })();
 
@@ -2036,7 +2246,7 @@
       install: startPayment,
       remove: stopPayment
     });
-    KEEP.install('payment');
+    KEEP.apply('payment');
     window.__posxKeepPay = { open: openDialog, changeLine: changeLine, methods: methodList, selected: selectedInvoice };
   })();
 
@@ -2146,7 +2356,7 @@
       install: startPrint,
       remove: stopPrint
     });
-    KEEP.install('print');
+    KEEP.apply('print');
     window.__posxKeepPrint = {
       patched: function () { return !!patched; },
       apply: applyPatch
@@ -2638,7 +2848,7 @@
       install: start,
       remove: stop
     });
-    KEEP.install('refund.units');
+    KEEP.apply('refund.units');
     window.__posxKeepUnits = {
       dbg: function () { return { on: state.on, choice: state.choice, orderUid: state.orderUid, sig: (document.getElementById(BOX_ID) || {}).dataset }; },
       redraw: function () { var s = findScreen(); if (s) redraw(s); },
@@ -2646,5 +2856,103 @@
     };
   })();
 
+
+
+  /* =====================================================================================
+     القسم 9 — منع رسالة الخطأ عند فتح شاشة البيع (حارس برامج الولاء).
+
+     الحد اللي لازم يتقال بوضوح: الملف ده بيتحمّل بالكليك على الـbookmark، يعني بعد ما الصفحة تكون اتحمّلت.
+     أول فتحة لجلسة جديدة بتحصل قبل الكليك، فالقسم ده مش بيمنعها، ومابندّعيش إنه بيحميها.
+     اللي بيمسكه: أي حساب مكافآت بيحصل بعد ما الملف يشتغل - تغيير كاشير، طلب جديد بعد الدفع،
+     وأي refresh للصفحة بيتعمل بعده. أول فتحة بتتحل بعمل refresh وبعدين كليك على الـbookmark تاني.
+     الحل النهائي للأول فتحة محتاج كود يبقى موجود قبل الصفحة من الأساس، وده مش مكان الملف ده.
+
+     على شاشته: مفيش حاجة، وده المقصود. لما شاشة البيع تفتح وبرامج الولاء لسه ماجاتش من
+     السيرفر، أودو بيبني أول طلب ويحسب مكافآته قبل ما البيانات توصل، فيقف بـ TypeError ويطلع
+     البوب أب الأحمر "Cannot Read Properties Of Undefined (Reading 'Length')" وميقدرش يوصل
+     لشاشة الكاشير.
+
+     اللي بيعمله: بيلف دالة أودو اللي بتحسب المكافآت على الطلب. لو برامج الولاء مش موجودة،
+     بيرجع من غير ما يعمل حاجة - وأودو نفسه بيرجع فوراً لما مفيش برامج، فمفيش حاجة كانت
+     هتحصل واتلغت. لو البرامج موجودة، النداء بيروح لدالة أودو الأصلية بنفس الوسائط ونفس النتيجة.
+
+     بيستخدم: مفتاحه loyalty.guard. لو شلت القسم ده، دالة أودو الأصلية ترجع زي ما هي بالظبط.
+     ولو لقى نسخة تانية من نفس الحارس على الصفحة، بيسيب المكان وبيقول كده في اللوحة.
+     ===================================================================================== */
+  (function loyaltyGuard() {
+    var ATTR = 'data-posx-keep-lguard';
+    var P = null, orig = null, own = false, wrap = null, timer = null, tries = 0;
+
+    function find() {
+      try {
+        var m = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
+        if (!m) return null;
+        var R = m['point_of_sale.Registries'], M = m['point_of_sale.models'];
+        if (!R || !M || !R.Model || !R.Model.isFrozen || !M.Order) return null;
+        var C = R.Model.get(M.Order);
+        return C && C.prototype ? C.prototype : null;
+      } catch (e) { return null; }
+    }
+    function wrapIt() {
+      if (P) return true;
+      var p = find();
+      if (!p) return false;
+      if (typeof p._updateRewards !== 'function') return true;
+      orig = p._updateRewards;
+      own = Object.prototype.hasOwnProperty.call(p, '_updateRewards');
+      wrap = function () {
+        var ps = this && this.pos;
+        if (ps && !ps.programs) return;
+        return orig.apply(this, arguments);
+      };
+      p._updateRewards = wrap;
+      P = p;
+      return true;
+    }
+    function loop() {
+      timer = null;
+      if (P) return;
+      if (wrapIt()) return;
+      if (++tries < 960) timer = setTimeout(loop, 250);
+    }
+    function start() {
+      if (P || timer) return;
+      if (window.__posxLguardLoader) {
+        KEEP.standdown('loyalty.guard',
+          'حارس الولاء موجود من نسخة تانية على الجهاز ده - القسم ده مامسكش حاجة');
+        return;
+      }
+      window.__posxLguardLoader = 1;
+      tries = 0;
+      loop();
+    }
+    function stop() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (P) {
+        try {
+          if (P._updateRewards === wrap) {
+            if (own) P._updateRewards = orig; else delete P._updateRewards;
+          }
+        } catch (e) {}
+      }
+      P = null; orig = null; wrap = null;
+      try { window.__posxLguardLoader = 0; } catch (e) {}
+      try { document.documentElement.removeAttribute(ATTR); } catch (e) {}
+    }
+    function state() {
+      return { on: !!P, installed: !!P, tries: tries };
+    }
+
+    KEEP.register({
+      name: 'loyalty.guard',
+      group: 'loyalty',
+      label: 'منع رسالة الخطأ عند فتح شاشة البيع',
+      note: '\u0628\u064a\u0645\u0633\u0643 \u0623\u064a \u062d\u0633\u0627\u0628 \u0645\u0643\u0627\u0641\u0622\u062a \u0628\u0639\u062f \u0645\u0627 \u0627\u0644\u0645\u0644\u0641 \u064a\u0634\u062a\u063a\u0644. \u0623\u0648\u0644 \u0641\u062a\u062d\u0629 \u0644\u0644\u062c\u0644\u0633\u0629 \u0628\u062a\u062d\u0635\u0644 \u0642\u0628\u0644 \u0627\u0644\u0643\u0644\u064a\u0643\u060c \u0641\u0627\u0644\u0642\u0633\u0645 \u062f\u0647 \u0645\u0634 \u0628\u064a\u0645\u0646\u0639\u0647\u0627 - refresh \u0648\u0628\u0639\u062f\u064a\u0646 \u0643\u0644\u064a\u0643 \u062a\u0627\u0646\u064a.',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('loyalty.guard');
+    window.__posxKeepLguard = { state: state, stop: stop, start: start };
+  })();
 
 })();
