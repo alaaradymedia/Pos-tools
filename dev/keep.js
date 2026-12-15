@@ -30,8 +30,9 @@
     10. سطر المرتجع الأحمر تحت الإجمالي في شاشة الاسترداد.
     11. الخصم والسعر الأصلي على سطر الصنف، وفي شاشة الاسترداد.
     12. المرتجع من غير طريقة دفع محددة.
+    13. تفصيل الكمية تحت الكمية الفعلية.
 
-   رقم النسخة: 1.2.0 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
+   رقم النسخة: 1.2.1 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
    بمفاتيح، ومفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
@@ -825,7 +826,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.2.0';
+    var VERSION = '1.2.1';
     var label = null, timer = null;
 
     function place() {
@@ -3569,6 +3570,169 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('refund.nomethod');
+  })();
+
+
+/* =====================================================================================
+   13. تفصيل الكمية تحت الكمية الفعلية
+   بيعمل إيه: في قائمة الأصناف (عرض الجدول)، تحت الرقم اللي في خانة الكمية الفعلية، بيكتب سطر
+   صغير رمادي بيفصّل الرقم على وحدات الصنف زي ما هي متعرّفة على كارت الصنف نفسه: علب وشرائط
+   وأقراص/وحدات. مثال: "397 علبة و 2 وحدات". الصنف اللي مالوش تقسيم (مالوش وحدة تانية على الكارت)
+   بياخد رقم واحد بوحدته: "43 وحدة".
+   الأرقام كلها من التيل: إجمالي أصغر وحدة (total_available_quantity) ونِسَب الوحدات (ratio) من
+   كارت الصنف. مفيش تقسيم بنخترعه: لو الباقي مش داخل في وحدة أكبر، بنكتبه بوحدة الصنف الصغيرة.
+   مش بيغيّر الرقم نفسه ولا عرض العمود: سطر تحت الرقم جوه نفس الخانة.
+   بيستخدم: مفتاحه qty.breakdown، مجموعة cart.
+   ===================================================================================== */
+  (function qtyBreakdown() {
+    var CLS = 'posx-keep-qb';
+    var NB = '\u00A0';
+    var state = { mo: null, timer: null };
+
+    function pos() { try { return window.posmodel || null; } catch (e) { return null; } }
+
+    /* كلمة الوحدة من اسم الصنف نفسه: آخر حاجة بين قوسين */
+    function kindOf(name) {
+      var m = /\(([^()]*)\)\s*$/.exec(String(name || ''));
+      var w = m ? m[1].trim().toLowerCase() : '';
+      if (w.indexOf('box') >= 0) return 'box';
+      if (w.indexOf('strip') >= 0) return 'strip';
+      if (w.indexOf('pill') >= 0 || w.indexOf('tab') >= 0) return 'pill';
+      if (w.indexOf('sachet') >= 0) return 'sachet';
+      if (w.indexOf('unit') >= 0) return 'unit';
+      return 'unit';
+    }
+    function num(n) { return Math.abs(n - Math.round(n)) < 0.001 ? String(Math.round(n)) : (Math.round(n * 10) / 10).toFixed(1); }
+    function word(kind, n) {
+      var one, two, few, many;
+      if (kind === 'box') { one = '\u0639\u0644\u0628\u0629'; two = '\u0639\u0644\u0628\u062A\u064A\u0646'; few = '\u0639\u0644\u0628'; many = '\u0639\u0644\u0628\u0629'; }
+      else if (kind === 'strip') { one = '\u0634\u0631\u064A\u0637'; two = '\u0634\u0631\u064A\u0637\u064A\u0646'; few = '\u0634\u0631\u0627\u0626\u0637'; many = '\u0634\u0631\u064A\u0637'; }
+      else if (kind === 'pill') { one = '\u0642\u0631\u0635'; two = '\u0642\u0631\u0635\u064A\u0646'; few = '\u0627\u0642\u0631\u0627\u0635'; many = '\u0642\u0631\u0635'; }
+      else if (kind === 'sachet') { one = '\u0643\u064A\u0633'; two = '\u0643\u064A\u0633\u064A\u0646'; few = '\u0627\u0643\u064A\u0627\u0633'; many = '\u0643\u064A\u0633'; }
+      else { one = '\u0648\u062D\u062F\u0629'; two = '\u0648\u062D\u062F\u062A\u064A\u0646'; few = '\u0648\u062D\u062F\u0627\u062A'; many = '\u0648\u062D\u062F\u0629'; }
+      if (n === 1) return one;
+      if (n === 2) return two;
+      if (n >= 3 && n <= 10) return num(n) + NB + few;
+      return num(n) + NB + many;
+    }
+
+    /* السطر لصنف واحد، أو null لما مفيش حاجة تتكتب */
+    function textFor(p, db) {
+      if (!p) return null;
+      var ids = [], i;
+      /* الصنف اللي هو نفسه وحدة صغيرة (شريط/قرص/وحدة) مش بياخد تفصيل العيلة: بيكتب رقمه هو
+         بوحدته هو. التفصيل الكامل بيتكتب على صنف العلبة. */
+      var child = (p.is_master === false) && p.master_variant_id && p.master_variant_id[0];
+      if (child) { ids.push(p.id); }
+      else {
+        if (p.master_variant_id && p.master_variant_id[0]) ids.push(p.master_variant_id[0]);
+        var nm = p.non_master_variant_ids || [];
+        for (i = 0; i < nm.length; i++) if (ids.indexOf(nm[i]) < 0) ids.push(nm[i]);
+      }
+      var vs = [];
+      for (i = 0; i < ids.length; i++) { var v = db.product_by_id[ids[i]]; if (v) vs.push(v); }
+      if (!vs.length) vs = [p];
+      var levels = [];
+      for (i = 0; i < vs.length; i++) {
+        var r = Number(vs[i].ratio) || 0;
+        var q = (typeof vs[i].total_available_quantity === 'number') ? vs[i].total_available_quantity : Number(vs[i].qty_available);
+        if (!isFinite(q)) q = 0;
+        levels.push({ r: r, q: q, kind: kindOf(vs[i].display_name || vs[i].name) });
+      }
+      var smallest = null;
+      for (i = 0; i < levels.length; i++) if (!smallest || levels[i].r > smallest.r) smallest = levels[i];
+      if (!smallest) return null;
+      var total = smallest.q;
+      if (!(total > 0)) return null;
+      var packs = levels.filter(function (l) { return l !== smallest && l.r >= 1; }).sort(function (a, b) { return a.r - b.r; });
+      if (!packs.length) return word(smallest.kind, total);
+      var sz = smallest.r > 0 ? smallest.r : 1;
+      /* العلبة بتتكتب بعددها الحقيقي اللي على الكارت، مش بتحويل من إجمالي الشرائط: لو الكارت
+         بيقول 45 علبة و3 شرائط، بنكتب 45 علبة و3 شرائط (مش 46 علبة). الباقي بعد العلب هو اللي
+         بيتفصّل على الوحدات الصغيرة. */
+      var top = packs[0], boxes = Number(top.q) || 0;
+      var rem = total - boxes * sz;
+      if (rem < 0) rem = 0;
+      var parts = [];
+      if (boxes > 0) parts.push(word(top.kind, boxes));
+      for (i = 1; i < packs.length; i++) {
+        var per = sz / packs[i].r;
+        if (!(per > 0)) continue;
+        var n = Math.floor(rem / per + 1e-9);
+        if (n > 0) { parts.push(word(packs[i].kind, n)); rem -= n * per; }
+      }
+      if (rem > 0.001) parts.push(word(smallest.kind, rem));
+      if (!parts.length) return null;
+      return parts.join(' \u0648');
+    }
+
+    function fix(tr) {
+      var p = pos();
+      if (!p || !p.db) return;
+      var td = tr.children && tr.children[3];
+      if (!td) return;
+      var prod = p.db.product_by_id[tr.getAttribute('data-product-id')];
+      if (!prod) return;
+      var t = null;
+      try { t = textFor(prod, p.db); } catch (e) { t = null; }
+      var old = td.querySelector(':scope > div.' + CLS);
+      if (t === null) { if (old) td.removeChild(old); return; }
+      if (!old) {
+        old = document.createElement('div');
+        old.className = CLS;
+        old.style.cssText = 'font-size:12px;font-weight:400;color:#8a8f98;margin-top:10px;line-height:1.2;text-align:inherit';
+        td.appendChild(old);
+      }
+      if (old.textContent !== t) old.textContent = t;
+    }
+    function fixAll() {
+      var rs = document.querySelectorAll('tr[data-product-id]');
+      for (var i = 0; i < rs.length; i++) { try { fix(rs[i]); } catch (e) {} }
+    }
+    function onChange(recs) {
+      try {
+        var hit = false;
+        for (var i = 0; i < recs.length && !hit; i++) {
+          var r = recs[i], tg = r.target;
+          if (tg && tg.nodeType === 1 && String(tg.className).indexOf(CLS) >= 0) continue;
+          if (r.type === 'childList') {
+            var a = r.addedNodes;
+            for (var j = 0; j < a.length; j++) {
+              var n = a[j];
+              if (n.nodeType === 1 && (n.tagName === 'TR' || (n.querySelector && n.querySelector('tr[data-product-id]')))) { hit = true; break; }
+            }
+          }
+          if (!hit && tg && tg.nodeType === 1 && tg.tagName === 'TD' && tg.cellIndex === 3) hit = true;
+        }
+        if (hit) { if (state.timer) return; state.timer = setTimeout(function () { state.timer = null; fixAll(); }, 120); }
+      } finally { if (state.mo) { try { state.mo.takeRecords(); } catch (e) {} } }
+    }
+    function start() {
+      if (state.mo) return;
+      var attach = function () {
+        if (state.mo) return;
+        if (!document.body) { state.timer = setTimeout(attach, 300); return; }
+        state.mo = new MutationObserver(onChange);
+        state.mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+        try { fixAll(); } catch (e) {}
+      };
+      attach();
+    }
+    function stop() {
+      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      var x = document.querySelectorAll('div.' + CLS);
+      for (var i = 0; i < x.length; i++) if (x[i].parentNode) x[i].parentNode.removeChild(x[i]);
+    }
+
+    KEEP.register({
+      name: 'qty.breakdown',
+      group: 'cart',
+      label: '\u062a\u0641\u0635\u064a\u0644 \u0627\u0644\u0643\u0645\u064a\u0629: \u0639\u0644\u0628 \u0648\u0634\u0631\u0627\u0626\u0637 \u0648\u0623\u0642\u0631\u0627\u0635',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('qty.breakdown');
   })();
 
 })();
