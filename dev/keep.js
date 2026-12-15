@@ -26,7 +26,7 @@
      7. منع نافذة الطباعة التلقائية بعد الحفظ.
      8. المرتجع بالوحدات في شاشة مرتجع الطلبات.
 
-   رقم النسخة: 1.1.0 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
+   رقم النسخة: 1.1.1 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
    بمفاتيح، ومفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
@@ -604,7 +604,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.1.0';
+    var VERSION = '1.1.1';
     var label = null, timer = null;
 
     function place() {
@@ -798,7 +798,7 @@
       if (!tip) {
         tip = document.createElement('div');
         tip.id = 'posx-keep-shift-tip';
-        tip.style.cssText = 'position:fixed;display:none;z-index:1;background:#fff;color:#4a4f5c;border-radius:8px;' +
+        tip.style.cssText = 'position:fixed;display:none;z-index:99999;background:#fff;color:#4a4f5c;border-radius:8px;' +
           'box-shadow:0 4px 16px rgba(0,0,0,.25);padding:8px 12px;max-width:320px;max-height:300px;overflow-y:auto;' +
           'font:12px/1.6 Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl;text-align:right';
         (document.querySelector('.pos') || document.body).appendChild(tip);
