@@ -22,8 +22,12 @@
      3. رقم النسخة تحت اللوجو.
      4. إجمالي الشيفت.
      5. زر التحديث: أيقونة تجيب الأصناف من السيرفر من غير إعادة تحميل.
+     6. تغيير طريقة الدفع في شاشة فواتير الاسترداد.
+     7. منع نافذة الطباعة التلقائية بعد الحفظ.
+     8. المرتجع بالوحدات في شاشة مرتجع الطلبات.
 
-   لسه مش في الملف: تغيير طريقة الدفع، والمرتجع بالوحدات.
+   رقم النسخة: 1.1.0 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
+   بمفاتيح، ومفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
   'use strict';
@@ -103,6 +107,7 @@
     if (!e || e.on) return false;
     try { e.install(); } catch (err) { return false; }
     e.on = true;
+    try { document.documentElement.setAttribute('data-posx-keep', 'on'); } catch (err) {}
     return true;
   };
   KEEP.remove = function (name) {
@@ -110,6 +115,12 @@
     if (!e || !e.on) return false;
     try { e.remove(); } catch (err) {}
     e.on = false;
+    /* لما كل المفاتيح تتقفل، علامة الملف على الصفحة تتشال كمان، عشان الصفحة ترجع زي ما كانت */
+    var anyOn = false;
+    for (var i = 0; i < KEEP.entries.length; i++) { if (KEEP.entries[i].on) { anyOn = true; break; } }
+    if (!anyOn) {
+      try { document.documentElement.removeAttribute('data-posx-keep'); } catch (err) {}
+    }
     return true;
   };
   KEEP.isOn = function (name) {
@@ -593,7 +604,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.0.0';
+    var VERSION = '1.1.0';
     var label = null, timer = null;
 
     function place() {
@@ -646,8 +657,9 @@
 
      على شاشته: بوكس صغير في الشريط العلوي مكتوب فيه كلمة الشيفت وإجمالي كاش الشيفت المفتوح. لو
      وقف عليه بالماوس يطلب الرقم من السيرفر ويطلعله بيان الحركات اللي عملت الرقم (نفقات وإيرادات
-     وتحصيل العملاء)، ولو داس عليه يطلب تاني، وبيتحدّث كمان بعد أي بيع أو استرداد يخلص.
-     مفيش أي قراءة دورية في الخلفية.
+     وتحصيل العملاء). وبيتحدّث لوحده من غير ما يعمل حاجة: أول ما يحفظ الفاتورة ويتحقق من الدفع،
+     وأول ما تتحط دفعة كاش على الطلب، وأول ما يفتح طلب جديد، ولما يرجع للصفحة. مفيش أي قراءة
+     دورية في الخلفية.
 
      بيستخدم: مفيش سويتش ومفيش تخزين.
      الرقم = مبيعات كاش الجلسة المفتوحة، وبتتقري من:
@@ -665,7 +677,7 @@
   (function shiftTotal() {
     var state = { sessionId: 0, configId: 0, total: 0, text: '', statement: [], receipts: [], loading: false };
     var box = null, tip = null, cssAdded = false;
-    var placeTimer = null;
+    var placeTimer = null, hookTimer = null;
 
     function rpc(model, method, args, kwargs) {
       return fetch('/web/dataset/call_kw', {
@@ -903,15 +915,65 @@
       return true;
     }
 
-    /* بعد أي بيع أو استرداد: بنستنى لحظة لحد ما الشاشة ترجع، وبعدها بنقرا الرقم تاني. مفيش
-       مؤقت دوري، فالخلفية فاضية تماماً لما محدش بيستخدم البوكس. */
-    var afterSaleTimer = null;
-    function afterSale() {
-      if (afterSaleTimer) clearTimeout(afterSaleTimer);
+    /* التحديث بيحصل لوحده عند اللحظات اللي بتغيّر الرقم، ومفيش أي مؤقت دوري:
+         - إضافة دفعة كاش على الطلب
+         - حفظ/فاليديشن الفاتورة (وبعده الطلب الجديد بيفتح، فالنفس الحدث بيغطيه)
+         - كليك على أزرار الدفع/التحقق/الإيصال
+         - رجوع الصفحة للظهور
+       منع التكرار: مؤقت واحد بس، ولو الطلب اتكرر وهو شغال بيتساب زي ما هو؛ وكمان بنسجّل وقت
+       آخر قراءة وبنمنع أي قراءة تانية قبل 800 مللي منها. */
+    var afterSaleTimer = null, lastReadAt = 0;
+    function readTotals(reason) {
+      var now = Date.now();
+      if (now - lastReadAt < 800) return;
+      lastReadAt = now;
+      resolveSession().then(fetchTotals);
+    }
+    function afterSale(reason) {
+      if (afterSaleTimer) return;
       afterSaleTimer = setTimeout(function () {
         afterSaleTimer = null;
-        resolveSession().then(fetchTotals);
-      }, 1500);
+        readTotals(reason || 'event');
+      }, 1200);
+    }
+
+    /* ربط الأحداث بدوال الطلب نفسها، عشان الرقم يتحدّث من غير ما الكاشير يعمل أي حاجة */
+    function hookOrderModel() {
+      try {
+        var services = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
+        var R = services && services['point_of_sale.Registries'];
+        var M = services && services['point_of_sale.models'];
+        if (!R || !M || !R.Model || !M.Order) return false;
+        var OrderModel = R.Model.get(M.Order);
+        var proto = OrderModel && OrderModel.prototype;
+        if (!proto || proto.__posxKeepShiftHooked) return true;
+        var addPayment = proto.add_payment;
+        if (typeof addPayment === 'function') {
+          proto.add_payment = function (payment) {
+            var result = addPayment.apply(this, arguments);
+            try {
+              var method = payment && (payment.payment_method || payment.payment_method_id);
+              if (method && method.is_cash_count) afterSale('cash-payment');
+            } catch (e) {}
+            return result;
+          };
+        }
+        var finalize = proto.finalize || proto._finalizeValidation;
+        var finalizeName = proto.finalize ? 'finalize' : '_finalizeValidation';
+        if (typeof finalize === 'function') {
+          proto[finalizeName] = function () {
+            var self = this, args = arguments;
+            var out = finalize.apply(self, args);
+            try {
+              if (out && typeof out.then === 'function') out.then(function () { afterSale('order-saved'); }, function () {});
+              else afterSale('order-saved');
+            } catch (e) {}
+            return out;
+          };
+        }
+        proto.__posxKeepShiftHooked = true;
+        return true;
+      } catch (e) { return false; }
     }
     function onDocumentClick(ev) {
       try {
@@ -921,7 +983,7 @@
       } catch (e) {}
     }
     function onVisible() {
-      if (!document.hidden) resolveSession().then(fetchTotals);
+      if (!document.hidden) readTotals('visible');
     }
 
     function startShift() {
@@ -933,10 +995,13 @@
       placeTimer = setInterval(mount, 1500);
       document.addEventListener('click', onDocumentClick, true);
       document.addEventListener('visibilitychange', onVisible);
+      hookOrderModel();
+      if (!hookTimer) hookTimer = setInterval(function () { if (hookOrderModel() && hookTimer) { clearInterval(hookTimer); hookTimer = null; } }, 1500);
     }
 
     function stopShift() {
       if (placeTimer) { clearInterval(placeTimer); placeTimer = null; }
+      if (hookTimer) { clearInterval(hookTimer); hookTimer = null; }
       if (afterSaleTimer) { clearTimeout(afterSaleTimer); afterSaleTimer = null; }
       document.removeEventListener('click', onDocumentClick, true);
       document.removeEventListener('visibilitychange', onVisible);
@@ -1338,5 +1403,1248 @@
     KEEP.install('refresh');
     window.__posxKeepRefresh = runRefresh;
   })();
+
+  /* =====================================================================================
+     القسم 6 — تغيير طريقة الدفع.
+
+     على شاشته: في شاشة فواتير الاسترداد، شريط رفيع بين أزرار القائمة وجدول الفواتير، فيه زر
+     "تغيير طريقة الدفع". يختار فاتورة من القائمة، يدوس الزر، يختار طريقة الدفع الجديدة، ويأكّد.
+     لو الفاتورة مدفوعة بأكتر من طريقة، بيختار الجزء اللي عايز يغيّر طريقته الأول.
+
+     بيستخدم: مفيش سويتش ومفيش تخزين. منقول من:
+       paychg1
+     نفس القراءات، ونفس التحقق قبل الكتابة وبعدها، ونفس الشروط (شيفت مفتوح، فاتورة مدفوعة).
+
+     القاعدة اللي بيمشي عليها: بيقرا الفاتورة من السيرفر، بيتأكد إن الشيفت مفتوح وإن الفاتورة
+     مش مسودة، بيكتب طريقة الدفع على سطر الدفع الواحد بس، وبعدها بيقرا تاني ويتأكد إن المبالغ
+     والإجمالي زي ما هما وإن الطريقة هي اللي اتغيرت. لو أي حاجة مش مطابقة، بيقول إن التغيير
+     ماتأكدش، ومش بيدّعي نجاح.
+
+     لو شلت القسم ده، الشريط والزر مش بيظهروا خلاص.
+     ===================================================================================== */
+  (function paymentMethodChange() {
+    var BAR_ID = 'posx-keep-pay-bar';
+    var CSS_ID = '__posxKeepPayCss';
+    var state = { busy: false, observer: null, timer: null, dialog: null };
+
+    function el(tag, cls, text) {
+      var e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
+    function bdi(text) {
+      var b = document.createElement('bdi');
+      b.textContent = text;
+      return b;
+    }
+    function num(v) { return Math.round((+v || 0) * 100) / 100; }
+
+    /* ---- السيرفر: نفس المسار اللي باقي الملف بيستخدمه ---- */
+    function kw(model, method, args, kwargs) {
+      return fetch('/web/dataset/call_kw/' + model + '/' + method, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args || [], kwargs: kwargs || {} }, id: 1 })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.error) {
+          var d = (j.error.data || {});
+          throw new Error(String(d.message || j.error.message || 'rpc'));
+        }
+        return j.result;
+      });
+    }
+
+    var fieldsCache = {};
+    function fieldsOf(model) {
+      if (fieldsCache[model]) return Promise.resolve(fieldsCache[model]);
+      return kw(model, 'fields_get', [], { attributes: ['type', 'readonly', 'relation'] }).then(function (f) {
+        fieldsCache[model] = f || {};
+        return fieldsCache[model];
+      });
+    }
+    /* بنقرا الحقول اللي السيرفر عنده فعلاً بس، عشان نسخة ناقصة حقل منها متكسرش النداء */
+    function readSome(model, ids, names) {
+      return fieldsOf(model).then(function (f) {
+        var keep = names.filter(function (n) { return !!f[n]; });
+        if (!keep.length) return [];
+        return kw(model, 'read', [ids, keep]);
+      });
+    }
+
+    /* ---- الفاتورة زي ما هي دلوقتي، من السيرفر مباشرة ---- */
+    function loadOrder(orderId) {
+      return Promise.all([
+        readSome('pos.order', [orderId], ['name', 'state', 'amount_total', 'amount_paid', 'amount_return', 'session_id', 'payment_ids', 'partner_id', 'config_id', 'date_order', 'account_move', 'to_invoice', 'pos_reference']),
+        fieldsOf('pos.payment')
+      ]).then(function (a) {
+        var o = a[0] && a[0][0];
+        if (!o) throw new Error('الفاتورة مش موجودة على السيرفر');
+        var pf = a[1] || {};
+        var ids = o.payment_ids || [];
+        var payFields = ['amount', 'payment_method_id', 'session_id', 'name', 'payment_date', 'card_type', 'cardholder_name', 'transaction_id'].filter(function (n) { return !!pf[n]; });
+        var p = ids.length ? kw('pos.payment', 'read', [ids, payFields]) : Promise.resolve([]);
+        var s = o.session_id ? kw('pos.session', 'read', [[o.session_id[0]], ['state', 'name', 'config_id']]).then(function (x) { return (x && x[0]) || null; }) : Promise.resolve(null);
+        return Promise.all([p, s]).then(function (b) { return { order: o, payments: b[0] || [], session: b[1] }; });
+      });
+    }
+
+    /* ---- التيل نفسه: الكائن اللي فيه الأصناف والطلب، وشاشة الفواتير ---- */
+    function walkRoot(wanted, depthLimit) {
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        var found = null;
+        (function walk(n, d) {
+          if (!n || found || d > (depthLimit || 40)) return;
+          var c = n.component || n;
+          if (wanted(c)) { found = c; return; }
+          var ch = (n.__owl__ && n.__owl__.children) || n.children || {};
+          for (var k in ch) walk(ch[k], d + 1);
+        })(root && (root.__owl__ || root), 0);
+        return found;
+      } catch (e) { return null; }
+    }
+    function store() {
+      var c = walkRoot(function (c) { return !!(c && c.env && c.env.pos && c.env.pos.get_order); });
+      return c && c.env ? c.env.pos : null;
+    }
+    function screenComp() {
+      return walkRoot(function (c) {
+        return !!(c && c._state && c._state.syncedOrders && c.env && c.env.pos && typeof c.getSelectedSyncedOrder === 'function');
+      });
+    }
+
+    /* ---- طرق الدفع المتاحة في التيل، بترتيب شاشة الدفع ---- */
+    function methodList() {
+      try {
+        var pos = store();
+        if (!pos) return [];
+        var arr = pos.payment_methods || pos.paymentMethods || [];
+        var configIds = (pos.config && pos.config.payment_method_ids) || [];
+        var out = [], i, m;
+        for (i = 0; i < arr.length; i++) {
+          m = arr[i];
+          if (!m || !m.id) continue;
+          if (configIds.length && configIds.indexOf(m.id) < 0) continue;
+          out.push({ id: m.id, name: String(m.name || m.display_name || ''), cash: !!m.is_cash_count });
+        }
+        if (out.length) return out;
+        var cfg = pos.config || {};
+        var ids = cfg.payment_method_ids || [];
+        var db = pos.models && pos.models['pos.payment.method'];
+        if (ids.length && db) {
+          for (i = 0; i < ids.length; i++) {
+            var row = db[ids[i]] || (db.get && db.get(ids[i]));
+            if (row && row.id) out.push({ id: row.id, name: String(row.name || ''), cash: !!row.is_cash_count });
+          }
+        }
+        return out;
+      } catch (e) { return []; }
+    }
+
+    function selectedInvoice() {
+      try {
+        var ts = screenComp();
+        if (!ts) return null;
+        var o = ts.getSelectedSyncedOrder && ts.getSelectedSyncedOrder();
+        if (!o) return null;
+        var id = o.backendId || o.id;
+        if (!id) return null;
+        return { id: id, name: String(o.name || o.pos_reference || ''), total: (o.get_total_with_tax ? o.get_total_with_tax() : null) };
+      } catch (e) { return null; }
+    }
+
+    /* ---- التغيير نفسه: سطر دفع واحد، طريقة جديدة، ومفيش حاجة تانية بتتحرك ---- */
+    /* بعد ما السيرفر يتغير، بنحدّث نسخة الفاتورة اللي على الشاشة كمان، عشان نص طريقة السداد
+       في شاشة المرتجع يتغيّر في نفس اللحظة من غير تحديث للصفحة. */
+    function syncClient(orderId, paymentId, methodId, methodName) {
+      try {
+        var pos = KEEP.pos();
+        if (!pos) return;
+        var methodObj = null;
+        var list = pos.payment_methods || pos.paymentMethods || [];
+        for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === methodId) { methodObj = list[i]; break; }
+        if (!methodObj) { try { methodObj = pos.db.get_payment_method_by_id ? pos.db.get_payment_method_by_id(methodId) : null; } catch (e) {} }
+        var orders = [];
+        try { orders = orders.concat(pos.get_order_list ? pos.get_order_list() : []); } catch (e) {}
+        try {
+          var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+          var found = null, n = 0;
+          (function walk(node, d) {
+            if (found || !node || d > 60 || n > 30000) return;
+            n++;
+            var c = node.component || (node.__owl__ && node.__owl__.component);
+            if (c && c._state && c._state.syncedOrders && c._state.syncedOrders.cache) { found = c; return; }
+            var ch = node.children || (node.__owl__ && node.__owl__.children);
+            if (ch) Object.keys(ch).forEach(function (k) { walk(ch[k], d + 1); });
+          })(root.__owl__ ? root.__owl__ : root, 0);
+          if (found) {
+            var cache = found._state.syncedOrders.cache;
+            Object.keys(cache).forEach(function (k) { if (cache[k]) orders.push(cache[k]); });
+          }
+        } catch (e) {}
+        orders.forEach(function (o) {
+          if (!o || o.id !== orderId) return;
+          (o.payment_ids || []).forEach(function (p) {
+            if (p && p.id === paymentId) p.payment_method_id = [methodId, methodName];
+          });
+          (o.paymentlines || []).forEach(function (l) {
+            if (!l) return;
+            var lid = l.id || (l.payment && l.payment.id);
+            if (lid !== paymentId) return;
+            if (methodObj) { try { l.payment_method = methodObj; } catch (e) {} try { l.payment_method_id = methodObj; } catch (e) {} }
+          });
+          try { if (o.paymentlines) o.paymentlines = o.paymentlines.slice(); } catch (e) {}
+        });
+      } catch (e) {}
+    }
+
+    function changeLine(orderId, paymentId, methodId) {
+      state.busy = true;
+      var before = null;
+      return loadOrder(orderId).then(function (st) {
+        before = st;
+        var session = st.session;
+        if (!session) throw new Error('مش قادر أقرا شيفت الفاتورة');
+        if (session.state !== 'opened') throw new Error('شيفت الفاتورة اتقفل (' + (session.name || '') + ')، مش ينفع يتعدّل بعد الإقفال');
+        if (String(st.order.state) === 'draft') throw new Error('الفاتورة لسه مش مدفوعة');
+        var line = null, i;
+        for (i = 0; i < st.payments.length; i++) if (st.payments[i].id === paymentId) { line = st.payments[i]; break; }
+        if (!line) throw new Error('سطر الدفع مش موجود على الفاتورة');
+        if (line.payment_method_id && line.payment_method_id[0] === methodId) throw new Error('الفاتورة على الطريقة دي بالفعل');
+        return kw('pos.payment', 'write', [[paymentId], { payment_method_id: methodId }]);
+      }).then(function () {
+        return loadOrder(orderId);
+      }).then(function (after) {
+        var b = before.payments, a = after.payments, i, ok = true, sumB = 0, sumA = 0;
+        if (a.length !== b.length) ok = false;
+        for (i = 0; i < b.length; i++) sumB += num(b[i].amount);
+        for (i = 0; i < a.length; i++) {
+          sumA += num(a[i].amount);
+          var was = null, k;
+          for (k = 0; k < b.length; k++) if (b[k].id === a[i].id) { was = b[k]; break; }
+          if (!was) { ok = false; continue; }
+          if (num(was.amount) !== num(a[i].amount)) ok = false;
+          var wasMethod = was.payment_method_id ? was.payment_method_id[0] : 0;
+          var nowMethod = a[i].payment_method_id ? a[i].payment_method_id[0] : 0;
+          if (a[i].id === paymentId) { if (nowMethod !== methodId) ok = false; }
+          else if (nowMethod !== wasMethod) ok = false;
+        }
+        if (Math.abs(sumA - sumB) > 0.005) ok = false;
+        if (num(before.order.amount_total) !== num(after.order.amount_total)) ok = false;
+        state.busy = false;
+        if (!ok) return { ok: false, msg: 'التغيير ماتأكدش على السيرفر — الفاتورة زي ما هي', after: after };
+        var mName = '';
+        for (i = 0; i < after.payments.length; i++) {
+          if (after.payments[i].id === paymentId && after.payments[i].payment_method_id) { mName = after.payments[i].payment_method_id[1] || ''; break; }
+        }
+        syncClient(orderId, paymentId, methodId, mName);
+        try {
+          var scr = document.querySelector('.ticket-screen');
+          var root2 = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+          var ts = null, m2 = 0;
+          (function walk2(node, d) {
+            if (ts || !node || d > 60 || m2 > 30000) return;
+            m2++;
+            var c = node.component || (node.__owl__ && node.__owl__.component);
+            if (c && typeof c.getHasItemsToRefund === 'function') { ts = c; return; }
+            var ch = node.children || (node.__owl__ && node.__owl__.children);
+            if (ch) Object.keys(ch).forEach(function (k) { walk2(ch[k], d + 1); });
+          })(root2 && (root2.__owl__ ? root2.__owl__ : root2), 0);
+          if (ts && ts.render) ts.render(true);
+        } catch (e) {}
+        return { ok: true, after: after, msg: '' };
+      }).catch(function (e) {
+        state.busy = false;
+        return { ok: false, msg: String((e && e.message) || e) };
+      });
+    }
+
+    /* ---- الشكل: الشريط والزر والنافذة، بنفس ألوان وأبعاد الأصل ---- */
+    function css() {
+      if (document.getElementById(CSS_ID)) return;
+      var s = document.createElement('style');
+      s.id = CSS_ID;
+      s.textContent =
+        '#' + BAR_ID + '{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 10px;height:44px;min-height:44px;box-sizing:border-box;background:#fff;border-bottom:1px solid #e2e6ea;direction:rtl}' +
+        '#' + BAR_ID + ' .pc-info{font-size:13px;color:#6b7785;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}' +
+        '#' + BAR_ID + ' button{font:inherit;font-size:13px;line-height:1.2;padding:7px 16px;border:1px solid #2c6fa8;border-radius:4px;background:#337ab7;color:#fff;cursor:pointer;white-space:nowrap}' +
+        '#' + BAR_ID + ' button:hover:not(:disabled){background:#2c6fa8}' +
+        '#' + BAR_ID + ' button:disabled{background:#e6e6e6;border-color:#cfcfcf;color:#9a9a9a;cursor:default}' +
+        '#posxKeepPayOv{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}' +
+        '#posxKeepPayDlg{width:520px;max-width:92vw;max-height:86vh;display:flex;flex-direction:column;background:#fff;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.3);direction:rtl;font-size:14px;color:#333;overflow:hidden}' +
+        '#posxKeepPayDlg .pc-h{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#337ab7;color:#fff;font-size:15px}' +
+        '#posxKeepPayDlg .pc-x{border:0;background:transparent;color:#fff;font-size:20px;line-height:1;cursor:pointer;padding:0 2px}' +
+        '#posxKeepPayDlg .pc-b{padding:14px 16px;overflow:auto}' +
+        '#posxKeepPayDlg .pc-o{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;margin-bottom:12px;background:#f4f8fb;border:1px solid #dbe7f1;border-radius:4px}' +
+        '#posxKeepPayDlg .pc-lbl{opacity:.75;margin:0 0 8px}' +
+        '#posxKeepPayDlg .pc-lines{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}' +
+        '#posxKeepPayDlg .pc-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid #cfcfcf;border-radius:4px;background:#f7f7f7;color:inherit;font:inherit;cursor:pointer;text-align:right}' +
+        '#posxKeepPayDlg .pc-line.sel{background:#e8f1f9;border-color:#337ab7;box-shadow:0 0 0 1px #337ab7 inset}' +
+        '#posxKeepPayDlg .pc-line .pc-amt{font-weight:600}' +
+        '#posxKeepPayDlg .pc-one{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;margin-bottom:14px;border:1px solid #dbe7f1;border-radius:4px;background:#f4f8fb}' +
+        '#posxKeepPayDlg .pc-m{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
+        '#posxKeepPayDlg .pc-m button{padding:10px 8px;border:1px solid #cfcfcf;border-radius:4px;background:#f7f7f7;color:inherit;font:inherit;cursor:pointer;text-align:center}' +
+        '#posxKeepPayDlg .pc-m button.sel{background:#337ab7;border-color:#337ab7;color:#fff}' +
+        '#posxKeepPayDlg .pc-m button:disabled{opacity:.4;cursor:default}' +
+        '#posxKeepPayDlg .pc-msg{margin-top:12px;padding:8px 10px;border-radius:4px;display:none}' +
+        '#posxKeepPayDlg .pc-msg.err{display:block;background:#fdecea;border:1px solid #e6b0aa;color:#a93226}' +
+        '#posxKeepPayDlg .pc-f{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid #eee;background:#fafafa}' +
+        '#posxKeepPayDlg .pc-f button{font:inherit;padding:8px 18px;border-radius:4px;cursor:pointer;border:1px solid #cfcfcf;background:#fff;color:#333}' +
+        '#posxKeepPayDlg .pc-f button.ok{background:#337ab7;border-color:#337ab7;color:#fff}' +
+        '#posxKeepPayDlg .pc-f button.ok:disabled{background:#e6e6e6;border-color:#cfcfcf;color:#9a9a9a;cursor:default}' +
+        '#posxKeepPayToast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:10060;background:#2e7d32;color:#fff;padding:10px 18px;border-radius:4px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25);direction:rtl}' +
+        '#posxKeepPayToast.err{background:#c0392b}';
+      (document.head || document.documentElement).appendChild(s);
+    }
+
+    function toast(text, bad) {
+      try {
+        var t = document.getElementById('posxKeepPayToast');
+        if (!t) { t = document.createElement('div'); t.id = 'posxKeepPayToast'; document.body.appendChild(t); }
+        t.className = bad ? 'err' : '';
+        t.textContent = text;
+        clearTimeout(t.__timer);
+        t.__timer = setTimeout(function () {
+          try { if (t.parentNode) t.parentNode.removeChild(t); } catch (e) {}
+        }, bad ? 4500 : 2200);
+      } catch (e) {}
+    }
+
+    /* ---- الشريط: بين أزرار قائمة الفواتير وجدولها، عشان يبقى تبع الشاشة ومش فوق أي فاتورة ---- */
+    function removeBar() {
+      var b = document.getElementById(BAR_ID);
+      if (b && b.parentNode) b.parentNode.removeChild(b);
+    }
+    function mountBar() {
+      try {
+        var screen = document.querySelector('.ticket-screen.refund_order_screen');
+        if (!screen) { removeBar(); return; }
+        var pane = screen.querySelector('.rightpane');
+        var controls = pane && pane.querySelector('.controls');
+        if (!pane || !controls) { removeBar(); return; }
+        var bar = document.getElementById(BAR_ID);
+        if (!bar || bar.parentNode !== pane || bar.previousSibling !== controls) {
+          if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+          bar = document.createElement('div');
+          bar.id = BAR_ID;
+          bar.appendChild(el('span', 'pc-info', ''));
+          var btn = el('button', null, 'تغيير طريقة الدفع');
+          btn.type = 'button';
+          btn.addEventListener('click', function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            openDialog();
+          });
+          bar.appendChild(btn);
+          if (controls.nextSibling) pane.insertBefore(bar, controls.nextSibling);
+          else pane.appendChild(bar);
+        }
+        var invoice = selectedInvoice();
+        var button = bar.querySelector('button');
+        if (button) button.disabled = !invoice;
+        var info = bar.querySelector('.pc-info');
+        var label = invoice ? 'طريقة الدفع تتغيّر من هنا' : 'اختار فاتورة من القائمة الأول';
+        var name = invoice ? (invoice.name || ('#' + invoice.id)) : '';
+        var key = label + '|' + name;
+        if (info && info.dataset.k !== key) {
+          info.dataset.k = key;
+          info.textContent = '';
+          info.appendChild(document.createTextNode(label));
+          if (name) info.appendChild(bdi(name));
+        }
+      } catch (e) {}
+    }
+
+    /* ---- النافذة: الفاتورة، وأجزاء الدفع، وطرق الدفع، وتأكيد ---- */
+    function closeDialog() {
+      try {
+        var ov = document.getElementById('posxKeepPayOv');
+        if (ov) {
+          if (ov.__keyHandler) document.removeEventListener('keydown', ov.__keyHandler, true);
+          if (ov.parentNode) ov.parentNode.removeChild(ov);
+        }
+        state.dialog = null;
+      } catch (e) {}
+    }
+
+    function openDialog() {
+      var invoice = selectedInvoice();
+      if (!invoice) { toast('اختار فاتورة الأول', true); return; }
+      if (state.busy) return;
+      var methods = methodList();
+      if (!methods.length) { toast('مش لاقي طرق الدفع في الشاشة', true); return; }
+      css();
+      closeDialog();
+
+      var ov = el('div');
+      ov.id = 'posxKeepPayOv';
+      /* علامة إن فيه نافذة مفتوحة، عشان باقي الأدوات تعرف قبل ما تتصرف على أي مفتاح */
+      var mark = el('span', 'popup');
+      mark.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;opacity:0';
+      ov.appendChild(mark);
+
+      var dlg = el('div');
+      dlg.id = 'posxKeepPayDlg';
+      var head = el('div', 'pc-h');
+      head.appendChild(el('span', null, 'تغيير طريقة الدفع'));
+      var close = el('button', 'pc-x', '\u00d7');
+      close.type = 'button';
+      close.setAttribute('aria-label', 'إغلاق');
+      close.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); closeDialog(); });
+      head.appendChild(close);
+      dlg.appendChild(head);
+
+      var body = el('div', 'pc-b');
+      var row = el('div', 'pc-o');
+      var nameEl = el('span', null, 'الفاتورة ');
+      nameEl.appendChild(bdi(invoice.name || ('#' + invoice.id)));
+      row.appendChild(nameEl);
+      var totalEl = el('b', null, '');
+      row.appendChild(totalEl);
+      body.appendChild(row);
+      var linesBox = el('div');
+      body.appendChild(linesBox);
+      var msg = el('div', 'pc-msg');
+      body.appendChild(msg);
+      dlg.appendChild(body);
+
+      var foot = el('div', 'pc-f');
+      var cancel = el('button', null, 'إلغاء');
+      cancel.type = 'button';
+      cancel.addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); closeDialog(); });
+      var confirm = el('button', 'ok', 'تأكيد التغيير');
+      confirm.type = 'button';
+      confirm.disabled = true;
+      foot.appendChild(cancel);
+      foot.appendChild(confirm);
+      dlg.appendChild(foot);
+      ov.appendChild(dlg);
+      document.body.appendChild(ov);
+
+      ov.addEventListener('mousedown', function (ev) { if (ev.target === ov) closeDialog(); });
+      var onKey = function (ev) {
+        if (!ev) return;
+        if (ev.key === 'Escape' || ev.key === 'Esc') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (!state.busy) closeDialog();
+          return;
+        }
+        ev.stopPropagation();
+      };
+      ov.__keyHandler = onKey;
+      document.addEventListener('keydown', onKey, true);
+      state.dialog = ov;
+
+      var picked = null, chosen = null;
+      function repaint() { confirm.disabled = !(picked && chosen && !state.busy); }
+
+      loadOrder(invoice.id).then(function (st) {
+        if (!ov.parentNode) return;
+        var order = st.order, payments = st.payments || [];
+        totalEl.textContent = 'الإجمالي ' + num(order.amount_total);
+        linesBox.textContent = '';
+        if (!payments.length) {
+          linesBox.appendChild(el('div', 'pc-lbl', 'مفيش دفع مسجل على الفاتورة'));
+          return;
+        }
+        var grid = el('div', 'pc-m');
+        function currentMethodOf() {
+          if (!picked) return 0;
+          for (var i = 0; i < payments.length; i++) {
+            if (payments[i].id === picked) return payments[i].payment_method_id ? payments[i].payment_method_id[0] : 0;
+          }
+          return 0;
+        }
+        function paintMethods() {
+          grid.textContent = '';
+          var current = currentMethodOf();
+          methods.forEach(function (m) {
+            var b = el('button', null, m.name);
+            b.type = 'button';
+            if (m.id === current) {
+              b.disabled = true;
+              b.appendChild(el('small', null, 'الحالية'));
+            }
+            if (chosen && chosen.id === m.id && m.id !== current) b.classList.add('sel');
+            b.addEventListener('click', function (ev) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (m.id === current) return;
+              chosen = m;
+              var all = grid.querySelectorAll('button');
+              for (var i = 0; i < all.length; i++) all[i].classList.remove('sel');
+              b.classList.add('sel');
+              repaint();
+            });
+            grid.appendChild(b);
+          });
+        }
+
+        var split = payments.length > 1;
+        if (split) {
+          linesBox.appendChild(el('div', 'pc-lbl', 'الفاتورة مدفوعة بأكتر من طريقة. اختار الجزء اللي عايز تغيّر طريقته'));
+          var box = el('div', 'pc-lines');
+          payments.forEach(function (p) {
+            var methodName = p.payment_method_id ? p.payment_method_id[1] : '';
+            var b = el('button', 'pc-line');
+            b.type = 'button';
+            b.appendChild(el('span', null, methodName));
+            b.appendChild(el('span', 'pc-amt', num(p.amount) + ''));
+            b.addEventListener('click', function (ev) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (picked === p.id) return;
+              picked = p.id;
+              chosen = null;
+              var all = box.querySelectorAll('button');
+              for (var i = 0; i < all.length; i++) all[i].classList.remove('sel');
+              b.classList.add('sel');
+              paintMethods();
+              repaint();
+            });
+            box.appendChild(b);
+          });
+          linesBox.appendChild(box);
+          linesBox.appendChild(el('div', 'pc-lbl', 'بعدين اختار طريقة الدفع الجديدة للجزء ده'));
+          linesBox.appendChild(grid);
+        } else {
+          var only = payments[0];
+          var onlyName = only.payment_method_id ? only.payment_method_id[1] : '';
+          var one = el('div', 'pc-one');
+          one.appendChild(el('span', null, 'طريقة الدفع الحالية: ' + onlyName));
+          one.appendChild(el('span', 'pc-amt', num(only.amount) + ''));
+          linesBox.appendChild(one);
+          picked = only.id;
+          linesBox.appendChild(el('div', 'pc-lbl', 'اختار طريقة الدفع الجديدة'));
+          linesBox.appendChild(grid);
+        }
+        paintMethods();
+
+        confirm.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (!picked || !chosen || state.busy) return;
+          state.busy = true;
+          confirm.disabled = true;
+          cancel.disabled = true;
+          msg.className = 'pc-msg';
+          msg.textContent = '';
+          confirm.textContent = 'جاري التنفيذ...';
+          var target = picked, newMethod = chosen;
+          changeLine(invoice.id, target, newMethod.id).then(function (r) {
+            state.busy = false;
+            if (r.ok) {
+              var list = (r.after && r.after.payments) || [], names = [], changedName = '';
+              for (var i = 0; i < list.length; i++) {
+                var mName = list[i].payment_method_id ? list[i].payment_method_id[1] : '';
+                names.push(mName);
+                if (list[i].id === target) changedName = mName;
+              }
+              closeDialog();
+              paintRow(invoice.name, names.join(','));
+              toast('تم تغيير طريقة الدفع إلى ' + (changedName || newMethod.name));
+              refreshSoon();
+            } else {
+              confirm.textContent = 'تأكيد التغيير';
+              confirm.disabled = false;
+              cancel.disabled = false;
+              msg.className = 'pc-msg err';
+              msg.textContent = r.msg || 'ماحصلش تغيير';
+            }
+          });
+        });
+        repaint();
+      }).catch(function (e) {
+        if (!ov.parentNode) return;
+        msg.className = 'pc-msg err';
+        msg.textContent = String((e && e.message) || e);
+      });
+    }
+
+    /* ---- السطر في جدول الفواتير لسه بيعرض الطريقة القديمة، فبنعيد كتابة الخلية اللي فيها أسماء
+       الطرق بس، وبعد ما نتأكد إن كل جزء فيها اسم طريقة معروفة عند التيل ---- */
+    function paintRow(invoiceName, newText) {
+      try {
+        if (!newText) return;
+        var known = {}, i, k;
+        var methods = methodList();
+        for (i = 0; i < methods.length; i++) known[methods[i].name] = 1;
+        var rows = [].slice.call(document.querySelectorAll('.ticket-screen.refund_order_screen .order-table tbody tr'));
+        var key = invoiceName ? String(invoiceName).replace(/^\D+/, '').replace(/\s/g, '') : '';
+        for (i = 0; i < rows.length; i++) {
+          var r = rows[i], text = String(r.innerText || '').replace(/\s/g, '');
+          if (key && text.indexOf(key) < 0) continue;
+          var cells = [].slice.call(r.querySelectorAll('td,div,span'));
+          for (k = 0; k < cells.length; k++) {
+            var c = cells[k];
+            if (c.children.length) continue;
+            var v = String(c.textContent || '').trim();
+            if (!v || v === newText) continue;
+            var parts = v.split(','), allKnown = true;
+            for (var j = 0; j < parts.length; j++) {
+              if (!known[parts[j].trim()]) { allKnown = false; break; }
+            }
+            if (allKnown) { c.textContent = newText; return; }
+          }
+        }
+      } catch (e) {}
+    }
+
+    function refreshSoon() {
+      setTimeout(function () { try { mountBar(); } catch (e) {} }, 400);
+      setTimeout(function () { try { mountBar(); } catch (e) {} }, 1500);
+    }
+
+    /* ---- التشغيل والإطفاء ---- */
+    function tick() {
+      if (!KEEP.isOn('payment')) return;
+      css();
+      mountBar();
+    }
+    function startPayment() {
+      var go = function () {
+        if (!document.body) { setTimeout(go, 300); return; }
+        if (state.observer) return;
+        state.observer = new MutationObserver(function () {
+          if (state.timer) return;
+          state.timer = setTimeout(function () { state.timer = null; try { tick(); } catch (e) {} }, 120);
+        });
+        state.observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        tick();
+      };
+      go();
+    }
+    function stopPayment() {
+      if (state.observer) { try { state.observer.disconnect(); } catch (e) {} }
+      state.observer = null;
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      closeDialog();
+      removeBar();
+      var s = document.getElementById(CSS_ID);
+      if (s && s.parentNode) s.parentNode.removeChild(s);
+      var t = document.getElementById('posxKeepPayToast');
+      if (t && t.parentNode) t.parentNode.removeChild(t);
+    }
+
+    KEEP.register({
+      name: 'payment',
+      group: 'refund',
+      label: 'تغيير طريقة الدفع',
+      install: startPayment,
+      remove: stopPayment
+    });
+    KEEP.install('payment');
+    window.__posxKeepPay = { open: openDialog, changeLine: changeLine, methods: methodList, selected: selectedInvoice };
+  })();
+
+
+  /* =====================================================================================
+     القسم 7 — منع نافذة الطباعة التلقائية.
+
+     على شاشته: بعد ما يحفظ الفاتورة ويتحقق من الدفع، نافذة الطباعة بتظهر لوحدها. القسم ده بيمنعها
+     إنها تظهر من أصلها: مش بيفتحها ويقفلها، ولا بيرسم إطار ويزيله — الطباعة التلقائية مش بتتنفذ
+     خالص.
+
+     إزاي: بنلاقي كومبوننت شاشة الإيصال في التيل (اللي عنده الدالتين handleAutoPrint و
+     _shouldAutoPrint) وبنلف دالة الطباعة التلقائية على الـprototype بتاعه بحيث ترجع فوراً بدون أي
+     عمل. الطباعة اليدوية بتمشي على دالة تانية ومالهاش علاقة، فزر الطباعة اليدوي بيطبع عادي.
+
+     بيستخدم: مفيش سويتش ومفيش تخزين. منقول من:
+       print.main.js
+     لو شلت القسم ده، نافذة الطباعة بترجع تظهر زي دلوقتي.
+     ===================================================================================== */
+  (function autoPrintOff() {
+    var patched = null;          // { proto, original }
+    var observer = null;
+
+    /* كومبوننت شاشة الإيصال: بندور عليه في شجرة الواجهة، بنفس الشرط اللي الأصل بيستخدمه */
+    function receiptComponent() {
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        if (!root) return null;
+        var found = null, visited = 0;
+        (function walk(node, depth) {
+          if (found || !node || depth > 60 || visited > 30000) return;
+          visited++;
+          var comp = node.component || (node.__owl__ && node.__owl__.component);
+          if (comp && typeof comp.handleAutoPrint === 'function' && typeof comp._shouldAutoPrint === 'function') {
+            found = comp;
+            return;
+          }
+          var children = node.children || (node.__owl__ && node.__owl__.children);
+          if (!children) return;
+          var keys = Object.keys(children);
+          for (var i = 0; i < keys.length; i++) walk(children[keys[i]], depth + 1);
+        })(root.__owl__ ? root.__owl__ : root, 0);
+        return found;
+      } catch (e) { return null; }
+    }
+
+    function applyPatch() {
+      if (patched) return true;
+      var comp = receiptComponent();
+      if (!comp) return false;
+      var proto = Object.getPrototypeOf(comp);
+      if (!proto || typeof proto.handleAutoPrint !== 'function') return false;
+      var original = proto.handleAutoPrint;
+      proto.handleAutoPrint = function () {
+        /* السويتش بيتقرا وقت النداء نفسه، مش وقت التركيب، عشان لو القسم اتقفل يرجع يطبع فوراً */
+        if (KEEP.isOn('print')) return Promise.resolve();
+        return original.apply(this, arguments);
+      };
+      patched = { proto: proto, original: original };
+      return true;
+    }
+
+    function looksLikeReceipt(node) {
+      try {
+        if (!node || node.nodeType !== 1) return false;
+        if (node.classList && node.classList.contains('receipt-screen')) return true;
+        var kids = node.children;
+        for (var i = 0; i < kids.length && i < 6; i++) {
+          if (kids[i].classList && kids[i].classList.contains('receipt-screen')) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function startPrint() {
+      applyPatch();
+      if (observer || !window.MutationObserver || !document.body) return;
+      observer = new MutationObserver(function (records) {
+        if (patched) { observer.disconnect(); observer = null; return; }
+        for (var i = 0; i < records.length; i++) {
+          var added = records[i].addedNodes;
+          for (var j = 0; j < added.length; j++) {
+            if (looksLikeReceipt(added[j])) {
+              applyPatch();
+              if (patched && observer) { observer.disconnect(); observer = null; }
+              return;
+            }
+          }
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+
+    function stopPrint() {
+      if (observer) { try { observer.disconnect(); } catch (e) {} }
+      observer = null;
+      if (patched) {
+        try { patched.proto.handleAutoPrint = patched.original; } catch (e) {}
+        patched = null;
+      }
+    }
+
+    KEEP.register({
+      name: 'print',
+      group: 'print',
+      label: 'منع نافذة الطباعة التلقائية',
+      install: startPrint,
+      remove: stopPrint
+    });
+    KEEP.install('print');
+    window.__posxKeepPrint = {
+      patched: function () { return !!patched; },
+      apply: applyPatch
+    };
+  })();
+
+  /* =====================================================================================
+     القسم 8 — المرتجع بالوحدات.
+
+     على شاشته: في شاشة مرتجع الطلبات، تحت سطور الفاتورة، صندوق صغير فيه:
+       - سطر عنوان "اختار وحدة الاسترداد" وعلى شماله زر مسح الاختيار (سلة).
+       - أزرار الوحدات اللي الصنف بيتنزّل بيها (شريط / علبة / وحدة)، كل زر باسم الوحدة وسعرها.
+       - سطر الكمية: أرقام من 1 لحد المتاح لو المتاح 10 أو أقل، وإلا سالب/زائد ومربع كمية
+         وزر "الكل".
+       - سطر معلومات: المتاح للاسترداد، والمطلوب، والقيمة بالجنيه، وزر "تنفيذ المرتجع".
+
+     إزاي بيشتغل: التيل بيحسب تفصيلة الاسترداد لكل سطر في pos.toRefundLines، وبيعرضها من
+     screen._getToRefundDetail(line). الصندوق ده بيكتب qty في نفس التفصيلة، وبيضبط
+     orderline.orderUid على uid الطلب المختار، لأن التيل بيشترط الاتنين دول قبل ما يفعّل زرّي
+     "مرتجع" و"مرتجع بالكامل":
+
+       getHasItemsToRefund() {
+         const order = this.getSelectedSyncedOrder();
+         if (!order) return false;
+         if (this._doesOrderHaveSoleItem(order)) return true;   // داواتك بترجّع false دايماً
+         const total = Object.values(pos.toRefundLines)
+           .filter((d) => d.orderline.orderUid === order.uid && !d.destinationOrderUid)
+           .map((d) => d.qty).reduce((a, v) => a + v, 0);
+         return !pos.isProductQtyZero(total);
+       }
+
+     يعني: من غير qty أكبر من صفر لتفصيلة تخص الطلب المختار، الزرّان يفضلوا ميتين. وده اللي
+     الميزة القديمة كانت بتعمله بنفسها، ومن غيره مفيش استرداد بالوحدات.
+
+     بيستخدم: مفتاح refund.units، مجموعة refund. منقول من:
+       unit.main.js
+     لو شلت القسم ده، الصندوق مش بيظهر خلاص، وأزرار التيل ترجع لحالتها زي ما هي.
+     ===================================================================================== */
+  (function unitRefund() {
+    var BOX_ID = 'posx-unit-box';
+    var CSS_ID = '__posxKeepUnitCss';
+    var state = { on: false, observer: null, screenEl: null, choice: {}, orderUid: null, renderTimer: null };
+
+    /* ---------- دوال صغيرة بتقرا من التيل ---------- */
+
+    /* سعر الوحدة من قائمة أسعار الطلب، ولو مش متاح نرجع للسعر الأساسي */
+    function priceOf(pos, product) {
+      try {
+        var order = pos.get_order();
+        var pricelist = (order && order.pricelist) || pos.default_pricelist;
+        if (pricelist && product.get_price) {
+          var p = product.get_price(pricelist, 1);
+          if (typeof p === 'number' && isFinite(p)) return p;
+        }
+      } catch (e) {}
+      return product.lst_price;
+    }
+
+    /* اسم الوحدة: آخر حاجة بين قوسين في اسم الصنف، وإلا "وحدة" */
+    function unitLabel(product) {
+      var m = /\(([^()]*)\)\s*$/.exec(String(product.display_name || product.name || ''));
+      return m ? m[1] : 'وحدة';
+    }
+
+    /* نسبة الوحدة للصنف الأساسي (الشريط = 20 علبة مثلاً) */
+    function ratioOf(product) {
+      var r = Number(product && product.ratio);
+      return r > 0 ? r : 1;
+    }
+
+    /* تقريب لعدد صحيح لو الفرق صغير، عشان 3.0000001 تظهر 3 */
+    function tidy(n) {
+      var r = Math.round(n);
+      return Math.abs(n - r) < 0.01 ? r : n;
+    }
+
+    function num(n) {
+      return String(Math.round(n * 100) / 100);
+    }
+
+    /* الصنف بالمعرّف من قاعدة بيانات التيل: الطريقة الحديثة الأول، وبعدين المفتاح المباشر */
+    function productById(pos, id) {
+      try {
+        if (pos.db && pos.db.get_product_by_id) {
+          var p = pos.db.get_product_by_id(id);
+          if (p) return p;
+        }
+      } catch (e) {}
+      try {
+        if (pos.db && pos.db.product_by_id) return pos.db.product_by_id[id] || null;
+      } catch (e) {}
+      return null;
+    }
+
+    /* وحدات الصنف المتاحة للاختيار: الصنف الأساسي وكل وحداته الأصغر منه */
+    function unitProducts(pos, product) {
+      if (!product) return [];
+      var byId = function (id) { return productById(pos, id); };
+      var master = product.master_variant_id;
+      master = Array.isArray(master) ? master[0] : master;
+      if (product.is_master_variant || !master) master = product.id;
+      var ids = [master].concat(product.non_master_variant_ids || []);
+      var masterProduct = byId(master);
+      if (masterProduct && masterProduct.non_master_variant_ids && masterProduct.non_master_variant_ids.length) {
+        ids = [master].concat(masterProduct.non_master_variant_ids);
+      }
+      var out = [], seen = {};
+      ids.forEach(function (id) {
+        if (seen[id]) return;
+        seen[id] = 1;
+        var p = byId(id);
+        if (p && ratioOf(p) >= ratioOf(product)) out.push(p);
+      });
+      out.sort(function (a, b) { return ratioOf(a) - ratioOf(b); });
+      return out.length > 1 ? out : [];
+    }
+
+    /* ---------- الوصول لشاشة المرتجع ---------- */
+
+    function findScreen() {
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        if (!root) return null;
+        var found = null, visited = 0;
+        (function walk(node, depth) {
+          if (found || !node || depth > 60 || visited > 30000) return;
+          visited++;
+          var comp = node.component || (node.__owl__ && node.__owl__.component);
+          if (comp && typeof comp.getHasItemsToRefund === 'function' && typeof comp._getToRefundDetail === 'function') {
+            found = comp;
+            return;
+          }
+          var children = node.children || (node.__owl__ && node.__owl__.children);
+          if (!children) return;
+          Object.keys(children).forEach(function (k) { walk(children[k], depth + 1); });
+        })(root.__owl__ ? root.__owl__ : root, 0);
+        return found;
+      } catch (e) { return null; }
+    }
+
+    /* السطر المختار في الطلب المختار */
+    function currentLine(screen) {
+      try {
+        var order = screen.getSelectedSyncedOrder();
+        if (!order) return null;
+        var id = screen.getSelectedOrderlineId();
+        var line = order.orderlines.find(function (l) { return l.id === id; });
+        return line ? { order: order, line: line } : null;
+      } catch (e) { return null; }
+    }
+
+    /* تفصيلة الاسترداد مع ضبط orderUid، وهو الشرط اللي التيل بيقراه */
+    function detailOf(screen, ctx) {
+      var detail = screen._getToRefundDetail(ctx.line);
+      if (detail && detail.orderline && !detail.orderline.orderUid) {
+        detail.orderline.orderUid = ctx.order.uid;
+      }
+      return detail;
+    }
+
+    /* ---------- الكتابة في التيل ---------- */
+
+    /* بنطلب من التيل يعيد رسم شاشته، عشان أزرار "مرتجع" تحسب حالتها من جديد */
+    function refreshTill(screen) {
+      try { if (screen && screen.render) screen.render(true); } catch (e) {}
+    }
+
+    /* تنفيذ المرتجع: بننادي مسار التيل نفسه (_onDoRefund) اللي بيجهّز طلب الاسترداد
+       ويفتح شاشة الدفع. ده نفس الإجراء اللي بيشغّله زر "مرتجع" في التيل، والوحدة القديمة
+       كانت بتعتمد عليه بعد ما تكتب الكمية. */
+    function runRefund(screen, ctx) {
+      try {
+        var detail = detailOf(screen, ctx);
+        if (!detail || !(detail.qty > 0)) return;
+        if (typeof screen._onDoRefund === 'function') { screen._onDoRefund(); return; }
+        var el = document.querySelector('.ticket-screen');
+        if (el && typeof CustomEvent === 'function') el.dispatchEvent(new CustomEvent('do-refund'));
+      } catch (e) {}
+    }
+
+    function setQty(screen, ctx, qty) {
+      var detail = detailOf(screen, ctx);
+      if (!detail || detail.destinationOrderUid) return;
+      detail.qty = qty;
+      if (detail.orderline) detail.orderline.orderUid = ctx.order.uid;
+      refreshTill(screen);
+      redraw(screen);
+    }
+
+    function clearChoice(screen, ctx) {
+      var detail = detailOf(screen, ctx);
+      if (!detail || detail.destinationOrderUid) return;
+      state.choice[ctx.line.id] = null;
+      detail.qty = 0;
+      if (detail.orderline) detail.orderline.orderUid = ctx.order.uid;
+      refreshTill(screen);
+      redraw(screen);
+    }
+
+    /* اختيار وحدة: بنحوّل السطر لوحدة تانية بنفس القيمة، وبنحسب الكمية المتاحة بالوحدة دي */
+    function chooseUnit(screen, ctx, productId) {
+      var pos = screen.env.pos;
+      var line = ctx.line;
+      var baseRatio = ratioOf(line.product);
+      var unit = productById(pos, productId);
+      if (!unit) return;
+      /* الضغط على نفس الوحدة تاني مش بيلغي، الإلغاء بزر المسح أو بالضغط على الكمية المختارة */
+      state.choice[line.id] = productId;
+      var detail = detailOf(screen, ctx);
+      if (!detail || detail.destinationOrderUid) return;
+      detail.qty = 0;
+      detail.orderline.productId = productId;
+      detail.orderline.price = priceOf(pos, unit);
+      detail.orderline.orderUid = ctx.order.uid;
+      var free = line.quantity - (line.refunded_qty || 0);
+      var available = tidy(free * ratioOf(unit) / baseRatio);
+      if (Math.floor(available + 1e-9) === 1) detail.qty = 1;
+      refreshTill(screen);
+      redraw(screen);
+    }
+
+    /* ---------- الرسم ---------- */
+
+    function host() {
+      var order = document.querySelector('.ticket-screen .order-container .order');
+      if (!order) return null;
+      var summary = order.querySelector('.summary');
+      if (!summary) return null;
+      var box = document.getElementById(BOX_ID);
+      if (!box || box.parentNode !== order) {
+        if (box && box.parentNode) box.parentNode.removeChild(box);
+        box = document.createElement('div');
+        box.id = BOX_ID;
+        order.insertBefore(box, summary);
+      }
+      return box;
+    }
+
+    function dropBox() {
+      var box = document.getElementById(BOX_ID);
+      if (box && box.parentNode) box.parentNode.removeChild(box);
+    }
+
+    function redraw(screen) {
+      if (!state.on) return;
+      if (state.renderTimer) { clearTimeout(state.renderTimer); state.renderTimer = null; }
+      var box = host();
+      if (!box) return;
+      var ctx = currentLine(screen);
+      if (!ctx) { box.innerHTML = ''; box.dataset.sig = ''; return; }
+
+      var pos = screen.env.pos;
+      var line = ctx.line;
+      var baseRatio = ratioOf(line.product);
+      var units = unitProducts(pos, line.product);
+      var detail = detailOf(screen, ctx);
+      /* الوحدة المختارة بنقراها من تفصيلة الاسترداد نفسها، مش من ذاكرة الصفحة */
+      var chosenId = (detail && detail.orderline && detail.orderline.productId) || null;
+      var chosen = chosenId ? productById(pos, chosenId) : null;
+      var free = line.quantity - (line.refunded_qty || 0);
+      var available = tidy(free * (chosen ? ratioOf(chosen) : 1) / baseRatio);
+      var qty = (detail && detail.qty) || 0;
+      var unitPrice = priceOf(pos, chosen || line.product);
+
+      /* التوقيع: لو مفيش حاجة اتغيرت مش بنعيد الرسم، عشان المؤشر ما يتهزش */
+      var sig = [line.id, chosenId || '-', qty, available, unitPrice, detail && detail.destinationOrderUid].join('|');
+      if (box.dataset.sig === sig) return;
+      var keepFocus = document.activeElement && document.activeElement.classList &&
+        document.activeElement.classList.contains('pu-q') && box.contains(document.activeElement);
+      box.dataset.sig = sig;
+      box.innerHTML = '';
+
+      /* سطر العنوان وزر المسح */
+      var head = document.createElement('div');
+      head.className = 'pu-t';
+      var title = document.createElement('span');
+      title.textContent = 'اختار وحدة الاسترداد';
+      head.appendChild(title);
+      var clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'pu-x';
+      clear.title = 'مسح الاختيار';
+      clear.setAttribute('aria-label', 'مسح الاختيار');
+      clear.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+      clear.disabled = !chosenId && !(qty > 0);
+      clear.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        clearChoice(screen, ctx);
+      });
+      box.appendChild(head);
+
+      /* أزرار الوحدات */
+      var row = document.createElement('div');
+      row.className = 'pu-r';
+      box.appendChild(row);
+      (units.length ? units : [line.product]).forEach(function (unit) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pu-b' + (chosenId && unit.id === chosenId ? ' sel' : '');
+        btn.appendChild(document.createTextNode(unitLabel(unit)));
+        var small = document.createElement('small');
+        small.textContent = num(priceOf(pos, unit)) + ' ' + ((pos.currency && pos.currency.name) || '');
+        btn.appendChild(small);
+        btn.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          chooseUnit(screen, ctx, unit.id);
+        });
+        row.appendChild(btn);
+      });
+
+      /* سطر الكمية */
+      var qrow = document.createElement('div');
+      qrow.className = 'pu-n';
+      box.appendChild(qrow);
+      var max = Math.floor(available + 1e-9);
+      function qbtn(text, value, cls) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = text;
+        if (cls) b.className = cls;
+        b.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          setQty(screen, ctx, value);
+        });
+        qrow.appendChild(b);
+      }
+      if (chosen && !(detail && detail.destinationOrderUid) && max >= 1) {
+        if (max <= 10) {
+          for (var i = 1; i <= max; i++) qbtn(String(i), qty === i ? 0 : i, qty === i ? 'sel' : '');
+        } else {
+          qbtn('−', Math.max(0, Math.floor(qty) - 1));
+          var input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'pu-q';
+          input.setAttribute('inputmode', 'numeric');
+          input.setAttribute('autocomplete', 'off');
+          input.setAttribute('aria-label', 'الكمية');
+          input.maxLength = 4;
+          input.value = num(qty);
+          ['keydown', 'keypress', 'keyup'].forEach(function (evt) {
+            input.addEventListener(evt, function (ev) { ev.stopPropagation(); });
+          });
+          input.addEventListener('focus', function () { try { input.select(); } catch (e) {} });
+          input.addEventListener('input', function () {
+            var digits = input.value.replace(/[\u0660-\u0669]/g, function (ch) {
+              return String(ch.charCodeAt(0) - 1632);
+            }).replace(/\D/g, '');
+            var wanted = digits === '' ? 0 : Math.min(max, parseInt(digits, 10) || 0);
+            input.value = digits === '' ? '' : String(wanted);
+            var now = (detailOf(screen, ctx) || {}).qty || 0;
+            if (wanted !== now) setQty(screen, ctx, wanted);
+          });
+          qrow.appendChild(input);
+          if (keepFocus) input.dataset.keepfocus = '1';
+          qbtn('+', Math.min(max, Math.floor(qty) + 1));
+          qbtn('الكل', qty === max ? 0 : max, qty === max ? 'sel' : '');
+        }
+      }
+
+      /* سطر المعلومات */
+      var info = document.createElement('div');
+      info.className = 'pu-i';
+      var text = document.createElement('span');
+      text.className = 'pu-it';
+      var label = unitLabel(chosen || line.product);
+      var msg = chosen
+        ? 'المتاح للاسترداد: ' + num(available) + ' ' + label
+        : 'اختار الوحدة الأول، وبعدين اختار الكمية';
+      if (chosen && qty > 0) {
+        msg += '  |  المطلوب: ' + num(qty) + ' ' + label + '  |  القيمة: ' + num(qty * unitPrice) + ' جنيه';
+      }
+      text.textContent = msg;
+      info.appendChild(text);
+      var go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'pu-go';
+      go.textContent = 'تنفيذ المرتجع';
+      go.disabled = !(qty > 0);
+      go.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        runRefund(screen, ctx);
+      });
+      info.appendChild(go);
+      info.appendChild(clear);
+      box.appendChild(info);
+
+      var again = box.querySelector('.pu-q[data-keepfocus]');
+      if (again) {
+        try {
+          again.focus({ preventScroll: true });
+          var n = again.value.length;
+          if (again.value === '0') again.select(); else again.setSelectionRange(n, n);
+        } catch (e) {}
+      }
+    }
+
+    /* ---------- التشغيل والإطفاء ---------- */
+
+    function addStyle() {
+      if (document.getElementById(CSS_ID)) return;
+      var style = document.createElement('style');
+      style.id = CSS_ID;
+      style.textContent = '.ticket-screen .order-container{display:flex!important;flex-direction:column!important;overflow:hidden!important}' +
+        '.ticket-screen .order-container .order-scroller{display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;height:100%!important;overflow:hidden!important}' +
+        '.ticket-screen .order-container .order{display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;height:100%!important;overflow:hidden!important}' +
+        '.ticket-screen .order-container .order .orderlines{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}' +
+        '.ticket-screen .order-container .order>:not(.orderlines){flex:0 0 auto!important}' +
+        '#posx-unit-box{box-sizing:border-box;height:136px;overflow:hidden;padding:4px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}' +
+        '#posx-unit-box .pu-t{display:flex;align-items:center;justify-content:space-between;height:18px;font-size:12px;line-height:1.2;margin-bottom:1px}' +
+        '#posx-unit-box .pu-t span{opacity:.75}' +
+        '#posx-unit-box .pu-x{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:none;width:30px;min-width:30px;height:28px;min-height:28px;margin:0;padding:0;overflow:hidden;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:#6c6c6c;cursor:pointer}' +
+        '#posx-unit-box .pu-x:disabled{opacity:.35;cursor:default}' +
+        '#posx-unit-box .pu-x svg{display:block!important;width:16px!important;height:16px!important;max-width:16px!important;max-height:16px!important;flex:none!important;margin:0!important}' +
+        '#posx-unit-box .pu-r{display:flex;gap:6px;flex-wrap:wrap}' +
+        '#posx-unit-box .pu-b{flex:1 1 0;min-width:70px;padding:2px 6px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;text-align:center;font:inherit;line-height:1.25}' +
+        '#posx-unit-box .pu-b small{display:block;opacity:.7;font-size:11px}' +
+        '#posx-unit-box .pu-b.sel{background:#337ab7;color:#fff;border-color:#337ab7}' +
+        '#posx-unit-box .pu-n{display:flex;gap:4px;margin-top:4px;height:30px;direction:ltr}' +
+        '#posx-unit-box .pu-n button{flex:1 1 0;min-width:0;padding:0 2px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;font:inherit;font-size:15px;line-height:1}' +
+        '#posx-unit-box .pu-n button.sel{background:#337ab7;color:#fff;border-color:#337ab7}' +
+        '#posx-unit-box .pu-n .pu-q{flex:1.4 1 0;min-width:0;box-sizing:border-box;height:100%;margin:0;padding:0 4px;text-align:center;font:inherit;font-size:16px;font-weight:bold;color:inherit;background:#fff;border:1px solid #cfcfcf;border-radius:4px;outline:none;direction:ltr}' +
+        '#posx-unit-box .pu-i{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;height:28px;font-size:12px;line-height:1.3}' +
+        '#posx-unit-box .pu-it{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+        '#posx-unit-box .pu-go{flex:none;padding:2px 10px;height:26px;border:1px solid #337ab7;border-radius:4px;background:#337ab7;color:#fff;font:inherit;font-size:12px;cursor:pointer}' +
+        '#posx-unit-box .pu-go:disabled{opacity:.4;cursor:default;background:#f0eeee;color:#6c6c6c;border-color:#cfcfcf}';
+      document.head.appendChild(style);
+    }
+
+    function paint() {
+      if (!state.on) return;
+      var screenEl = document.querySelector('.ticket-screen');
+      if (!screenEl) { dropBox(); state.screenEl = null; return; }
+      if (screenEl !== state.screenEl) {
+        if (state.screenEl) {
+          try { state.screenEl.removeEventListener('update-selected-orderline', onLinePicked, true); } catch (e) {}
+        }
+        state.screenEl = screenEl;
+        screenEl.addEventListener('update-selected-orderline', onLinePicked, true);
+      }
+      var screen = findScreen();
+      if (!screen) return;
+      if (!currentLine(screen)) { dropBox(); return; }
+      redraw(screen);
+    }
+
+    function onLinePicked() {
+      if (state.renderTimer) clearTimeout(state.renderTimer);
+      state.renderTimer = setTimeout(function () {
+        state.renderTimer = null;
+        var screen = findScreen();
+        if (screen) redraw(screen);
+      }, 60);
+    }
+
+    function start() {
+      if (state.on) return;
+      state.on = true;
+      addStyle();
+      state.observer = new MutationObserver(function () {
+        if (state.renderTimer) return;
+        state.renderTimer = setTimeout(function () {
+          state.renderTimer = null;
+          paint();
+        }, 120);
+      });
+      state.observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+      paint();
+    }
+
+    function stop() {
+      state.on = false;
+      if (state.observer) { try { state.observer.disconnect(); } catch (e) {} state.observer = null; }
+      if (state.renderTimer) { clearTimeout(state.renderTimer); state.renderTimer = null; }
+      if (state.screenEl) {
+        try { state.screenEl.removeEventListener('update-selected-orderline', onLinePicked, true); } catch (e) {}
+        state.screenEl = null;
+      }
+      dropBox();
+      var style = document.getElementById(CSS_ID);
+      if (style && style.parentNode) style.parentNode.removeChild(style);
+      state.choice = {};
+      state.orderUid = null;
+    }
+
+    KEEP.register({
+      name: 'refund.units',
+      group: 'refund',
+      label: 'المرتجع بالوحدات',
+      install: start,
+      remove: stop
+    });
+    KEEP.install('refund.units');
+    window.__posxKeepUnits = {
+      dbg: function () { return { on: state.on, choice: state.choice, orderUid: state.orderUid, sig: (document.getElementById(BOX_ID) || {}).dataset }; },
+      redraw: function () { var s = findScreen(); if (s) redraw(s); },
+      setQty: function (q) { var s = findScreen(); var c = s && currentLine(s); if (s && c) setQty(s, c, q); }
+    };
+  })();
+
 
 })();
