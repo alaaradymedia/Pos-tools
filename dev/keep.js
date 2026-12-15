@@ -37,10 +37,11 @@
      17. علامة «!» الحمرا على الأصناف اللي رصيدها صفر.
      18. علامة «!» الرمادية على كل صنف: رصيد الفروع التانية، بتتفتح بالدوس.
      19. إصلاح مرجع سطر المرتجع عند الحفظ: تحويل «pos.order.line(N,)» لرقم قبل ما الطلب يخرج.
-     20. اختصارات الكيبورد: F8 تحديث، R استرداد، Q بيع سريع، F1 خصم عالمي، و Enter و Esc
-         في شاشة المرتجع. كل اختصار بمفتاحه، والحروف بتشتغل بره خانة البحث بس.
+     20. اختصارات الكيبورد: F8 تحديث، R استرداد، Q بيع سريع، F1 خصم عالمي، Enter و Esc في
+         شاشة المرتجع، و Esc و End لإغلاق الجلسة. كل اختصار بمفتاحه، والحروف بتشتغل بره
+         خانة البحث بس.
 
-   رقم النسخة: 1.8.9 — نفس الملف المنظّم، وزاد عليه القسم 20: اختصارات الكيبورد، كل واحد
+   رقم النسخة: 1.9.0 — نفس الملف المنظّم، وزاد عليه القسم 20: اختصارات الكيبورد، كل واحد
    بمفتاحه. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
@@ -987,7 +988,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.8.9';
+    var VERSION = '1.9.0';
     var label = null, timer = null;
 
     function place() {
@@ -5164,7 +5165,9 @@ if(__pcGate())KEEP.apply('payment');
        F1        الخصم العالمي، وجوّاه: السهم يمين/شمال يقلب بين مثبت والنسبة والمؤشر
                  بيفضل على القيمة، و Enter تأكيد، و Esc إلغاء.
        Enter     جوّه شاشة المرتجع: أمر جديد.
-       Esc       جوّه شاشة المرتجع: عودة.
+       Esc       جوّه شاشة المرتجع: عودة. وعلى شاشة البيع: بيدوس «إغلاق» اللي فوق شمال،
+                 فبتفتح نافذة إغلاق الجلسة والمؤشر على كاش أوسكار. وجوّه النافذة: تجاهل.
+       End       جوّه نافذة إغلاق الجلسة: إغلاق الجلسة.
 
      القاعدة اللي الحروف ماشية عليها: الحرف بيشتغل اختصار من أي مكان على شاشة البيع، وبس
      لما المؤشر مش جوّه خانة كتابة. لو المؤشر جوّه خانة البحث، الحرف بيتكتب في البحث زي أي
@@ -5474,6 +5477,87 @@ if(__pcGate())KEEP.apply('payment');
     }
 
 
+    /* ---- Esc على شاشة البيع: زرار «إغلاق» اللي فوق شمال في الشريط الأزرق ----
+       الزرار ده بيفتح نافذة إغلاق الجلسة، مش بيقفل الجلسة بنفسه. جوّاه: End = إغلاق الجلسة،
+       و Esc = تجاهل. والمؤشر بيتحط على خانة كاش أوسكار عشان يكتب مبلغ الشيفت على طول. */
+    var closeKey = null;
+
+    /* التيل فيه زرارين بنفس الكلاس: واحد قفل الكاشير (lock-button) وواحد «إغلاق». بناخد اللي
+       مكتوب عليه إغلاق، مش أول واحد في الصفحة، عشان Esc مايقفلش الكاشير. */
+    function closeButton() {
+      var heads = document.querySelectorAll('.header-button');
+      for (var i = 0; i < heads.length; i++) {
+        if (heads[i].classList.contains('lock-button')) continue;
+        if (heads[i].textContent && heads[i].textContent.trim()) return heads[i];
+      }
+      return null;
+    }
+
+    /* المؤشر على صف كاش جوّه النافذة: بنختار الصف اللي اسمه كاش، ولو مالقيناه بناخد أول خانة. */
+    function focusCashCounted() {
+      var pop = find('.close-pos-popup');
+      if (!pop) return;
+      var rows = pop.querySelectorAll('tbody tr');
+      var pick = null;
+      for (var i = 0; i < rows.length; i++) {
+        var input = rows[i].querySelector('input.pos-input');
+        if (!input) continue;
+        if (!pick) pick = input;
+        var label = rows[i].querySelector('td');
+        if (label && label.textContent && label.textContent.indexOf('\u0643\u0627\u0634') > -1) {
+          pick = input;
+          break;
+        }
+      }
+      if (!pick) return;
+      try {
+        pick.focus({ preventScroll: true });
+        pick.select && pick.select();
+      } catch (e) {}
+    }
+
+    function onCloseKey(ev) {
+      if (!plain(ev)) return;
+      var pop = find('.close-pos-popup');
+      if (pop) {
+        if (ev.key === 'End') {
+          var shut = find('.footer .button.highlight', pop);
+          if (!shut) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          click(shut);
+          return;
+        }
+        if (ev.key === 'Escape' || ev.key === 'Esc') {
+          var skip = find('.closing_popup_discard_button', pop);
+          if (!skip) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          click(skip);
+        }
+        return;
+      }
+      if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+      if (popupOpen() || !onProductScreen()) return;
+      var btn = closeButton();
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      click(btn);
+      setTimeout(focusCashCounted, 400);
+      setTimeout(focusCashCounted, 1400);
+    }
+    function startCloseKey() {
+      if (closeKey) return;
+      closeKey = onCloseKey;
+      document.addEventListener('keydown', closeKey, true);
+    }
+    function stopCloseKey() {
+      if (!closeKey) return;
+      document.removeEventListener('keydown', closeKey, true);
+      closeKey = null;
+    }
+
     /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
     KEEP.register({
       name: 'keys.refresh',
@@ -5519,6 +5603,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopRefundNavKey
     });
     KEEP.apply('keys.refundnav');
+
+    KEEP.register({
+      name: 'keys.close',
+      group: 'keys',
+      label: 'Esc / End \u2014 \u0625\u063a\u0644\u0627\u0642 \u0627\u0644\u062c\u0644\u0633\u0629',
+      install: startCloseKey,
+      remove: stopCloseKey
+    });
+    KEEP.apply('keys.close');
 
   })();
 
