@@ -2,7 +2,6 @@
    البناء الجديد اللي طلبه: ملف صغير، عادي، مقسّم أقسام، بيضيف اللي هو سمّاه بس، فوق تيل أودو
    الأصلي من غير أي تعديل فيه. بيتحمّل من الـbookmark اللي اسمه:
    POS Capture
-
    إزاي الملف منظّم، والقاعدة اللي مكتوب بيها:
      - قسم لكل ميزة، بترتيبه هو.
      - كل قسم مكتوب فوقه بالعربي: بيعمل إيه على شاشته، والمفتاح أو مفتاح التخزين اللي بيستخدمه.
@@ -11,7 +10,6 @@
      - كود عادي: أسماء حقيقية، تعليقات، مفيش تصغير ولا تشفير ولا إعادة تسمية.
      - تعليق العربي دايماً في سطر لوحده فوق الكود، ومش بيتحط في آخر سطر فيه كود، عشان الحروف
        العربية والإنجليزية ميتلخبطوش في العرض.
-
    الأقسام اللي في الملف دلوقتي:
      0. إزاي نوصل للتيل (مشترك، مش ميزة)
      1. سجل الميزات ومفاتيحها، واللوحة اللي بتفتح من زر صغير جنب رقم النسخة.
@@ -37,29 +35,23 @@
      17. علامة «!» الحمرا على الأصناف اللي رصيدها صفر.
      18. علامة «!» الرمادية على كل صنف: رصيد الفروع التانية، بتتفتح بالدوس.
      19. إصلاح مرجع سطر المرتجع عند الحفظ: تحويل «pos.order.line(N,)» لرقم قبل ما الطلب يخرج.
-
-   رقم النسخة: 1.8.7 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
-   بمفاتيح، ومفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
+     20. اختصارات الكيبورد: F8 تحديث، R استرداد، Q بيع سريع، F1 خصم عالمي، و Enter و Esc
+         في شاشة المرتجع. كل اختصار بمفتاحه، والحروف بتشتغل بره خانة البحث بس.
+   رقم النسخة: 1.8.8 — نفس الملف المنظّم، وزاد عليه القسم 20: اختصارات الكيبورد، كل واحد
+   بمفتاحه. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
   'use strict';
-
-  /* =====================================================================================
-     القسم 0 — إزاي نوصل للتيل. مش ميزة؛ كل الأقسام التانية بتقرا من هنا.
-     ===================================================================================== */
   var KEEP = window.__posxKeep || (window.__posxKeep = {});
-
   KEEP.pos = function () {
     try { return window.posmodel || null; } catch (e) { return null; }
   };
-
   KEEP.order = function () {
     try {
       var p = KEEP.pos();
       return p && p.get_order ? p.get_order() : null;
     } catch (e) { return null; }
   };
-
   /* قاعدة بيانات الأصناف بتاعة التيل ماسكة على pos model. الطريقتين الأقدم بيتجربوا بس لو
      دي مش موجودة، لأنها على بناء الصيدلية دي موجودة دايماً. */
   KEEP.db = function () {
@@ -79,29 +71,8 @@
       return found;
     } catch (e) { return null; }
   };
-
-  /* =====================================================================================
-     القسم 1 — الـregistry ومفاتيحه.
-
-     على شاشته: مفيش حاجة لوحده. ده السجل اللي كل ميزة بتسجّل نفسها فيه، وهو اللي بيسمح إن أي
-     ميزة تحت تتقفل وتسيب التيل زي ما كان بالظبط. المداخل اللي بتروح لنفس المكان بتاخد نفس
-     المجموعة، عشان القائمة تعرض عنوان واحد وتحته الخيارات، وكل خيار بمفتاحه.
-
-     شكل المدخل، خمس خانات:
-       name     اسم ثابت للميزة، مثال:
-                search.tabs
-       group    العنوان اللي بيقعد تحته، مثال:
-                search
-       label    اللي بيقراه على الشاشة
-       install  بيشغّل الميزة، ولازم يكون آمن لو اتنفّذ مرتين
-       remove   بيقفلها، ولازم يشيل كل حاجة عملها التشغيل، عشان التيل يتصرف كأن الميزة ما كانتش
-
-     المقفول حقيقي: الإطفاء بيرجّع دالة أودو الأصلية، وبيشيل عناصر الصفحة اللي حطّها الملف ده،
-     وبيوقف كل مؤقت شغّله. مفيش حاجة هنا شكلية.
-     ===================================================================================== */
   if (KEEP.installed) return;            // same page, second click: do nothing at all
   KEEP.installed = true;
-
   KEEP.entries = [];
   KEEP.register = function (entry) {
     entry.on = false;
@@ -114,7 +85,6 @@
     }
     return null;
   }
-
   /* ---- المفاتيح بتفتكر نفسها ----
      حالة كل قسم متخزنة في المتصفح تحت مفتاح واحد. القسم اللي بيتقفل بيتخزن مقفول، وبعد كده
      مابيتحمّلش خالص في أي كليك جديد - مش بيتحمّل ويتخبى. ده اللي بيخلي المفتاح مفتاح بجد. */
@@ -133,7 +103,6 @@
       localStorage.setItem(STORE_KEY, JSON.stringify(m));
     } catch (e) {}
   }
-
   /* قسم بيسيب المكان بنفسه لأن نسخة تانية من نفس الحاجة موجودة على الصفحة. بنسجّل السبب عشان
      يبان في اللوحة، وبنحط علامة على الصفحة عشان يبان من غير ما حد يفتح حاجة. */
   KEEP.standdowns = {};
@@ -141,7 +110,6 @@
     KEEP.standdowns[name] = why || '';
     try { document.documentElement.setAttribute('data-posx-keep-standdown', name); } catch (e) {}
   };
-
   /* قسم ساب المكان بنفسه في الصفحة دي (مش مفتاح مقفول): بيشيل أثره دلوقتي، وبيبان مقفول في
      اللوحة، لكن مابيتخزنش - فالكليك الجاي بيرجع طبيعي. */
   KEEP.standdownOff = function (name, why) {
@@ -149,7 +117,6 @@
     if (e && e.on) { try { e.remove(); } catch (err) {} e.on = false; }
     KEEP.standdown(name, why);
   };
-
   KEEP.install = function (name) {
     var e = findEntry(name);
     if (!e || e.on) return false;
@@ -199,7 +166,6 @@
     var names = KEEP.group(group);
     for (var i = 0; i < names.length; i++) KEEP.remove(names[i]);
   };
-
   /* مفيش مفتاح رئيسي بقصد: كليك الـbookmark بيشغّل الأقسام اللي مفتاحها مفتوح، والقسم المقفول
      مابيتحمّلش خالص. refresh للصفحة بيرجّعها زي ما كانت، ومفيش فيها أي حاجة من الملف ده. */
   window.__posxKeepSwitch = {
@@ -218,20 +184,6 @@
     }
   };
   try { document.documentElement.setAttribute('data-posx-keep', 'on'); } catch (e) {}
-
-  /* =====================================================================================
-     اللوحة — الوش اللي بيشوفه منه المفاتيح.
-
-     على شاشته: زر صغير (ترس) جانب رقم النسخة تحت اللوجو. بيدوس عليه فتفتح لوحة صغيرة فيها كل
-     قسم ومفتاحه، والمقفول بيبان مقفول. اللوحة بتتبني وقت ما تفتح وبتتشال لما تتقفل، فمفيش
-     حاجة زيادة على شاشة البيع وهو مش محتاجها. Esc أو علامة × بتقفلها.
-
-     المفتاح بيعمل حاجتين في نفس اللحظة: بيشيل أثر القسم من الصفحة دلوقتي، وبيتخزن مقفول عشان
-     القسم ده مابيتحمّلش خالص في الكليك الجاي.
-
-     مفيش مؤقت بيفضل شغال: الملف بيحاول يلاقي الشريط العلوي 40 مرة كل نص ثانية (20 ثانية)، وبعدها
-     بيبطّل. وزر واحد صغير على الشاشة، مش أكتر.
-     ===================================================================================== */
   (function switchesPanel() {
     var GROUP_LABEL = {
       search: '\u0627\u0644\u0628\u062d\u062b',
@@ -239,7 +191,8 @@
       header: '\u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
       refund: '\u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f',
       print: '\u0627\u0644\u0637\u0628\u0627\u0639\u0629',
-      loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621'
+      loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621',
+      keys: '\u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a \u0627\u0644\u0643\u064a\u0628\u0648\u0631\u062f'
     };
     /* كل شكل اللوحة في مكان واحد، بنفس ألوان أدوات التيل، ومفيش ستايل مكرر على العناصر */
     var CSS = [
@@ -276,9 +229,7 @@
       'font-size:11px;line-height:1.5;color:#8a5a00;text-align:right}',
       '#__posxKeepPanel .pk-f{padding:8px 12px;font-size:10.5px;line-height:1.55;color:#80848f;text-align:right}'
     ].join('');
-
     var btn = null, tries = 0, okCount = 0, timer = null, box = null, listening = false, css = null;
-
     function addCss() {
       if (css) return;
       try {
@@ -288,7 +239,6 @@
         (document.head || document.documentElement).appendChild(css);
       } catch (e) { css = null; }
     }
-
     function place() {
       try {
         /* المرجع الوحيد: عنصر رقم النسخة اللي تحت اللوجو. بنحط الزر جواه، فمكانه هو مكان
@@ -324,7 +274,6 @@
       if (ok && okCount > 8) return;
       timer = setTimeout(waitForTop, 1000);
     }
-
     function el(tag, cls, text) {
       var e = document.createElement(tag);
       if (cls) e.className = cls;
@@ -394,26 +343,11 @@
       box = null;
     }
     function toggle() { if (box) closePanel(); else openPanel(); }
-
     window.__posxKeepPanel = { open: openPanel, close: closePanel, isOpen: function () { return !!box; } };
     addCss();
     waitForTop();
   })();
-
-  /* =====================================================================================
-     القسم 2 — البحث بتاعنا.
-
-     على شاشته: يكتب في خانة البحث فتظهر الأصناف اللي اسمها يبدأ باللي كتبه، وكمان اللي يطابق
-     كود أو باركود. والتابات التلاتة فوق القائمة تبدّل بين الكل، والأصناف اللي فيها رصيد، واللي
-     بدون رصيد. والمؤشر بيكون جوه خانة البحث أول ما شاشة البيع تفتح.
-
-     بيستخدم مفتاح تخزين في المتصفح اسمه:
-       posx-stock-mode
-     وده بيتخزن فيه التاب اللي اختاره آخر مرة. مفيش سويتش ومفيش اختصار. لو شلت القسم ده كله،
-     التيل بيرجع يبحث بطريقته.
-     ===================================================================================== */
   (function search() {
-
     /* ---- النصوص: نفس التطبيع اللي بحث التيل بيستخدمه، عشان الاسم العربي المكتوب من غير همزة
        يطابق. ولاحقة العلبة أو الشريط أو الحبة في آخر الاسم بتتشال قبل المطابقة، عشان ميعطلوش
        البحث. */
@@ -430,7 +364,6 @@
     function nameOf(p) {
       return String(p.display_name || p.name || '').replace(/^\s*\[[^\]]*\]\s*/, '');
     }
-
     /* ---- الاستعلام: كلمات مفصولة بـ* أو %، والنجمة في الأول معناها "في أي مكان في الاسم". */
     function parseQuery(q) {
       q = stripPackWords(normalize(q));
@@ -468,7 +401,6 @@
       }
       return false;
     }
-
     /* ---- الرصيد: نفس الرقم اللي التيل بيعرضه على الكارت. الحقل الأول تحت هو اللي بيطابق اللي
        بيشوفه، والتاني ممكن يقرا صفر على الأصناف اللي باللوطات:
          total_available_quantity
@@ -511,7 +443,6 @@
       var m = (templateStock && Date.now() - templateStockAt < 5000) ? templateStock : buildTemplateStock(db);
       return m[t] === true;
     }
-
     /* ---- التابات التلاتة. */
     var MODES = [
       ['all', '\u0627\u0644\u0643\u0644'],
@@ -544,7 +475,6 @@
       if (m === 'in') return (q === null) ? true : (q > 0 || siblingHasStock(db, p));
       return (q === null) ? true : (q <= 0);
     }
-
     /* ---- البحث نفسه: التيل بينادي ده لكل تصنيف ولكل استعلام. */
     var cache = { key: null, value: null };
     function ourSearch(categoryId, query) {
@@ -586,7 +516,6 @@
       var x = nameOf(a), y = nameOf(b);
       return collator ? collator.compare(x, y) : x.localeCompare(y);
     }
-
     /* ---- التركيب: نستبدل بحث التيل مرة واحدة، ونرجّعه لما الملف يتشال. بنستبدل مدخلين، لأن
        التيل بيستخدم واحد لما الخانة فيها نص والتاني لما تكون فاضية — تاب بيفلتر البحث المكتوب بس
        هيبان ميّت كل مرة الكاشير يفضّي الخانة. */
@@ -621,7 +550,6 @@
       installed.push([db, original]);
       return true;
     }
-
     /* ---- التابات على الشاشة: تلات أزرار صغيرة فوق قائمة الأصناف. */
     var tabsEl = null;
     function searchInput() {
@@ -673,7 +601,6 @@
       host.appendChild(tabsEl);
       paintTabs();
     }
-
     /* ---- إعادة رسم القائمة بعد تغيير التاب. القائمة ملك الـproduct widget، فبنطلب منه يرسم
        تاني بدل ما نبنيها بإيدينا. */
     function productWidget() {
@@ -699,7 +626,6 @@
       var inp = searchInput();
       if (inp) { try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {} }
     }
-
     /* ---- المؤشر في خانة البحث أول ما شاشة البيع تفتح. */
     var focused = false;
     function focusSearch() {
@@ -708,7 +634,6 @@
       if (document.querySelector('.modal-dialog .popup, .popup.popup-text')) return;
       try { inp.focus(); inp.select && inp.select(); focused = true; } catch (e) {}
     }
-
     /* ---- التسخين: بعد ما الشاشة تستقر، بنمشي على الكتالوج مرة واحدة بمطابقنا وبنبني خريطة
        الرصيد، عشان أول بحث عنده يبقى دافي. بيجري في وقت الخمول، ومش بيغيّر حاجة على الشاشة،
        وبيقف في اللحظة اللي القسم يتقفل فيها. */
@@ -738,7 +663,6 @@
         else run();
       } catch (e) { run(); }
     }
-
     /* ---- التشغيل: نركّب، وبعدها نحافظ على التابات موجودة كل ما الشاشة ترسم تاني. */
     function start() {
       if (!installSearch()) return false;
@@ -755,7 +679,6 @@
       }
       return true;
     }
-
     /* التشغيل: نركّب، وبعدها نحافظ على التابات موجودة كل ما الشاشة ترسم تاني. آمن لو اتنفذ مرتين. */
     var retryTimer = null, tries = 0;
     function startFeature() {
@@ -766,7 +689,6 @@
         retryTimer = setTimeout(wait, 400);
       })();
     }
-
     /* الإطفاء: نرجّع بحث التيل، ونشيل التابات، ونفصل الـobserver والـtimers. بعد تنفيذها التيل
        بيبحث بالظبط زي ما كان قبل ما الـbookmark يتكليك. */
     function stopFeature() {
@@ -787,7 +709,6 @@
         if (inp) inp.dispatchEvent(new Event('input', { bubbles: true }));
       } catch (e) {}
     }
-
     /* مدخلين تحت نفس العنوان: البحث نفسه، والتابات اللي بتفلتره. كل واحد بيتقفل من غير التاني. */
     KEEP.register({
       name: 'search.match',
@@ -798,7 +719,6 @@
     });
     KEEP.apply('search.match');
     KEEP.removeSearch = stopFeature;
-
     /* التابات مدخل لوحدها: تتقفل والبحث يفضل شغال، والعكس. والتاب هي كمان اللي بتفلتر القائمة
        لما الخانة تكون فاضية، فالفلتر ده بيتحط ويتشال معاها. */
     /* ---- تثبيت عروض الأعمدة ----
@@ -909,7 +829,6 @@
       var st = document.getElementById('posxColsCss');
       if (st && st.parentNode) st.parentNode.removeChild(st);
     }
-
     function installTabs() {
       var db = KEEP.db();
       if (db) installCategoryFilter(db);
@@ -972,21 +891,9 @@
     KEEP.apply('search.tabs');
     window.__posxKeepSearch = { mode: mode, setMode: setMode, rerender: rerender, input: searchInput };
   })();
-
-  /* =====================================================================================
-     القسم 3 — رقم النسخة.
-
-     على شاشته: رقم النسخة بحروف صغيرة تحت اللوجو في الشريط العلوي، عشان يشوف بنظرة واحدة هو
-     شغّال على أنهي بناء.
-
-     بيستخدم خاصية على عنصر الصفحة الرئيسي اسمها:
-       data-posx-keep-ver
-     مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
-     ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.8.7';
+    var VERSION = '1.8.8';
     var label = null, timer = null;
-
     function place() {
       try {
         var top = document.querySelector('.pos-topheader');
@@ -1018,7 +925,6 @@
         label.style.top = ty + 'px';
       } catch (e) {}
     }
-
     function startLabel() {
       place();
       if (!timer) timer = setInterval(place, 1500);
@@ -1030,7 +936,6 @@
       label = null;
       try { document.documentElement.removeAttribute('data-posx-keep-ver'); } catch (e) {}
     }
-
     KEEP.version = VERSION;
     KEEP.register({
       name: 'version',
@@ -1041,35 +946,10 @@
     });
     KEEP.apply('version');
   })();
-
-
-  /* =====================================================================================
-     القسم 4 — إجمالي الشيفت.
-
-     على شاشته: بوكس صغير في الشريط العلوي مكتوب فيه كلمة الشيفت وإجمالي كاش الشيفت المفتوح. لو
-     وقف عليه بالماوس يطلب الرقم من السيرفر ويطلعله بيان الحركات اللي عملت الرقم (نفقات وإيرادات
-     وتحصيل العملاء). وبيتحدّث لوحده من غير ما يعمل حاجة: أول ما يحفظ الفاتورة ويتحقق من الدفع،
-     وأول ما تتحط دفعة كاش على الطلب، وأول ما يفتح طلب جديد، ولما يرجع للصفحة. مفيش أي قراءة
-     دورية في الخلفية.
-
-     بيستخدم: مفيش سويتش ومفيش تخزين.
-     الرقم = مبيعات كاش الجلسة المفتوحة، وبتتقري من:
-       pos.payment  على طرق الدفع 1 و5 و6
-     + حركات الكاش داخل وخارج الجلسة، من:
-       account.bank.statement.line  اللي عليها pos_cash_in_out
-     + تحصيل العملاء، من:
-       cash.customer.payment  على جورنال 7 و12 و13
-
-     منقول من:
-       shift.main.js
-     نفس التلات قراءات، ونفس الترتيب، ونفس الإجمالي، ونفس التنسيق. لو شلت القسم ده، البوكس مش
-     بيظهر خلاص.
-     ===================================================================================== */
   (function shiftTotal() {
     var state = { sessionId: 0, configId: 0, total: 0, text: '', statement: [], receipts: [], loading: false };
     var box = null, tip = null, cssAdded = false;
     var placeTimer = null, hookTimer = null;
-
     function rpc(model, method, args, kwargs) {
       return fetch('/web/dataset/call_kw', {
         method: 'POST',
@@ -1081,7 +961,6 @@
         return j.result;
       });
     }
-
     /* إعداد الصفحة دي: من العنوان، أو من حالة التيل نفسها */
     function currentConfigId() {
       try {
@@ -1106,13 +985,11 @@
       } catch (e) {}
       return 0;
     }
-
     /* كاشير الكاش وكاشير البيع إعدادين بنفس اسم الفرع، والفرق بينهم في الجزء اللي بين القوسين.
        القوسين بيتشالوا من الاسم، وبعد كده بنلاقي التوأم اللي ماسك الكاش. ودي طريقة الأصل نفسه. */
     function branchName(name) {
       return String(name || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*POS\s*\d+\s*/i, ' ').replace(/\s+/g, ' ').trim();
     }
-
     function resolveSession() {
       return rpc('pos.config', 'search_read', [[]], { fields: ['id', 'name', 'user_type'], limit: 50 }).then(function (configs) {
         var myId = currentConfigId(), mine = null, i;
@@ -1142,7 +1019,6 @@
         });
       });
     }
-
     function money(n) {
       try {
         var neg = n < 0, abs = Math.abs(n);
@@ -1151,7 +1027,6 @@
         return (neg ? '-' : '') + parts[0] + '.' + parts[1];
       } catch (e) { return String(n); }
     }
-
     function fetchTotals() {
       if (state.loading || !state.sessionId) return Promise.resolve();
       state.loading = true;
@@ -1174,7 +1049,6 @@
         paint();
       }).catch(function () { state.loading = false; });
     }
-
     function paint() {
       if (!box) return;
       var value = state.sessionId ? money(state.total) : '\u2014';
@@ -1184,7 +1058,6 @@
         box.lastChild.textContent = value;
       }
     }
-
     function buildTip() {
       if (!tip) {
         tip = document.createElement('div');
@@ -1222,7 +1095,6 @@
       tip.innerHTML = html;
       return tip;
     }
-
     function showTip() {
       var el = buildTip();
       if (!box) return;
@@ -1236,7 +1108,6 @@
       el.style.top = top + 'px';
     }
     function hideTip() { if (tip) tip.style.display = 'none'; }
-
     function visibleHeader() {
       try {
         var all = document.querySelectorAll('.pos-topheader');
@@ -1249,7 +1120,6 @@
       } catch (e) {}
       return null;
     }
-
     /* مكان البوكس: بعد زر العمولات على طول، وإلا بعد أيقونة التحديث، وإلا في آخر أزرار الحالة —
        نفس الترتيب اللي الأصل بيستخدمه. */
     function slotFor(header) {
@@ -1263,7 +1133,6 @@
       } catch (e) {}
       return { parent: header, before: header.firstChild };
     }
-
     function css() {
       if (cssAdded || document.getElementById('__posxKeepShiftCss')) return;
       var st = document.createElement('style');
@@ -1278,7 +1147,6 @@
       (document.head || document.documentElement).appendChild(st);
       cssAdded = true;
     }
-
     function mount() {
       var header = visibleHeader();
       if (!header) {
@@ -1305,7 +1173,6 @@
       paint();
       return true;
     }
-
     /* التحديث بيحصل لوحده عند اللحظات اللي بتغيّر الرقم، ومفيش أي مؤقت دوري:
          - إضافة دفعة كاش على الطلب
          - حفظ/فاليديشن الفاتورة (وبعده الطلب الجديد بيفتح، فالنفس الحدث بيغطيه)
@@ -1327,7 +1194,6 @@
         readTotals(reason || 'event');
       }, 1200);
     }
-
     /* ربط الأحداث بدوال الطلب نفسها، عشان الرقم يتحدّث من غير ما الكاشير يعمل أي حاجة */
     function hookOrderModel() {
       try {
@@ -1376,7 +1242,6 @@
     function onVisible() {
       if (!document.hidden) readTotals('visible');
     }
-
     function startShift() {
       state.loading = false;
       mount();
@@ -1392,7 +1257,6 @@
       hookOrderModel();
       if (!hookTimer) hookTimer = setInterval(function () { if (hookOrderModel() && hookTimer) { clearInterval(hookTimer); hookTimer = null; } }, 1500);
     }
-
     function stopShift() {
       try { if (window.__posxShiftRefresh === fetchTotals) delete window.__posxShiftRefresh; } catch (e) {}
       if (placeTimer) { clearInterval(placeTimer); placeTimer = null; }
@@ -1410,7 +1274,6 @@
       cssAdded = false;
       state.text = '';
     }
-
     KEEP.register({
       name: 'shift',
       group: 'header',
@@ -1420,26 +1283,9 @@
     });
     KEEP.apply('shift');
   })();
-
-
-  /* =====================================================================================
-     القسم 5 — زر التحديث.
-
-     على شاشته: أيقونة تحديث صغيرة في الشريط العلوي، بعد زر العمولات على طول. لما يدوس عليها
-     بيجيب اللي اتغيّر على السيرفر من آخر سحب: أصناف جديدة، وأصناف اتعدلت، ورصيد مستودع الجلسة،
-     ولوطات جديدة. ويحطهم في قاعدة التيل نفسه ويعيد رسم القائمة. مفيش إعادة تحميل للصفحة، ومفيش
-     أي حاجة كتبها في السلة بتتلمس.
-
-     بيستخدم: مفيش سويتش ومفيش تخزين.
-     منقول من:
-       refresh.main.js
-     نفس التلات قراءات التفاضلية، ونفس توسيع الباركود والأشكال والشقيقات، ونفس دمج الأرصدة
-     واللوطات، ونفس الترتيب. لو شلت القسم ده، الأيقونة مش بتظهر خلاص.
-     ===================================================================================== */
   (function refreshButton() {
     var state = { busy: false, last: Date.now(), button: null, observer: null, observerTimer: null, toast: null, toastTimer: null };
     var cssAdded = false;
-
     /* بيئة التيل: كائن الـpos وخدمة الـrpc بتاعته. بتتقري من جذر الواجهة الشغال، زي ما الأصل
        بيعمل. كائن الـpos لوحده مش كفاية، لأن التحديث محتاج خدمة الـrpc. */
     function environment() {
@@ -1472,7 +1318,6 @@
       } catch (e) {}
       return null;
     }
-
     /* rpc عادي، بيتستخدم بس لما نبض التيل نفسه مش متاح */
     function rpcCall(model, method, args, kwargs) {
       return fetch('/web/dataset/call_kw', {
@@ -1484,14 +1329,12 @@
         return j.result;
       });
     }
-
     function odooDateTime(ms) {
       var d = new Date(ms);
       function p2(n) { return (n < 10 ? '0' : '') + n; }
       return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate()) + ' ' +
              p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) + ':' + p2(d.getUTCSeconds());
     }
-
     function spin(on) {
       try {
         if (!state.button) return;
@@ -1500,7 +1343,6 @@
         if (icon) icon.style.animation = on ? 'posxkeepspin .8s linear infinite' : 'none';
       } catch (e) {}
     }
-
     function toast(text, kind) {
       try {
         if (!state.toast) {
@@ -1520,7 +1362,6 @@
         }, 2200);
       } catch (e) {}
     }
-
     function css() {
       if (cssAdded || document.getElementById('__posxKeepRfCss')) return;
       var st = document.createElement('style');
@@ -1530,7 +1371,6 @@
       (document.head || document.documentElement).appendChild(st);
       cssAdded = true;
     }
-
     function placeButton() {
       try {
         var anchor = document.querySelector('.pos-topheader .status-buttons .commissions_button');
@@ -1561,7 +1401,6 @@
         host.insertBefore(state.button, before);
       } catch (e) {}
     }
-
     /* السحب نفسه */
     async function runRefresh() {
       if (state.busy) return;
@@ -1595,7 +1434,6 @@
         }
         info.since = since;
         info.maxQ = maxQuantId;
-
         /* خدمة الـrpc في التيل ده بتاخد (route, params)، وده مش شكل اللي التحديث بيبعته، فالنداءات
            بتروح على /web/dataset/call_kw مباشرة — نفس المسار اللي باقي الملف بيستخدمه ونفس اللي
            التيل بيرد عليه. */
@@ -1605,24 +1443,20 @@
           info.calls.push(tag + ':' + Math.round(performance.now() - t0) + 'ms/' + (res && res.length));
           return res;
         }
-
         var first = await Promise.all([
           call('ids', { model: 'product.product', method: 'search', args: [[['available_in_pos', '=', true]]] }),
           call('changed', { model: 'product.product', method: 'search', args: [[['available_in_pos', '=', true], ['write_date', '>=', since]]] }),
           call('quantsNew', { model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params', args: [sessionId, { domain: [['location_id', '=', locationId], '|', ['write_date', '>=', since], ['id', '>', maxQuantId]] }] })
         ]);
         var allIds = first[0], changedIds = first[1], newQuants = first[2];
-
         var wanted = {};
         try {
           var barcodeLines = await call('barcodeLines', { model: 'product.template.barcode', method: 'search_read', args: [[['write_date', '>=', since]], ['product_id']], kwargs: {} });
           barcodeLines.forEach(function (row) { if (row.product_id && row.product_id[0]) wanted[row.product_id[0]] = 1; });
         } catch (e) { info.barcodeLinesErr = String(e && e.message || e); }
-
         var brandNew = 0;
         allIds.forEach(function (id) { if (!db.product_by_id[id]) { wanted[id] = 1; brandNew++; } });
         changedIds.forEach(function (id) { wanted[id] = 1; });
-
         var templates = {};
         newQuants.forEach(function (q) {
           var pid2 = q.product_id[0];
@@ -1645,11 +1479,9 @@
             siblingIds.forEach(function (id) { wanted[id] = 1; });
           } catch (e) {}
         }
-
         var wantedIds = Object.keys(wanted).map(Number);
         info.newItems = brandNew;
         info.changed = wantedIds.length - brandNew;
-
         var freshProducts = [], freshQuants = [];
         if (wantedIds.length) {
           var pending = [];
@@ -1665,7 +1497,6 @@
           }));
           await Promise.all(pending);
         }
-
         /* دمج الأصناف في قاعدة التيل مع الحفاظ على فهرس الباركود مظبوط */
         var toLoad = [], updated = 0;
         var copyFields = ['has_bom_lines', 'is_master', 'is_master_variant', 'master_variant_id', 'non_master_variant_ids', 'ratio', 'lst_price', 'tracking', 'taxes_id', 'is_pack', 'max_qty_for_sell', 'barcode', 'default_code', 'multi_barcodes', 'display_name', 'name'];
@@ -1696,7 +1527,6 @@
           } catch (e) {}
         });
         if (toLoad.length) { try { pos._loadProductProduct(toLoad); } catch (e) {} }
-
         /* الأرصدة ولوطاتها */
         var seenQuant = {};
         var allQuants = newQuants.concat(freshQuants);
@@ -1714,7 +1544,6 @@
           if (q.lot_info) { try { pos._add_or_delete_lot(q.lot_info, true); } catch (e) {} }
         });
         info.quants = Object.keys(seenQuant).length;
-
         var lotIds = {};
         allQuants.forEach(function (q) { if (q.lot_id && q.lot_id[0]) lotIds[q.lot_id[0]] = 1; });
         var lotList = Object.keys(lotIds).map(Number);
@@ -1733,9 +1562,7 @@
             });
           } catch (e) { info.lotsErr = String(e && e.message || e); }
         }
-
         state.last = now;
-
         /* إعادة الرسم: بحثنا الأول، وإلا keyup بتاع التيل على الخانة */
         try {
           if (window.__posxKeepSearch && window.__posxKeepSearch.rerender) window.__posxKeepSearch.rerender();
@@ -1748,7 +1575,6 @@
           var order = pos.get_order && pos.get_order();
           if (order && order.updateAllShowWarnings) order.updateAllShowWarnings();
         } catch (e) {}
-
         info.ms = Math.round(performance.now() - startedAt);
         window.__posxKeepRefreshLast = info;
         toast('\u062a\u0645 \u0627\u0644\u062a\u062d\u062f\u064a\u062b', 'ok');
@@ -1760,7 +1586,6 @@
       state.busy = false;
       spin(false);
     }
-
     function startRefresh() {
       placeButton();
       if (state.observer || !window.MutationObserver) return;
@@ -1773,7 +1598,6 @@
       });
       state.observer.observe(document.documentElement, { childList: true, subtree: true });
     }
-
     function stopRefresh() {
       try { if (state.observer) state.observer.disconnect(); } catch (e) {}
       state.observer = null;
@@ -1787,7 +1611,6 @@
       if (st && st.parentNode) st.parentNode.removeChild(st);
       cssAdded = false;
     }
-
     KEEP.register({
       name: 'refresh',
       group: 'header',
@@ -1798,43 +1621,14 @@
     KEEP.apply('refresh');
     window.__posxKeepRefresh = runRefresh;
   })();
-
   (function paymentMethodChange(){
   'use strict';
-       /* =====================================================================================
-القسم 6 — تغيير طريقة الدفع.
-
-     على شاشته: في شاشة فواتير الاسترداد، شريط رفيع بين أزرار القائمة وجدول الفواتير، فيه زر
-     "تغيير طريقة الدفع". يختار فاتورة، يدوس الزر، يختار الطريقة الجديدة، ويأكّد.
-
-     فاتورة مدفوعة بأكتر من طريقة: كل جزء سطر دفع لوحده، وبيتغير لوحده. المبالغ ماتتغيرش،
-     والإجمالي مايتغيرش، والسطور التانية بتفضل بطريقتها. وفي السيرفر بيتغير سطر الدفع اللي
-     اختاره بس، فالفلوس بتتحسب بالطريقة الجديدة في الفاتورة وإجمالي الشيفت والباك إند.
-
-     القواعد اللي بيمشي عليها:
-       - فاتورة شيفت لسه مفتوح بس. لو الشيفت اتقفل، الفلوس اترحلت ومانلمسهاش،
-         والرفض بيبقى رفض كامل مش نصف تغيير؛
-       - مفيش حاجة بتتحرك غير الطريقة: لا مبلغ، لا إجمالي، لا عدد سطور؛
-       - بيقرا من السيرفر بعد التغيير ويتأكد قبل ما يقول تم، ولو حاجة مش مطابقة
-         بيقول إن التغيير ماتأكدش ومابيدّعيش نجاح؛
-       - كل طرق الدفع المتسجلة على الماكينة بتتعرض، ومفيش طريقة بتتختار لوحدها؛
-       - الآجل لازم يكون على عميل: العميل بيتكتب على الفاتورة الأول، وبيتقرا من السيرفر
-         في لحطة التغيير، ولو مفيش عميل بتفتح قائمة العملاء لوحدها.
-
-     بيستخدم: مفتاحه payment. لو شلت القسم ده، الشريط والزر مش بيظهروا خلاص
-     ومفيش أي طلب بيتبعت للسيرفر.
-     ولو لقى نسخة قديمة من نفس الزر على الصفحة (الإضافة القديمة)، بيسيب المكان
-     وبيقول كده في اللوحة، عشان مايبقى شريطين على نفس الشاشة.
-     ===================================================================================== */
   function __pcGate(){try{return String(location.pathname||'').indexOf('/pos')===0;}catch(e){return false;}}
-
 var CSSID='posxPcCss',BARID='posxPcBar';
 var on=false,busy=false,mo=null,timer=null,fieldsCache={},pending=null,recheck=null;
-
 function L(){try{console.log.apply(console,['[POS paychg]'].concat([].slice.call(arguments)));}catch(e){}}
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
 function bdi(txt){var b=document.createElement('bdi');b.textContent=txt;return b;}
-
 /* ---------- server ---------- */
 function kw(model,method,args,kwargs){
  return fetch('/web/dataset/call_kw/'+model+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
@@ -1857,7 +1651,6 @@ function readSome(model,ids,names){
  });
 }
 function num(v){return Math.round((+v||0)*100)/100;}
-
 // the invoice as it stands now, straight from the server
 function loadOrder(orderId){
  return Promise.all([
@@ -1873,7 +1666,6 @@ function loadOrder(orderId){
   return Promise.all([p,s]).then(function(b){return {order:o,payments:b[0]||[],session:b[1]};});
  });
 }
-
 // every method this POS offers, in the order the payment screen shows them
 function methodList(){
  try{
@@ -1932,7 +1724,6 @@ function selectedInvoice(){
   return {id:id,name:String(o.name||o.pos_reference||''),total:(o.get_total_with_tax?o.get_total_with_tax():null)};
  }catch(e){return null;}
 }
-
 /* the change itself: one payment line, one new method, nothing else moves. reads, writes, reads
    back and only then says it worked. */
 function changeLine(orderId,paymentId,methodId,partnerId){
@@ -2011,7 +1802,6 @@ function changeLine(orderId,paymentId,methodId,partnerId){
   return {ok:false,msg:String((e&&e.message)||e)};
  });
 }
-
 /* ---------- look ---------- */
 function css(){
  try{
@@ -2072,7 +1862,6 @@ function toast(txt,bad){
   clearTimeout(t.__t);t.__t=setTimeout(function(){try{t.parentNode&&t.parentNode.removeChild(t);}catch(e){}},bad?4500:2200);
  }catch(e){}
 }
-
 /* the button sits on its own strip between the invoice list's own controls and the invoice
    table, so it belongs to the refund invoices without covering one of them and without moving
    any system element out of place. */
@@ -2113,7 +1902,6 @@ function mountBar(){
   }
  }catch(e){L('mount',e&&e.message);}
 }
-
 /* ---------- dialog ---------- */
 /* الباب: لو الفاتورة من شيفت تاني، بنقولها من غير ما نفتح حاجة خالص. الفلوس بتاعة شيفت
    ماتتلمسش من شاشة تانية، والمفتاح مايفتحش دايلوج على حاجة مش من حقه. */
@@ -2130,7 +1918,6 @@ function doorCheck(orderId){
   return null;
  }).catch(function(){ return '\u0645ش \u0642ادر \u0623\u0642\u0631\u0623 \u0634\u064a\u0641\u062a \u0627\u0644\u0641ا\u062a\u0648\u0631\u0629'; });
 }
-
 function openDialog(){
  var inv=selectedInvoice();
  if(!inv){toast('اختار فاتورة الأول',true);return;}
@@ -2170,7 +1957,6 @@ function openDialog(){
  ov.__key=onKey;
  document.addEventListener('keydown',onKey,true);
  pending=ov;
-
  var picked=null,chosen=null;
  function repaint(){
   okBtn.disabled=!(picked&&chosen&&!busy);
@@ -2462,7 +2248,6 @@ function searchPartnersServer(term,limit){
    return sortRows(out,limit);
   });
 }
-
 /* the invoice list keeps showing the method it was read with, so the row is repainted with the
    methods the server confirmed. only the one cell that holds payment-method names is touched:
    every comma-separated part of it must be a method this POS knows. */
@@ -2504,7 +2289,6 @@ function refreshSoon(){
  setTimeout(function(){try{mountBar();}catch(e){}},400);
  setTimeout(function(){try{mountBar();}catch(e){}},1500);
 }
-
 /* ---------- lifecycle ---------- */
 function tick(){
  if(!on)return;
@@ -2555,7 +2339,6 @@ function remove(){
  on=false;
  try{ window.__posxPayChg=null; }catch(e){}
 }
-
 KEEP.register({
  name:'payment',
  group:'refund',
@@ -2565,26 +2348,9 @@ KEEP.register({
 });
 if(__pcGate())KEEP.apply('payment');
 })();
-
-  /* =====================================================================================
-     القسم 7 — منع نافذة الطباعة التلقائية.
-
-     على شاشته: بعد ما يحفظ الفاتورة ويتحقق من الدفع، نافذة الطباعة بتظهر لوحدها. القسم ده بيمنعها
-     إنها تظهر من أصلها: مش بيفتحها ويقفلها، ولا بيرسم إطار ويزيله — الطباعة التلقائية مش بتتنفذ
-     خالص.
-
-     إزاي: بنلاقي كومبوننت شاشة الإيصال في التيل (اللي عنده الدالتين handleAutoPrint و
-     _shouldAutoPrint) وبنلف دالة الطباعة التلقائية على الـprototype بتاعه بحيث ترجع فوراً بدون أي
-     عمل. الطباعة اليدوية بتمشي على دالة تانية ومالهاش علاقة، فزر الطباعة اليدوي بيطبع عادي.
-
-     بيستخدم: مفيش سويتش ومفيش تخزين. منقول من:
-       print.main.js
-     لو شلت القسم ده، نافذة الطباعة بترجع تظهر زي دلوقتي.
-     ===================================================================================== */
   (function autoPrintOff() {
     var patched = null;          // { proto, original }
     var observer = null;
-
     /* كومبوننت شاشة الإيصال: بندور عليه في شجرة الواجهة، بنفس الشرط اللي الأصل بيستخدمه */
     function receiptComponent() {
       try {
@@ -2607,7 +2373,6 @@ if(__pcGate())KEEP.apply('payment');
         return found;
       } catch (e) { return null; }
     }
-
     function applyPatch() {
       if (patched) return true;
       var comp = receiptComponent();
@@ -2623,7 +2388,6 @@ if(__pcGate())KEEP.apply('payment');
       patched = { proto: proto, original: original };
       return true;
     }
-
     function looksLikeReceipt(node) {
       try {
         if (!node || node.nodeType !== 1) return false;
@@ -2635,7 +2399,6 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
       return false;
     }
-
     function startPrint() {
       applyPatch();
       if (observer || !window.MutationObserver || !document.body) return;
@@ -2654,7 +2417,6 @@ if(__pcGate())KEEP.apply('payment');
       });
       observer.observe(document.body, { childList: true, subtree: true });
     }
-
     function stopPrint() {
       if (observer) { try { observer.disconnect(); } catch (e) {} }
       observer = null;
@@ -2663,7 +2425,6 @@ if(__pcGate())KEEP.apply('payment');
         patched = null;
       }
     }
-
     KEEP.register({
       name: 'print',
       group: 'print',
@@ -2677,46 +2438,11 @@ if(__pcGate())KEEP.apply('payment');
       apply: applyPatch
     };
   })();
-
-  /* =====================================================================================
-     القسم 8 — المرتجع بالوحدات.
-
-     على شاشته: في شاشة مرتجع الطلبات، تحت سطور الفاتورة، صندوق صغير فيه:
-       - سطر عنوان "اختار وحدة الاسترداد" وعلى شماله زر مسح الاختيار (سلة).
-       - أزرار الوحدات اللي الصنف بيتنزّل بيها (شريط / علبة / وحدة)، كل زر باسم الوحدة وسعرها.
-       - سطر الكمية: أرقام من 1 لحد المتاح لو المتاح 10 أو أقل، وإلا سالب/زائد ومربع كمية
-         وزر "الكل".
-       - سطر معلومات: المتاح للاسترداد، والمطلوب، والقيمة بالجنيه، وزر "تنفيذ المرتجع".
-
-     إزاي بيشتغل: التيل بيحسب تفصيلة الاسترداد لكل سطر في pos.toRefundLines، وبيعرضها من
-     screen._getToRefundDetail(line). الصندوق ده بيكتب qty في نفس التفصيلة، وبيضبط
-     orderline.orderUid على uid الطلب المختار، لأن التيل بيشترط الاتنين دول قبل ما يفعّل زرّي
-     "مرتجع" و"مرتجع بالكامل":
-
-       getHasItemsToRefund() {
-         const order = this.getSelectedSyncedOrder();
-         if (!order) return false;
-         if (this._doesOrderHaveSoleItem(order)) return true;   // داواتك بترجّع false دايماً
-         const total = Object.values(pos.toRefundLines)
-           .filter((d) => d.orderline.orderUid === order.uid && !d.destinationOrderUid)
-           .map((d) => d.qty).reduce((a, v) => a + v, 0);
-         return !pos.isProductQtyZero(total);
-       }
-
-     يعني: من غير qty أكبر من صفر لتفصيلة تخص الطلب المختار، الزرّان يفضلوا ميتين. وده اللي
-     الميزة القديمة كانت بتعمله بنفسها، ومن غيره مفيش استرداد بالوحدات.
-
-     بيستخدم: مفتاح refund.units، مجموعة refund. منقول من:
-       unit.main.js
-     لو شلت القسم ده، الصندوق مش بيظهر خلاص، وأزرار التيل ترجع لحالتها زي ما هي.
-     ===================================================================================== */
   (function unitRefund() {
     var BOX_ID = 'posx-unit-box';
     var CSS_ID = '__posxKeepUnitCss';
     var state = { on: false, observer: null, screenEl: null, choice: {}, orderUid: null, renderTimer: null };
-
     /* ---------- دوال صغيرة بتقرا من التيل ---------- */
-
     /* سعر الوحدة من قائمة أسعار الطلب، ولو مش متاح نرجع للسعر الأساسي */
     function priceOf(pos, product) {
       try {
@@ -2729,29 +2455,24 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
       return product.lst_price;
     }
-
     /* اسم الوحدة: آخر حاجة بين قوسين في اسم الصنف، وإلا "وحدة" */
     function unitLabel(product) {
       var m = /\(([^()]*)\)\s*$/.exec(String(product.display_name || product.name || ''));
       return m ? m[1] : 'وحدة';
     }
-
     /* نسبة الوحدة للصنف الأساسي (الشريط = 20 علبة مثلاً) */
     function ratioOf(product) {
       var r = Number(product && product.ratio);
       return r > 0 ? r : 1;
     }
-
     /* تقريب لعدد صحيح لو الفرق صغير، عشان 3.0000001 تظهر 3 */
     function tidy(n) {
       var r = Math.round(n);
       return Math.abs(n - r) < 0.01 ? r : n;
     }
-
     function num(n) {
       return String(Math.round(n * 100) / 100);
     }
-
     /* الصنف بالمعرّف من قاعدة بيانات التيل: الطريقة الحديثة الأول، وبعدين المفتاح المباشر */
     function productById(pos, id) {
       try {
@@ -2765,7 +2486,6 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
       return null;
     }
-
     /* وحدات الصنف المتاحة للاختيار: الصنف الأساسي وكل وحداته الأصغر منه */
     function unitProducts(pos, product) {
       if (!product) return [];
@@ -2788,9 +2508,7 @@ if(__pcGate())KEEP.apply('payment');
       out.sort(function (a, b) { return ratioOf(a) - ratioOf(b); });
       return out.length > 1 ? out : [];
     }
-
     /* ---------- الوصول لشاشة المرتجع ---------- */
-
     function findScreen() {
       try {
         var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
@@ -2811,7 +2529,6 @@ if(__pcGate())KEEP.apply('payment');
         return found;
       } catch (e) { return null; }
     }
-
     /* السطر المختار في الطلب المختار */
     function currentLine(screen) {
       try {
@@ -2822,7 +2539,6 @@ if(__pcGate())KEEP.apply('payment');
         return line ? { order: order, line: line } : null;
       } catch (e) { return null; }
     }
-
     /* تفصيلة الاسترداد مع ضبط orderUid، وهو الشرط اللي التيل بيقراه */
     function detailOf(screen, ctx) {
       var detail = screen._getToRefundDetail(ctx.line);
@@ -2831,14 +2547,11 @@ if(__pcGate())KEEP.apply('payment');
       }
       return detail;
     }
-
     /* ---------- الكتابة في التيل ---------- */
-
     /* بنطلب من التيل يعيد رسم شاشته، عشان أزرار "مرتجع" تحسب حالتها من جديد */
     function refreshTill(screen) {
       try { if (screen && screen.render) screen.render(true); } catch (e) {}
     }
-
     /* تنفيذ المرتجع: بننادي مسار التيل نفسه (_onDoRefund) اللي بيجهّز طلب الاسترداد
        ويفتح شاشة الدفع. ده نفس الإجراء اللي بيشغّله زر "مرتجع" في التيل، والوحدة القديمة
        كانت بتعتمد عليه بعد ما تكتب الكمية. */
@@ -2851,7 +2564,6 @@ if(__pcGate())KEEP.apply('payment');
         if (el && typeof CustomEvent === 'function') el.dispatchEvent(new CustomEvent('do-refund'));
       } catch (e) {}
     }
-
     function setQty(screen, ctx, qty) {
       var detail = detailOf(screen, ctx);
       if (!detail || detail.destinationOrderUid) return;
@@ -2860,7 +2572,6 @@ if(__pcGate())KEEP.apply('payment');
       refreshTill(screen);
       redraw(screen);
     }
-
     function clearChoice(screen, ctx) {
       var detail = detailOf(screen, ctx);
       if (!detail || detail.destinationOrderUid) return;
@@ -2870,7 +2581,6 @@ if(__pcGate())KEEP.apply('payment');
       refreshTill(screen);
       redraw(screen);
     }
-
     /* اختيار وحدة: بنحوّل السطر لوحدة تانية بنفس القيمة، وبنحسب الكمية المتاحة بالوحدة دي */
     function chooseUnit(screen, ctx, productId) {
       var pos = screen.env.pos;
@@ -2892,9 +2602,7 @@ if(__pcGate())KEEP.apply('payment');
       refreshTill(screen);
       redraw(screen);
     }
-
     /* ---------- الرسم ---------- */
-
     function host() {
       var order = document.querySelector('.ticket-screen .order-container .order');
       if (!order) return null;
@@ -2909,12 +2617,10 @@ if(__pcGate())KEEP.apply('payment');
       }
       return box;
     }
-
     function dropBox() {
       var box = document.getElementById(BOX_ID);
       if (box && box.parentNode) box.parentNode.removeChild(box);
     }
-
     function redraw(screen) {
       if (!state.on) return;
       if (state.renderTimer) { clearTimeout(state.renderTimer); state.renderTimer = null; }
@@ -2922,7 +2628,6 @@ if(__pcGate())KEEP.apply('payment');
       if (!box) return;
       var ctx = currentLine(screen);
       if (!ctx) { box.innerHTML = ''; box.dataset.sig = ''; return; }
-
       var pos = screen.env.pos;
       var line = ctx.line;
       var baseRatio = ratioOf(line.product);
@@ -2935,7 +2640,6 @@ if(__pcGate())KEEP.apply('payment');
       var available = tidy(free * (chosen ? ratioOf(chosen) : 1) / baseRatio);
       var qty = (detail && detail.qty) || 0;
       var unitPrice = priceOf(pos, chosen || line.product);
-
       /* التوقيع: لو مفيش حاجة اتغيرت مش بنعيد الرسم، عشان المؤشر ما يتهزش */
       var sig = [line.id, chosenId || '-', qty, available, unitPrice, detail && detail.destinationOrderUid].join('|');
       if (box.dataset.sig === sig) return;
@@ -2943,7 +2647,6 @@ if(__pcGate())KEEP.apply('payment');
         document.activeElement.classList.contains('pu-q') && box.contains(document.activeElement);
       box.dataset.sig = sig;
       box.innerHTML = '';
-
       /* سطر العنوان وزر المسح */
       var head = document.createElement('div');
       head.className = 'pu-t';
@@ -2962,7 +2665,6 @@ if(__pcGate())KEEP.apply('payment');
         clearChoice(screen, ctx);
       });
       box.appendChild(head);
-
       /* أزرار الوحدات */
       var row = document.createElement('div');
       row.className = 'pu-r';
@@ -2981,7 +2683,6 @@ if(__pcGate())KEEP.apply('payment');
         });
         row.appendChild(btn);
       });
-
       /* سطر الكمية */
       var qrow = document.createElement('div');
       qrow.className = 'pu-n';
@@ -3030,7 +2731,6 @@ if(__pcGate())KEEP.apply('payment');
           qbtn('الكل', qty === max ? 0 : max, qty === max ? 'sel' : '');
         }
       }
-
       /* سطر المعلومات */
       var info = document.createElement('div');
       info.className = 'pu-i';
@@ -3057,7 +2757,6 @@ if(__pcGate())KEEP.apply('payment');
       info.appendChild(go);
       info.appendChild(clear);
       box.appendChild(info);
-
       var again = box.querySelector('.pu-q[data-keepfocus]');
       if (again) {
         try {
@@ -3067,9 +2766,7 @@ if(__pcGate())KEEP.apply('payment');
         } catch (e) {}
       }
     }
-
     /* ---------- التشغيل والإطفاء ---------- */
-
     function addStyle() {
       if (document.getElementById(CSS_ID)) return;
       var style = document.createElement('style');
@@ -3099,7 +2796,6 @@ if(__pcGate())KEEP.apply('payment');
         '#posx-unit-box .pu-go:disabled{opacity:.4;cursor:default;background:#f0eeee;color:#6c6c6c;border-color:#cfcfcf}';
       document.head.appendChild(style);
     }
-
     function paint() {
       if (!state.on) return;
       var screenEl = document.querySelector('.ticket-screen');
@@ -3116,7 +2812,6 @@ if(__pcGate())KEEP.apply('payment');
       if (!currentLine(screen)) { dropBox(); return; }
       redraw(screen);
     }
-
     function onLinePicked() {
       if (state.renderTimer) clearTimeout(state.renderTimer);
       state.renderTimer = setTimeout(function () {
@@ -3125,7 +2820,6 @@ if(__pcGate())KEEP.apply('payment');
         if (screen) redraw(screen);
       }, 60);
     }
-
     /* «مرتجع بالكامل» لازم يرجّع الفاتورة زي ما اتباعت بالظبط. لو الكاشير مالمسش صندوق
        الوحدة، الوحدة والكمية بيتاخدوا من سطر الفاتورة نفسه - مش من الوحدة اللي الصندوق
        واقف عليها. لو هو اختار وحدة بنفسه، اختياره بيكسب وبنمشي. */
@@ -3152,7 +2846,6 @@ if(__pcGate())KEEP.apply('payment');
       if (changed) { try { screen.render(true); } catch (e) {} }
       return changed;
     }
-
     /* بنسمع الدوسة قبل التيل (capture) عشان القيم تبقى مضبوطة قبل ما التيل يقراها */
     function onFullRefund(ev) {
       try {
@@ -3165,7 +2858,6 @@ if(__pcGate())KEEP.apply('payment');
         if (screen) mirrorInvoice(screen);
       } catch (e) {}
     }
-
     function start() {
       if (state.on) return;
       state.on = true;
@@ -3181,7 +2873,6 @@ if(__pcGate())KEEP.apply('payment');
       state.observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
       paint();
     }
-
     function stop() {
       state.on = false;
       try { document.removeEventListener('click', onFullRefund, true); } catch (e) {}
@@ -3197,7 +2888,6 @@ if(__pcGate())KEEP.apply('payment');
       state.choice = {};
       state.orderUid = null;
     }
-
     KEEP.register({
       name: 'refund.units',
       group: 'refund',
@@ -3212,30 +2902,6 @@ if(__pcGate())KEEP.apply('payment');
       setQty: function (q) { var s = findScreen(); var c = s && currentLine(s); if (s && c) setQty(s, c, q); }
     };
   })();
-
-
-
-  /* =====================================================================================
-     القسم 9 — منع رسالة الخطأ عند فتح شاشة البيع (حارس برامج الولاء).
-
-     الحد اللي لازم يتقال بوضوح: الملف ده بيتحمّل بالكليك على الـbookmark، يعني بعد ما الصفحة تكون اتحمّلت.
-     أول فتحة لجلسة جديدة بتحصل قبل الكليك، فالقسم ده مش بيمنعها، ومابندّعيش إنه بيحميها.
-     اللي بيمسكه: أي حساب مكافآت بيحصل بعد ما الملف يشتغل - تغيير كاشير، طلب جديد بعد الدفع،
-     وأي refresh للصفحة بيتعمل بعده. أول فتحة بتتحل بعمل refresh وبعدين كليك على الـbookmark تاني.
-     الحل النهائي للأول فتحة محتاج كود يبقى موجود قبل الصفحة من الأساس، وده مش مكان الملف ده.
-
-     على شاشته: مفيش حاجة، وده المقصود. لما شاشة البيع تفتح وبرامج الولاء لسه ماجاتش من
-     السيرفر، أودو بيبني أول طلب ويحسب مكافآته قبل ما البيانات توصل، فيقف بـ TypeError ويطلع
-     البوب أب الأحمر "Cannot Read Properties Of Undefined (Reading 'Length')" وميقدرش يوصل
-     لشاشة الكاشير.
-
-     اللي بيعمله: بيلف دالة أودو اللي بتحسب المكافآت على الطلب. لو برامج الولاء مش موجودة،
-     بيرجع من غير ما يعمل حاجة - وأودو نفسه بيرجع فوراً لما مفيش برامج، فمفيش حاجة كانت
-     هتحصل واتلغت. لو البرامج موجودة، النداء بيروح لدالة أودو الأصلية بنفس الوسائط ونفس النتيجة.
-
-     بيستخدم: مفتاحه loyalty.guard. لو شلت القسم ده، دالة أودو الأصلية ترجع زي ما هي بالظبط.
-     ولو لقى نسخة تانية من نفس الحارس على الصفحة، بيسيب المكان وبيقول كده في اللوحة.
-     ===================================================================================== */
   (function loyaltyGuard() {
     var ATTR = 'data-posx-keep-lguard';
     /* بابين في نفس الموديول بيقروا بيانات لسه ماجاتش: _updateRewards بيقرا length، وset_partner
@@ -3243,7 +2909,6 @@ if(__pcGate())KEEP.apply('payment');
     var P = null, timer = null, tries = 0;
     var orig = null, own = false, wrap = null;
     var origPartner = null, ownPartner = false, wrapPartner = null;
-
     function find() {
       try {
         var m = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
@@ -3326,7 +2991,6 @@ if(__pcGate())KEEP.apply('payment');
     function state() {
       return { on: !!P, installed: !!P, tries: tries, rewards: !!(P && wrap && P._updateRewards === wrap), partner: !!(P && wrapPartner && P.set_partner === wrapPartner) };
     }
-
     KEEP.register({
       name: 'loyalty.guard',
       group: 'loyalty',
@@ -3338,21 +3002,6 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.apply('loyalty.guard');
     window.__posxKeepLguard = { state: state, stop: stop, start: start };
   })();
-
-
-  /* =====================================================================================
-     القسم 10 — سطر المرتجع الأحمر تحت الإجمالي.
-
-     على شاشته: في شاشة فواتير الاسترداد، تحت الإجمالي اللي التيل بيعرضه، سطر أحمر
-     صغير بيقول المرتجع كام للعميل. مفيش سطر لو مفيش سطور محددة للاسترداد.
-
-     منين الرقم: من نفس المكان اللي التيل بياخد منه السعر. لكل سطر اختاره للاسترداد،
-     بننادي دالة السعر بتاعة التيل نفسها (get_display_price) بنفس الكمية، فبترجع بنفس الضريبة
-     وبنفس الخصم وبنفس التقريب لكل سطر، وبنجمعهم بعد كده. مابنحسبش بمعادلة من عندنا،
-     عشان السطر الأحمر والفاتورة اللي بتتعمل مايختلفوش أبداً.
-
-     بيستخدم: مفتاحه refund.total. لو شلت القسم ده، السطر مش بيظهر خلاص ومفيش أي حاجة بتتغير في شاشة الاسترداد.
-     ===================================================================================== */
   (function refundTotalLine() {
     var BOX_ID = '__posxKeepRefundTotal';
     var NOTE = 'posx-keep-rn';
@@ -3360,16 +3009,13 @@ if(__pcGate())KEEP.apply('payment');
     var RED = '#d9261c';
     var NB = '\u00A0';
     var state = { mo: null, timer: null, last: null };
-
     function pos() { try { return window.posmodel || null; } catch (e) { return null; } }
     function num(v) { return Math.round((+v || 0) * 100) / 100; }
     function qtyText(q) { return String(Math.abs(q - Math.round(q)) < 0.001 ? Math.round(q) : Math.round(q * 100) / 100); }
-
     /* شاشة الاسترداد نفسها */
     function refundScreen() {
       try { return document.querySelector('.ticket-screen.refund_order_screen'); } catch (e) { return null; }
     }
-
     /* السطور المختارة للاسترداد: نفس تعريف التيل — كمية أكبر من صفر ومفيش أمر استرداد لسه.
        القيمة بتتقرا من حساب الضرائب بتاع التيل نفسه، وبندوّر كل سطر لوحده. */
     function marked(p) {
@@ -3395,7 +3041,6 @@ if(__pcGate())KEEP.apply('payment');
         return num(res && res.total_included);
       } catch (e) { return 0; }
     }
-
     /* ---- السطر الأحمر تحت الإجمالي، بنفس شكل النسخة القديمة: badge + value، قبل سطر الضرائب ---- */
     function totalHost() {
       return document.querySelector('.ticket-screen.refund_order_screen .entry.total');
@@ -3430,7 +3075,6 @@ if(__pcGate())KEEP.apply('payment');
       var spans = line.querySelectorAll('span');
       for (i = 0; i < spans.length; i++) spans[i].style.color = RED;
     }
-
     /* ---- السطر الأحمر تحت كل صنف مختار: "مرتجع: 1 شريط" على الشمال والقيمة على اليمين ---- */
     function syncedOrder() {
       try {
@@ -3494,7 +3138,6 @@ if(__pcGate())KEEP.apply('payment');
         if (ex.children[1].textContent !== right) ex.children[1].textContent = right;
       }
     }
-
     function styleOn() {
       if (document.getElementById(STYLE_ID)) return;
       var s = document.createElement('style');
@@ -3508,7 +3151,6 @@ if(__pcGate())KEEP.apply('payment');
       var s = document.getElementById(STYLE_ID);
       if (s && s.parentNode) s.parentNode.removeChild(s);
     }
-
     function draw() {
       var p = pos();
       if (!p || !refundScreen()) { clearAll(); return; }
@@ -3544,7 +3186,6 @@ if(__pcGate())KEEP.apply('payment');
       clearAll();
       styleOff();
     }
-
     KEEP.register({
       name: 'refund.total',
       group: 'refund',
@@ -3554,19 +3195,6 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('refund.total');
   })();
-
-
-/* =====================================================================================
-   11. الخصم والسعر الأصلي على سطر الصنف
-   بيعمل إيه: على سطر الصنف في السلة، جنب نسبة الخصم اللي التيل راسمها، بيضيف على نفس السطر:
-   "· الخصم 1.80 · السعر الأصلي 18.00" — الخصم الأول وبعده السعر الأصلي.
-   السطر اللي ملوش خصم مابيتلمسش خالص. ونفس المعلومة في شاشة الاسترداد كسطر صغير تحت الصنف،
-   لأن سطور الاسترداد مالهاش سطر خصم زي السلة.
-   الأسعار بتتقرا من التيل نفسه: سعر السطر اللي هو راسمه، والسعر قبل الخصم من دالة الأسعار
-   بتاعته لو موجودة، وإلا من نسبة الخصم اللي على السطر. مفيش سعر بنحسبه من عندنا غير الضرورة دي.
-   مش بيغيّر سعر السطر ولا شكل السطر ولا ارتفاعه: النص بيتحط في آخر سطر الخصم نفسه.
-   بيستخدم: مفتاحه discount.line، مجموعة cart.
-   ===================================================================================== */
   (function lineDiscountBlock() {
     var CLS = 'posx-keep-disc';
     var NB = '\u00A0';
@@ -3574,13 +3202,11 @@ if(__pcGate())KEEP.apply('payment');
     var DISC = '\u0627\u0644\u062E\u0635\u0645';
     var ORIG = '\u0627\u0644\u0633\u0639\u0631\u00A0\u0627\u0644\u0623\u0635\u0644\u064A';
     var state = { mo: null, timer: null, sweep: null };
-
     function pos() { try { return window.posmodel || null; } catch (e) { return null; } }
     function money(x) {
       var t = (Math.round((+x || 0) * 100) / 100).toFixed(2).split('.');
       return t[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + t[1];
     }
-
     /* السعر الأصلي والخصم بنفس أساس السعر اللي السطر بيعرضه */
     function amounts(line) {
       try {
@@ -3602,12 +3228,10 @@ if(__pcGate())KEEP.apply('payment');
         return { orig: orig, off: off, pct: d };
       } catch (e) { return null; }
     }
-
     function text(a, withPct) {
       var head = withPct ? ('\u0628\u0640' + NB + a.pct.toFixed(2) + '%' + NB + WORD + NB) : '';
       return head + '\u00B7 ' + DISC + NB + money(a.off) + ' \u00B7 ' + ORIG + NB + money(a.orig);
     }
-
     /* سطور السلة: كل li.orderline اللي مش جوه شاشة الاسترداد */
     function cartLines() {
       var out = [], all = document.querySelectorAll('li.orderline'), i;
@@ -3627,7 +3251,6 @@ if(__pcGate())KEEP.apply('payment');
       return null;
     }
     function drop(el) { if (el && el.parentNode) el.parentNode.removeChild(el); }
-
     function drawCart(p) {
       var order = p.get_order ? p.get_order() : null;
       var lines = (order && order.get_orderlines) ? order.get_orderlines() : [];
@@ -3645,7 +3268,6 @@ if(__pcGate())KEEP.apply('payment');
         if (old.textContent !== t) old.textContent = t;
       }
     }
-
     /* شاشة الاسترداد: الطلب المعروض على الشاشة. بنوصله من الشاشة نفسها، ولو مش موجود
        بنسيبها زي ما هي بدل ما نخمّن */
     function refundOrder() {
@@ -3681,7 +3303,6 @@ if(__pcGate())KEEP.apply('payment');
         if (old.textContent !== t) old.textContent = t;
       }
     }
-
     function draw() {
       var p = pos();
       if (!p) return;
@@ -3715,7 +3336,6 @@ if(__pcGate())KEEP.apply('payment');
         if (hit) draw();
       } finally { if (state.mo) { try { state.mo.takeRecords(); } catch (e) {} } }
     }
-
     function start() {
       if (state.mo) return;
       var attach = function () {
@@ -3734,7 +3354,6 @@ if(__pcGate())KEEP.apply('payment');
       var x = document.querySelectorAll('.' + CLS);
       for (var i = 0; i < x.length; i++) drop(x[i]);
     }
-
     KEEP.register({
       name: 'discount.line',
       group: 'cart',
@@ -3744,19 +3363,8 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('discount.line');
   })();
-
-
-/* =====================================================================================
-   12. المرتجع من غير طريقة دفع محددة
-   بيعمل إيه: شاشة دفع المرتجع بتفتح من غير أي طريقة دفع مختارة، مهما كانت الفاتورة اتدفعت بيها،
-   وهو اللي يختار الطريقة كل مرة. التيل بيحط سطر دفع جاهز بطريقة الفاتورة الأصلية، والقسم ده
-   بيشيله أول ما شاشة الدفع تفتح، مرة واحدة لكل أمر مرتجع، وبعد كده مايتدخلش تاني — فاختياره
-   هو اللي بيفضل. لو مفيش أمر مرتجع، مابيعملش أي حاجة خالص.
-   بيستخدم: مفتاحه refund.nomethod، مجموعة refund.
-   ===================================================================================== */
   (function refundNoMethod() {
     var state = { mo: null, timer: null, done: {} };
-
     function pos() { try { return window.posmodel || null; } catch (e) { return null; } }
     function isRefundOrder(o) {
       try {
@@ -3804,7 +3412,6 @@ if(__pcGate())KEEP.apply('payment');
       if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
       state.done = {};
     }
-
     KEEP.register({
       name: 'refund.nomethod',
       group: 'refund',
@@ -3814,26 +3421,11 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('refund.nomethod');
   })();
-
-
-/* =====================================================================================
-   13. تفصيل الكمية تحت الكمية الفعلية
-   بيعمل إيه: في قائمة الأصناف (عرض الجدول)، تحت الرقم اللي في خانة الكمية الفعلية، بيكتب سطر
-   صغير رمادي بيفصّل الرقم على وحدات الصنف زي ما هي متعرّفة على كارت الصنف نفسه: علب وشرائط
-   وأقراص/وحدات. مثال: "397 علبة و 2 وحدات". الصنف اللي مالوش تقسيم (مالوش وحدة تانية على الكارت)
-   بياخد رقم واحد بوحدته: "43 وحدة".
-   الأرقام كلها من التيل: إجمالي أصغر وحدة (total_available_quantity) ونِسَب الوحدات (ratio) من
-   كارت الصنف. مفيش تقسيم بنخترعه: لو الباقي مش داخل في وحدة أكبر، بنكتبه بوحدة الصنف الصغيرة.
-   مش بيغيّر الرقم نفسه ولا عرض العمود: سطر تحت الرقم جوه نفس الخانة.
-   بيستخدم: مفتاحه qty.breakdown، مجموعة cart.
-   ===================================================================================== */
   (function qtyBreakdown() {
     var CLS = 'posx-keep-qb';
     var NB = '\u00A0';
     var state = { mo: null, timer: null, sweep: null, busy: 0 };
-
     function pos() { try { return window.posmodel || null; } catch (e) { return null; } }
-
     /* كلمة الوحدة من اسم الصنف نفسه: آخر حاجة بين قوسين */
     function kindOf(name) {
       var m = /\(([^()]*)\)\s*$/.exec(String(name || ''));
@@ -3858,7 +3450,6 @@ if(__pcGate())KEEP.apply('payment');
       if (n >= 3 && n <= 10) return num(n) + NB + few;
       return num(n) + NB + many;
     }
-
     /* السطر لصنف واحد، أو null لما مفيش حاجة تتكتب */
     /* العيلة: الماستر (العلبة) وكل وحداته التانية. بنوصلها من أي صف، عشان كل صفوف الصنف
        يطلع لها نفس الرقم. */
@@ -3920,7 +3511,6 @@ if(__pcGate())KEEP.apply('payment');
       if (rem > 0.001) parts.push(word(lv[lv.length - 1].kind, rem));
       return parts.length ? parts.join(' \u0648') : null;
     }
-
     function fix(tr) {
       var p = pos();
       if (!p || !p.db) return;
@@ -3992,7 +3582,6 @@ if(__pcGate())KEEP.apply('payment');
       var x = document.querySelectorAll('div.' + CLS);
       for (var i = 0; i < x.length; i++) if (x[i].parentNode) x[i].parentNode.removeChild(x[i]);
     }
-
     KEEP.register({
       name: 'qty.breakdown',
       group: 'cart',
@@ -4002,29 +3591,11 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('qty.breakdown');
   })();
-
-
-  /* =====================================================================================
-     14. أثر تغيير طريقة الدفع على الفاتورة
-
-     بيعمل إيه: لما طريقة دفع فاتورة تتغير من شريط تغيير طريقة الدفع، بيكتب سطر في «الملاحظات
-     الداخلية» على الفاتورة نفسها: الوقت، من إيه لإيه، العميل، والكاشير اللي غيّر. اللي يفتح
-     الفاتورة في الباك إند يشوف التغيير، فمحدش يقدر يغيّر طريقة دفع في الخفا.
-
-     ليه هنا بالظبط: pos.order في النسخة دي مالوش chatter (مفيش message_ids أصلاً)، فمفيش سجل
-     رسائل على الفاتورة. حقل note هو المكان الوحيد الموجود على الفاتورة اللي بيظهر في فورم الأوردر
-     في الباك إند، ومش بيطبع على إيصال العميل (الإيصال بيطبع customer_note بتاع السطور بس). يعني
-     مفيش حقل جديد، ومفيش صف دفع جديد، ومفيش أي تغيير في المبلغ أو القيد المحاسبي أو المخزون.
-
-     بيستخدم: مفتاح تغيير طريقة الدفع نفسه (payment). مفيش مفتاح لوحده للأثر.
-     مقفول: مفيش أي كتابة خالص؛ والسطور اللي اتكتبت قبل القفل بتفضل على الفواتير (سجلات سيرفر).
-     ===================================================================================== */
   (function payTrail() {
     var api = null;
     var TAG = '\u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
     var HEAD = '\u0623\u062b\u0631 \u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
     var SEP = '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500';
-
     function pos() { try { return window.posmodel || null; } catch (e) { return null; } }
     function rpc(model, method, args, kwargs) {
       return fetch('/web/dataset/call_kw/' + model + '/' + method, {
@@ -4081,7 +3652,6 @@ if(__pcGate())KEEP.apply('payment');
       }).catch(function (e) { return { ok: false, why: String((e && e.message) || e) }; });
     }
     api = { record: record, line: line, cashier: cashier };
-
     /* مفيش مفتاح لوحده للأثر: هو جوه مفتاح تغيير طريقة الدفع نفسه، عشان المفتاح يملك الميزة
        كلها - الزر والشريط والأثر. مقفول: مفيش كتابة خالص. */
     function start() { window.__posxTrail = api; }
@@ -4090,26 +3660,6 @@ if(__pcGate())KEEP.apply('payment');
     window.__posxTrailStop = stop;
     try { if (KEEP.isOn && KEEP.isOn('payment')) start(); else stop(); } catch (e) {}
   })();
-
-
-  /* =====================================================================================
-     15. سطر «طريقة الدفع اتغيرت» على شاشة المرتجع
-
-     بيعمل إيه: أول ما طريقة الدفع تتغير من شريطنا، بيظهر تحت الشريط نفسه سطر صغير بلغة التيل:
-     «طريقة الدفع اتغيرت: من كاش إلى بنك». بيفضل ظاهر طول ما الشاشة على نفس الفاتورة، وبينزل
-     تلقائي لو الشاشة قفلت أو اتغيّرت.
-
-     ليه هنا: الشريط بتاعنا هو المكان الوحيد اللي عارف الفاتورة والطريقة القديمة والجديدة في نفس
-     اللحظة اللي التغيير بيحصل فيها. فالسطر معلّق على الشريط، ومش محتاج إن حد يختار فاتورة من جدول
-     التيل، ومستحيل يتلغي لو الجدول مارضيش يستقبل كليك.
-
-     إزاي: بنلف دالة patchClient بتاعة القسم 6 (اللي بتتنادى بعد ما التغيير يتأكد على السيرفر،
-     وبتاخد الحالة قبل وبعد). من الاتنين بنطلع اسم الطريقة القديمة والجديدة، وبنكتب السطر تحت
-     الشريط. مفيش أي تغيير في القسم 6 نفسه، ولو اتقفل السطر بيرجع زي ما كان.
-
-     بيستخدم: مفتاحه refund.paychanged، مجموعة refund.
-     مقفول: مفيش سطر خالص، والشريط زي ما هو.
-     ===================================================================================== */
   (function payChangedLine() {
     var LINE_ID = 'posxPcChanged';
     var BAR_ID = 'posxPcBar';
@@ -4117,7 +3667,6 @@ if(__pcGate())KEEP.apply('payment');
     /* عنوان بلوك الأثر كما بيكتبه القسم 14 في ملاحظة الفاتورة - بنقرا بيه التاريخ من الملاحظة. */
     var HEAD = '\u0623\u062b\u0631 \u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
     var state = { mo: null, timer: null, patched: null, shown: null, seq: 0, poll: null };
-
     function bar() { return document.getElementById(BAR_ID); }
     function line() { return document.getElementById(LINE_ID); }
     function css() {
@@ -4337,7 +3886,6 @@ if(__pcGate())KEEP.apply('payment');
       drop();
       state.shown = null;
     }
-
     KEEP.register({
       name: 'refund.paychanged',
       group: 'refund',
@@ -4347,22 +3895,8 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('refund.paychanged');
   })();
-
-  /* =====================================================================================
-     16. الأصناف دايماً على القائمة (صفوف) مش المربعات
-
-     بيعمل إيه: أول ما شاشة الأصناف تظهر، وأي مرة التيل يحاول يرجّعها مربعات (بعد بحث أو تصفية)،
-     بيدوس زر القائمة اللي في الشاشة نفسه، فالأصناف تفضل صفوف.
-
-     ليه بالدوس مش بتغيير حالة من تحت: زرين العرض هما اللي بيقروا الحالة، والدوس هو نفسه اللي
-     بيعمله الكاشير بإيده، فمفيش حالة مخفية بنغيّرها في ضهر التيل.
-
-     بيستخدم: مفتاحه items.listview، مجموعة search.
-     مقفول: مفيش أي دوس خالص، والتيل زي ما هو بالظبط.
-     ===================================================================================== */
   (function itemsListView() {
     var state = { mo: null, timer: null, boot: null };
-
     /* المربعات بتاعة نتايج البحث بتتقفل لوحدها: المربع الواحد هو ARTICLE.product مباشر جوه
        DIV.product-list، والجدول اللي تحته هو DIV.product_list (بشرطة تحت) - أسماء متشابهة
        ومختلفة. فبنخفي المربعات المباشرة بس، والجدول بيفضل زي ما هو وبيعرض نفس النتيجة. */
@@ -4412,7 +3946,6 @@ if(__pcGate())KEEP.apply('payment');
       if (state.boot) { clearInterval(state.boot); state.boot = null; }
       noCss();
     }
-
     KEEP.register({
       name: 'items.listview',
       group: 'search',
@@ -4422,26 +3955,11 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('items.listview');
   })();
-
-  /* =====================================================================================
-     17. علامة «!» الحمرا على الأصناف اللي رصيدها صفر
-
-     بيعمل إيه: أي صنف ورصيده صفر بياخد دايرة حمرا صغيرة فيها «!» قبل اسمه في القائمة، وعلى
-     الكارت في العرض بالمربعات. ورقم الرصيد نفسه بيتلوّن بنفس أحمر العلامة، عشان العين تلاقيه
-     من غير ما تدوّر. علامة بصرية بس.
-
-     مكانها وحجمها زي القديم بالظبط: في القائمة قبل الاسم جوه خانة الاسم (22 بكسل، جوه النص،
-     مش طايرة فوقه)، وعلى الكارت 30 بكسل في الركن. مفيش أي كتابة في أودو.
-
-     بيستخدم: مفتاحه stock.flag، مجموعة search.
-     مقفول: مفيش أي علامة ولا لون، والقائمة زي ما هي.
-     ===================================================================================== */
   (function stockFlag() {
     var CLS = 'posx-zero';          // على الصنف نفسه: الصف أو الكارت
     var CELL = 'posx-flagcell';     // خانة الاسم
     var QTY = 'posx-flagqty';       // خانة الرصيد
     var state = { mo: null, timer: null, sweep: null, busy: 0 };
-
     function css() {
       var id = 'posxStockFlagCss';
       if (document.getElementById(id)) return;
@@ -4589,30 +4107,12 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('stock.flag');
   })();
-
-  /* =====================================================================================
-     18. علامة «!» الرمادية على كل صنف: رصيد الفروع التانية
-
-     بيعمل إيه: كل صنف في القائمة وفي العرض بالمربعات بياخد علامة صغيرة رمادية «!» قبل اسمه.
-     العلامة دي رسم بس: مفيش أي طلب للسيرفر وقت الرسم، ولا حتى واحد، عشان القائمة ما تتقلش.
-
-     أول ما الكاشير يدوس على العلامة، بنسأل عن الصنف ده لوحده: رصيده في الفروع التانية بس (الفرع
-     اللي التيل واقف عليه بيتشال من الحساب)، وبيتعرضوا في لوحة صغيرة قصاد الصنف بالكلام اللي
-     بنستخدمه في التيل نفسه (علبة وشريط وقرص). دوسة تانية على نفس الصنف في خلال دقيقتين بتبقى
-     فورية من الكاش.
-
-     قراءة بس: مفيش أي كتابة في أودو. والدوسة على العلامة مابتدخلش الصنف في الفاتورة.
-
-     بيستخدم: مفتاحه stock.stores، مجموعة search.
-     مقفول: مفيش أي علامة ولا لوحة، والقائمة زي ما هي.
-     ===================================================================================== */
   (function stockStores() {
     var MARK = 'posx-stores-mark';
     var PANEL = 'posxStoresPanel';
     var TTL = 3 * 60 * 1000;
     var state = { mo: null, timer: null, sweep: null, busy: 0, panel: null, hideT: null,
                   cache: {}, wh: null, whP: null, cur: null, doc: null, scroll: null, hover: 0 };
-
     /* ---- الطلبات: نفس مسار الصفحة، قراءة بس ---- */
     function call(model, method, args, kwargs) {
       return fetch('/web/dataset/call_kw/' + model + '/' + method, {
@@ -4626,11 +4126,9 @@ if(__pcGate())KEEP.apply('payment');
         return j.result;
       });
     }
-
     /* ---- الفروع: مرة واحدة في العمر، وبتتخزن ---- */
     var NAMES = { OSCAR: 'أوسكار', SUZAN: 'سوزان', MATAF: 'مطافي' };
     var ORDER = ['OSCAR', 'SUZAN', 'MATAF'];
-
     function initWh() {
       if (state.wh) return Promise.resolve(state.wh);
       if (state.whP) return state.whP;
@@ -4667,12 +4165,10 @@ if(__pcGate())KEEP.apply('payment');
       });
       return ids;
     }
-
     /* ---- الكمية بالكلام: علبة وشريط وقرص، زي باقي التيل ---- */
     function boxWord(n) { return n === 1 ? 'علبة' : n === 2 ? 'علبتين' : (n >= 3 && n <= 10) ? n + ' علب' : n + ' علبة'; }
     function stripWord(n) { return n === 1 ? 'شريط' : n === 2 ? 'شريطين' : (n >= 3 && n <= 10) ? n + ' شرائط' : n + ' شريط'; }
     function pillWord(n) { return n === 1 ? 'قرص' : n === 2 ? 'قرصين' : (n >= 3 && n <= 10) ? n + ' اقراص' : n + ' قرص'; }
-
     /* variants: [{id, display_name, ratio}]، و qty: {variantId: الكمية} لفرع واحد.
        بترجع الكلام، أو null لما الحساب مش مضمون. */
     function wordOf(variants, qty) {
@@ -4732,7 +4228,6 @@ if(__pcGate())KEEP.apply('payment');
       }
       return parts.length ? parts.join(' و') : 'لا يوجد';
     }
-
     /* ---- آخر فاتورة شراء للفرع ده: أحدث فاتورة مورد مرحّلة استلمت الصنف ---- */
     function fmtDate(v) {
       var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || '');
@@ -4766,7 +4261,6 @@ if(__pcGate())KEEP.apply('payment');
             });
         });
     }
-
     /* ---- صنف واحد: متغيراته ورصيده في الفروع التانية ---- */
     function loadItem(tid) {
       return initWh().then(function () {
@@ -4813,7 +4307,6 @@ if(__pcGate())KEEP.apply('payment');
       p.catch(function () { delete state.cache[tid]; });
       return p;
     }
-
     /* ---- الشكل ---- */
     function css() {
       var id = 'posxStoresCss';
@@ -4845,7 +4338,6 @@ if(__pcGate())KEEP.apply('payment');
       var st = document.getElementById('posxStoresCss');
       if (st && st.parentNode) st.parentNode.removeChild(st);
     }
-
     /* ---- اللوحة ---- */
     function panelEl() {
       if (state.panel && state.panel.parentNode) return state.panel;
@@ -4938,7 +4430,6 @@ if(__pcGate())KEEP.apply('payment');
         place(mark);
       });
     }
-
     /* ---- العلامة على الصنف ---- */
     function productOf(pid) {
       try { var db = KEEP.db(); return (db && db.product_by_id && db.product_by_id[pid]) || null; }
@@ -4999,7 +4490,6 @@ if(__pcGate())KEEP.apply('payment');
         for (var i = 0; i < els.length; i++) { try { decorate(els[i]); } catch (e) {} }
       } finally { state.busy = 0; }
     }
-
     /* ---- تشغيل / إطفاء ---- */
     function start() {
       if (state.mo) return;
@@ -5061,29 +4551,10 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('stock.stores');
   })();
-  /* =====================================================================================
-     19. إصلاح مرجع سطر المرتجع عند الحفظ
-
-     بيعمل إيه: التيل وهو بيحفظ فاتورة المرتجع بيبعت مرجع السطر الأصلي كنص
-     «pos.order.line(122105,)» في خانة refunded_orderline_id، والخانة دي في قاعدة البيانات رقم
-     صحيح. السيرفر بيرفض الحفظ كله بـ invalid input syntax for type integer، والمرتجع ما بيتحفظش
-     خالص. الإصلاح هنا: قبل ما الطلب يخرج، بنحوّل النص ده لرقم عادي (122105).
-
-     شرطين، ومش بنعمل غيرهم:
-       - الخانة الوحيدة اللي بتتلمس هي refunded_orderline_id جوه سطور الطلب. مفيش أي حاجة تانية
-         في الطلب بتتغيّر.
-       - لو القيمة أصلاً رقم، أو مش بالشكل ده، بتعدي زي ما هي من غير أي لمس.
-
-     قراءة وتعديل في الطلب الصادر بس: مفيش أي كتابة في أودو من هنا، ومفيش أي طلب زيادة.
-
-     بيستخدم: مفتاحه refund.linefix، مجموعة refund.
-     مقفول: الطلب بيخرج زي ما التيل بعته بالظبط، والغلط بيرجع زي ما كان.
-     ===================================================================================== */
   (function refundLineFix() {
     var FIELD = 'refunded_orderline_id';
     var SHAPE = /^pos\.order\.line\(\s*(\d+)\s*,?\s*\)$/;
     var state = { on: false, orig: null, fixed: 0, seen: 0 };
-
     /* سطر واحد: لو فيه الخانة، وهي نص بالشكل ده، بنحوّلها لرقم. أي حالة تانية بتتساب. */
     function fixLine(line) {
       if (!line || typeof line !== 'object') return 0;
@@ -5150,5 +4621,317 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('refund.linefix');
   })();
-
+  (function () {
+    /* اللي كل الاختصارات بتقراه من مكان واحد. مفيش سماع ولا مؤقت هنا، فالمفتاح المقفول
+       مابيسيبش أي أثر. */
+    /* ظاهر بجد على الشاشة، مش موجود في الصفحة وخلاص. التيل بيسيب عناصر مخفية كتير (زي صندوق
+       تلميح «طرق البحث» اللي visibility:hidden)، ولو حسبناها نافذة مفتوحة كل الاختصارات هتتوقف. */
+    function isShown(el) {
+      if (!el) return false;
+      if (el.classList && el.classList.contains('oe_hidden')) return false;
+      try {
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        if (cs.opacity === '0') return false;
+      } catch (e) {}
+      return true;
+    }
+    function visible(sel) {
+      var el = null;
+      try { el = document.querySelector(sel); } catch (e) { return false; }
+      return isShown(el);
+    }
+    /* الشاشة اللي التيل فاتحها دلوقتي. بنسأل التيل نفسه الأول، ولو ماعندهوش الجواب بنقراه
+       من الشاشة الظاهرة. */
+    function screenName() {
+      try {
+        var p = KEEP.pos();
+        if (p && p.mainScreen && p.mainScreen.name) return p.mainScreen.name;
+      } catch (e) {}
+      if (visible('.product-screen')) return 'ProductScreen';
+      if (visible('.payment-screen')) return 'PaymentScreen';
+      if (visible('.ticket-screen')) return 'TicketScreen';
+      return '';
+    }
+    function onProductScreen() {
+      return screenName() === 'ProductScreen';
+    }
+    /* خانة كتابة = المؤشر جوّه حاجة بتتكتب. الحروف مابتشتغلش اختصار وهي جوّاها. */
+    function isTextField(el) {
+      if (!el || !el.tagName) return false;
+      if (el.isContentEditable) return true;
+      var tag = el.tagName.toLowerCase();
+      if (tag === 'textarea' || tag === 'select') return true;
+      if (tag !== 'input') return false;
+      var type = (el.getAttribute('type') || 'text').toLowerCase();
+      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio';
+    }
+    function typingInField(ev) {
+      if (isTextField(ev && ev.target)) return true;
+      return isTextField(document.activeElement);
+    }
+    /* نافذة مفتوحة فوق الشاشة: مفيش اختصار بيشتغل وراها، عشان مايفتحش نافذة فوق نافذة
+       ومايدوسش زر في نافذة تانية. العناصر المخفية مابتتحسبش. */
+    function popupOpen() {
+      var list = document.querySelectorAll('.modal-dialog, .popup, #posxPcOv, #__posxKeepPanel');
+      for (var i = 0; i < list.length; i++) {
+        if (isShown(list[i])) return true;
+      }
+      return false;
+    }
+    function find(sel, root) {
+      try { return (root || document).querySelector(sel); } catch (e) { return null; }
+    }
+    function click(el) {
+      if (!el) return false;
+      try { el.click(); return true; } catch (e) { return false; }
+    }
+    /* الحرف من مكانه على الكيبورد (code)، ولو المتصفح مابلّغش عنه بنقبل الحرف العربي
+       والإنجليزي. كده الاختصار شغال بالعربي والإنجليزي بنفس المفتاح. */
+    function isLetter(ev, code, latin, arabic) {
+      if (!ev) return false;
+      if (ev.code === code) return true;
+      var key = ev.key || '';
+      if (key === latin || key === latin.toUpperCase()) return true;
+      return !!(arabic && key === arabic);
+    }
+    function plain(ev) {
+      return !!(ev && !ev.ctrlKey && !ev.altKey && !ev.metaKey);
+    }
+    /* ---- الأزرار اللي التيل نفسه رسمها، بنوصلها بشكلها مش بكلامها ---- */
+    /* زر الاسترداد في شريط أزرار شاشة البيع: أيقونة الرجوع لفوق. */
+    function refundControl() {
+      var icon = find('.product-screen .control-button i.fa-undo');
+      return icon && icon.closest ? icon.closest('.control-button') : null;
+    }
+    /* زر البيع السريع اللي جاي من موديول البيع السريع. */
+    function quickSaleControl() {
+      return find('.product-screen .sh_pos_quick_order_control_button');
+    }
+    /* زر الخصم العالمي. */
+    function globalDiscountControl() {
+      return find('.product-screen .global_discount_button');
+    }
+    /* أزرار شاشة المرتجع: أمر جديد (highlight) وعودة (discard). فيه نسخة للموبايل بأيقونة
+       لوحدها من غير كلام، فبناخد اللي ليه كلام مكتوب. */
+    function ticketButton(kind) {
+      var list = document.querySelectorAll('.ticket-screen button');
+      for (var i = 0; i < list.length; i++) {
+        var b = list[i];
+        if (!b.textContent || !b.textContent.trim()) continue;
+        if (kind === 'new' && b.classList.contains('highlight')) return b;
+        if (kind === 'back' && b.classList.contains('discard')) return b;
+      }
+      return null;
+    }
+    /* ---- F8: نفس زر التحديث ---- */
+    var refreshKey = null;
+    function onRefreshKey(ev) {
+      if (!plain(ev) || ev.key !== 'F8') return;
+      if (popupOpen()) return;
+      var btn = document.getElementById('__posxKeepRefresh');
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      click(btn);
+    }
+    function startRefreshKey() {
+      if (refreshKey) return;
+      refreshKey = onRefreshKey;
+      document.addEventListener('keydown', refreshKey, true);
+    }
+    function stopRefreshKey() {
+      if (!refreshKey) return;
+      document.removeEventListener('keydown', refreshKey, true);
+      refreshKey = null;
+    }
+    /* ---- R: الاسترداد ---- */
+    var refundKey = null;
+    function onRefundKey(ev) {
+      if (!plain(ev) || !isLetter(ev, 'KeyR', 'r', '\u0631')) return;
+      if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
+      var btn = refundControl();
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      click(btn);
+    }
+    function startRefundKey() {
+      if (refundKey) return;
+      refundKey = onRefundKey;
+      document.addEventListener('keydown', refundKey, true);
+    }
+    function stopRefundKey() {
+      if (!refundKey) return;
+      document.removeEventListener('keydown', refundKey, true);
+      refundKey = null;
+    }
+    /* ---- Q: البيع السريع ---- */
+    var quickKey = null;
+    function onQuickKey(ev) {
+      if (!plain(ev) || !isLetter(ev, 'KeyQ', 'q', '\u0642')) return;
+      if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
+      var btn = quickSaleControl();
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      click(btn);
+    }
+    function startQuickKey() {
+      if (quickKey) return;
+      quickKey = onQuickKey;
+      document.addEventListener('keydown', quickKey, true);
+    }
+    function stopQuickKey() {
+      if (!quickKey) return;
+      document.removeEventListener('keydown', quickKey, true);
+      quickKey = null;
+    }
+    /* ---- F1: الخصم العالمي، وجوّاه الأسهم و Enter و Esc ---- */
+    var discountKey = null;
+    function discountPopup() {
+      return find('.sh_discount_popup');
+    }
+    /* المؤشر بيرجع على خانة القيمة بعد أي قلبة، عشان يكتب الرقم على طول. */
+    function focusDiscountValue() {
+      var input = find('.sh_discount_popup .sh_discount_value');
+      if (!input) return;
+      try {
+        input.focus({ preventScroll: true });
+        input.selectionStart = input.selectionEnd = input.value.length;
+      } catch (e) {}
+    }
+    /* مثبت والنسبة اختيارين بس، فالسهمين بيعملوا نفس الحاجة: يقلبوا للتاني. */
+    function flipDiscountMode(pop) {
+      var fixed = find('#discount_fixed_radio', pop);
+      var percent = find('#discount_percentage_radio', pop);
+      if (!fixed || !percent) return;
+      var target = fixed.checked ? percent : fixed;
+      click(target);
+      setTimeout(focusDiscountValue, 0);
+    }
+    function onDiscountKey(ev) {
+      if (!plain(ev)) return;
+      var pop = discountPopup();
+      if (pop) {
+        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          flipDiscountMode(pop);
+          return;
+        }
+        if (ev.key === 'Enter') {
+          var ok = find('.sh_discount_footer .button.confirm', pop) || find('.button.confirm', pop);
+          if (!ok) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          click(ok);
+          return;
+        }
+        if (ev.key === 'Escape' || ev.key === 'Esc') {
+          var cancel = find('.sh_discount_footer .button.cancel', pop) || find('.button.cancel', pop);
+          if (!cancel) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          click(cancel);
+        }
+        return;
+      }
+      if (ev.key !== 'F1') return;
+      if (popupOpen() || !onProductScreen()) return;
+      var btn = globalDiscountControl();
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      click(btn);
+      setTimeout(focusDiscountValue, 300);
+    }
+    function startDiscountKey() {
+      if (discountKey) return;
+      discountKey = onDiscountKey;
+      document.addEventListener('keydown', discountKey, true);
+    }
+    function stopDiscountKey() {
+      if (!discountKey) return;
+      document.removeEventListener('keydown', discountKey, true);
+      discountKey = null;
+    }
+    /* ---- Enter و Esc جوّه شاشة المرتجع: أمر جديد وعودة ---- */
+    var refundNavKey = null;
+    function onRefundNavKey(ev) {
+      if (!plain(ev) || !visible('.ticket-screen.refund_order_screen')) return;
+      if (popupOpen()) return;
+      /* Enter هنا بيدوس «أمر جديد» والمؤشر فين ما كان: شاشة المرتجع بتفتح والمؤشر جوه خانة
+         البحث بتاعتها، فلو استنينا المؤشر يطلع منها المفتاح ده كان مش هيشتغل أصلاً. البحث في
+         الشاشة دي شغال وهو بيكتب، مش محتاج Enter. */
+      if (ev.key === 'Enter') {
+        var fresh = ticketButton('new');
+        if (!fresh) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        click(fresh);
+        return;
+      }
+      if (ev.key === 'Escape' || ev.key === 'Esc') {
+        var back = ticketButton('back');
+        if (!back) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        click(back);
+      }
+    }
+    function startRefundNavKey() {
+      if (refundNavKey) return;
+      refundNavKey = onRefundNavKey;
+      document.addEventListener('keydown', refundNavKey, true);
+    }
+    function stopRefundNavKey() {
+      if (!refundNavKey) return;
+      document.removeEventListener('keydown', refundNavKey, true);
+      refundNavKey = null;
+    }
+    /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
+    KEEP.register({
+      name: 'keys.refresh',
+      group: 'keys',
+      label: 'F8 \u2014 \u062a\u062d\u062f\u064a\u062b \u0627\u0644\u0623\u0635\u0646\u0627\u0641',
+      install: startRefreshKey,
+      remove: stopRefreshKey
+    });
+    KEEP.apply('keys.refresh');
+    KEEP.register({
+      name: 'keys.refund',
+      group: 'keys',
+      label: 'R \u2014 \u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f',
+      install: startRefundKey,
+      remove: stopRefundKey
+    });
+    KEEP.apply('keys.refund');
+    KEEP.register({
+      name: 'keys.quicksale',
+      group: 'keys',
+      label: 'Q \u2014 \u0627\u0644\u0628\u064a\u0639 \u0627\u0644\u0633\u0631\u064a\u0639',
+      install: startQuickKey,
+      remove: stopQuickKey
+    });
+    KEEP.apply('keys.quicksale');
+    KEEP.register({
+      name: 'keys.discount',
+      group: 'keys',
+      label: 'F1 \u2014 \u0627\u0644\u062e\u0635\u0645 \u0627\u0644\u0639\u0627\u0644\u0645\u064a',
+      install: startDiscountKey,
+      remove: stopDiscountKey
+    });
+    KEEP.apply('keys.discount');
+    KEEP.register({
+      name: 'keys.refundnav',
+      group: 'keys',
+      label: 'Enter / Esc \u2014 \u062f\u0627\u062e\u0644 \u0634\u0627\u0634\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639',
+      install: startRefundNavKey,
+      remove: stopRefundNavKey
+    });
+    KEEP.apply('keys.refundnav');
+  })();
 })();
