@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.62';
+    var VERSION = '1.9.63';
     var label = null, timer = null;
 
     function place() {
@@ -5763,6 +5763,45 @@ if(__pcGate())KEEP.apply('payment');
        ولو الإيصال مش ظاهر (إعداد مخفّف) الزرار بيكون موجود على طول وبنفتحه من أول دورة.
        المؤقت بيفضل يحاول لحد ما واحدة من الحالتين تحصل، وبعدها بيقف. */
     var backTimer = null;
+    /* Esc في تاريخ الطلب = دوسة واحدة على «تخطي» (الرجوع لنقطة البيع).
+       دوسة واحدة بس: لو الحرف اتكرر بسرعة بنمنع التانية، عشان مايحصلش تنفيذ مزدوج. */
+    var skipKey = null, lastSkipAt = 0;
+    function skipButton() {
+      var screen = document.querySelector('.templateproductlist-screen');
+      if (!screen) return null;
+      var list = screen.querySelectorAll('.top-content .button.back');
+      for (var i = 0; i < list.length; i++) {
+        if (text(list[i]) === 'Sync Orders') continue;
+        return list[i];
+      }
+      return list.length ? list[0] : null;
+    }
+    function onSkipKey(ev) {
+      try {
+        if (!ev || (ev.key !== 'Escape' && ev.key !== 'Esc')) return;
+        if (!filterSelect()) return;
+        if (dialogOpen()) return;
+        var now = Date.now();
+        if (now - lastSkipAt < 700) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+        var btn = skipButton();
+        if (!btn) return;
+        lastSkipAt = now;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        press(btn);
+      } catch (e) {}
+    }
+    function startSkipKey() {
+      if (skipKey) return;
+      skipKey = onSkipKey;
+      document.addEventListener('keydown', skipKey, true);
+    }
+    function stopSkipKey() {
+      if (!skipKey) return;
+      document.removeEventListener('keydown', skipKey, true);
+      skipKey = null;
+    }
+
     /* Enter على شاشة الإيصال = دوسة الماوس على «أمر جديد». بعدها بنرجع لتاريخ الطلب على
        المسودة لو فيه مسودات باقية، ولو مفيش بنسيب التيل على نقطة البيع. */
     var pendingDrafts = 0, newOrderKey = null;
@@ -5836,6 +5875,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: function () { stopNewOrderKey(); histToastStop(); }
     });
     KEEP.apply('hist.back');
+
+    KEEP.register({
+      name: 'hist.skip',
+      group: 'history',
+      label: 'Esc في تاريخ الطلب = «تخطي» (رجوع لنقطة البيع)',
+      install: startSkipKey,
+      remove: stopSkipKey
+    });
+    KEEP.apply('hist.skip');
 
     KEEP.register({
       name: 'hist.remaining',
