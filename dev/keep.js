@@ -1035,7 +1035,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.31';
+    var VERSION = '1.9.37';
     var label = null, timer = null;
 
     function place() {
@@ -5902,6 +5902,9 @@ if(__pcGate())KEEP.apply('payment');
          البحث بتاعتها، فلو استنينا المؤشر يطلع منها المفتاح ده كان مش هيشتغل أصلاً. البحث في
          الشاشة دي شغال وهو بيكتب، مش محتاج Enter. */
       if (ev.key === 'Enter') {
+        /* قارئ الباركود بيقفل القراءة بـEnter. لو ده Enter بتاع سكانر (قراءة سريعة لسه خلصت)
+           مانعملش «أمر جديد» - الكاشير بيضرب باركود في خانة بحث الطلبات مش بيطلب أمر جديد. */
+        if (Date.now() - (window.__posxScanAt || 0) < 400) return;
         var fresh = ticketButton('new');
         if (!fresh) return;
         ev.preventDefault();
@@ -6159,63 +6162,67 @@ if(__pcGate())KEEP.apply('payment');
       idx = -1;
     }
 
-    /* ---- 1) الباركود: اتشال بالكامل. كان بيكتب في خانة البحث عشان يشيل نص البحث القديم،
-       وده اللي كان بياكل الحروف. البحث مابقاش فيه أي كود من عندنا بيكتب في الخانة. ---- */
-
-    /* ---- 3) Tab: رجوع للمؤشر على خانة البحث والنص متحدد ---- */
-    var tabKey = null;
-    function onTabKey(ev) {
-      if (ev.key !== 'Tab' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if (popupOpen() || !productScreen()) return;
-      if (!searchInput()) return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      clearRowMark();
-      zone = ZONE_SEARCH;
-      idx = -1;
-      focusSearch(true);
+    /* ---- 1) الباركود: قراءة تانية بتشيل النص القديم بدل ما تضيف عليه ----
+       قارئ الباركود بيكتب ٦ حروف على الأقل بفاصل أقل من ٤٠ مللي بين الحرف والتاني (أكتر من
+       ٢٥ حرف في الثانية). الإنسان مايوصلش لكده. بنستنى حدث input نفسه، يعني بعد ما الحرف
+       دخل الخانة، فمفيش أي حساب زيادة على مسار الحرف: شوية مقارنات أرقام بس.
+       مش بنقصّ غير لو الخانة كان فيها نص قديم قبل البيرست — ده كل الغرض: الباركود الجديد
+       يشيل البحث القديم بدل ما يلزق فيه. */
+    var bcAttached = null, bcBurst = 0, bcOld = 0, bcLastAt = 0;
+    function isTextField(el) {
+      if (!el) return false;
+      var tag = String(el.tagName || '').toUpperCase();
+      if (tag === 'TEXTAREA') return true;
+      if (tag === 'INPUT') {
+        var t = String(el.type || 'text').toLowerCase();
+        return t === 'text' || t === 'search' || t === 'tel' || t === 'number' || t === '';
+      }
+      return !!el.isContentEditable;
     }
-    function startTabKey() {
-      if (tabKey) return;
-      tabKey = onTabKey;
-      document.addEventListener('keydown', tabKey, true);
+    function onBarcodeInput(ev) {
+      var inp = ev.target;
+      if (!isTextField(inp)) return;
+      var v = inp.value || '';
+      var now = Date.now();
+      if (now - bcLastAt < 40) { bcBurst++; }
+      else { bcBurst = 1; bcOld = v.length - 1; }
+      bcLastAt = now;
+      if (bcBurst < 6) return;
+      /* لحظة قراءة سكانر: بتستعملها اختصارات شاشة المرتجع عشان ما تتصرفش على Enter بتاع القارئ. */
+      window.__posxScanAt = now;
+      if (bcOld <= 0) return;
+      var keep = v.slice(v.length - bcBurst);
+      if (!keep || keep === v) return;
+      /* النص القديم اتشال خلاص، وده بيتحط قبل ما نبعت الحدث: الحدث بيدخل نفس الدالة تاني،
+         ولو الشرط لسه شغال كانت هتقص تاني وتاكل أرقام من الباركود نفسه. */
+      bcOld = 0;
+      try {
+        inp.value = keep;
+        inp.setSelectionRange(keep.length, keep.length);
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      } catch (e) {}
     }
-    function stopTabKey() {
-      if (!tabKey) return;
-      document.removeEventListener('keydown', tabKey, true);
-      tabKey = null;
+    function startBarcodeKey() {
+      window.__bcStarted = (window.__bcStarted || 0) + 1;
+      if (bcAttached) return;
+      bcAttached = onBarcodeInput;
+      document.addEventListener('input', bcAttached, true);
     }
-
-
-    /* ---- 7) PageUp: يقلب بين التابات التلاتة ---- */
-    var tabsKey = null;
-    function onTabsKey(ev) {
-      if (ev.key !== 'PageUp' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if (popupOpen() || !productScreen()) return;
-      var tabs = tabButtons();
-      if (tabs.length < 2) return;
-      var at = activeTabIndex(tabs);
-      var next = tabs[(at + 1) % tabs.length];
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      clearRowMark();
-      zone = ZONE_SEARCH;
-      idx = -1;
-      try { next.click(); } catch (e) {}
-    }
-    function startTabsKey() {
-      if (tabsKey) return;
-      tabsKey = onTabsKey;
-      document.addEventListener('keydown', tabsKey, true);
-    }
-    function stopTabsKey() {
-      if (!tabsKey) return;
-      document.removeEventListener('keydown', tabsKey, true);
-      tabsKey = null;
+    function stopBarcodeKey() {
+      if (!bcAttached) return;
+      document.removeEventListener('input', bcAttached, true);
+      bcAttached = null;
+      bcBurst = 0; bcOld = 0; bcLastAt = 0;
     }
 
-
-    
+    KEEP.register({
+      name: 'nav.barcode',
+      group: 'nav',
+      label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0627\u0644\u062c\u062f\u064a\u062f \u0628\u064a\u0634\u064a\u0644 \u0646\u0635 \u0627\u0644\u0628\u062d\u062b \u0627\u0644\u0642\u062f\u064a\u0645',
+      install: startBarcodeKey,
+      remove: stopBarcodeKey
+    });
+    KEEP.apply('nav.barcode');
 
     KEEP.register({
       name: 'nav.tab',
