@@ -1030,7 +1030,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.18';
+    var VERSION = '1.9.19';
     var label = null, timer = null;
 
     function place() {
@@ -4435,6 +4435,8 @@ if(__pcGate())KEEP.apply('payment');
       for (var j = 0; j < cs.length; j++) cs[j].classList.remove('posx-short');
       showSuggestionBox();
       paintPane(false);
+      var cs2 = document.querySelectorAll('.products-widget .product-list-container');
+      for (var k = 0; k < cs2.length; k++) cs2[k].style.removeProperty('height');
     }
     /* الحاوية على قد المحتوى لما الصفوف ماتملاهاش */
     function fitList() {
@@ -4444,9 +4446,17 @@ if(__pcGate())KEEP.apply('payment');
       if (!rows.length) { c.classList.remove('posx-short'); return; }
       var last = rows[rows.length - 1];
       var cr = c.getBoundingClientRect(), lr = last.getBoundingClientRect();
-      var need = lr.bottom - cr.top;
-      if (need > 0 && need < cr.height - 4) { c.classList.add('posx-short'); paintPane(true); }
-      else { c.classList.remove('posx-short'); paintPane(false); }
+      /* المساحة الفاضية تحت الصفوف تبقى جزء من القائمة نفسها: مابنقصّرش الحاوية ومابنلوّنش
+         العمود — الحاوية بتاخد الارتفاع المتاح كله، والصفوف بمقاسها زي ما هي. */
+      c.classList.remove('posx-short');
+      paintPane(false);
+      /* بنفرد الحاوية على المساحة المتاحة لتحت، فالفراغ يبقى جزء من القائمة نفسها */
+      var w = document.querySelector('.products-widget');
+      if (w) {
+        var wr = w.getBoundingClientRect();
+        var h = Math.round(wr.bottom - cr.top);
+        if (h > 100 && Math.abs(cr.height - h) > 2) c.style.height = h + 'px';
+      }
       hideEmptySuggestionBox();
     }
     /* المستطيل الأبيض اللي تحت آخر صف مش الحاوية: عمود الأصناف نفسه (.rightpane) خلفيته
