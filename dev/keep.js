@@ -729,11 +729,30 @@
 
     /* ---- المؤشر في خانة البحث أول ما شاشة البيع تفتح. */
     var focused = false;
+    var lastTypeAt = 0;
+    function isField(el) {
+      if (!el || !el.tagName) return false;
+      if (el.isContentEditable) return true;
+      var tag = el.tagName.toLowerCase();
+      if (tag === 'textarea' || tag === 'select') return true;
+      if (tag !== 'input') return false;
+      var t = (el.getAttribute('type') || 'text').toLowerCase();
+      return t !== 'button' && t !== 'submit' && t !== 'checkbox' && t !== 'radio';
+    }
+    function markTyping(ev) {
+      if (isField(ev && ev.target)) lastTypeAt = Date.now();
+    }
     function focusSearch() {
       var inp = searchInput();
       if (!inp || focused) return;
       if (document.querySelector('.modal-dialog .popup, .popup.popup-text')) return;
-      try { inp.focus(); inp.select && inp.select(); focused = true; } catch (e) {}
+      /* التركيز مابيتاخدش غصب عن الكاشير: لو المؤشر في أي خانة كتابة، أو حد كتب خلال آخر
+         ٣ ثواني، بنسيبه مكانه. والتعليم على النص (select) اتشال: كان بيخلي الحرف الجاي
+         يمسح اللي قبله. */
+      if (Date.now() - lastTypeAt < 3000) return;
+      var ae = document.activeElement;
+      if (ae && ae !== document.body && isField(ae)) return;
+      try { inp.focus(); focused = true; } catch (e) {}
     }
 
     /* ---- التسخين: بعد ما الشاشة تستقر، بنمشي على الكتالوج مرة واحدة بمطابقنا وبنبني خريطة
@@ -772,10 +791,18 @@
       window.__posxStockMode = mode();
       ensureTabs();
       focusSearch();
+      if (!document.__posxKeepTyping) {
+        document.__posxKeepTyping = markTyping;
+        document.addEventListener('input', markTyping, true);
+      }
       if (window.MutationObserver && document.body) {
+        var pend = false;
         var obs = new MutationObserver(function () {
-          ensureTabs();
-          if (!focused) focusSearch();
+          if (pend) return;
+          pend = true;
+          var run = function () { pend = false; ensureTabs(); if (!focused) focusSearch(); };
+          if (window.requestAnimationFrame) window.requestAnimationFrame(run);
+          else setTimeout(run, 50);
         });
         obs.observe(document.body, { childList: true, subtree: true });
         KEEP._tabsObserver = obs;
@@ -808,6 +835,10 @@
       installed = [];
       focused = false;
       cache = { key: null };
+      if (document.__posxKeepTyping) {
+        try { document.removeEventListener('input', document.__posxKeepTyping, true); } catch (e) {}
+        document.__posxKeepTyping = null;
+      }
       /* القائمة تترسم مرة كمان، دلوقتي ببحث التيل نفسه */
       try {
         var inp = searchInput();
@@ -1011,7 +1042,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.8';
+    var VERSION = '1.9.9';
     var label = null, timer = null;
 
     function place() {
@@ -6074,20 +6105,40 @@ if(__pcGate())KEEP.apply('payment');
     var lastCharAt = 0;
     var fastRun = 0;
 
+    /* قارئ الباركود بيكتب بيرست طويل بسرعة: ٦ حروف على الأقل بفاصل أقل من ٣٠ مللي بين الحرف
+       والتاني، يعني أكتر من ٣٣ حرف في الثانية. الإنسان مايوصلش لكده، والكتابة العادية مابتلمسش
+       الخانة خالص. قبل كده كان بيعتبر أي حرفين ورا بعض (أقل من ٤٥ مللي) قراءة باركود ويقصّ
+       النص على آخر حرف — وده اللي كان بياكل الحروف وهو بيكتب في البحث. وكمان مابنقصّش غير لو
+       الخانة كان فيها نص قديم قبل البيرست، لأن ده كل الغرض: الباركود الجديد يشيل البحث القديم. */
+    var burstOld = 0, prevKey = '';
     function onBarcodeKey(ev) {
       var inp = searchInput();
       if (!inp || ev.target !== inp) return;
       var k = ev.key || '';
-      if (k.length !== 1) { fastRun = 0; return; }
+      if (k.length !== 1) { fastRun = 0; prevKey = ''; return; }
       var now = Date.now();
-      if (now - lastCharAt < 45) fastRun++; else fastRun = 1;
+      var gap = now - lastCharAt;
+      /* نفس الحرف متكرر ورا بعضه = الزرار ماسك عليه (auto-repeat)، مش قارئ باركود */
+      if (k === prevKey) {
+        fastRun = 1;
+        burstOld = (inp.value || '').length;
+        lastCharAt = now;
+        return;
+      }
+      if (gap < 30 && fastRun > 0) {
+        fastRun++;
+      } else {
+        fastRun = 1;
+        burstOld = (inp.value || '').length;
+      }
       lastCharAt = now;
-      /* حرفين ورا بعض بسرعة = بداية قراءة باركود، مش كتابة عادية */
-      if (fastRun < 2) return;
+      prevKey = k;
+      if (fastRun < 6 || burstOld <= 0) return;
       var scanSoFar = fastRun - 1;
       var v = inp.value || '';
       if (v.length <= scanSoFar) return;
       var keep = v.slice(v.length - scanSoFar);
+      if (keep === v) return;
       try {
         inp.value = keep;
         inp.setSelectionRange(keep.length, keep.length);
