@@ -992,7 +992,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.3';
+    var VERSION = '1.9.4';
     var label = null, timer = null;
 
     function place() {
@@ -5799,6 +5799,25 @@ if(__pcGate())KEEP.apply('payment');
       markedRow = el;
     }
 
+    /* إحنا في الأصناف، فسطر السلة مايتحركش: التيل بيمشّي السلة مع أي سهم، فبنرجّع اختيارها
+       زي ما كان بعد الدوسة. */
+    function holdCartLine() {
+      var keepLine = null;
+      try {
+        var oo = order();
+        keepLine = oo && oo.get_selected_orderline ? oo.get_selected_orderline() : null;
+      } catch (e) {}
+      if (!keepLine) return;
+      setTimeout(function () {
+        try {
+          var o2 = order();
+          if (o2 && o2.get_selected_orderline && o2.get_selected_orderline() !== keepLine) {
+            o2.select_orderline(keepLine);
+          }
+        } catch (e) {}
+      }, 0);
+    }
+
     /* التيل بيرسم القائمة من جديد مع كل حرف، فالعلامة بتضيع. بنعيدها طول ما إحنا في النتايج. */
     function keepMark() {
       if (zone !== ZONE_RESULTS) return;
@@ -5952,7 +5971,6 @@ if(__pcGate())KEEP.apply('payment');
     function stopResultsKey() {
       if (!resultsKey) return;
       document.removeEventListener('keydown', resultsKey, true);
-      resultsKey = null;
       if (zone === ZONE_RESULTS) { zone = ZONE_SEARCH; idx = -1; }
       stopMarkLoop();
     }
@@ -6059,16 +6077,30 @@ if(__pcGate())KEEP.apply('payment');
       clearRowMark();
     }
 
+    /* جوّه السلة: السهم بتاع التيل، وإحنا بنقف بس قدام سكرول الصفحة. لو سبناه، المتصفح
+       بيلفّ قايمة الأصناف مع كل سهم، والراجل شايف الأصناف بتتحرك وهو واقف في السلة.
+       بنمنع الافتراضي بس، ومابنوقفش الدوسة: التيل لازم يشوفها عشان يحرّك السطر. */
+    var cartKey = null;
+    function onCartKey(ev) {
+      if (ev.code !== 'ArrowUp' && ev.code !== 'ArrowDown') return;
+      if (zone !== ZONE_CART) return;
+      ev.preventDefault();
+    }
+
     function startCartItemsKey() {
       addCartSelCss();
       if (cartClick) return;
       cartClick = onCartClick;
       document.addEventListener('mousedown', cartClick, true);
+      cartKey = onCartKey;
+      document.addEventListener('keydown', cartKey, true);
     }
     function stopCartItemsKey() {
       dropCartSelCss();
       if (cartClick) document.removeEventListener('mousedown', cartClick, true);
       cartClick = null;
+      if (cartKey) document.removeEventListener('keydown', cartKey, true);
+      cartKey = null;
     }
 
     /* ---- 6) أول Down على شاشة فاضية: بينزل على أول صنف في القائمة ----
@@ -6080,9 +6112,13 @@ if(__pcGate())KEEP.apply('payment');
       if (zone !== ZONE_SEARCH) return;
       var inp = searchInput();
       if (!inp || (inp.value || '').trim()) return;
+      /* أول Down بتاعت شاشة فاضية معناها إن المؤشر في خانة البحث. لو المؤشر مش فيها،
+         الراجل مش في البحث، والدوسة مش بتاعتنا. */
+      if (document.activeElement !== inp) return;
       if (!rows().length) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
+      holdCartLine();
       zone = ZONE_RESULTS;
       idx = 0;
       markRow(0);
@@ -6134,12 +6170,18 @@ if(__pcGate())KEEP.apply('payment');
     var lotMarked = null;
     var lotBox = null;
 
+    /* نافذة اللوط: بناخد أول سطر لوط ظاهر فعلاً، مش أول سطر في الصفحة.
+       التيل بيسيب نسخة قديمة مخفية من النافذة في الصفحة، ولو مسكنا المخفية
+       الأسهم بتبطّل تشتغل والنافذة الظاهرة قدام عينه. */
     function lotPopup() {
-      var line = document.querySelector('.product_lot_line');
-      if (!line || !isShown(line)) return null;
-      var box = line.closest ? line.closest('.modal-dialog, .popup, .modal') : null;
-      if (!box) box = document.body;
-      return isShown(box) ? box : null;
+      var all = document.querySelectorAll('.product_lot_line');
+      for (var i = 0; i < all.length; i++) {
+        if (!isShown(all[i])) continue;
+        var box = all[i].closest ? all[i].closest('.modal-dialog, .popup, .modal') : null;
+        if (!box) box = document.body;
+        if (isShown(box)) return box;
+      }
+      return null;
     }
 
     /* نافذة اللوط نفسها، سواء سطورها ظهرت أو لسه ماجتش: بنعرفها من صندوق السطور بتاعها،
@@ -6223,9 +6265,13 @@ if(__pcGate())KEEP.apply('payment');
       try { btn.click(); } catch (e) {}
     }
 
-    /* الدوسة على سطر اللوط: بنعمل نفس اللي الماوس بيعمله بالظبط (ضغط ورفع ودوسة)، مش
-       click لوحده، عشان التيل ياخد باله من السطر المختار. */
-    function lotClickRow(row) {
+    /* نافذة اللوط بتاعة التيل مالهاش حركة من عندنا خالص، ولا لمسة:
+       إحنا بنرسم بس علامة على السطر اللي الراجل واقف عليه عشان يشوف مكانه.
+       مابندوسش على سطر، ومابنأكدش، ومابنقفلش، ومابنخدش زر الدخول (Enter) خالص:
+       التيل بيأكد بنفسه، وناقص إن إحنا نتدخل في الحركة دي. */
+    /* دوسة السطر: نفس اللي الماوس بيعمله لما يختار لوط. اتأكدنا إنها مابتقفلش النافذة
+       ومابتضيفش حاجة: بتحط اختيار التيل بس، والتيل بنفسه بيأكد بـ Enter. */
+    function lotSelectRow(row) {
       if (!row) return;
       try {
         var r = row.getBoundingClientRect();
@@ -6236,57 +6282,37 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
 
-    /* النافذة بتفتح قبل ما سطور اللوط تترسم. لو دوسنا قبل ما تيجي، مفيش حاجة تتأكد.
-       فبنسيب الدوسة مستنية لحد ما السطور تظهر، بمدة محدودة. ولو ماجتش خالص، مابنعملش
-       حاجة ونسيب النافذة زي ما هي: مابنقفلهاش في سكوت ومابنأكدش لوط محدش اختاره. */
-    var LOT_WAIT_TRIES = 12, LOT_WAIT_MS = 150;
-    function lotPickAndConfirm(box, tries) {
-      if (!box || !document.body.contains(box)) return;
-      var list = lotRows(box);
-      if (!list.length) {
-        if (tries >= LOT_WAIT_TRIES) return;
-        setTimeout(function () { lotPickAndConfirm(box, tries + 1); }, LOT_WAIT_MS);
-        return;
-      }
-      var i = lotIdx;
-      if (i < 0) i = 0;
-      if (i > list.length - 1) i = list.length - 1;
-      lotClickRow(list[i]);
-      setTimeout(function () {
-        if (document.body.contains(box)) lotConfirm(box);
-      }, 200);
-    }
-
+    /* السهمين بيحرّكوا اختيار التيل نفسه، مش علامة على الشاشة بس:
+       اللوط اللي الراجل وقف عليه بالسهم هو اللي هيتضاف لما يدوس Enter.
+       ومابنلمسش Enter خالص: التيل بيأكد بنفسه. */
+    var lotConfirming = false;
     function onLotKey(ev) {
-      /* الدوسة اللي فتحت النافذة هي نفسها اللي بقت هنا بعد ما النافذة اتفتحت: صف الأصناف
-         بيعمل Enter ويفتح اللوط في نفس اللحظة. اللي اتعالج قبلنا مابيتاخدش تاني. */
+      /* الدوسة اللي فتحت النافذة مابترجعش هنا تاني */
       if (ev.defaultPrevented) return;
-      /* Esc بيقفل النافذة حتى لو سطورها لسه ماجتش: الراجل مايتحبسش جوّاها. */
-      if (ev.code === 'Escape' || ev.key === 'Escape') {
-        var dlg = lotDialog();
-        if (!dlg) return;
-        var cancelBtn = lotButton(dlg, ['إلغاء', 'Cancel']);
-        if (!cancelBtn) return;
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        try { cancelBtn.click(); } catch (e) {}
-        return;
-      }
       var box = lotPopup();
       if (!box) return;
+      var list = lotRows(box);
+      if (!list.length) return;
       var down = ev.code === 'ArrowDown';
       var up = ev.code === 'ArrowUp';
       if (down || up) {
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        markLotRow(box, down ? lotIdx + 1 : lotIdx - 1);
+        var next = lotIdx + (down ? 1 : -1);
+        if (next < 0) next = 0;
+        if (next > list.length - 1) next = list.length - 1;
+        markLotRow(box, next);
+        lotSelectRow(list[next]);
         return;
       }
-      if (ev.key === 'Enter') {
+      /* Enter بتاعه هو: إحنا بنضغط «تأكيد» مرة واحدة ردّاً على دوسة جديدة، وبس.
+         لو النافذة لسه ماسطورهاش، مابنعملش حاجة. ومابنجرّبش تاني لو الدوسة اتناولت. */
+      if (ev.key === 'Enter' && !lotConfirming) {
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        lotPickAndConfirm(box, 0);
-        return;
+        lotConfirming = true;
+        lotConfirm(box);
+        setTimeout(function () { lotConfirming = false; }, 600);
       }
     }
 
