@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.47';
+    var VERSION = '1.9.49';
     var label = null, timer = null;
 
     function place() {
@@ -5419,7 +5419,7 @@ if(__pcGate())KEEP.apply('payment');
                           (نفس زرار «Sync Orders») عشان المرسل يبان.
        hist.draft   لما «تاريخ الطلب» يتفتح: لو فيه مسودات بينزّل على تاب المسودة،
                           عشان اللي اتبعت يبقى قدامه على طول.
-       hist.pay     P    → جوّه المسودة بيدوس أيقونة الدفع على أول صف، فتفتح طرق الدفع.
+       hist.pay     P    → بيدوس أيقونة الدفع على أول صف، في المسودة أو في الكل.
        hist.back    بعد الحفظ: لو لسه فيه مسودات بيرجع لـ«تاريخ الطلب» تاني عشان
                           يدفع اللي بعده. ولما المسودة تفضى، الشاشة بترجع على «كل الطلبات».
 
@@ -5517,7 +5517,8 @@ if(__pcGate())KEEP.apply('payment');
       ev.stopImmediatePropagation();
       try { btn.scrollIntoView({ block: 'center' }); } catch (e) {}
       press(btn);
-      watchHistory();
+      /* على طول على المسودة، من غير أي قفزة على «الكل» */
+      watchHistory(false, 'draft');
     }
     function startF2() {
       if (f2Key) return;
@@ -5620,11 +5621,24 @@ if(__pcGate())KEEP.apply('payment');
             if (sayRemaining) { sayRemaining = false; histToastShow(remainingText(rows.length)); }
             return;
           }
-          sayRemaining = false;
+          /* خلصت المسودات: نرجع على نقطة البيع زي ما طلب. */
+          if (sayRemaining) {
+            sayRemaining = false;
+            backToSell();
+            return;
+          }
           if (KEEP.isOn('hist.all') && sel.value !== 'all') setFilter(sel, 'all');
         }, 2200);
       }
     }
+    /* الرجوع من «تاريخ الطلب» على شاشة البيع: زرار الرجوع في شاشة الطلبات. */
+    function backToSell() {
+      var back = document.querySelector('.ticket-screen button.discard') ||
+                 document.querySelector('.ticket-screen .back') ||
+                 document.querySelector('.ticket-screen button.highlight');
+      if (back) { try { back.click(); } catch (e) {} }
+    }
+
     function stopWatch() {
       if (watch) { clearInterval(watch); watch = null; }
     }
@@ -5632,10 +5646,12 @@ if(__pcGate())KEEP.apply('payment');
     /* ---- 5) P: أيقونة الدفع على صف المسودة ---- */
     var payKey = null;
     function onPay(ev) {
-      if (ev.key !== 'p' && ev.key !== 'P' && ev.code !== 'KeyP') return;
+      /* P — والدفع شغال في «المسودة» وفي «الكل» زي بعض. */
+      var isP = (ev.code === 'KeyP') || ev.key === 'p' || ev.key === 'P';
+      if (!isP) return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       var sel = filterSelect();
-      if (!sel || sel.value !== 'draft') return;
+      if (!sel) return;
       var icon = document.querySelector(PAY_ICON);
       if (!icon || !shown(icon)) return;
       ev.preventDefault();
@@ -5712,7 +5728,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'hist.pay',
       group: 'history',
-      label: 'P — يدفع أول صف في المسودة',
+      label: 'P — يدفع أول صف في المسودة أو في الكل',
       install: startPay,
       remove: stopPay
     });
