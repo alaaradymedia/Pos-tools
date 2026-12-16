@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.41';
+    var VERSION = '1.9.44';
     var label = null, timer = null;
 
     function place() {
@@ -5411,8 +5411,8 @@ if(__pcGate())KEEP.apply('payment');
      على شاشته: تيل الإرسال (Oscar POS2) بيبعت الطلب لتيل الاستقبال، وتيل الاستقبال (Oscar
      POS1) بيستلمه في «تاريخ الطلب» جوه تاب المسودة، ويدفع منه.
 
-     إرسال الطلب مالوش اختصار خالص: بيتعمل بالماوس بس، زي ما السيستم بيعمل.
-     مفيش أي listener من عندنا على صف الكاشير ولا على زرار «إرسال الطلب».
+     إرسال الطلب له مفتاح واحد: keys.send في قسم اختصارات الكيبورد تحت.
+     ومفيش أي دوسة صناعية على صف الكاشير ولا أي نداء لدوال الموديول.
 
      المفاتيح، كل واحد لوحده:
        hist.f2      F2   → يفتح «تاريخ الطلب»، وبينزّل الطلبات الجديدة من السيرفر
@@ -5503,138 +5503,6 @@ if(__pcGate())KEEP.apply('payment');
         if (rows[i].querySelector(PAY_ICON) && shown(rows[i])) out.push(rows[i]);
       }
       return out;
-    }
-
-    /* ---- 2) Enter في ليستة اختيار الجلسة ----
-       علاء بيدوس «إرسال الطلب» بالماوس فتفتح ليستة الجلسات؛ بدل ما يدوس على اسم الجلسة
-       بالماوس، بيدوس Enter.
-
-       الطريقة: مافيش أي دوسة صناعية. بنعمل اللي الدوسة الحقيقية بتعمله بالظبط: الصف بياخد
-       tr.highlight، وبعدها بنادي دالة الموديول نفسه (confirm) اللي بتقرا الصفوف المعلّمة
-       وبتنادي set_assigned_config و set_assigned_sessions وتبعت.
-
-       وبنشيل أي تعليم قديم على صف من غير data-session-id، لأن الموديول بيقرا كل
-       $("tr.highlight") في الصفحة، وصف واحد ناقص بيانات بيخلي assigned_sessions تبقى [null]
-       والإرسال يفشل - بالماوس كمان. */
-    var enterKey = null;
-    var enterBusy = false;
-
-    function rowIds(el) {
-      if (!el || !el.getAttribute) return null;
-      var c = parseInt(el.getAttribute('data-value'), 10);
-      var g = parseInt(el.getAttribute('data-session-id'), 10);
-      if (isNaN(c) || isNaN(g)) return null;
-      return { config: c, session: g };
-    }
-    function compOf(el) {
-      var n = el;
-      for (var i = 0; i < 12 && n; i++) {
-        var comp = n.__owl__ && n.__owl__.component;
-        if (comp) return comp;
-        n = n.parentElement;
-      }
-      return null;
-    }
-    function cleanHighlights(keep) {
-      var list = document.querySelectorAll('tr.highlight');
-      for (var i = 0; i < list.length; i++) {
-        if (list[i] === keep) continue;
-        if (!rowIds(list[i])) list[i].classList.remove('highlight');
-      }
-    }
-    function sendManual(row, r) {
-      var pos = KEEP.pos();
-      if (!pos || !pos.get_order) return false;
-      var order = pos.get_order();
-      if (!order || !order.orderlines || !order.orderlines.length) return false;
-      try {
-        order.is_order_send = true;
-        Promise.resolve(order.set_assigned_config([r.config]))
-          .then(function () { return order.set_assigned_sessions([r.session]); })
-          .then(function () {
-            pos.push_orders(order);
-            pos.is_new = true;
-            pos.removeOrder(order);
-            pos.is_new = false;
-            pos.add_new_order();
-          })
-          .catch(function () {});
-      } catch (e) { return false; }
-      return true;
-    }
-    function sendRow(row) {
-      var r = rowIds(row);
-      if (!r) return false;
-      cleanHighlights(row);
-      row.classList.add('highlight');
-      var comp = compOf(row);
-      if (comp && typeof comp.confirm === 'function') {
-        try { comp.confirm(); return true; } catch (e) {}
-      }
-      return sendManual(row, r);
-    }
-    /* مقفول مؤقتًا مع send.enter: مفيش أي استثناء يطلع من keydown. */
-    function onEnter(ev) {
-      if (true) return;
-      if (ev.key !== 'Enter') return;
-      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if (ev.defaultPrevented || enterBusy) return;
-      var box = document.querySelector(RECEIVER);
-      if (!box || !shown(box)) return;
-      var rows = box.querySelectorAll('tr.session_row');
-      if (!rows.length) return;
-      var pick = null, i;
-      for (i = 0; i < rows.length; i++) {
-        if (rows[i].classList.contains('highlight') && rowIds(rows[i])) { pick = rows[i]; break; }
-      }
-      if (!pick) {
-        for (i = 0; i < rows.length; i++) {
-          if (rowIds(rows[i])) { pick = rows[i]; break; }
-        }
-      }
-      if (!pick) return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      enterBusy = true;
-      var ok = sendRow(pick);
-      setTimeout(function () { enterBusy = false; }, ok ? 900 : 0);
-    }
-    /* Q: نفس قاعدة الأولوية القديمة - لو الشاشة فيها «بيع سريع» المفتاح ده مابيتدخلش
-       (مفتاح keys.quicksale هو اللي بيشغله)، ولو مفيش بيع سريع بيدوس «إرسال الطلب»
-       فتفتح ليستة الجلسات، وبعدها Enter يختار الجلسة. */
-    function sendControl() {
-      var list = document.querySelectorAll('.control-button');
-      for (var i = 0; i < list.length; i++) {
-        if (shown(list[i]) && text(list[i]) === '\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628') return list[i];
-      }
-      return null;
-    }
-    var sendKey = null;
-    /* مقفول مؤقتًا: كان بينادي دوال (plain/isLetter/typingInField/popupOpen/onProductScreen)
-       معرّفة في نطاق تاني، فكان بيرمي ReferenceError مع أي زرار. مفيش أي شغل هنا لحد ما
-       يتجرب صح على تل. */
-    function onSendKey(ev) {
-      return;
-    }
-    function startEnter() {
-      if (!enterKey) {
-        enterKey = onEnter;
-        document.addEventListener('keydown', enterKey, true);
-      }
-      if (!sendKey) {
-        sendKey = onSendKey;
-        document.addEventListener('keydown', sendKey, true);
-      }
-    }
-    function stopEnter() {
-      if (enterKey) {
-        document.removeEventListener('keydown', enterKey, true);
-        enterKey = null;
-      }
-      if (sendKey) {
-        document.removeEventListener('keydown', sendKey, true);
-        sendKey = null;
-      }
     }
 
     /* ---- 3) F2: يفتح «تاريخ الطلب» ---- */
@@ -5824,15 +5692,6 @@ if(__pcGate())KEEP.apply('payment');
     
 
     KEEP.register({
-      name: 'send.enter',
-      group: 'history',
-      label: 'Enter — يختار الجلسة في نافذة «حدد جلسة» ويبعت',
-      install: startEnter,
-      remove: stopEnter
-    });
-    KEEP.apply('send.enter');
-
-    KEEP.register({
       name: 'hist.f2',
       group: 'history',
       label: 'F2 — يفتح تاريخ الطلب وينزّل الطلبات الجديدة',
@@ -5888,10 +5747,12 @@ if(__pcGate())KEEP.apply('payment');
      على شاشته: كل زر بيدوس عليه كل يوم بقى له مفتاح، من غير ما يسيب مكانه على الشاشة.
        F8        زر التحديث اللي جانب رقم الشيفت.
        R         الاسترداد (مرتجع).
-       Q         البيع السريع، ولو الشاشة مفيهاش بيع سريع يبقى إرسال الطلب.
+       Q         إرسال الطلب: بيدوس زرار «إرسال الطلب» زي الماوس بالظبط، فبتفتح نافذة
+                 اختيار الجلسة. (البيع السريع بقى من اللوحة بس، مابقاش له Q.)
        F1        الخصم العالمي، وجوّاه: السهم يمين/شمال يقلب بين مثبت والنسبة والمؤشر
                  بيفضل على القيمة، و Enter تأكيد، و Esc إلغاء.
-       Enter     جوّه شاشة المرتجع: أمر جديد.
+       Enter     جوّه نافذة اختيار الجلسة اللي «إرسال الطلب» بيفتحها: بيبعت، بنفس دوسة
+                 الماوس على الكلمة اللي بتبعت. وجوّه شاشة المرتجع: أمر جديد.
        Esc       جوّه شاشة المرتجع: عودة. وعلى شاشة البيع: بيدوس «إغلاق» اللي فوق شمال،
                  فبتفتح نافذة إغلاق الجلسة والمؤشر على كاش أوسكار. وجوّه النافذة: تجاهل.
        End       جوّه نافذة إغلاق الجلسة: إغلاق الجلسة.
@@ -6293,6 +6154,159 @@ if(__pcGate())KEEP.apply('payment');
       closeKey = null;
     }
 
+    /* ---- Q: إرسال الطلب، و Enter: يبعت الجلسة ----
+       طلب علاء: Q لإرسال الطلب، و Enter جوّه نافذة اختيار الجلسة بيعمل نفس اللي بيعمله
+       الماوس على الكلمة اللي بتبعت. فمفيش أي دوسة صناعية على صف ولا نداء لدوال الموديول:
+       بنعمل نفس اللي الدوسة بتعمله بالظبط — click على نفس العنصر اللي الماوس كان هيدوس عليه.
+
+       لو التيل بيسمح باختيار أكتر من جلسة، الكلمة اللي بتبعت هي زرار الإرسال في فوتر
+       النافذة. ولو مابيسمحش (اللي إحنا عليه دلوقتي)، الكلمة هي اسم الجلسة نفسه، لأن الدوسة
+       عليه هي اللي بتبعت. ومفيش أي اختيار من عندنا: لو فيه أكتر من جلسة ومفيش واحدة متعلّمة،
+       Enter مابيعملش حاجة.
+
+       كله جوّه try/catch، ومفيش أي مرجع لدالة من نطاق تاني. */
+    var SEND_CONTROL = '\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628';
+    var SEND_POPUP = '.sh_select_receiver_popup';
+    var sendQ = null, sendEnter = null, sendBusy = false;
+
+    function sendShown(el) {
+      if (!el) return false;
+      try {
+        if (el.classList && el.classList.contains('oe_hidden')) return false;
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+      } catch (e) {}
+      return true;
+    }
+
+    function sendPopup() {
+      var p = null;
+      try { p = document.querySelector(SEND_POPUP); } catch (e) { return null; }
+      return sendShown(p) ? p : null;
+    }
+
+    function sendControlButton() {
+      var list = document.querySelectorAll('.control-button');
+      for (var i = 0; i < list.length; i++) {
+        if ((list[i].innerText || '').replace(/\s+/g, ' ').trim() === SEND_CONTROL) return list[i];
+      }
+      return null;
+    }
+
+    function sendWord(p) {
+      var b = p.querySelector('.footer .button.confirm');
+      return sendShown(b) ? b : null;
+    }
+
+    function sendRows(p) {
+      var out = [], list = p.querySelectorAll('tr.session_row');
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].getAttribute('data-session-id')) out.push(list[i]);
+      }
+      return out;
+    }
+
+    /* دوسة ماوس بالظبط: نفس التسلسل اللي المتصفح بيبعته لما بندوس بالماوس:
+       pointerdown → mousedown → focus → pointerup → mouseup → click، كلها على العنصر
+       نفسه وبإحداثياته الحقيقية، مش click مجرد. */
+    function realPress(el) {
+      if (!el) return false;
+      var x = 0, y = 0;
+      try {
+        var r = el.getBoundingClientRect();
+        x = Math.round(r.left + r.width / 2);
+        y = Math.round(r.top + r.height / 2);
+      } catch (e) {}
+      try { if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); } catch (e) {}
+      function make(type, Ctor, extra) {
+        var o = {
+          bubbles: true, cancelable: true, composed: true, view: window,
+          clientX: x, clientY: y, screenX: x, screenY: y,
+          button: 0, detail: 1
+        };
+        if (extra) { for (var k in extra) { if (extra.hasOwnProperty(k)) o[k] = extra[k]; } }
+        try { return new Ctor(type, o); } catch (e) { return null; }
+      }
+      var seq = [
+        ['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mousedown', window.MouseEvent, { buttons: 1 }],
+        ['pointerup', window.PointerEvent, { buttons: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mouseup', window.MouseEvent, { buttons: 0 }],
+        ['click', window.MouseEvent, { buttons: 0 }]
+      ];
+      var i, e;
+      for (i = 0; i < seq.length; i++) {
+        if (!seq[i][1]) continue;
+        if (seq[i][0] === 'mousedown' || seq[i][0] === 'pointerdown') {
+          try { if (el.focus) el.focus(); } catch (x2) {}
+        }
+        e = make(seq[i][0], seq[i][1], seq[i][2]);
+        if (e) { try { el.dispatchEvent(e); } catch (x3) {} }
+      }
+      return true;
+    }
+
+    function quickSaleOnScreen() {
+      var q = null;
+      try { q = document.querySelector('.product-screen .sh_pos_quick_order_control_button'); } catch (e) { return false; }
+      return sendShown(q);
+    }
+
+    function onSendQ(ev) {
+      try {
+        if (!plain(ev) || sendBusy) return;
+        if (ev.code) {
+          if (ev.code !== 'KeyQ') return;
+        } else {
+          var k = ev.key || '';
+          if (k !== 'q' && k !== 'Q' && k !== '\u0642') return;
+        }
+        if (typingInField(ev)) return;
+        if (sendPopup()) return;
+        /* الأولوية: البيع السريع الأول لو موجود على الشاشة، وإرسال الطلب بعده. */
+        if (quickSaleOnScreen()) return;
+        var btn = sendControlButton();
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        sendBusy = true;
+        setTimeout(function () { sendBusy = false; }, 600);
+        realPress(btn.querySelector('a') || btn);
+      } catch (e) {}
+    }
+
+    function onSendEnter(ev) {
+      try {
+        if (!plain(ev) || ev.key !== 'Enter') return;
+        var p = sendPopup();
+        if (!p) return;
+        var word = sendWord(p);
+        if (!word) {
+          var list = sendRows(p), pick = null, i;
+          for (i = 0; i < list.length; i++) {
+            if (list[i].classList.contains('highlight')) { pick = list[i]; break; }
+          }
+          if (!pick && list.length === 1) pick = list[0];
+          if (!pick) return;
+          word = pick;
+        }
+        ev.preventDefault();
+        ev.stopPropagation();
+        realPress(word);
+      } catch (e) {}
+    }
+
+    function startSendKeys() {
+      if (!sendQ) { sendQ = onSendQ; document.addEventListener('keydown', sendQ, true); }
+      if (!sendEnter) { sendEnter = onSendEnter; document.addEventListener('keydown', sendEnter, true); }
+    }
+    function stopSendKeys() {
+      if (sendQ) { document.removeEventListener('keydown', sendQ, true); sendQ = null; }
+      if (sendEnter) { document.removeEventListener('keydown', sendEnter, true); sendEnter = null; }
+    }
+
     /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
     KEEP.register({
       name: 'keys.refresh',
@@ -6320,6 +6334,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopQuickKey
     });
     KEEP.apply('keys.quicksale');
+
+    KEEP.register({
+      name: 'keys.send',
+      group: 'keys',
+      label: 'Q \u2014 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628\u060c \u0648 Enter \u2014 \u064a\u0628\u0639\u062a \u0627\u0644\u062c\u0644\u0633\u0629',
+      install: startSendKeys,
+      remove: stopSendKeys
+    });
+    KEEP.apply('keys.send');
 
     KEEP.register({
       name: 'keys.discount',
