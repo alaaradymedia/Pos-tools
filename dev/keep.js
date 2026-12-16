@@ -1030,7 +1030,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.15';
+    var VERSION = '1.9.16';
     var label = null, timer = null;
 
     function place() {
@@ -4433,6 +4433,7 @@ if(__pcGate())KEEP.apply('payment');
       if (st && st.parentNode) st.parentNode.removeChild(st);
       var cs = document.querySelectorAll('.posx-short');
       for (var j = 0; j < cs.length; j++) cs[j].classList.remove('posx-short');
+      showSuggestionBox();
     }
     /* الحاوية على قد المحتوى لما الصفوف ماتملاهاش */
     function fitList() {
@@ -4445,6 +4446,21 @@ if(__pcGate())KEEP.apply('payment');
       var need = lr.bottom - cr.top;
       if (need > 0 && need < cr.height - 4) c.classList.add('posx-short');
       else c.classList.remove('posx-short');
+      hideEmptySuggestionBox();
+    }
+    /* الصندوق الأبيض الفاضي تحت القائمة مش الحاوية الرئيسية: جوه .suggestion-list فيه
+       حاوية أصناف تانية (178 بكسل وخلفية بيضا) بتفضل فاضية لما مفيش اقتراحات، فبتظهر
+       مستطيل أبيض تحت آخر صف. بنخفيها لما تبقى فاضية بس، ولو فيها نتايج بنسيبها. */
+    function hideEmptySuggestionBox() {
+      var list = document.querySelectorAll('.products-widget .suggestion-list .product-list-container');
+      for (var i = 0; i < list.length; i++) {
+        var has = list[i].querySelector('tr[data-product-id]');
+        list[i].style.display = has ? '' : 'none';
+      }
+    }
+    function showSuggestionBox() {
+      var list = document.querySelectorAll('.products-widget .suggestion-list .product-list-container');
+      for (var i = 0; i < list.length; i++) list[i].style.display = '';
     }
     function force() {
       css();
