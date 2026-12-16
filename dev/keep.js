@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.61';
+    var VERSION = '1.9.62';
     var label = null, timer = null;
 
     function place() {
@@ -5563,7 +5563,10 @@ if(__pcGate())KEEP.apply('payment');
         var btn = t.closest('.control-button');
         if (!btn) return;
         if (text(btn) !== '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628') return;
-        setTimeout(function () { watchHistory(false, 'draft'); }, 350);
+        /* بنخبي الجدول قبل ما الشاشة ترسم، وبندخل نفس مسار F2 على طول:
+           مفيش «الكل» ولا انتظار، المسودة بتظهر من أول لحظة. */
+        preStart();
+        watchHistory(false, 'draft');
       } catch (e) {}
     }
     function startHistClick() {
@@ -5736,8 +5739,11 @@ if(__pcGate())KEEP.apply('payment');
       ev.stopImmediatePropagation();
       /* بنعد المسودات قبل الدفع، عشان نعرف بعده التاب اللي هنفتحه من غير ما نلف عليه */
       var draftsBefore = draftRows().length;
+      /* بعد الحفظ مفيش رجوع تلقائي: بنسجّل عدد المسودات وبنسيب شاشة الإيصال زي ما هي
+         عشان يطبع. الرجوع بيحصل بس لما يدوس Enter على «أمر جديد». */
+      pendingDrafts = draftsBefore;
       try { icon.click(); } catch (e) {}
-      watchBack(draftsBefore);
+      
     }
     function startPay() {
       if (payKey) return;
@@ -5757,51 +5763,43 @@ if(__pcGate())KEEP.apply('payment');
        ولو الإيصال مش ظاهر (إعداد مخفّف) الزرار بيكون موجود على طول وبنفتحه من أول دورة.
        المؤقت بيفضل يحاول لحد ما واحدة من الحالتين تحصل، وبعدها بيقف. */
     var backTimer = null;
-    function watchBack(draftsBefore) {
-      if (!KEEP.isOn('hist.back')) return;
-      if (backTimer) return;
-      /* لو مفيش غير الطلب اللي اتحفظ (مسودة واحدة بس)، مفيش لازمة نفتح تاريخ الطلب خالص:
-         بنقفل الإيصال بـ«طلب جديد» وبنسيبه على نقطة البيع على طول، من غير رجوع للمسودة. */
-      var direct = KEEP.isOn('hist.lastdirect') && draftsBefore <= 1;
-      var pressedNew = false;
-      var waited = 0;
-      backTimer = setInterval(function () {
-        waited += 150;
-        if (waited > 120000) { clearInterval(backTimer); backTimer = null; return; }
-        var paying = document.querySelector('.payment-screen');
-        if (paying && shown(paying)) return;             /* لسه بيدفع */
-        if (direct) {
-          if (shown(document.querySelector('.product-screen'))) {
-            clearInterval(backTimer); backTimer = null;   /* وصلنا نقطة البيع، خلاص */
-            return;
-          }
-          var receipt0 = document.querySelector('.receipt-screen');
-          var next0 = buttonByText('\u0637\u0644\u0628 \u062c\u062f\u064a\u062f');
-          if (next0 && !pressedNew && (!receipt0 || shown(receipt0))) {
-            pressedNew = true;
-            press(next0);
-          }
-          return;
-        }
-        if (filterSelect()) return;                       /* لسه في التاريخ، مفيش حاجة نعملها */
-        var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
-        if (!btn) {
-          /* شاشة الإيصال: بنقفلها بـ«طلب جديد» وبنسيب الدورة اللي بعدها تفتح التاريخ */
-          var receipt = document.querySelector('.receipt-screen');
-          var next = buttonByText('\u0637\u0644\u0628 \u062c\u062f\u064a\u062f');
-          if (next && (!receipt || shown(receipt))) press(next);
-          return;
-        }
-        clearInterval(backTimer);
-        backTimer = null;
-        preStart();
-        press(btn);
-        /* مفيش لفة على تاب تاني: بندخل على التاب اللي لازم من أول لحظة */
-        watchHistory(true, 'draft');
-      }, 400);
+    /* Enter على شاشة الإيصال = دوسة الماوس على «أمر جديد». بعدها بنرجع لتاريخ الطلب على
+       المسودة لو فيه مسودات باقية، ولو مفيش بنسيب التيل على نقطة البيع. */
+    var pendingDrafts = 0, newOrderKey = null;
+    function onNewOrderEnter(ev) {
+      try {
+        if (!ev || (ev.key !== 'Enter' && ev.keyCode !== 13)) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        var receipt = document.querySelector('.receipt-screen');
+        if (!receipt || !shown(receipt)) return;
+        var next = buttonByText('\u0637\u0644\u0628 \u062c\u062f\u064a\u062f');
+        if (!next) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        press(next);
+        var drafts = pendingDrafts;
+        pendingDrafts = 0;
+        if (!KEEP.isOn('hist.back')) return;
+        if (drafts <= 1) return;          /* مفيش مسودات باقية: يفضل على نقطة البيع */
+        setTimeout(function () {
+          var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
+          if (!btn) return;
+          preStart();
+          press(btn);
+          watchHistory(true, 'draft');
+        }, 800);
+      } catch (e) {}
     }
-
-    
+    function startNewOrderKey() {
+      if (newOrderKey) return;
+      newOrderKey = onNewOrderEnter;
+      document.addEventListener('keydown', newOrderKey, true);
+    }
+    function stopNewOrderKey() {
+      if (!newOrderKey) return;
+      document.removeEventListener('keydown', newOrderKey, true);
+      newOrderKey = null;
+    }
 
     KEEP.register({
       name: 'hist.f2',
@@ -5833,12 +5831,9 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'hist.back',
       group: 'history',
-      label: 'بعد الحفظ يرجع على المسودة، وشريط تحت بيقول فاضل كام، ولما تفضى يرجع لنقطة البيع',
-      install: function () {},
-      remove: function () {
-        if (backTimer) { clearInterval(backTimer); backTimer = null; }
-        histToastStop();
-      }
+      label: 'بعد الحفظ يفضل على الإيصال، و Enter على «أمر جديد» يرجع لتاريخ الطلب أو لنقطة البيع',
+      install: startNewOrderKey,
+      remove: function () { stopNewOrderKey(); histToastStop(); }
     });
     KEEP.apply('hist.back');
 
