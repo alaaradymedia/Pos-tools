@@ -1156,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.75';
+    var VERSION = '1.9.76';
     var label = null, timer = null;
 
     function place() {
@@ -5440,6 +5440,19 @@ if(__pcGate())KEEP.apply('payment');
      ===================================================================================== */
   (function orderHistory() {
     var FILTER = 'select.sh-pos-order-filter';
+    /* علامة مؤقتة للتشخيص: بتكتب القيم اللي القرار بيتاخد عليها فوق الشاشة. */
+    function dbg(t) {
+      try {
+        var el = document.getElementById('__posxDbg');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = '__posxDbg';
+          el.style.cssText = 'position:fixed;left:0;bottom:0;z-index:999999;background:#000;color:#0f0;font:13px monospace;padding:4px 6px;max-width:100%;direction:ltr;white-space:pre-wrap';
+          document.body.appendChild(el);
+        }
+        el.textContent = (el.textContent ? el.textContent + '\n' : '') + t;
+      } catch (e) {}
+    }
     /* جدول الطلبات في «تاريخ الطلب». بنخبيه قبل ما الشاشة تفتح، ونوريه بعد ما التاب
        يتظبط ورسمة واحدة تعدّي: مفيش صف بيترسم على تاب غلط، ومفيش قفزة ولا اهتزاز. */
     var HIST_TABLE = 'table.sh_order_list';
@@ -5756,6 +5769,7 @@ if(__pcGate())KEEP.apply('payment');
              ومانرجعش لنقطة البيع غير لما يكون في طلبات متحمّلة فعلًا. */
           var posNow = KEEP.pos();
           var loaded = !!(posNow && posNow.db && posNow.db.all_order && posNow.db.all_order.length);
+          dbg('land rows=' + rows.length + ' loaded=' + loaded + ' say=' + sayRemaining);
           if (!rows.length && !loaded) return;
           if (rows.length) {
             /* فاضل مسودات: بيفضل على المسودة، وشريط أسود شفاف تحت بيقوله فاضل كام */
@@ -5825,6 +5839,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!t.closest('.pay_order')) return;
         if (!filterSelect()) return;
         pendingDrafts = draftRows().length;
+        dbg('payClick drafts=' + pendingDrafts);
       } catch (e) {}
     }
     function startPayClick() {
@@ -5906,6 +5921,7 @@ if(__pcGate())KEEP.apply('payment');
     function openHistoryDirect() {
       try {
         var now = Date.now();
+        dbg('ohd filter=' + !!filterSelect() + ' since=' + (now - lastOpenAt));
         if (now - lastOpenAt < 1500) return true;
         if (filterSelect()) return true;
         lastOpenAt = now;
@@ -6113,6 +6129,7 @@ if(__pcGate())KEEP.apply('payment');
         ev.stopImmediatePropagation();
         press(next);
         var drafts = pendingDrafts;
+        dbg('enter drafts=' + drafts + ' back=' + KEEP.isOn('hist.back'));
         pendingDrafts = 0;
         if (!KEEP.isOn('hist.back')) return;
         if (drafts <= 1) return;          /* مفيش مسودات باقية: يفضل على نقطة البيع */
@@ -6123,6 +6140,7 @@ if(__pcGate())KEEP.apply('payment');
            زرار «تاريخ الطلب» بيبعته (show-temp-screen)، فالجدول بيظهر فوق نقطة البيع من غير
            أي لمحة. ولو ماقدرناش، بنرجع للطريقة القديمة (ندوس الزرار أول ما يظهر). */
         var opened = openHistoryDirect();
+        dbg('openHistoryDirect=' + opened);
         watchHistory(true, 'draft');
         if (opened) return;
         var waitedMs = 0;
