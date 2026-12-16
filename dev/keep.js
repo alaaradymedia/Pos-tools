@@ -1051,7 +1051,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.23';
+    var VERSION = '1.9.24';
     var label = null, timer = null;
 
     function place() {
@@ -4451,7 +4451,8 @@ if(__pcGate())KEEP.apply('payment');
         /* الصندوق الفاضي تحت القائمة: حاوية الأصناف في التل ليها خلفية بيضا وارتفاع ثابت
            (568 بكسل)، فلما النتايج تبقى قليلة بتفضل مساحة بيضا كبيرة تحت آخر صف. لما الصفوف
            ماتملاش الحاوية بنخلي ارتفاعها على قد المحتوى، فمافيش مستطيل فاضي تحت. */
-        '.products-widget .product-list-container.posx-short{height:auto !important;flex:0 0 auto !important}';
+        '.products-widget .product-list-container.posx-short{height:auto !important;flex:0 0 auto !important}' +
+        '.products-widget .suggestion-list{background:transparent !important;border:none !important;box-shadow:none !important}';
       (document.head || document.documentElement).appendChild(st);
     }
     function noCss() {
