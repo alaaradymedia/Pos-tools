@@ -39,6 +39,10 @@
      19. إصلاح مرجع سطر المرتجع عند الحفظ: تحويل «pos.order.line(N,)» لرقم قبل ما الطلب يخرج.
      20. تاريخ الطلب وإرسال الطلب: End و Enter على تيل الإرسال، و F2 و P على تيل الاستقبال،
          والتاب اللي «تاريخ الطلب» بيفتح عليه بعد كده.
+     21. كاش «تاريخ الطلب»: الشاشة بتفتح من الذاكرة فوراً بدل ما تستنى السيرفر ~1.8 ثانية،
+         وبعدها تحديث صامت في الخلفية (مفتاح hist.cache).
+     22. كاش الإرسال: مايتسجلش طلب فاضي في unpaid_orders، وأي مدخل فاضي قديم بيتشال عند التحميل (كان بيخلي التل مايفتحش بعد reload).
+     23. النافذة الفاضية اللي مالهاش كلام ولا زراير مابتقفلش الاختصارات.
 
    رقم النسخة: 1.8.8 — القسم 20 فوق 1.8.7، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
@@ -266,7 +270,8 @@
       refund: '\u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f',
       print: '\u0627\u0644\u0637\u0628\u0627\u0639\u0629',
       loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621',
-      history: '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 \u0648\u0627\u0644\u0625\u0631\u0633\u0627\u0644'
+      history: '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 \u0648\u0627\u0644\u0625\u0631\u0633\u0627\u0644',
+      send: '\u0627\u0644\u0625\u0631\u0633\u0627\u0644'
     };
     /* كل شكل اللوحة في مكان واحد، بنفس ألوان أدوات التيل، ومفيش ستايل مكرر على العناصر */
     var CSS = [
@@ -1149,7 +1154,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.72';
+    var VERSION = '1.9.73';
     var label = null, timer = null;
 
     function place() {
@@ -5516,12 +5521,23 @@ if(__pcGate())KEEP.apply('payment');
       try { (inner || el).click(); } catch (e) {}
     }
 
+    /* النافذة الفاضية اللي مالهاش كلام ولا زراير بتفضل في الصفحة بعد الإيصال، ومش نافذة
+       حقيقية: مابتقفلش الاختصارات ولا بتمنع أي دوسة. */
+    function realPopup(el) {
+      try {
+        if (String(el.innerText || '').trim()) return true;
+        return !!el.querySelector('button, .button, input, select, textarea');
+      } catch (e) { return true; }
+    }
+
     function dialogOpen() {
       /* .modal-dialog هو وعاء النوافذ وموجود على الشاشة دايماً، فلو حسبناه نافذة مفتوحة
          كل الاختصارات بتقف. بنحسب النوافذ نفسها (.popup) بس. */
       var list = document.querySelectorAll('.popup');
       for (var i = 0; i < list.length; i++) {
-        if (shown(list[i])) return true;
+        if (!shown(list[i])) continue;
+        if (!realPopup(list[i])) continue;
+        return true;
       }
       return false;
     }
@@ -5559,6 +5575,7 @@ if(__pcGate())KEEP.apply('payment');
       ev.stopImmediatePropagation();
       try { btn.scrollIntoView({ block: 'center' }); } catch (e) {}
       preStart();
+      hcArm();
       press(btn);
       /* على طول على المسودة، من غير أي قفزة على «الكل» */
       watchHistory(false, 'draft');
@@ -5589,6 +5606,7 @@ if(__pcGate())KEEP.apply('payment');
         /* بنخبي الجدول قبل ما الشاشة ترسم، وبندخل نفس مسار F2 على طول:
            مفيش «الكل» ولا انتظار، المسودة بتظهر من أول لحظة. */
         preStart();
+        hcArm();
         watchHistory(false, 'draft');
       } catch (e) {}
     }
@@ -5864,6 +5882,7 @@ if(__pcGate())KEEP.apply('payment');
         var el = document.querySelector('.receipt-screen') || document.querySelector('.product-screen');
         var comp = owlComponentOf(el);
         if (!comp || typeof comp.trigger !== 'function') return false;
+        hcArm();
         comp.trigger('show-temp-screen', { name: 'OrderListScreen', props: {} });
         return true;
       } catch (e) { return false; }
@@ -5883,6 +5902,147 @@ if(__pcGate())KEEP.apply('payment');
         if (!el || !el.length || !el.pagination) return;
         el.pagination('updateItems', n > 0 ? n : 1);
       } catch (e) {}
+    }
+
+    /* ---- كاش «تاريخ الطلب» ----
+       الشاشة بتنادي pos.order.search_order أول ما تفتح وبتستنى السيرفر قبل ما ترسم أي صف،
+       والطلب ده على تيلنا بياخد ~1.8 ثانية وبيرجع ~259 كيلوبايت (30 طلب و49 سطر).
+       بنحمّل نفس الرد في الخلفية ونسيبه في الذاكرة، ولما الزرار يتدوس بنرجّع نفس الرد على
+       طول من غير أي انتظار، وبعدها بنعمل تحديث صامت وبنرسم بس لو البيانات اتغيرت.
+       الكاش بيخدم مرة واحدة بس لحظة فتح الشاشة: أي دفع أو تعديل بيروح للسيرفر زي ما هو. */
+    var hc = { payload: null, at: 0, busy: false, armed: false, hooked: false, timer: null, pushHooked: false };
+    function hcFetch(model, method, args) {
+      return fetch('/web/dataset/call_kw', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args, kwargs: {} }, id: 1 })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.error) throw new Error('rpc');
+        return j.result;
+      });
+    }
+    function hcConfig() {
+      try { var p = KEEP.pos(); return p && p.config ? p.config : null; } catch (e) { return null; }
+    }
+    function hcSig(p) {
+      var o = (p && p.order) || [], out = [], i;
+      for (i = 0; i < o.length; i++) out.push(o[i].id + ':' + o[i].state + ':' + (o[i].amount_total || 0));
+      return out.join('|');
+    }
+    function hcScreenSig() {
+      try {
+        var pos = KEEP.pos();
+        var list = (pos && pos.db && pos.db.all_order) || [], out = [], i;
+        for (i = 0; i < list.length; i++) out.push(list[i].id + ':' + list[i].state + ':' + (list[i].amount_total || 0));
+        return out.join('|');
+      } catch (e) { return ''; }
+    }
+    /* تحميل صفحة 1 في الخلفية: طلب واحد، نفس اللي الشاشة بتطلبه بالظبط. */
+    function hcLoad() {
+      if (!KEEP.isOn('hist.cache')) return;
+      if (hc.busy) return;
+      var cfg = hcConfig();
+      if (!cfg) return;
+      hc.busy = true;
+      hcFetch('pos.order', 'search_order', [cfg, 1]).then(function (p) {
+        hc.busy = false;
+        if (!p || !p.order) return;
+        hc.payload = p;
+        hc.at = Date.now();
+      }).catch(function () { hc.busy = false; });
+    }
+    /* بنلف خدمة الـrpc بتاعة التيل: أول نداء search_order لصفحة 1 بعد الدوسة بيرجع من الكاش،
+       وأي نداء تاني (صفحة تانية، أو اللي «دفع» بينادي عليه قبل ما يقرا بيانات الطلب)
+       بيروح للسيرفر زي ما هو. */
+    function hcHook() {
+      if (hc.hooked) return true;
+      try {
+        var pos = KEEP.pos();
+        var svc = pos && pos.env && pos.env.services;
+        if (!svc || typeof svc.rpc !== 'function') return false;
+        var orig = svc.rpc;
+        svc.rpc = function (params, opts) {
+          try {
+            if (hc.armed && hc.payload && params && params.model === 'pos.order' &&
+                params.method === 'search_order' && params.args && +params.args[1] === 1) {
+              hc.armed = false;
+              var payload = hc.payload;
+              setTimeout(hcRefresh, 0);
+              return Promise.resolve(payload);
+            }
+          } catch (e) {}
+          return orig.apply(svc, arguments);
+        };
+        hc.hooked = svc.rpc !== orig;
+        return hc.hooked;
+      } catch (e) { return false; }
+    }
+    /* التحديث الصامت: بنجيب نفس الصفحة من السيرفر، ولو فيها فرق بنرسم من جديد. */
+    function hcRefresh() {
+      var cfg = hcConfig();
+      if (!cfg) return;
+      hcFetch('pos.order', 'search_order', [cfg, 1]).then(function (p) {
+        if (!p || !p.order) return;
+        var fresh = hcSig(p);
+        hc.payload = p;
+        hc.at = Date.now();
+        if (fresh === hcScreenSig()) return;
+        var screen = document.querySelector('.templateproductlist-screen');
+        if (!screen) return;
+        var pos = KEEP.pos();
+        var db = pos && pos.db;
+        if (!db) return;
+        db.all_order = [];
+        db.temp_order_by_id = {};
+        try { db.all_orders(p.order); } catch (e) {}
+        try { db.all_orders_line(p.order_line || []); } catch (e) {}
+        var comp = screen.__owl__ && screen.__owl__.component ? screen.__owl__.component : null;
+        if (comp) { try { comp.all_order = db.all_order; comp.render(); } catch (e) {} }
+        setTimeout(function () {
+          var sel = filterSelect();
+          if (sel && KEEP.isOn('hist.draft') && sel.value !== 'draft') setFilter(sel, 'draft');
+          if (KEEP.isOn('hist.pager')) fixPager();
+        }, 80);
+      }).catch(function () {});
+    }
+    function hcArm() {
+      if (!KEEP.isOn('hist.cache')) return;
+      hcHook();
+      hc.armed = !!hc.payload;
+    }
+    /* التحميل بيحصل: مرة عند التحميل، ومرة بعد كل حفظ أو دفع (بعد ٣ ثواني)، ومرة كل دقيقة
+       بس لما التل واقف على شاشة البيع ومفيش نافذة مفتوحة ولا شاشة دفع. */
+    function hcStart() {
+      if (hc.timer) return;
+      hcLoad();
+      try {
+        var pos = KEEP.pos();
+        if (pos && typeof pos.push_orders === 'function' && !hc.pushHooked) {
+          var origPush = pos.push_orders;
+          pos.push_orders = function () {
+            var r = origPush.apply(pos, arguments);
+            try { Promise.resolve(r).then(function () { setTimeout(hcLoad, 3000); }); } catch (e) {}
+            return r;
+          };
+          hc.pushHooked = true;
+        }
+      } catch (e) {}
+      hc.timer = setInterval(function () {
+        try {
+          if (document.hidden) return;
+          if (shown(document.querySelector('.templateproductlist-screen'))) return;
+          if (shown(document.querySelector('.payment-screen'))) return;
+          if (dialogOpen()) return;
+          hcLoad();
+        } catch (e) {}
+      }, 60000);
+    }
+    function hcStop() {
+      if (hc.timer) { clearInterval(hc.timer); hc.timer = null; }
+      hc.payload = null;
+      hc.armed = false;
+      hc.busy = false;
     }
 
     /* Enter على شاشة الإيصال = دوسة الماوس على «أمر جديد». بعدها بنرجع لتاريخ الطلب على
@@ -6029,6 +6189,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopWatch
     });
     KEEP.apply('hist.all');
+
+    KEEP.register({
+      name: 'hist.cache',
+      group: 'history',
+      label: 'تاريخ الطلب يفتح فوراً من كاش في الذاكرة، وبعدها تحديث صامت في الخلفية',
+      install: hcStart,
+      remove: hcStop
+    });
+    KEEP.apply('hist.cache');
   })();
 
 
@@ -6117,10 +6286,21 @@ if(__pcGate())KEEP.apply('payment');
 
     /* نافذة مفتوحة فوق الشاشة: مفيش اختصار بيشتغل وراها، عشان مايفتحش نافذة فوق نافذة
        ومايدوسش زر في نافذة تانية. العناصر المخفية مابتتحسبش. */
+    /* النافذة الفاضية اللي مالهاش كلام ولا زراير بتفضل في الصفحة بعد الإيصال، ومش نافذة
+       حقيقية: مابتقفلش الاختصارات ولا بتمنع أي دوسة. */
+    function realPopup(el) {
+      try {
+        if (String(el.innerText || '').trim()) return true;
+        return !!el.querySelector('button, .button, input, select, textarea');
+      } catch (e) { return true; }
+    }
+
     function popupOpen() {
       var list = document.querySelectorAll('.popup, #posxPcOv, #__posxKeepPanel');
       for (var i = 0; i < list.length; i++) {
-        if (isShown(list[i])) return true;
+        if (!isShown(list[i])) continue;
+        if (list[i].classList && list[i].classList.contains('popup') && !realPopup(list[i])) continue;
+        return true;
       }
       return false;
     }
@@ -6942,10 +7122,21 @@ if(__pcGate())KEEP.apply('payment');
 
     /* نافذة مفتوحة فوق الشاشة: مفيش اختصار بيشتغل وراها، عشان مايفتحش نافذة فوق نافذة
        ومايدوسش زر في نافذة تانية. العناصر المخفية مابتتحسبش. */
+    /* النافذة الفاضية اللي مالهاش كلام ولا زراير بتفضل في الصفحة بعد الإيصال، ومش نافذة
+       حقيقية: مابتقفلش الاختصارات ولا بتمنع أي دوسة. */
+    function realPopup(el) {
+      try {
+        if (String(el.innerText || '').trim()) return true;
+        return !!el.querySelector('button, .button, input, select, textarea');
+      } catch (e) { return true; }
+    }
+
     function popupOpen() {
       var list = document.querySelectorAll('.popup, #posxPcOv, #__posxKeepPanel');
       for (var i = 0; i < list.length; i++) {
-        if (isShown(list[i])) return true;
+        if (!isShown(list[i])) continue;
+        if (list[i].classList && list[i].classList.contains('popup') && !realPopup(list[i])) continue;
+        return true;
       }
       return false;
     }
@@ -7122,6 +7313,87 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopTabsKey
     });
     KEEP.apply('nav.tabs');
+  })();
+
+  /* =====================================================================================
+     القسم 22 — حارس كاش «الإرسال» (unpaid_orders).
+
+     pos.db.save_unpaid_order بيسجّل الطلب في localStorage عشان يتبعت بعدين. لو الإرسال فشل
+     والطلب لسه من غير أصناف، المدخل الفاضي بيفضل في الكاش، وأول reload بعدها التل مايفتحش
+     خالص (خطأ init_from_JSON عند استرجاع الطلبات). الحارس ده بيعمل حاجتين:
+       1. بيمنع تسجيل أي طلب من غير أصناف.
+       2. بيشيل أي مدخل فاضي أو تالف موجود من قبل، عشان الـreload اللي بعده يفتح عادي.
+     المفتاح: send.guard.
+     ===================================================================================== */
+  (function sendCacheGuard() {
+    var KEY = 'unpaid_orders';
+    var savedFn = null, savedDb = null;
+    function storeKeys() {
+      var out = [], i, k;
+      try {
+        for (i = 0; i < localStorage.length; i++) {
+          k = localStorage.key(i);
+          if (k && k.slice(-(KEY.length + 1)) === '_' + KEY) out.push(k);
+        }
+      } catch (e) {}
+      return out;
+    }
+    /* المدخل الفاضي: مالوش أصناف. ده اللي بيوقّع التل عند التحميل. */
+    function emptyEntry(entry) {
+      var d = entry && entry.data;
+      if (!d) return true;
+      if (!d.lines || !d.lines.length) return true;
+      return false;
+    }
+    function clean() {
+      var total = 0;
+      storeKeys().forEach(function (k) {
+        try {
+          var list = JSON.parse(localStorage.getItem(k) || '[]');
+          if (!list || typeof list.length !== 'number') return;
+          var keep = [], i;
+          for (i = 0; i < list.length; i++) { if (!emptyEntry(list[i])) keep.push(list[i]); }
+          if (keep.length !== list.length) {
+            total += list.length - keep.length;
+            localStorage.setItem(k, JSON.stringify(keep));
+          }
+        } catch (e) {
+          try { localStorage.setItem(k, '[]'); } catch (e2) {}
+        }
+      });
+      return total;
+    }
+    function hook() {
+      try {
+        var pos = KEEP.pos();
+        var db = pos && pos.db;
+        if (!db || typeof db.save_unpaid_order !== 'function' || savedFn) return;
+        savedDb = db;
+        savedFn = db.save_unpaid_order;
+        db.save_unpaid_order = function (order) {
+          try {
+            var lines = null;
+            if (order && typeof order.get_orderlines === 'function') lines = order.get_orderlines();
+            else if (order && order.orderlines) lines = order.orderlines;
+            if (!lines || !lines.length) return null;
+          } catch (e) {}
+          return savedFn.apply(db, arguments);
+        };
+      } catch (e) {}
+    }
+    function unhook() {
+      try { if (savedDb && savedFn) savedDb.save_unpaid_order = savedFn; } catch (e) {}
+      savedDb = null;
+      savedFn = null;
+    }
+    KEEP.register({
+      name: 'send.guard',
+      group: 'send',
+      label: '\u0643\u0627\u0634 \u0627\u0644\u0625\u0631\u0633\u0627\u0644: \u0645\u0627\u064a\u062a\u0633\u062c\u0644\u0634 \u0637\u0644\u0628 \u0641\u0627\u0636\u064a\u060c \u0648\u0623\u064a \u0645\u062f\u062e\u0644 \u0641\u0627\u0636\u064a \u0642\u062f\u064a\u0645 \u0628\u064a\u062a\u0634\u0627\u0644 \u0639\u0646\u062f \u0627\u0644\u062a\u062d\u0645\u064a\u0644',
+      install: function () { clean(); hook(); },
+      remove: unhook
+    });
+    KEEP.apply('send.guard');
   })();
 
 })();
