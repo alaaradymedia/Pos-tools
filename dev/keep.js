@@ -739,9 +739,6 @@
       var t = (el.getAttribute('type') || 'text').toLowerCase();
       return t !== 'button' && t !== 'submit' && t !== 'checkbox' && t !== 'radio';
     }
-    function markTyping(ev) {
-      if (isField(ev && ev.target)) lastTypeAt = Date.now();
-    }
     function focusSearch() {
       var inp = searchInput();
       if (!inp || focused) return;
@@ -790,17 +787,12 @@
       if (!installSearch()) return false;
       window.__posxStockMode = mode();
       ensureTabs();
-      focusSearch();
-      if (!document.__posxKeepTyping) {
-        document.__posxKeepTyping = markTyping;
-        document.addEventListener('input', markTyping, true);
-      }
       if (window.MutationObserver && document.body) {
         var pend = false;
         var obs = new MutationObserver(function () {
           if (pend) return;
           pend = true;
-          var run = function () { pend = false; ensureTabs(); if (!focused) focusSearch(); };
+          var run = function () { pend = false; ensureTabs(); };
           if (window.requestAnimationFrame) window.requestAnimationFrame(run);
           else setTimeout(run, 50);
         });
@@ -835,10 +827,6 @@
       installed = [];
       focused = false;
       cache = { key: null };
-      if (document.__posxKeepTyping) {
-        try { document.removeEventListener('input', document.__posxKeepTyping, true); } catch (e) {}
-        document.__posxKeepTyping = null;
-      }
       /* القائمة تترسم مرة كمان، دلوقتي ببحث التيل نفسه */
       try {
         var inp = searchInput();
@@ -1050,7 +1038,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.10';
+    var VERSION = '1.9.13';
     var label = null, timer = null;
 
     function place() {
@@ -5338,6 +5326,141 @@ if(__pcGate())KEEP.apply('payment');
       return out;
     }
 
+    /* ---- 2) Enter في ليستة اختيار الجلسة ----
+       علاء بيدوس «إرسال الطلب» بالماوس فتفتح ليستة الجلسات؛ بدل ما يدوس على اسم الجلسة
+       بالماوس، بيدوس Enter.
+
+       الطريقة: مافيش أي دوسة صناعية. بنعمل اللي الدوسة الحقيقية بتعمله بالظبط: الصف بياخد
+       tr.highlight، وبعدها بنادي دالة الموديول نفسه (confirm) اللي بتقرا الصفوف المعلّمة
+       وبتنادي set_assigned_config و set_assigned_sessions وتبعت.
+
+       وبنشيل أي تعليم قديم على صف من غير data-session-id، لأن الموديول بيقرا كل
+       $("tr.highlight") في الصفحة، وصف واحد ناقص بيانات بيخلي assigned_sessions تبقى [null]
+       والإرسال يفشل - بالماوس كمان. */
+    var enterKey = null;
+    var enterBusy = false;
+
+    function rowIds(el) {
+      if (!el || !el.getAttribute) return null;
+      var c = parseInt(el.getAttribute('data-value'), 10);
+      var g = parseInt(el.getAttribute('data-session-id'), 10);
+      if (isNaN(c) || isNaN(g)) return null;
+      return { config: c, session: g };
+    }
+    function compOf(el) {
+      var n = el;
+      for (var i = 0; i < 12 && n; i++) {
+        var comp = n.__owl__ && n.__owl__.component;
+        if (comp) return comp;
+        n = n.parentElement;
+      }
+      return null;
+    }
+    function cleanHighlights(keep) {
+      var list = document.querySelectorAll('tr.highlight');
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] === keep) continue;
+        if (!rowIds(list[i])) list[i].classList.remove('highlight');
+      }
+    }
+    function sendManual(row, r) {
+      var pos = KEEP.pos();
+      if (!pos || !pos.get_order) return false;
+      var order = pos.get_order();
+      if (!order || !order.orderlines || !order.orderlines.length) return false;
+      try {
+        order.is_order_send = true;
+        Promise.resolve(order.set_assigned_config([r.config]))
+          .then(function () { return order.set_assigned_sessions([r.session]); })
+          .then(function () {
+            pos.push_orders(order);
+            pos.is_new = true;
+            pos.removeOrder(order);
+            pos.is_new = false;
+            pos.add_new_order();
+          })
+          .catch(function () {});
+      } catch (e) { return false; }
+      return true;
+    }
+    function sendRow(row) {
+      var r = rowIds(row);
+      if (!r) return false;
+      cleanHighlights(row);
+      row.classList.add('highlight');
+      var comp = compOf(row);
+      if (comp && typeof comp.confirm === 'function') {
+        try { comp.confirm(); return true; } catch (e) {}
+      }
+      return sendManual(row, r);
+    }
+    function onEnter(ev) {
+      if (ev.key !== 'Enter') return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (ev.defaultPrevented || enterBusy) return;
+      var box = document.querySelector(RECEIVER);
+      if (!box || !shown(box)) return;
+      var rows = box.querySelectorAll('tr.session_row');
+      if (!rows.length) return;
+      var pick = null, i;
+      for (i = 0; i < rows.length; i++) {
+        if (rows[i].classList.contains('highlight') && rowIds(rows[i])) { pick = rows[i]; break; }
+      }
+      if (!pick) {
+        for (i = 0; i < rows.length; i++) {
+          if (rowIds(rows[i])) { pick = rows[i]; break; }
+        }
+      }
+      if (!pick) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      enterBusy = true;
+      var ok = sendRow(pick);
+      setTimeout(function () { enterBusy = false; }, ok ? 900 : 0);
+    }
+    /* Q: نفس قاعدة الأولوية القديمة - لو الشاشة فيها «بيع سريع» المفتاح ده مابيتدخلش
+       (مفتاح keys.quicksale هو اللي بيشغله)، ولو مفيش بيع سريع بيدوس «إرسال الطلب»
+       فتفتح ليستة الجلسات، وبعدها Enter يختار الجلسة. */
+    function sendControl() {
+      var list = document.querySelectorAll('.control-button');
+      for (var i = 0; i < list.length; i++) {
+        if (shown(list[i]) && text(list[i]) === '\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628') return list[i];
+      }
+      return null;
+    }
+    var sendKey = null;
+    function onSendKey(ev) {
+      if (!plain(ev) || !isLetter(ev, 'KeyQ', 'q', '\u0642')) return;
+      if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
+      if (quickSaleControl()) return;
+      var btn = sendControl();
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      var a = btn.querySelector ? btn.querySelector('a') : null;
+      try { (a || btn).click(); } catch (e) {}
+    }
+    function startEnter() {
+      if (!enterKey) {
+        enterKey = onEnter;
+        document.addEventListener('keydown', enterKey, true);
+      }
+      if (!sendKey) {
+        sendKey = onSendKey;
+        document.addEventListener('keydown', sendKey, true);
+      }
+    }
+    function stopEnter() {
+      if (enterKey) {
+        document.removeEventListener('keydown', enterKey, true);
+        enterKey = null;
+      }
+      if (sendKey) {
+        document.removeEventListener('keydown', sendKey, true);
+        sendKey = null;
+      }
+    }
+
     /* ---- 3) F2: يفتح «تاريخ الطلب» ---- */
     var f2Key = null;
     function onF2(ev) {
@@ -5523,6 +5646,15 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     
+
+    KEEP.register({
+      name: 'send.enter',
+      group: 'history',
+      label: 'Enter — يختار الجلسة في نافذة «حدد جلسة» ويبعت',
+      install: startEnter,
+      remove: stopEnter
+    });
+    KEEP.apply('send.enter');
 
     KEEP.register({
       name: 'hist.f2',
@@ -6129,64 +6261,8 @@ if(__pcGate())KEEP.apply('payment');
       idx = -1;
     }
 
-    /* ---- 1) الباركود: قراءة تانية بتشيل النص القديم بدل ما تضيف عليه ---- */
-    var barcodeKey = null;
-    var lastCharAt = 0;
-    var fastRun = 0;
-
-    /* قارئ الباركود بيكتب بيرست طويل بسرعة: ٦ حروف على الأقل بفاصل أقل من ٣٠ مللي بين الحرف
-       والتاني، يعني أكتر من ٣٣ حرف في الثانية. الإنسان مايوصلش لكده، والكتابة العادية مابتلمسش
-       الخانة خالص. قبل كده كان بيعتبر أي حرفين ورا بعض (أقل من ٤٥ مللي) قراءة باركود ويقصّ
-       النص على آخر حرف — وده اللي كان بياكل الحروف وهو بيكتب في البحث. وكمان مابنقصّش غير لو
-       الخانة كان فيها نص قديم قبل البيرست، لأن ده كل الغرض: الباركود الجديد يشيل البحث القديم. */
-    var burstOld = 0, prevKey = '';
-    function onBarcodeKey(ev) {
-      var inp = searchInput();
-      if (!inp || ev.target !== inp) return;
-      var k = ev.key || '';
-      if (k.length !== 1) { fastRun = 0; prevKey = ''; return; }
-      var now = Date.now();
-      var gap = now - lastCharAt;
-      /* نفس الحرف متكرر ورا بعضه = الزرار ماسك عليه (auto-repeat)، مش قارئ باركود */
-      if (k === prevKey) {
-        fastRun = 1;
-        burstOld = (inp.value || '').length;
-        lastCharAt = now;
-        return;
-      }
-      if (gap < 30 && fastRun > 0) {
-        fastRun++;
-      } else {
-        fastRun = 1;
-        burstOld = (inp.value || '').length;
-      }
-      lastCharAt = now;
-      prevKey = k;
-      if (fastRun < 6 || burstOld <= 0) return;
-      var scanSoFar = fastRun - 1;
-      var v = inp.value || '';
-      if (v.length <= scanSoFar) return;
-      var keep = v.slice(v.length - scanSoFar);
-      if (keep === v) return;
-      try {
-        inp.value = keep;
-        inp.setSelectionRange(keep.length, keep.length);
-        inp.dispatchEvent(new Event('input', { bubbles: true }));
-      } catch (e) {}
-    }
-    function startBarcodeKey() {
-      if (barcodeKey) return;
-      barcodeKey = onBarcodeKey;
-      document.addEventListener('keydown', barcodeKey, true);
-    }
-    function stopBarcodeKey() {
-      if (!barcodeKey) return;
-      document.removeEventListener('keydown', barcodeKey, true);
-      barcodeKey = null;
-      lastCharAt = 0;
-      fastRun = 0;
-    }
-
+    /* ---- 1) الباركود: اتشال بالكامل. كان بيكتب في خانة البحث عشان يشيل نص البحث القديم،
+       وده اللي كان بياكل الحروف. البحث مابقاش فيه أي كود من عندنا بيكتب في الخانة. ---- */
 
     /* ---- 3) Tab: رجوع للمؤشر على خانة البحث والنص متحدد ---- */
     var tabKey = null;
@@ -6241,14 +6317,7 @@ if(__pcGate())KEEP.apply('payment');
     }
 
 
-    KEEP.register({
-      name: 'nav.barcode',
-      group: 'nav',
-      label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0627\u0644\u062c\u062f\u064a\u062f \u0628\u064a\u0634\u064a\u0644 \u0646\u0635 \u0627\u0644\u0628\u062d\u062b \u0627\u0644\u0642\u062f\u064a\u0645',
-      install: startBarcodeKey,
-      remove: stopBarcodeKey
-    });
-    KEEP.apply('nav.barcode');
+    
 
     KEEP.register({
       name: 'nav.tab',
