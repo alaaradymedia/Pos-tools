@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.56';
+    var VERSION = '1.9.57';
     var label = null, timer = null;
 
     function place() {
@@ -6801,6 +6801,48 @@ if(__pcGate())KEEP.apply('payment');
       document.removeEventListener('input', bcAttached, true);
       bcAttached = null;
       bcBurst = 0; bcOld = 0; bcLastAt = 0;
+    }
+
+    /* Tab: بيرجّع المؤشر لخانة البحث من أي مكان والنص اللي فيها متحدد.
+       PageUp: بيقلب بين التابات التلاتة. الاتنين على شاشة البيع وبس. */
+    var tabKey = null, tabsKey = null;
+    function onTabKey(ev) {
+      try {
+        if (!ev || ev.key !== 'Tab') return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (!productScreen() || popupOpen()) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        focusSearch(true);
+      } catch (e) {}
+    }
+    function onTabsKey(ev) {
+      try {
+        if (!ev || ev.key !== 'PageUp') return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (!productScreen() || popupOpen()) return;
+        var list = tabButtons();
+        if (!list.length) return;
+        var i = activeTabIndex(list);
+        var next = list[(i + 1) % list.length];
+        if (!next) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        try { next.click(); } catch (e) {}
+        clearRowMark();
+      } catch (e) {}
+    }
+    function startTabKey() {
+      if (!tabKey) { tabKey = onTabKey; document.addEventListener('keydown', tabKey, true); }
+    }
+    function stopTabKey() {
+      if (tabKey) { document.removeEventListener('keydown', tabKey, true); tabKey = null; }
+    }
+    function startTabsKey() {
+      if (!tabsKey) { tabsKey = onTabsKey; document.addEventListener('keydown', tabsKey, true); }
+    }
+    function stopTabsKey() {
+      if (tabsKey) { document.removeEventListener('keydown', tabsKey, true); tabsKey = null; }
     }
 
     KEEP.register({
