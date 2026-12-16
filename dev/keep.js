@@ -1011,7 +1011,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.6';
+    var VERSION = '1.9.8';
     var label = null, timer = null;
 
     function place() {
@@ -5184,9 +5184,10 @@ if(__pcGate())KEEP.apply('payment');
      على شاشته: تيل الإرسال (Oscar POS2) بيبعت الطلب لتيل الاستقبال، وتيل الاستقبال (Oscar
      POS1) بيستلمه في «تاريخ الطلب» جوه تاب المسودة، ويدفع منه.
 
-     المفاتيح، كل واحد لوحده: (الإرسال بقى على Q في مفتاح keys.quicksale)
-       send.enter   Enter → جوّه نافذة «حدد جلسة» بيدوس الصف اللي فيها، والصف ده هو اللي
-                          بيبعت. دوسة جديدة بس، ومرة واحدة لكل دوسة.
+     إرسال الطلب مالوش اختصار خالص: بيتعمل بالماوس بس، زي ما السيستم بيعمل.
+     مفيش أي listener من عندنا على صف الكاشير ولا على زرار «إرسال الطلب».
+
+     المفاتيح، كل واحد لوحده:
        hist.f2      F2   → يفتح «تاريخ الطلب»، وبينزّل الطلبات الجديدة من السيرفر
                           (نفس زرار «Sync Orders») عشان المرسل يبان.
        hist.draft   لما «تاريخ الطلب» يتفتح: لو فيه مسودات بينزّل على تاب المسودة،
@@ -5195,7 +5196,7 @@ if(__pcGate())KEEP.apply('payment');
        hist.back    بعد الحفظ: لو لسه فيه مسودات بيرجع لـ«تاريخ الطلب» تاني عشان
                           يدفع اللي بعده. ولما المسودة تفضى، الشاشة بترجع على «كل الطلبات».
 
-     اللي اتجرّب على تيل حقيقي: send.enter و hist.f2 و الباقي كله.
+     اللي اتجرّب على تيل حقيقي: hist.f2 و الباقي كله.
      واللي لسه ما اتجرّبش على مسودة حقيقية: hist.draft و hist.pay و hist.back و hist.all —
      كلها مكتوب عليها startsOff، فبتبدأ مقفولة ومابتحمّلش خالص لحد ما تتفتح من اللوحة، وبتفضل
      ظاهرة في اللوحة زي أي مفتاح تاني. التيل من غيرهم بيتصرف زي ما هو.
@@ -5275,34 +5276,6 @@ if(__pcGate())KEEP.apply('payment');
         if (rows[i].querySelector(PAY_ICON) && shown(rows[i])) out.push(rows[i]);
       }
       return out;
-    }
-
-    /* ---- 2) Enter: يختار الصف في «حدد جلسة» ويبعت ---- */
-    var enterKey = null;
-    var enterBusy = false;
-    function onEnter(ev) {
-      if (ev.key !== 'Enter') return;
-      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if (ev.defaultPrevented || enterBusy) return;
-      var box = document.querySelector(RECEIVER);
-      if (!box || !shown(box)) return;
-      var row = box.querySelector('tr.session_row');
-      if (!row) return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      enterBusy = true;
-      try { row.click(); } catch (e) {}
-      setTimeout(function () { enterBusy = false; }, 600);
-    }
-    function startEnter() {
-      if (enterKey) return;
-      enterKey = onEnter;
-      document.addEventListener('keydown', enterKey, true);
-    }
-    function stopEnter() {
-      if (!enterKey) return;
-      document.removeEventListener('keydown', enterKey, true);
-      enterKey = null;
     }
 
     /* ---- 3) F2: يفتح «تاريخ الطلب» ---- */
@@ -5490,14 +5463,6 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     
-    KEEP.register({
-      name: 'send.enter',
-      group: 'history',
-      label: 'Enter — يختار الجلسة في نافذة «حدد جلسة» ويبعت',
-      install: startEnter,
-      remove: stopEnter
-    });
-    KEEP.apply('send.enter');
 
     KEEP.register({
       name: 'hist.f2',
@@ -5739,38 +5704,19 @@ if(__pcGate())KEEP.apply('payment');
       refundKey = null;
     }
 
-    /* ---- Q: البيع السريع، ولو الشاشة مفيهاش بيع سريع يبقى إرسال الطلب.
-       الأولوية للبيع السريع لو الاتنين موجودين، ولو مفيش ولا واحد المفتاح مايعملش حاجة. */
+    /* ---- Q: البيع السريع بس.
+       إرسال الطلب مابيبقاش من أي اختصار — علاء طلبه بالماوس بس، زي ما السيستم بيعمل. */
     var quickKey = null;
-
-    /* «إرسال الطلب» في آخر الشريط الأيمن، بنفس الاسم اللي على الشاشة. */
-    function sendOrderControl() {
-      var list = document.querySelectorAll('.control-button');
-      for (var i = 0; i < list.length; i++) {
-        var t = (list[i].innerText || '').replace(/\s+/g, ' ').trim();
-        if (t === '\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628' && isShown(list[i])) return list[i];
-      }
-      return null;
-    }
-
-    /* الزرار بيفتح على اللينك اللي جوّاه، زي أي زرار في الشريط. */
-    function pressControl(el) {
-      if (!el) return false;
-      var a = el.querySelector ? el.querySelector('a') : null;
-      return click(a || el);
-    }
 
     function onQuickKey(ev) {
       if (!plain(ev) || !isLetter(ev, 'KeyQ', 'q', '\u0642')) return;
       if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
       var quick = quickSaleControl();
       if (quick && !isShown(quick)) quick = null;
-      var send = quick ? null : sendOrderControl();
-      if (!quick && !send) return;
+      if (!quick) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      if (quick) { click(quick); return; }
-      pressControl(send);
+      click(quick);
     }
     function startQuickKey() {
       if (quickKey) return;
