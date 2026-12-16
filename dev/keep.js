@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.51';
+    var VERSION = '1.9.52';
     var label = null, timer = null;
 
     function place() {
@@ -6453,9 +6453,10 @@ if(__pcGate())KEEP.apply('payment');
       return false;
     }
 
-    /* زرار «العميل» مالوش حرف خالص: بنشيل حرفه من إعدادات الموديول في الذاكرة، والزرار
-       نفسه شغال بالماوس زي ما هو. لو طلب حرف للعميل بعدين، بيتحط في CUSTOMER_KEY وبس. */
-    var CUSTOMER_KEY = '';
+    /* زرار «العميل» حرفه U (مش C، عشان C بقت كاش أوسكار). الحرف بيتحط في إعدادات
+       الموديول في الذاكرة، والزرار نفسه شغال بالماوس زي ما هو. لو طلب حرف تاني،
+       بيتغير في CUSTOMER_KEY وبس. */
+    var CUSTOMER_KEY = 'U';
     var guard = null;
     function guardApply() {
       try {
@@ -6544,7 +6545,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.journal',
       group: 'keys',
-      label: 'حروف طرق الدفع — C كاش أوسكار، B بنك، N تأمين، V فودافون كاش، I انستا باي، A حساب عميل (وزرار العميل من غير حرف)',
+      label: 'حروف طرق الدفع — C كاش أوسكار، B بنك، N تأمين، V فودافون كاش، I انستا باي، A حساب عميل، وزرار العميل U',
       install: startJournalKey,
       remove: stopJournalKey
     });
