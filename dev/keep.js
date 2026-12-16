@@ -1011,7 +1011,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.5';
+    var VERSION = '1.9.6';
     var label = null, timer = null;
 
     function place() {
@@ -5184,10 +5184,7 @@ if(__pcGate())KEEP.apply('payment');
      على شاشته: تيل الإرسال (Oscar POS2) بيبعت الطلب لتيل الاستقبال، وتيل الاستقبال (Oscar
      POS1) بيستلمه في «تاريخ الطلب» جوه تاب المسودة، ويدفع منه.
 
-     المفاتيح السبعة، كل واحد لوحده:
-       send.end     End  → يدوس «إرسال الطلب» اللي في آخر الشريط الأيمن (وبينزّل الشريط
-                          لحد ما يشوفه لو كان تحت الشاشة). لو مفيش سطر محدد في السلة،
-                          مابيعملش حاجة خالص، زي الزرار نفسه.
+     المفاتيح، كل واحد لوحده: (الإرسال بقى على Q في مفتاح keys.quicksale)
        send.enter   Enter → جوّه نافذة «حدد جلسة» بيدوس الصف اللي فيها، والصف ده هو اللي
                           بيبعت. دوسة جديدة بس، ومرة واحدة لكل دوسة.
        hist.f2      F2   → يفتح «تاريخ الطلب»، وبينزّل الطلبات الجديدة من السيرفر
@@ -5198,7 +5195,7 @@ if(__pcGate())KEEP.apply('payment');
        hist.back    بعد الحفظ: لو لسه فيه مسودات بيرجع لـ«تاريخ الطلب» تاني عشان
                           يدفع اللي بعده. ولما المسودة تفضى، الشاشة بترجع على «كل الطلبات».
 
-     اللي اتجرّب على تيل حقيقي: send.end و send.enter و hist.f2 — بتشتغل من أول كليك.
+     اللي اتجرّب على تيل حقيقي: send.enter و hist.f2 و الباقي كله.
      واللي لسه ما اتجرّبش على مسودة حقيقية: hist.draft و hist.pay و hist.back و hist.all —
      كلها مكتوب عليها startsOff، فبتبدأ مقفولة ومابتحمّلش خالص لحد ما تتفتح من اللوحة، وبتفضل
      ظاهرة في اللوحة زي أي مفتاح تاني. التيل من غيرهم بيتصرف زي ما هو.
@@ -5278,37 +5275,6 @@ if(__pcGate())KEEP.apply('payment');
         if (rows[i].querySelector(PAY_ICON) && shown(rows[i])) out.push(rows[i]);
       }
       return out;
-    }
-
-    /* ---- 1) End: «إرسال الطلب» ---- */
-    var endKey = null;
-    function onEnd(ev) {
-      if (ev.key !== 'End' && ev.code !== 'End') return;
-      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if (dialogOpen()) return;
-      /* نافذة إغلاق الجلسة مفتوحة؟ End هنا معناه «إغلاق الجلسة»، مش إرسال طلب. */
-      if (document.querySelector('.close-pos-popup')) return;
-      var btn = controlButton('\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628');
-      if (!btn) return;
-      /* الزرار نفسه مابيعملش حاجة من غير سطر محدد، فإحنا كمان مابنعملش حاجة */
-      var order = KEEP.order();
-      var line = null;
-      try { line = order && order.get_selected_orderline ? order.get_selected_orderline() : null; } catch (e) {}
-      if (!line) return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      try { btn.scrollIntoView({ block: 'center' }); } catch (e) {}
-      press(btn);
-    }
-    function startEnd() {
-      if (endKey) return;
-      endKey = onEnd;
-      document.addEventListener('keydown', endKey, true);
-    }
-    function stopEnd() {
-      if (!endKey) return;
-      document.removeEventListener('keydown', endKey, true);
-      endKey = null;
     }
 
     /* ---- 2) Enter: يختار الصف في «حدد جلسة» ويبعت ---- */
@@ -5523,15 +5489,7 @@ if(__pcGate())KEEP.apply('payment');
       }, 400);
     }
 
-    KEEP.register({
-      name: 'send.end',
-      group: 'history',
-      label: 'End — إرسال الطلب من آخر الشريط',
-      install: startEnd,
-      remove: stopEnd
-    });
-    KEEP.apply('send.end');
-
+    
     KEEP.register({
       name: 'send.enter',
       group: 'history',
@@ -5597,7 +5555,7 @@ if(__pcGate())KEEP.apply('payment');
      على شاشته: كل زر بيدوس عليه كل يوم بقى له مفتاح، من غير ما يسيب مكانه على الشاشة.
        F8        زر التحديث اللي جانب رقم الشيفت.
        R         الاسترداد (مرتجع).
-       Q         البيع السريع.
+       Q         البيع السريع، ولو الشاشة مفيهاش بيع سريع يبقى إرسال الطلب.
        F1        الخصم العالمي، وجوّاه: السهم يمين/شمال يقلب بين مثبت والنسبة والمؤشر
                  بيفضل على القيمة، و Enter تأكيد، و Esc إلغاء.
        Enter     جوّه شاشة المرتجع: أمر جديد.
@@ -5781,16 +5739,38 @@ if(__pcGate())KEEP.apply('payment');
       refundKey = null;
     }
 
-    /* ---- Q: البيع السريع ---- */
+    /* ---- Q: البيع السريع، ولو الشاشة مفيهاش بيع سريع يبقى إرسال الطلب.
+       الأولوية للبيع السريع لو الاتنين موجودين، ولو مفيش ولا واحد المفتاح مايعملش حاجة. */
     var quickKey = null;
+
+    /* «إرسال الطلب» في آخر الشريط الأيمن، بنفس الاسم اللي على الشاشة. */
+    function sendOrderControl() {
+      var list = document.querySelectorAll('.control-button');
+      for (var i = 0; i < list.length; i++) {
+        var t = (list[i].innerText || '').replace(/\s+/g, ' ').trim();
+        if (t === '\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628' && isShown(list[i])) return list[i];
+      }
+      return null;
+    }
+
+    /* الزرار بيفتح على اللينك اللي جوّاه، زي أي زرار في الشريط. */
+    function pressControl(el) {
+      if (!el) return false;
+      var a = el.querySelector ? el.querySelector('a') : null;
+      return click(a || el);
+    }
+
     function onQuickKey(ev) {
       if (!plain(ev) || !isLetter(ev, 'KeyQ', 'q', '\u0642')) return;
       if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
-      var btn = quickSaleControl();
-      if (!btn) return;
+      var quick = quickSaleControl();
+      if (quick && !isShown(quick)) quick = null;
+      var send = quick ? null : sendOrderControl();
+      if (!quick && !send) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      click(btn);
+      if (quick) { click(quick); return; }
+      pressControl(send);
     }
     function startQuickKey() {
       if (quickKey) return;
