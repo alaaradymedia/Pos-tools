@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.49';
+    var VERSION = '1.9.50';
     var label = null, timer = null;
 
     function place() {
@@ -5433,6 +5433,27 @@ if(__pcGate())KEEP.apply('payment');
      ===================================================================================== */
   (function orderHistory() {
     var FILTER = 'select.sh-pos-order-filter';
+    /* جدول الطلبات في «تاريخ الطلب». بنخبيه قبل ما الشاشة تفتح، ونوريه بعد ما التاب
+       يتظبط ورسمة واحدة تعدّي: مفيش صف بيترسم على تاب غلط، ومفيش قفزة ولا اهتزاز. */
+    var HIST_TABLE = 'table.sh_order_list';
+    var preStyle = null, preTimer = null;
+    function preStart() {
+      try {
+        if (!preStyle) {
+          preStyle = document.createElement('style');
+          preStyle.id = 'posx-keep-hist-pre';
+          preStyle.textContent = 'html.posx-hist-pre ' + HIST_TABLE + '{visibility:hidden !important}';
+          document.head.appendChild(preStyle);
+        }
+        document.documentElement.classList.add('posx-hist-pre');
+      } catch (e) {}
+      if (preTimer) clearTimeout(preTimer);
+      preTimer = setTimeout(preEnd, 5000);
+    }
+    function preEnd() {
+      if (preTimer) { clearTimeout(preTimer); preTimer = null; }
+      try { document.documentElement.classList.remove('posx-hist-pre'); } catch (e) {}
+    }
     var RECEIVER = '.sh_select_receiver_popup';
     var PAY_ICON = 'i.fa-money.pay_order';
 
@@ -5516,6 +5537,7 @@ if(__pcGate())KEEP.apply('payment');
       ev.preventDefault();
       ev.stopImmediatePropagation();
       try { btn.scrollIntoView({ block: 'center' }); } catch (e) {}
+      preStart();
       press(btn);
       /* على طول على المسودة، من غير أي قفزة على «الكل» */
       watchHistory(false, 'draft');
@@ -5551,13 +5573,13 @@ if(__pcGate())KEEP.apply('payment');
         if (!histToast) {
           histToast = document.createElement('div');
           histToast.id = 'posx-keep-hist-toast';
-          histToast.style.cssText = 'position:fixed;top:56px;right:16px;z-index:100000;' +
-            'padding:9px 14px;border:1px solid #1e8e5a;border-radius:4px;background:#fff;' +
-            'font:600 13px Roboto,Tahoma,Arial,sans-serif;color:#1e8e5a;direction:rtl;' +
-            'box-shadow:0 2px 6px rgba(0,0,0,.12);pointer-events:none;transition:opacity .2s';
+          histToast.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);' +
+            'z-index:100000;padding:11px 22px;border-radius:6px;background:rgba(0,0,0,.72);' +
+            'font:600 15px Roboto,Tahoma,Arial,sans-serif;color:#fff;direction:rtl;' +
+            'white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .18s';
           document.body.appendChild(histToast);
         }
-        histToast.textContent = '\u2713 ' + text;
+        histToast.textContent = text;
         histToast.style.opacity = '1';
         if (histToastTimer) clearTimeout(histToastTimer);
         histToastTimer = setTimeout(function () {
@@ -5586,15 +5608,38 @@ if(__pcGate())KEEP.apply('payment');
       var started = 0;
       var synced = false;
       var tabbed = false;
+      var obs = null;
+      preStart();
+      /* التاب بيتظبط أول لحظة يبقى فيها الـselect في الصفحة، قبل الرسمة، فالجدول بيفتح
+         على المسودة على طول من غير ما يبان أي حاجة قبله. */
+      function tryTab() {
+        if (tabbed) return;
+        var s2 = filterSelect();
+        if (!s2) return;
+        tabbed = true;
+        setFilter(s2, wantTab || 'draft');
+        var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
+        raf(function () { raf(function () { preEnd(); }); });
+      }
+      if (window.MutationObserver) {
+        try {
+          obs = new MutationObserver(function () { tryTab(); });
+          obs.observe(document.body, { childList: true, subtree: true });
+        } catch (e) { obs = null; }
+      }
+      function stop() {
+        if (watch) { clearInterval(watch); watch = null; }
+        if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
+        preEnd();
+      }
       watch = setInterval(function () {
         started += 250;
         var sel = filterSelect();
         if (!sel) {
-          if (started > 12000) { clearInterval(watch); watch = null; }
+          if (started > 12000) { stop(); }
           return;
         }
-        /* التاب بيتظبط أول ما الشاشة تفتح، قبل التنزيل، فمفيش قفزة بين تابين */
-        if (!tabbed && wantTab) { setFilter(sel, wantTab); tabbed = true; }
+        tryTab();
         if (!synced) {
           synced = true;
           var sync = null;
@@ -5607,18 +5652,18 @@ if(__pcGate())KEEP.apply('payment');
           return;
         }
       }, 250);
-      function stop() { if (watch) { clearInterval(watch); watch = null; } }
       setTimeout(stop, 14000);
       function land() {
         var sel = filterSelect();
         if (!sel) return;
         if (!KEEP.isOn('hist.draft') && !KEEP.isOn('hist.all')) return;
-        if (!tabbed) { setFilter(sel, wantTab || 'draft'); tabbed = true; }
+        if (!tabbed) tryTab();
         setTimeout(function () {
           var rows = draftRows();
           if (rows.length) {
-            /* العدد اللي باقي فعلاً بعد الحفظ، من الصفوف نفسها */
+            /* فاضل مسودات: بيفضل على المسودة، وشريط أسود شفاف تحت بيقوله فاضل كام */
             if (sayRemaining) { sayRemaining = false; histToastShow(remainingText(rows.length)); }
+            if (sel.value !== 'draft') setFilter(sel, 'draft');
             return;
           }
           /* خلصت المسودات: نرجع على نقطة البيع زي ما طلب. */
@@ -5633,10 +5678,17 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* الرجوع من «تاريخ الطلب» على شاشة البيع: زرار الرجوع في شاشة الطلبات. */
     function backToSell() {
-      var back = document.querySelector('.ticket-screen button.discard') ||
-                 document.querySelector('.ticket-screen .back') ||
-                 document.querySelector('.ticket-screen button.highlight');
-      if (back) { try { back.click(); } catch (e) {} }
+      /* زرار الرجوع في شاشة «تاريخ الطلب»: أول زرار .back في الشريط اللي فوق
+         (اللي اسمه Discard) — بيقفل الشاشة المؤقتة وبيرجع على نقطة البيع. */
+      var screen = document.querySelector('.templateproductlist-screen');
+      if (!screen) return;
+      var list = screen.querySelectorAll('.top-content .button.back');
+      for (var i = 0; i < list.length; i++) {
+        if (text(list[i]) === 'Sync Orders') continue;
+        try { list[i].click(); } catch (e) {}
+        return;
+      }
+      if (list.length) { try { list[0].click(); } catch (e) {} }
     }
 
     function stopWatch() {
@@ -5699,9 +5751,10 @@ if(__pcGate())KEEP.apply('payment');
         }
         clearInterval(backTimer);
         backTimer = null;
+        preStart();
         press(btn);
         /* مفيش لفة على تاب تاني: بندخل على التاب اللي لازم من أول لحظة */
-        watchHistory(true, draftsBefore > 1 ? 'draft' : 'all');
+        watchHistory(true, 'draft');
       }, 400);
     }
 
@@ -5737,7 +5790,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'hist.back',
       group: 'history',
-      label: 'بعد الحفظ يرجع لتاريخ الطلب لحد ما المسودة تفضى',
+      label: 'بعد الحفظ يرجع على المسودة، وشريط تحت بيقول فاضل كام، ولما تفضى يرجع لنقطة البيع',
       install: function () {},
       remove: function () {
         if (backTimer) { clearInterval(backTimer); backTimer = null; }
