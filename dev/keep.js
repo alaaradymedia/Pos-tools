@@ -457,6 +457,26 @@
     function nameOf(p) {
       return String(p.display_name || p.name || '').replace(/^\s*\[[^\]]*\]\s*/, '');
     }
+    /* كاش الاسم المطبّع والأكواد: الحساب بيتعمل مرة واحدة لكل صنف بدل كل حرف، عشان البحث
+       مايبقاش فيه شغل تقيل مع كل ضغطة زرار. بيتحدّث لو الاسم أو الكود اتغير. */
+    var normCache = {};
+    function normNameOf(p) {
+      var id = p.id, raw = nameOf(p), c = normCache[id];
+      if (c && c.r === raw) return c.v;
+      var v = stripPackWords(normalize(raw));
+      normCache[id] = { r: raw, v: v };
+      return v;
+    }
+    var codeCache = {};
+    function codesOf(p) {
+      var id = p.id, c = codeCache[id];
+      if (c && c.dc === p.default_code && c.bc === p.barcode) return c;
+      c = { dc: p.default_code, bc: p.barcode,
+            d: String(p.default_code || '').toLowerCase(),
+            b: String(p.barcode || '').toLowerCase() };
+      codeCache[id] = c;
+      return c;
+    }
 
     /* ---- الاستعلام: كلمات مفصولة بـ* أو %، والنجمة في الأول معناها "في أي مكان في الاسم". */
     function parseQuery(q) {
@@ -485,8 +505,9 @@
       if (q.anywhere || q.parts.length !== 1) return false;
       var t = q.parts[0];
       if (!t || /\s/.test(t)) return false;
-      var dc = String(p.default_code || '').toLowerCase();
-      var bc = String(p.barcode || '').toLowerCase();
+      var cc = codesOf(p);
+      var dc = cc.d;
+      var bc = cc.b;
       if (dc && dc.indexOf(t) === 0) return true;
       if (bc && bc.indexOf(t) === 0) return true;
       var extra = p.multi_barcodes ? String(p.multi_barcodes).toLowerCase().split('|') : null;
@@ -598,7 +619,7 @@
       for (var j = 0; j < ids.length; j++) {
         var p = db.product_by_id[ids[j]];
         if (!p || !p.active || !p.available_in_pos) continue;
-        var nm = stripPackWords(normalize(nameOf(p)));
+        var nm = normNameOf(p);
         if (!nameMatches(nm, q) && !codeMatches(p, q)) continue;
         if (!passesMode(db, p, m)) continue;
         hits.push(p);
@@ -1030,7 +1051,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.20';
+    var VERSION = '1.9.22';
     var label = null, timer = null;
 
     function place() {
@@ -4408,6 +4429,11 @@ if(__pcGate())KEEP.apply('payment');
      ===================================================================================== */
   (function itemsListView() {
     var state = { mo: null, timer: null, boot: null };
+    var lastKeyAt = 0;
+    try {
+      document.addEventListener('keydown', function () { lastKeyAt = Date.now(); }, true);
+      document.addEventListener('input', function () { lastKeyAt = Date.now(); }, true);
+    } catch (e) {}
 
     /* المربعات بتاعة نتايج البحث بتتقفل لوحدها: المربع الواحد هو ARTICLE.product مباشر جوه
        DIV.product-list، والجدول اللي تحته هو DIV.product_list (بشرطة تحت) - أسماء متشابهة
@@ -4512,9 +4538,18 @@ if(__pcGate())KEEP.apply('payment');
       var attach = function () {
         if (state.mo) return;
         if (!document.body) { state.timer = setTimeout(attach, 300); return; }
+        /* الكاشير بيكتب؟ منعملش أي قياس ولا تعديل في اللحظة دي: أي قراءة/كتابة على التخطيط
+           وسط الكتابة هي اللي بتحسّس إن الحروف بتتأخر. بنستنى 450 مللي بعد آخر ضغطة. */
         state.mo = new MutationObserver(function () {
           if (state.timer) return;
-          state.timer = setTimeout(function () { state.timer = null; try { force(); } catch (e) {} }, 150);
+          var idle = (Date.now() - lastKeyAt) > 400;
+          state.timer = setTimeout(function () {
+            state.timer = null;
+            try {
+              if ((Date.now() - lastKeyAt) < 300) return;
+              force();
+            } catch (e) {}
+          }, idle ? 150 : 450);
         });
         state.mo.observe(document.body, { childList: true, subtree: true });
         try { force(); } catch (e) {}
