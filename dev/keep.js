@@ -1030,7 +1030,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.19';
+    var VERSION = '1.9.20';
     var label = null, timer = null;
 
     function place() {
@@ -4437,6 +4437,8 @@ if(__pcGate())KEEP.apply('payment');
       paintPane(false);
       var cs2 = document.querySelectorAll('.products-widget .product-list-container');
       for (var k = 0; k < cs2.length; k++) cs2[k].style.removeProperty('height');
+      var sl2 = document.querySelectorAll('.products-widget .suggestion-list');
+      for (var k2 = 0; k2 < sl2.length; k2++) sl2[k2].style.removeProperty('display');
     }
     /* الحاوية على قد المحتوى لما الصفوف ماتملاهاش */
     function fitList() {
@@ -4458,6 +4460,10 @@ if(__pcGate())KEEP.apply('payment');
         if (h > 100 && Math.abs(cr.height - h) > 2) c.style.height = h + 'px';
       }
       hideEmptySuggestionBox();
+      /* الشريط الرمادي اللي تحت «البحث عن المزيد»: الحاوية بقت واخدة الطول كله، فالشريط
+         مابقاش ليه لازمة — بنخفيه هو والزرار اللي جوّه، والصفوف بتاخد مكانه. */
+      var sl = document.querySelectorAll('.products-widget .suggestion-list');
+      for (var i2 = 0; i2 < sl.length; i2++) sl[i2].style.display = 'none';
     }
     /* المستطيل الأبيض اللي تحت آخر صف مش الحاوية: عمود الأصناف نفسه (.rightpane) خلفيته
        بيضا، فلما الحاوية تقصر بيبان الأبيض اللي وراها. لما الصفوف ماتملاش العمود بنخلي
