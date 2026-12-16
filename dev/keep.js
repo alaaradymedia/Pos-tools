@@ -992,7 +992,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.1';
+    var VERSION = '1.9.2';
     var label = null, timer = null;
 
     function place() {
@@ -5630,15 +5630,19 @@ if(__pcGate())KEEP.apply('payment');
                  بيضيف الصنف المختار للسلة وهو محدد.
        Tab       بيرجّع المؤشر لخانة البحث من أي مكان، والنص اللي فيها بيتحدد عشان يكتب فوقه.
        Right     من نتايج البحث للسلة. Left من السلة لنتايج البحث اللي كانت ظاهرة.
-       Up/Down   جوّه السلة بين سطورها.
+       Up/Down   جوّه السلة التيل بنفسه بيمشي بين سطورها، وإحنا مابنزودش حركة معاه،
+                 بنزوّق بس: السطر المختار بياخد خط أسود رفيع جانب التحديد الأزرق.
        PageUp    بيقلب بين التابات التلاتة: الكل / أصناف فيها رصيد / أصناف بدون رصيد.
-       وأول ما الشاشة تفتح ومفيش بحث: أول Down بيعلّم على «الكل»، وتاني Down بيدخل النتايج.
+       اللوط      لما نافذة اللوط تفتح، أول سطر بيتعلم، وفوق وتحت بين السطور، و Enter بيضيف،
+                 و Esc بيلغي، والماوس بيفضل شغال.
+       وأول ما الشاشة تفتح ومفيش بحث: أول Down بينزل على أول صنف في القائمة، وتاني Down بينزل
+       على اللي بعده.
 
      كل حاجة هنا بتقرا المفاتيح من مكانها على الكيبورد (code) مش من الحرف، عشان العربي
      والإنجليزي يبقوا زي بعض، ومفيش اختصارين بيشتغلوا على دوسة واحدة.
 
-     المفاتيح اللي بتحط علامة على صف أو تاب بتشيل العلامة الأولى لما تقف حاجة تانية، والعلامة
-     بتعاد لو التيل رسم القائمة من جديد.
+     العلامة على صف واحد بس، وبتتشال لما تقف حاجة تانية، وبتعاد لو التيل رسم القائمة من جديد،
+     والصف المختار بيتحفظ في نص القائمة وفوقه وتحته أصناف ظاهرة.
      ===================================================================================== */
   (function () {
     var ZONE_SEARCH = 'search', ZONE_RESULTS = 'results', ZONE_CART = 'cart';
@@ -5646,7 +5650,6 @@ if(__pcGate())KEEP.apply('payment');
     var idx = -1;
     var cartIdx = -1;
     var markedRow = null;
-    var markedTab = null;
     var markTimer = null;
 
     function isShown(el) {
@@ -5722,17 +5725,48 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { return null; }
     }
 
+    /* ---- السكرول: الصف المختار يفضل في النص، وفوقه وتحته أصناف ظاهرة ----
+       block:'nearest' كان بيسيب آخر كارت ملزوق في الحد ومقطوع. فبنحرك صندوق القائمة بنفسنا
+       ونسيب مسافة فوق وتحت. */
+    function listScroller(el) {
+      var p = el && el.parentElement;
+      while (p && p !== document.body && p !== document.documentElement) {
+        try {
+          var cs = window.getComputedStyle(p);
+          var oy = cs.overflowY;
+          if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight + 4) return p;
+        } catch (e) {}
+        p = p.parentElement;
+      }
+      return null;
+    }
+
+    function scrollRowIn(el) {
+      if (!el) return;
+      var box = listScroller(el);
+      if (!box) { try { el.scrollIntoView({ block: 'center' }); } catch (e) {} return; }
+      try {
+        var rb = el.getBoundingClientRect();
+        var bb = box.getBoundingClientRect();
+        var top = bb.top + box.clientTop;
+        var bottom = top + box.clientHeight;
+        var gap = Math.max(28, Math.round(box.clientHeight * 0.15));
+        if (rb.top - top < gap) box.scrollTop -= (gap - (rb.top - top));
+        else if (bottom - rb.bottom < gap) box.scrollTop += (gap - (bottom - rb.bottom));
+      } catch (e) {}
+    }
+
     /* ---- العلامة على الصف اللي إحنا واقفين عليه ----
        كلاس في ستايل واحد، مش ستايل مباشر على الصف: التيل بيرسم الصفوف من جديد مع كل تغيير
        وبيمسح الستايل المباشر، فالكلاس بيفضل والستايل بتاعه في مكان واحد. */
-    var NAV_ROW = 'posx-nav-row', NAV_TAB = 'posx-nav-tab';
+    var NAV_ROW = 'posx-nav-row', LOT_ROW = 'posx-lot-row';
     function addCss() {
       if (document.getElementById('__posxNavCss')) return;
       var st = document.createElement('style');
       st.id = '__posxNavCss';
       st.textContent =
         'tr.' + NAV_ROW + '{outline:2px solid #0a84ff!important;outline-offset:-2px!important;background:rgba(10,132,255,.08)!important}' +
-        'button.' + NAV_TAB + '{outline:2px solid #0a84ff!important;outline-offset:2px!important}';
+        '.' + LOT_ROW + '{outline:2px solid #0a84ff!important;outline-offset:-2px!important;background:rgba(10,132,255,.10)!important}';
       (document.head || document.documentElement).appendChild(st);
     }
     function dropCss() {
@@ -5760,29 +5794,9 @@ if(__pcGate())KEEP.apply('payment');
       try {
         addCss();
         el.classList.add(NAV_ROW);
-        if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+        scrollRowIn(el);
       } catch (e) {}
       markedRow = el;
-    }
-
-    function clearTabMark() {
-      try {
-        if (markedTab) markedTab.classList.remove(NAV_TAB);
-        var stray = document.querySelectorAll('button.' + NAV_TAB);
-        for (var i = 0; i < stray.length; i++) stray[i].classList.remove(NAV_TAB);
-      } catch (e) {}
-      markedTab = null;
-    }
-
-    function markTab(btn) {
-      if (!btn) return;
-      if (markedTab === btn && btn.classList.contains(NAV_TAB)) return;
-      clearTabMark();
-      try {
-        addCss();
-        btn.classList.add(NAV_TAB);
-      } catch (e) {}
-      markedTab = btn;
     }
 
     /* التيل بيرسم القائمة من جديد مع كل حرف، فالعلامة بتضيع. بنعيدها طول ما إحنا في النتايج. */
@@ -5800,7 +5814,6 @@ if(__pcGate())KEEP.apply('payment');
     function stopMarkLoop() {
       if (markTimer) { clearInterval(markTimer); markTimer = null; }
       clearRowMark();
-      clearTabMark();
     }
 
     function focusSearch(selectAll) {
@@ -5912,7 +5925,6 @@ if(__pcGate())KEEP.apply('payment');
         zone = ZONE_CART;
         cartIdx = lines.length - 1;
         clearRowMark();
-        clearTabMark();
       }, 400);
     }
     function startResultsKey() {
@@ -5937,7 +5949,6 @@ if(__pcGate())KEEP.apply('payment');
       ev.preventDefault();
       ev.stopImmediatePropagation();
       clearRowMark();
-      clearTabMark();
       zone = ZONE_SEARCH;
       idx = -1;
       focusSearch(true);
@@ -5968,7 +5979,6 @@ if(__pcGate())KEEP.apply('payment');
         ev.preventDefault();
         ev.stopImmediatePropagation();
         clearRowMark();
-        clearTabMark();
         zone = ZONE_CART;
         if (cartIdx < 0 || cartIdx > lines.length - 1) cartIdx = lines.length - 1;
         selectCartLine(cartIdx);
@@ -5998,42 +6008,36 @@ if(__pcGate())KEEP.apply('payment');
       cartListKey = null;
     }
 
-    /* ---- 5) جوّه السلة: فوق وتحت بين السطور ---- */
-    var cartItemsKey = null;
-    function onCartItemsKey(ev) {
-      if (popupOpen() || !productScreen()) return;
-      var down = ev.code === 'ArrowDown';
-      var up = ev.code === 'ArrowUp';
-      if (!down && !up) return;
-      if (zone === ZONE_RESULTS) return;
-      var lines = lineEls();
-      if (!lines.length) return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      zone = ZONE_CART;
-      var o = order();
-      var cur = -1;
-      try {
-        if (o && o.get_selected_orderline && o.get_selected_orderline()) {
-          cur = o.get_orderlines().indexOf(o.get_selected_orderline());
-        }
-      } catch (e) {}
-      if (cur < 0) cur = cartIdx;
-      if (cur < 0) cur = down ? -1 : lines.length;
-      selectCartLine(down ? cur + 1 : cur - 1);
+    /* ---- خط أسود رفيع على سطر السلة المختار ----
+       الخط ده ماشي على نفس حالة الاختيار بتاعة التيل (كلاس selected)، مش على علامة
+       تانية إحنا بنحطّها: فبيتحرك في نفس اللحظة مع الأزرق، ومايقدرش
+       يسبقه أو يتأخر عنه، ومايختلفش عنه في صف. */
+    var CART_SEL_CSS = '__posxCartSelCss';
+    function addCartSelCss() {
+      if (document.getElementById(CART_SEL_CSS)) return;
+      var st = document.createElement('style');
+      st.id = CART_SEL_CSS;
+      st.textContent = '.order-container .orderline.selected{outline:1px solid #111!important;outline-offset:-1px!important}';
+      (document.head || document.documentElement).appendChild(st);
     }
-    function startCartItemsKey() {
-      if (cartItemsKey) return;
-      cartItemsKey = onCartItemsKey;
-      document.addEventListener('keydown', cartItemsKey, true);
-    }
-    function stopCartItemsKey() {
-      if (!cartItemsKey) return;
-      document.removeEventListener('keydown', cartItemsKey, true);
-      cartItemsKey = null;
+    function dropCartSelCss() {
+      var st = document.getElementById(CART_SEL_CSS);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
     }
 
-    /* ---- 6) أول Down على شاشة فاضية: بيعلّم «الكل»، وتاني Down بيدخل النتايج ---- */
+    /* ---- 5) جوّه السلة: فوق وتحت بين السطور ---- */
+    /* السلة مالهاش حركة من عندنا: التيل بنفسه بيمشي بين سطور السلة بالسهمين،
+       ولو حركنا إحنا معاه بقى في حركتين على دوسة واحدة، ودي اللي بتخليه يتخطّى سطر.
+       فإحنا مابنزودش حركة خالص: بنزوّق الاختيار اللي التيل عامله بس (الخط الأسود على كلاس selected). */
+    function startCartItemsKey() {
+      addCartSelCss();
+    }
+    function stopCartItemsKey() {
+      dropCartSelCss();
+    }
+
+    /* ---- 6) أول Down على شاشة فاضية: بينزل على أول صنف في القائمة ----
+       مش بيعلّم على أي تاب: أول Down بيوقف على أول صنف، وبعد كده فوق وتحت بيمشوا عادي. */
     var firstDownKey = null;
     function onFirstDownKey(ev) {
       if (ev.code !== 'ArrowDown') return;
@@ -6044,16 +6048,9 @@ if(__pcGate())KEEP.apply('payment');
       if (!rows().length) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      var tabs = tabButtons();
-      var all = tabs[0];
-      if (!markedTab) {
-        markTab(all);
-        return;
-      }
-      clearTabMark();
       zone = ZONE_RESULTS;
       idx = 0;
-      markRow(idx);
+      markRow(0);
       startMarkLoop();
     }
     function startFirstDownKey() {
@@ -6065,7 +6062,6 @@ if(__pcGate())KEEP.apply('payment');
       if (!firstDownKey) return;
       document.removeEventListener('keydown', firstDownKey, true);
       firstDownKey = null;
-      clearTabMark();
     }
 
     /* ---- 7) PageUp: يقلب بين التابات التلاتة ---- */
@@ -6079,7 +6075,6 @@ if(__pcGate())KEEP.apply('payment');
       var next = tabs[(at + 1) % tabs.length];
       ev.preventDefault();
       ev.stopImmediatePropagation();
-      clearTabMark();
       clearRowMark();
       zone = ZONE_SEARCH;
       idx = -1;
@@ -6094,7 +6089,142 @@ if(__pcGate())KEEP.apply('payment');
       if (!tabsKey) return;
       document.removeEventListener('keydown', tabsKey, true);
       tabsKey = null;
-      clearTabMark();
+    }
+
+    /* ---- 8) نافذة اللوط: أول سطر متعلم، فوق وتحت بين السطور، Enter يضيف، Esc يلغي ----
+       الماوس بيفضل شغال زي ما هو: بنعلّم السطر بس، ومفيش حاجة بتتضاف غير لما Enter يتداس. */
+    var lotKey = null;
+    var lotTimer = null;
+    var lotIdx = 0;
+    var lotMarked = null;
+    var lotBox = null;
+
+    function lotPopup() {
+      var line = document.querySelector('.product_lot_line');
+      if (!line || !isShown(line)) return null;
+      var box = line.closest ? line.closest('.modal-dialog, .popup, .modal') : null;
+      if (!box) box = document.body;
+      return isShown(box) ? box : null;
+    }
+
+    function lotRows(box) {
+      var list = box.querySelectorAll('.product_lot_line');
+      var out = [];
+      for (var i = 0; i < list.length; i++) if (isShown(list[i])) out.push(list[i]);
+      return out;
+    }
+
+    /* زر باسمه: أول زر نصّه يطابق واحد من الأسماء دي */
+    function lotButton(box, words) {
+      var list = box.querySelectorAll('button, .button, a.button, .btn');
+      for (var i = 0; i < list.length; i++) {
+        var t = (list[i].textContent || '').trim();
+        if (!t) continue;
+        for (var j = 0; j < words.length; j++) {
+          if (t === words[j] || t.indexOf(words[j]) === 0) return list[i];
+        }
+      }
+      return null;
+    }
+
+    function clearLotMark() {
+      try {
+        if (lotMarked) lotMarked.classList.remove(LOT_ROW);
+        var stray = document.querySelectorAll('.' + LOT_ROW);
+        for (var i = 0; i < stray.length; i++) stray[i].classList.remove(LOT_ROW);
+      } catch (e) {}
+      lotMarked = null;
+    }
+
+    function markLotRow(box, i) {
+      var list = lotRows(box);
+      if (!list.length) { clearLotMark(); return; }
+      if (i < 0) i = 0;
+      if (i > list.length - 1) i = list.length - 1;
+      lotIdx = i;
+      var el = list[i];
+      if (lotMarked === el && el.classList.contains(LOT_ROW)) return;
+      clearLotMark();
+      try {
+        addCss();
+        el.classList.add(LOT_ROW);
+        scrollRowIn(el);
+      } catch (e) {}
+      lotMarked = el;
+    }
+
+    /* النافذة بترسم من جديد مع البحث جوّها، فبنراجع العلامة بانتظام */
+    function lotTick() {
+      var box = lotPopup();
+      if (!box) {
+        if (lotBox) { lotBox = null; clearLotMark(); lotIdx = 0; }
+        return;
+      }
+      if (lotBox !== box) { lotBox = box; lotIdx = 0; }
+      var list = lotRows(box);
+      if (!list.length) return;
+      if (lotIdx > list.length - 1) lotIdx = list.length - 1;
+      if (!lotMarked || !document.body.contains(lotMarked) || !lotMarked.classList.contains(LOT_ROW)) {
+        lotMarked = null;
+        markLotRow(box, lotIdx);
+      }
+    }
+
+    function lotConfirm(box) {
+      var btn = lotButton(box, ['تأكيد', 'Confirm', 'OK', 'موافق']);
+      if (!btn) btn = box.querySelector('.button.confirm, .btn-primary, .o_default');
+      if (!btn || btn.disabled) return;
+      try { btn.click(); } catch (e) {}
+    }
+
+    function onLotKey(ev) {
+      var box = lotPopup();
+      if (!box) return;
+      var down = ev.code === 'ArrowDown';
+      var up = ev.code === 'ArrowUp';
+      if (down || up) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        markLotRow(box, down ? lotIdx + 1 : lotIdx - 1);
+        return;
+      }
+      if (ev.key === 'Enter') {
+        var list = lotRows(box);
+        var row = list[lotIdx];
+        if (!row) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        try { row.click(); } catch (e) {}
+        setTimeout(function () {
+          var still = lotPopup();
+          if (still) lotConfirm(still);
+        }, 150);
+        return;
+      }
+      if (ev.code === 'Escape' || ev.key === 'Escape') {
+        var cancel = lotButton(box, ['إلغاء', 'Cancel']);
+        if (!cancel) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        try { cancel.click(); } catch (e) {}
+      }
+    }
+
+    function startLotKey() {
+      if (lotKey) return;
+      lotKey = onLotKey;
+      document.addEventListener('keydown', lotKey, true);
+      lotTimer = setInterval(lotTick, 250);
+      lotTick();
+    }
+
+    function stopLotKey() {
+      if (lotKey) document.removeEventListener('keydown', lotKey, true);
+      lotKey = null;
+      if (lotTimer) { clearInterval(lotTimer); lotTimer = null; }
+      clearLotMark();
+      lotBox = null;
+      lotIdx = 0;
     }
 
     /* ---- التسجيل: كل بند بمفتاحه ---- */
@@ -6137,7 +6267,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'nav.cartitems',
       group: 'nav',
-      label: '\u0641\u0648\u0642 \u0648\u062a\u062d\u062a \u0628\u064a\u0646 \u0633\u0637\u0648\u0631 \u0627\u0644\u0633\u0644\u0629',
+      label: '\u062e\u0637 \u0623\u0633\u0648\u062f \u0631\u0641\u064a\u0639 \u0639\u0644\u0649 \u0633\u0637\u0631 \u0627\u0644\u0633\u0644\u0629 \u0627\u0644\u0645\u062e\u062a\u0627\u0631 (\u0627\u0644\u062d\u0631\u0643\u0629 \u0628\u0627\u0644\u062a\u064a\u0644 \u0646\u0641\u0633\u0647)',
       install: startCartItemsKey,
       remove: stopCartItemsKey
     });
@@ -6146,7 +6276,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'nav.firstdown',
       group: 'nav',
-      label: '\u0623\u0648\u0644 Down \u0628\u064a\u0639\u0644\u0651\u0645 \u00ab\u0627\u0644\u0643\u0644\u00bb \u0648\u062a\u0627\u0646\u064a Down \u0628\u064a\u062f\u062e\u0644 \u0627\u0644\u0646\u062a\u0627\u064a\u062c',
+      label: '\u0623\u0648\u0644 Down \u0628\u064a\u0646\u0632\u0644 \u0639\u0644\u0649 \u0623\u0648\u0644 \u0635\u0646\u0641 \u0641\u064a \u0627\u0644\u0642\u0627\u0626\u0645\u0629',
       install: startFirstDownKey,
       remove: stopFirstDownKey
     });
@@ -6160,6 +6290,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopTabsKey
     });
     KEEP.apply('nav.tabs');
+
+    KEEP.register({
+      name: 'nav.lot',
+      group: 'nav',
+      label: '\u0627\u0644\u0644\u0648\u0637: \u0623\u0648\u0644 \u0633\u0637\u0631 \u0645\u062a\u0639\u0644\u0645\u060c \u0641\u0648\u0642 \u0648\u062a\u062d\u062a \u0628\u064a\u0646 \u0627\u0644\u0633\u0637\u0648\u0631\u060c Enter \u064a\u0636\u064a\u0641\u060c Esc \u064a\u0644\u063a\u064a',
+      install: startLotKey,
+      remove: stopLotKey
+    });
+    KEEP.apply('nav.lot');
   })();
 
 })();
