@@ -576,9 +576,11 @@
       try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
       window.__posxStockMode = m;
       try { armRows(); } catch (e) {}
+      try { pinColumns(true); } catch (e) {}
       paintTabs();                       /* اللون الأول، قبل أي شغل تقيل */
       requestAnimationFrame(function () {
         rerender();
+        setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 80);
         /* القائمة اتغيّرت: نثبّت الأعمدة تاني على رسم التيل الطبيعي لما نبقى على «الكل» */
         /* العروض بتتقاس مرة واحدة في عمر الصفحة، وبعد كده بتتطبّق زي ما هي. إعادة القياس كل
            مرة كانت بتطلّع رقم مختلف شوية (خطوط تفصيل الكمية بتظهر بعد الرسم)، والأعمدة تتحرك
@@ -594,33 +596,21 @@
 
     /* ---- البحث نفسه: التيل بينادي ده لكل تصنيف ولكل استعلام. */
     var cache = { key: null, value: null };
+    /* البحث المكتوب: الاسم المطبّع والكود بيتحسبوا مرة واحدة لكل صنف ويتخزنوا (normNameOf /
+       codesOf)، فالشغلة الوحيدة مع كل ضغطة حرف هي مقارنة نصوص قصيرة على الكاش - زي ما التيل
+       نفسه بيعمل بالظبط. مفيش أي شغل على الرصيد ولا على التابات هنا: التابات بتتفلتر على الصفوف
+       اللي اتعرشت بعد الرسم. */
     function ourSearch(categoryId, query) {
       var db = this;
       var q = parseQuery(query);
-      var m = mode();
-      if (!q) {
-        /* خانة فاضية معناها قائمة التصنيف العادية، ومفلترة بالتاب بس. */
-        var all = db.product_by_category_id[categoryId] || [];
-        var out = [];
-        for (var i = 0; i < all.length; i++) {
-          var p0 = db.product_by_id[all[i]];
-          if (!p0 || !p0.active || !p0.available_in_pos) continue;
-          if (!passesMode(db, p0, m)) continue;
-          out.push(p0);
-        }
-        out.sort(byName);
-        return out.slice(0, db.limit || 100);
-      }
-      var key = categoryId + '|' + m + '|' + (db.product_by_category_id[categoryId] || []).length + '|' + q.raw;
-      if (cache.key === key && Date.now() - cache.at < 1500) return cache.value.slice();
       var ids = db.product_by_category_id[categoryId] || [];
+      var key = categoryId + '|' + ids.length + '|' + q.raw;
+      if (cache.key === key && Date.now() - cache.at < 1500) return cache.value.slice();
       var hits = [];
       for (var j = 0; j < ids.length; j++) {
         var p = db.product_by_id[ids[j]];
         if (!p || !p.active || !p.available_in_pos) continue;
-        var nm = normNameOf(p);
-        if (!nameMatches(nm, q) && !codeMatches(p, q)) continue;
-        if (!passesMode(db, p, m)) continue;
+        if (!nameMatches(normNameOf(p), q) && !codeMatches(p, q)) continue;
         hits.push(p);
       }
       hits.sort(byName);
@@ -661,8 +651,11 @@
       if (db.__posxKeepSearch) return true;
       var original = db.search_product_in_category;
       db.search_product_in_category = function (categoryId, query) {
-        try { return ourSearch.call(this, categoryId, query); }
-        catch (e) { return original.call(this, categoryId, query); }
+        try {
+          /* خانة فاضية: التيل يتصرف بنفسه (وقائمة التصنيف بتتفلتر بالتاب من get_product_by_category). */
+          if (!parseQuery(query)) return original.call(this, categoryId, query);
+          return ourSearch.call(this, categoryId, query);
+        } catch (e) { return original.call(this, categoryId, query); }
       };
       db.__posxKeepSearch = true;
       installed.push([db, original]);
@@ -868,7 +861,117 @@
        لما الخانة تكون فاضية، فالفلتر ده بيتحط ويتشال معاها. */
     var tabsRetry = null;
 
+    /* ---- تثبيت عروض الأعمدة ----
+       التيل بيرسم عرض كل عمود حسب أوسع محتوى في القائمة. أول ما التاب يغيّر القائمة، أوسع محتوى
+       بيتغيّر، فالأعمدة بتتحرك (المقاس: الكود والكمية والسعر بيتزحزحوا 9 بكسل بين «الكل» و«فيها
+       رصيد»). الحل: نقيس عروض الأعمدة اللي التيل نفسه رسمها، ونثبّتها، ونسيب عمود الاسم ياخد
+       الباقي. القياس بيحصل وعلاماتنا مخفية، عشان الرقم يبقى رقم التيل مش رقمنا. */
+    var COLS = 'posx-cols', MEAS = 'posx-measure', colsW = null, pinTimer = null, tabsRetry = null, lastCols = null, pinTries = 0;
+    function listTable() {
+      var tr = document.querySelector('tr[data-product-id]');
+      return tr && tr.closest ? tr.closest('table') : null;
+    }
+    function colsCss() {
+      var st = document.getElementById('posxColsCss');
+      if (!st) {
+        st = document.createElement('style');
+        st.id = 'posxColsCss';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      /* وقت القياس بنخفي كل حاجة إحنا ضفناها في الصف (العلامة، زر المتاجر، وسطر تفصيل الكمية)،
+         عشان الرقم يطلع مقاس التيل نفسه بالظبط، مش مقاسنا فوقه. */
+      var css = 'table.' + MEAS + ' div.posx-keep-qb{display:none!important}' +
+        'table.' + MEAS + ' button.posx-stores-mark{display:none!important}' +
+        'table.' + MEAS + ' tr.posx-zero>td.posx-flagcell::before{content:none!important}' +
+        'table.' + MEAS + ' tr.posx-zero>td.posx-flagqty{color:inherit!important;font-weight:inherit!important}';
+      if (colsW) {
+        /* box-sizing ضروري: عرض الخلية في CSS بيتحسب من غير الحشو، والخلايا هنا حشوها 12 بكسل
+           من كل ناحية، فالعمود كان بيطلع أعرض من المقاس بـ24 بكسل (114 بقيت 138). */
+        css += 'table.' + COLS + '{table-layout:fixed}' +
+               'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
+        for (var i = 0; i < colsW.length; i++) {
+          var wpx = (i === 1) ? 'auto' : (colsW[i] + 'px');   /* عمود الاسم بياخد الباقي */
+          /* رؤوس الجدول في التيل ده أبناء مباشرين لـthead (من غير tr)، وفي نسخ تانية جوه tr —
+             بنكتب الشكلين عشان يشتغل في الحالتين. */
+          css += 'table.' + COLS + '>thead>th:nth-child(' + (i + 1) + '){width:' + wpx + '}' +
+                 'table.' + COLS + '>thead>tr>th:nth-child(' + (i + 1) + '){width:' + wpx + '}';
+        }
+      }
+      if (st.textContent !== css) st.textContent = css;
+    }
+    /* القياس بيحصل على مرحلتين: قراءة، وبعد نص ثانية قراءة تانية. لو الرقمين اتطابقوا يبقى
+       القائمة استقرت ونثبّت. لو اختلفوا (لسه بترسم، أو الصور لسه بتتحمّل) بنستنى ونعيد -
+       القياس بدري كان بيطلع عرض صورة أوسع من الحقيقة وعمود اسم أضيق. */
+    function measureCols(t) {
+      var rows = t.querySelectorAll('tr[data-product-id]').length;
+      if (rows < 5) return null;
+      t.classList.remove(COLS);
+      t.classList.add(MEAS);
+      var ths = t.querySelectorAll('thead th');
+      var total = t.getBoundingClientRect().width;
+      var w = null;
+      if (ths.length && total) {
+        w = [];
+        /* بالبكسل مش بالنسبة المئوية: ده مقاس التيل نفسه زي ما هو، من غير أي تقريب. */
+        for (var i = 0; i < ths.length; i++) w.push(Math.round(ths[i].getBoundingClientRect().width));
+      }
+      t.classList.remove(MEAS);
+      return w;
+    }
+    function sameCols(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.6) return false;
+      return true;
+    }
+    /* القياس بيحصل في لحظة أول دوسة على تاب: وقتها القائمة كاملة ومستقرة، والعروض اللي على
+       الشاشة هي عروض التيل نفسه. بنقيس قبل الرسم، فالقائمة بترسم على نفس العروض من أول مرة. */
+    /* القياس لازم يكون قياس التيل وهو مستقر: الصور لسه بتتحمّل بتوسّع عمود الصورة وتضيّق الاسم،
+       فالقراءة بتطلع مش مقاس التيل. بنستنى الصور تخلص، وبنقرا مرتين ورا بعض؛ لو الرقمين
+       مااتطابقوش بنستنى ونعيد، عشان ما نثبّتش رقم قياس خد في نص الرسم. */
+    function imagesReady(t) {
+      var im = t.querySelectorAll('img'), i;
+      for (i = 0; i < im.length; i++) if (!im[i].complete) return false;
+      return true;
+    }
+    function pinColumns(measure) {
+      var t = listTable();
+      if (!t) return false;
+      colsCss();
+      if (colsW) { t.classList.add(COLS); return true; }
+      if (!measure) {
+        if (!pinTries && mode() === 'all') { pinTries = 1; setTimeout(function () { pinTries = 0; try { pinColumns(true); } catch (e) {} }, 700); }
+        return false;
+      }
+      if (pinTries > 6) return false;
+      /* العروض بتتقاس على «الكل» بس - ده رسم التيل الرئيسي. التانيتين بيعرضوا قوائم مختلفة،
+         فأوسع اسم بيتغيّر والعروض تتحرك، وده بالظبط اللي بنمنعه. */
+      if (mode() !== 'all') return false;
+      var w = measureCols(t);
+      if (!w) return false;
+      if (imagesReady(t) && sameCols(w, lastCols)) {
+        colsW = w; pinTries = 0; lastCols = null;
+        colsCss(); t.classList.add(COLS);
+        return true;
+      }
+      lastCols = w; pinTries++;
+      setTimeout(function () { pinTries--; try { pinColumns(true); } catch (e) {} }, 400);
+      return false;
+    }
+    function unpinColumns() {
+      if (pinTimer) { clearInterval(pinTimer); pinTimer = null; }
+      var ts = document.querySelectorAll('table.' + COLS + ',table.' + MEAS);
+      for (var i = 0; i < ts.length; i++) { ts[i].classList.remove(COLS); ts[i].classList.remove(MEAS); }
+      colsW = null;
+      colsTry = null;
+      colsSeenAt = 0;
+      lastCols = null;
+      pinTries = 0;
+      var st = document.getElementById('posxColsCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+
     function installTabs() {
+      try { pinColumns(false); } catch (e) {}
       var db = KEEP.db();
       if (db) installCategoryFilter(db);
       ensureTabs();
@@ -883,6 +986,7 @@
           if ((tabsEl && tabsEl.parentNode) || ++tn > 60) { clearInterval(tabsRetry); tabsRetry = null; }
         }, 500);
       }
+      if (colsW && !document.querySelector('table.' + COLS)) { try { pinColumns(false); } catch (e) {} }
       if (!KEEP._tabsObserver && window.MutationObserver && document.body) {
         KEEP._tabsObserver = new MutationObserver(function () {
           /* الفلتر بيتحط أول ما الداتابيز تبقى جاهزة. وقت التحميل بتبقى مش جاهزة، وكان الفلتر
@@ -1013,6 +1117,14 @@
       rowsCssOff();
     }
     KEEP.register({
+      name: 'search.match',
+      group: 'search',
+      label: '\u0627\u0644\u0628\u062d\u062b: \u0645\u0637\u0627\u0628\u0642\u0629 \u0628\u0627\u0644\u0627\u0633\u0645 \u0648\u0627\u0644\u0643\u0648\u062f (\u0645\u062a\u0639\u062f\u062f \u0627\u0644\u0643\u0644\u0645\u0627\u062a + \u0634\u064a\u0644 \u0643\u0644\u0645\u0627\u062a \u0627\u0644\u0639\u0644\u0628\u0629)',
+      install: startFeature,
+      remove: stopFeature
+    });
+    KEEP.apply('search.match');
+    KEEP.register({
       name: 'search.rows',
       group: 'search',
       label: '\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0635\u0641\u0648\u0641 \u0627\u0644\u0645\u0639\u0631\u0648\u0636\u0629 \u0628\u0639\u062f \u0627\u0644\u0628\u062d\u062b (\u0645\u0637\u0627\u0628\u0642\u062a\u0646\u0627 + \u0627\u0644\u062a\u0627\u0628\u0627\u062a)',
@@ -1035,7 +1147,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.37';
+    var VERSION = '1.9.39';
     var label = null, timer = null;
 
     function place() {
