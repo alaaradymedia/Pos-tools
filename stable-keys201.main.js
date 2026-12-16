@@ -1382,8 +1382,6 @@ function guard(){
   if(document.activeElement!==b)return;
   if(hisBox)return;
   if(fresh()){hisBox=true;return;}
-  try{b.blur();}catch(e){}
-  try{if(b.setSelectionRange)b.setSelectionRange(0,0);}catch(e){}
  }catch(e){}
 }
 document.addEventListener('focusin',function(ev){
