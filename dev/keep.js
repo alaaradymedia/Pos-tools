@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.71';
+    var VERSION = '1.9.72';
     var label = null, timer = null;
 
     function place() {
@@ -5517,7 +5517,9 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     function dialogOpen() {
-      var list = document.querySelectorAll('.popup, .modal-dialog');
+      /* .modal-dialog هو وعاء النوافذ وموجود على الشاشة دايماً، فلو حسبناه نافذة مفتوحة
+         كل الاختصارات بتقف. بنحسب النوافذ نفسها (.popup) بس. */
+      var list = document.querySelectorAll('.popup');
       for (var i = 0; i < list.length; i++) {
         if (shown(list[i])) return true;
       }
@@ -6116,7 +6118,7 @@ if(__pcGate())KEEP.apply('payment');
     /* نافذة مفتوحة فوق الشاشة: مفيش اختصار بيشتغل وراها، عشان مايفتحش نافذة فوق نافذة
        ومايدوسش زر في نافذة تانية. العناصر المخفية مابتتحسبش. */
     function popupOpen() {
-      var list = document.querySelectorAll('.modal-dialog, .popup, #posxPcOv, #__posxKeepPanel');
+      var list = document.querySelectorAll('.popup, #posxPcOv, #__posxKeepPanel');
       for (var i = 0; i < list.length; i++) {
         if (isShown(list[i])) return true;
       }
@@ -6941,7 +6943,7 @@ if(__pcGate())KEEP.apply('payment');
     /* نافذة مفتوحة فوق الشاشة: مفيش اختصار بيشتغل وراها، عشان مايفتحش نافذة فوق نافذة
        ومايدوسش زر في نافذة تانية. العناصر المخفية مابتتحسبش. */
     function popupOpen() {
-      var list = document.querySelectorAll('.modal-dialog, .popup, #posxPcOv, #__posxKeepPanel');
+      var list = document.querySelectorAll('.popup, #posxPcOv, #__posxKeepPanel');
       for (var i = 0; i < list.length; i++) {
         if (isShown(list[i])) return true;
       }
