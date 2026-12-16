@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.60';
+    var VERSION = '1.9.61';
     var label = null, timer = null;
 
     function place() {
@@ -5553,6 +5553,30 @@ if(__pcGate())KEEP.apply('payment');
       f2Key = null;
     }
 
+    /* الدوسة بالماوس على زرار «تاريخ الطلب» بتمشي على نفس مسار F2 بالظبط:
+       بنسمع الدوسة، ولو كانت على الزرار ده بنشغّل نفس اللي F2 بتعمله (المسودة + تنزيل الطلبات). */
+    var histClick = null;
+    function onHistClick(ev) {
+      try {
+        var t = ev && ev.target;
+        if (!t || !t.closest) return;
+        var btn = t.closest('.control-button');
+        if (!btn) return;
+        if (text(btn) !== '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628') return;
+        setTimeout(function () { watchHistory(false, 'draft'); }, 350);
+      } catch (e) {}
+    }
+    function startHistClick() {
+      if (histClick) return;
+      histClick = onHistClick;
+      document.addEventListener('click', histClick, true);
+    }
+    function stopHistClick() {
+      if (!histClick) return;
+      document.removeEventListener('click', histClick, true);
+      histClick = null;
+    }
+
     /* ---- رسالة «فاضل كام في المسودة» ----
        بتطلع بعد الحفظ والرجوع لـ«تاريخ الطلب»، بنفس شكل رسالة قسم التحديث بالظبط،
        عشان التيل يفضل على شكل واحد. العدد بيتقرا من الصفوف اللي لسه موجودة بعد التنزيل،
@@ -5562,11 +5586,13 @@ if(__pcGate())KEEP.apply('payment');
       var map = ['\u0660', '\u0661', '\u0662', '\u0663', '\u0664', '\u0665', '\u0666', '\u0667', '\u0668', '\u0669'];
       return String(n).replace(/[0-9]/g, function (d) { return map[+d]; });
     }
+    /* الإشعار اللي تحت بعد الحفظ: بيقول إننا رجعنا للمسودة عشان فيه طلبات تانية، وكام واحد باقي. */
     function remainingText(n) {
-      if (n === 1) return '\u0641\u0627\u0636\u0644 \u0637\u0644\u0628 \u0648\u0627\u062d\u062f \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
-      if (n === 2) return '\u0641\u0627\u0636\u0644 \u0637\u0644\u0628\u064a\u0646 \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
-      if (n <= 10) return '\u0641\u0627\u0636\u0644 ' + arabicDigits(n) + ' \u0637\u0644\u0628\u0627\u062a \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
-      return '\u0641\u0627\u0636\u0644 ' + arabicDigits(n) + ' \u0637\u0644\u0628 \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
+      var head = '\u0631\u062c\u0639\u0646\u0627 \u0644\u0644\u0645\u0633\u0648\u062f\u0629 \u0639\u0634\u0627\u0646 \u0641\u064a\u0647 \u0637\u0644\u0628\u0627\u062a \u062a\u0627\u0646\u064a\u0629 \u2014 ';
+      if (n === 1) return head + '\u0628\u0627\u0642\u064a \u0637\u0644\u0628 \u0648\u0627\u062d\u062f \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
+      if (n === 2) return head + '\u0628\u0627\u0642\u064a \u0637\u0644\u0628\u064a\u0646 \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
+      if (n <= 10) return head + '\u0628\u0627\u0642\u064a ' + arabicDigits(n) + ' \u0637\u0644\u0628\u0627\u062a \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
+      return head + '\u0628\u0627\u0642\u064a ' + arabicDigits(n) + ' \u0637\u0644\u0628 \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
     }
     function histToastShow(text) {
       try {
@@ -5662,7 +5688,7 @@ if(__pcGate())KEEP.apply('payment');
           var rows = draftRows();
           if (rows.length) {
             /* فاضل مسودات: بيفضل على المسودة، وشريط أسود شفاف تحت بيقوله فاضل كام */
-            if (sayRemaining) { sayRemaining = false; histToastShow(remainingText(rows.length)); }
+            if (sayRemaining) { sayRemaining = false; if (KEEP.isOn('hist.remaining')) histToastShow(remainingText(rows.length)); }
             if (sel.value !== 'draft') setFilter(sel, 'draft');
             return;
           }
@@ -5789,9 +5815,9 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'hist.draft',
       group: 'history',
-      label: 'تاريخ الطلب يفتح على المسودة لو فيه مسودات',
-      install: function () {},
-      remove: stopWatch
+      label: 'تاريخ الطلب يفتح على المسودة لو فيه مسودات (F2 أو بالماوس)',
+      install: startHistClick,
+      remove: function () { stopHistClick(); stopWatch(); }
     });
     KEEP.apply('hist.draft');
 
@@ -5815,6 +5841,15 @@ if(__pcGate())KEEP.apply('payment');
       }
     });
     KEEP.apply('hist.back');
+
+    KEEP.register({
+      name: 'hist.remaining',
+      group: 'history',
+      label: 'إشعار تحت بيقول رجعنا للمسودة وكام طلب باقي',
+      install: function () {},
+      remove: function () { histToastStop(); }
+    });
+    KEEP.apply('hist.remaining');
 
     KEEP.register({
       name: 'hist.lastdirect',
