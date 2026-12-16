@@ -44,6 +44,7 @@
      22. كاش الإرسال: مايتسجلش طلب فاضي في unpaid_orders، وأي مدخل فاضي قديم بيتشال عند التحميل (كان بيخلي التل مايفتحش بعد reload).
      23. النافذة الفاضية اللي مالهاش كلام ولا زراير مابتقفلش الاختصارات.
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
+     25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
    رقم النسخة: 1.8.8 — القسم 20 فوق 1.8.7، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
@@ -1155,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.74';
+    var VERSION = '1.9.75';
     var label = null, timer = null;
 
     function place() {
@@ -5751,6 +5752,11 @@ if(__pcGate())KEEP.apply('payment');
         if (!tabbed) tryTab();
         setTimeout(function () {
           var rows = draftRows();
+          /* مفيش صفوف لسه مش معناها مفيش مسودات: ممكن البيانات ماجتش. مانسيبش الشاشة
+             ومانرجعش لنقطة البيع غير لما يكون في طلبات متحمّلة فعلًا. */
+          var posNow = KEEP.pos();
+          var loaded = !!(posNow && posNow.db && posNow.db.all_order && posNow.db.all_order.length);
+          if (!rows.length && !loaded) return;
           if (rows.length) {
             /* فاضل مسودات: بيفضل على المسودة، وشريط أسود شفاف تحت بيقوله فاضل كام */
             if (sayRemaining) { sayRemaining = false; if (KEEP.isOn('hist.remaining')) histToastShow(remainingText(rows.length)); }
@@ -5896,7 +5902,7 @@ if(__pcGate())KEEP.apply('payment');
         return (o && o.component) || null;
       } catch (e) { return null; }
     }
-    var lastOpenAt = 0;
+    var lastOpenAt = 0, openWatchdog = null;
     function openHistoryDirect() {
       try {
         var now = Date.now();
@@ -5908,6 +5914,19 @@ if(__pcGate())KEEP.apply('payment');
         if (!comp || typeof comp.trigger !== 'function') return false;
         hcArm();
         comp.trigger('show-temp-screen', { name: 'OrderListScreen', props: {} });
+        /* التيل ساعات بيلغي الطلب ده وهو لسه بيروح لشاشة البيع، فالشاشة ماتفتحش. بنتأكد
+           بعد نص ثانية: لو مفيش شاشة ولا تاب، بندوس زرار «تاريخ الطلب» نفسه. */
+        if (openWatchdog) { clearTimeout(openWatchdog); openWatchdog = null; }
+        openWatchdog = setTimeout(function () {
+          openWatchdog = null;
+          try {
+            if (filterSelect() || document.querySelector('.templateproductlist-screen')) return;
+            var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
+            if (!btn) return;
+            lastOpenAt = Date.now();
+            press(btn);
+          } catch (e) {}
+        }, 500);
         return true;
       } catch (e) { return false; }
     }
