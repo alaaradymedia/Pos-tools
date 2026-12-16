@@ -1038,7 +1038,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.13';
+    var VERSION = '1.9.14';
     var label = null, timer = null;
 
     function place() {
@@ -4434,7 +4434,11 @@ if(__pcGate())KEEP.apply('payment');
         /* عمود «صورة» في القائمة: التيل بيرسمه أول عمود، وعند علاء فاضي في كل سطر وواخد
            114 بكسل من العرض. بنشيله بالكامل والصفوف تاخد المساحة. */
         'table.' + NOIMG + '>thead>th:nth-child(1),table.' + NOIMG + '>thead>tr>th:nth-child(1),' +
-        'table.' + NOIMG + '>tbody>tr>td:nth-child(1){display:none !important}';
+        'table.' + NOIMG + '>tbody>tr>td:nth-child(1){display:none !important}' +
+        /* الصندوق الفاضي تحت القائمة: حاوية الأصناف في التل ليها خلفية بيضا وارتفاع ثابت
+           (568 بكسل)، فلما النتايج تبقى قليلة بتفضل مساحة بيضا كبيرة تحت آخر صف. لما الصفوف
+           ماتملاش الحاوية بنخلي ارتفاعها على قد المحتوى، فمافيش مستطيل فاضي تحت. */
+        '.products-widget .product-list-container.posx-short{height:auto !important;flex:0 0 auto !important}';
       (document.head || document.documentElement).appendChild(st);
     }
     function noCss() {
@@ -4442,6 +4446,8 @@ if(__pcGate())KEEP.apply('payment');
       if (st && st.parentNode) st.parentNode.removeChild(st);
       var ts = document.querySelectorAll('table.' + NOIMG);
       for (var i = 0; i < ts.length; i++) ts[i].classList.remove(NOIMG);
+      var cs = document.querySelectorAll('.posx-short');
+      for (var j = 0; j < cs.length; j++) cs[j].classList.remove('posx-short');
     }
     /* بنعلّم جدول القائمة بس: الجدول اللي أول عمود فيه نصه «صورة» بالظبط */
     function tagTable() {
@@ -4452,9 +4458,22 @@ if(__pcGate())KEEP.apply('payment');
       if (!th || (th.innerText || '').trim() !== '\u0635\u0648\u0631\u0629') return;
       if (!t.classList.contains(NOIMG)) t.classList.add(NOIMG);
     }
+    /* الحاوية على قد المحتوى لما الصفوف ماتملاهاش */
+    function fitList() {
+      var c = document.querySelector('.products-widget .product-list-container');
+      if (!c) return;
+      var rows = c.querySelectorAll('tr[data-product-id]');
+      if (!rows.length) { c.classList.remove('posx-short'); return; }
+      var last = rows[rows.length - 1];
+      var cr = c.getBoundingClientRect(), lr = last.getBoundingClientRect();
+      var need = lr.bottom - cr.top;
+      if (need > 0 && need < cr.height - 4) c.classList.add('posx-short');
+      else c.classList.remove('posx-short');
+    }
     function force() {
       css();
       tagTable();
+      fitList();
       var g = document.querySelector('.product_grid_view');
       var l = document.querySelector('.product_list_view');
       if (!g || !l) return;
