@@ -580,7 +580,9 @@
       paintTabs();                       /* اللون الأول، قبل أي شغل تقيل */
       requestAnimationFrame(function () {
         rerender();
-        setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 80);
+        setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 120);
+        setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 450);
+        setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 1100);
         /* القائمة اتغيّرت: نثبّت الأعمدة تاني على رسم التيل الطبيعي لما نبقى على «الكل» */
         /* العروض بتتقاس مرة واحدة في عمر الصفحة، وبعد كده بتتطبّق زي ما هي. إعادة القياس كل
            مرة كانت بتطلّع رقم مختلف شوية (خطوط تفصيل الكمية بتظهر بعد الرسم)، والأعمدة تتحرك
@@ -1147,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.39';
+    var VERSION = '1.9.40';
     var label = null, timer = null;
 
     function place() {
