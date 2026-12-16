@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.55';
+    var VERSION = '1.9.56';
     var label = null, timer = null;
 
     function place() {
@@ -6546,13 +6546,34 @@ if(__pcGate())KEEP.apply('payment');
         realPress(btn.querySelector('a') || btn);
       } catch (e) {}
     }
+    /* Enter على شاشة الدفع: بيدوس زرار التأكيد اللي تحت جنب خانة الملاحظة (سداد)،
+       بنفس دوسة الماوس. محدود على الشاشة دي وبس، وفيه مهلة صغيرة ضد الدوسة المزدوجة. */
+    var saveKey = null, lastSaveAt = 0;
+    function onSaveKey(ev) {
+      try {
+        if (!ev || (ev.key !== 'Enter' && ev.keyCode !== 13)) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (!visible('.payment-screen')) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var now = Date.now();
+        if (now - lastSaveAt < 700) { ev.preventDefault(); return; }
+        var btn = paymentButton(['.payment-screen .button.next', '.payment-screen .button.highlight']);
+        if (!btn) return;
+        lastSaveAt = now;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(btn.querySelector('a') || btn);
+      } catch (e) {}
+    }
     function startSadadKey() {
       if (!sadadKey) { sadadKey = onSadad; document.addEventListener('keydown', sadadKey, true); }
       if (!tajaholKey) { tajaholKey = onTajahol; document.addEventListener('keydown', tajaholKey, true); }
+      if (!saveKey) { saveKey = onSaveKey; document.addEventListener('keydown', saveKey, true); }
     }
     function stopSadadKey() {
       if (sadadKey) { document.removeEventListener('keydown', sadadKey, true); sadadKey = null; }
       if (tajaholKey) { document.removeEventListener('keydown', tajaholKey, true); tajaholKey = null; }
+      if (saveKey) { document.removeEventListener('keydown', saveKey, true); saveKey = null; }
     }
 
     /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
@@ -6595,7 +6616,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.sadad',
       group: 'keys',
-      label: 'P — زرار «سداد» في شاشة الدفع، و Esc — «تجاهل»',
+      label: 'P — زرار «سداد» في شاشة الدفع، و Esc — «تجاهل»، و Enter — تأكيد وحفظ',
       install: startSadadKey,
       remove: stopSadadKey
     });
