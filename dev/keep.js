@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.54';
+    var VERSION = '1.9.55';
     var label = null, timer = null;
 
     function place() {
@@ -6505,6 +6505,56 @@ if(__pcGate())KEEP.apply('payment');
       guardOff();
     }
 
+    /* ---- P: زرار «سداد» في شاشة الدفع، و Esc: «تجاهل» ----
+       الاتنين بيدوسوا الزرار اللي على الشاشة بنفس دوسة الماوس، مش نداء لدالة من الموديول.
+       Enter مابنلمسهوش. */
+    var sadadKey = null, tajaholKey = null;
+    function paymentButton(sels) {
+      for (var j = 0; j < sels.length; j++) {
+        var list = document.querySelectorAll(sels[j]);
+        for (var i = 0; i < list.length; i++) {
+          if (isShown(list[i])) return list[i];
+        }
+      }
+      return null;
+    }
+    function onSadad(ev) {
+      try {
+        if (!ev || !ev.key) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (ev.code) { if (ev.code !== 'KeyP') return; }
+        else { if (String(ev.key).toUpperCase() !== 'P') return; }
+        if (!visible('.payment-screen')) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var btn = paymentButton(['.payment-screen .button.next', '.payment-screen .button.highlight']);
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(btn.querySelector('a') || btn);
+      } catch (e) {}
+    }
+    function onTajahol(ev) {
+      try {
+        if (!ev || !ev.key) return;
+        if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+        if (!visible('.payment-screen')) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var btn = paymentButton(['.payment-screen .button.back', '.payment-screen .header-button.back', '.payment-screen .button.discard']);
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(btn.querySelector('a') || btn);
+      } catch (e) {}
+    }
+    function startSadadKey() {
+      if (!sadadKey) { sadadKey = onSadad; document.addEventListener('keydown', sadadKey, true); }
+      if (!tajaholKey) { tajaholKey = onTajahol; document.addEventListener('keydown', tajaholKey, true); }
+    }
+    function stopSadadKey() {
+      if (sadadKey) { document.removeEventListener('keydown', sadadKey, true); sadadKey = null; }
+      if (tajaholKey) { document.removeEventListener('keydown', tajaholKey, true); tajaholKey = null; }
+    }
+
     /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
     KEEP.register({
       name: 'keys.refresh',
@@ -6541,6 +6591,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopSendKeys
     });
     KEEP.apply('keys.send');
+
+    KEEP.register({
+      name: 'keys.sadad',
+      group: 'keys',
+      label: 'P — زرار «سداد» في شاشة الدفع، و Esc — «تجاهل»',
+      install: startSadadKey,
+      remove: stopSadadKey
+    });
+    KEEP.apply('keys.sadad');
 
     KEEP.register({
       name: 'keys.journal',
