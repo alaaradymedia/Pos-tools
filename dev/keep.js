@@ -1156,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.77';
+    var VERSION = '1.9.78';
     var label = null, timer = null;
 
     function place() {
@@ -3625,7 +3625,6 @@ if(__pcGate())KEEP.apply('payment');
       var prod = null;
       try {
         var u = window.__posxKeepUnits;
-        var pick = u && u.dbg ? (u.dbg().choice || {})[line.id] : null;
         if (pick && p.db && p.db.get_product_by_id) prod = p.db.get_product_by_id(pick);
       } catch (e) { prod = null; }
       if (!prod) prod = line.product || (line.get_product ? line.get_product() : null);
@@ -5440,19 +5439,6 @@ if(__pcGate())KEEP.apply('payment');
      ===================================================================================== */
   (function orderHistory() {
     var FILTER = 'select.sh-pos-order-filter';
-    /* علامة مؤقتة للتشخيص: بتكتب القيم اللي القرار بيتاخد عليها فوق الشاشة. */
-    function dbg(t) {
-      try {
-        var el = document.getElementById('__posxDbg');
-        if (!el) {
-          el = document.createElement('div');
-          el.id = '__posxDbg';
-          el.style.cssText = 'position:fixed;left:0;bottom:0;z-index:999999;background:#000;color:#0f0;font:13px monospace;padding:4px 6px;max-width:100%;direction:ltr;white-space:pre-wrap';
-          document.body.appendChild(el);
-        }
-        el.textContent = (el.textContent ? el.textContent + '\n' : '') + t;
-      } catch (e) {}
-    }
     /* جدول الطلبات في «تاريخ الطلب». بنخبيه قبل ما الشاشة تفتح، ونوريه بعد ما التاب
        يتظبط ورسمة واحدة تعدّي: مفيش صف بيترسم على تاب غلط، ومفيش قفزة ولا اهتزاز. */
     var HIST_TABLE = 'table.sh_order_list';
@@ -5769,7 +5755,6 @@ if(__pcGate())KEEP.apply('payment');
              ومانرجعش لنقطة البيع غير لما يكون في طلبات متحمّلة فعلًا. */
           var posNow = KEEP.pos();
           var loaded = !!(posNow && posNow.db && posNow.db.all_order && posNow.db.all_order.length);
-          dbg('land rows=' + rows.length + ' loaded=' + loaded + ' say=' + sayRemaining);
           if (!rows.length && !loaded) return;
           if (rows.length) {
             /* فاضل مسودات: بيفضل على المسودة، وشريط أسود شفاف تحت بيقوله فاضل كام */
@@ -5839,7 +5824,6 @@ if(__pcGate())KEEP.apply('payment');
         if (!t.closest('.pay_order')) return;
         if (!filterSelect()) return;
         pendingDrafts = draftRows().length;
-        dbg('payClick drafts=' + pendingDrafts);
       } catch (e) {}
     }
     function startPayClick() {
@@ -5921,7 +5905,6 @@ if(__pcGate())KEEP.apply('payment');
     function openHistoryDirect() {
       try {
         var now = Date.now();
-        dbg('ohd filter=' + !!filterSelect() + ' since=' + (now - lastOpenAt));
         if (now - lastOpenAt < 1500) return true;
         if (filterSelect()) return true;
         lastOpenAt = now;
@@ -6129,7 +6112,6 @@ if(__pcGate())KEEP.apply('payment');
         ev.stopImmediatePropagation();
         press(next);
         var drafts = pendingDrafts;
-        dbg('enter drafts=' + drafts + ' back=' + KEEP.isOn('hist.back'));
         pendingDrafts = 0;
         if (!KEEP.isOn('hist.back')) return;
         if (drafts <= 1) return;          /* مفيش مسودات باقية: يفضل على نقطة البيع */
@@ -6150,12 +6132,10 @@ if(__pcGate())KEEP.apply('payment');
             var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
             if (btn && shown(btn)) {
               clearInterval(hurry);
-              dbg('press hist button at ' + waitedMs + 'ms');
               lastOpenAt = Date.now();
               press(btn);
               return;
             }
-            if (waitedMs > 8000) { clearInterval(hurry); preEnd(); dbg('hurry timeout'); }
           } catch (e) { clearInterval(hurry); }
         }, 60);
       } catch (e) {}
