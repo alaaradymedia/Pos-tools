@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.69';
+    var VERSION = '1.9.70';
     var label = null, timer = null;
 
     function place() {
@@ -5460,7 +5460,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!preStyle) {
           preStyle = document.createElement('style');
           preStyle.id = 'posx-keep-hist-pre';
-          preStyle.textContent = 'html.posx-hist-pre ' + HIST_TABLE + ' tbody{visibility:hidden !important}';
+          preStyle.textContent = '';   /* مفيش إخفاء خالص: لا جدول فاضي ولا شاشة مغطاة */
           document.head.appendChild(preStyle);
         }
         document.documentElement.classList.add('posx-hist-pre');
@@ -5582,6 +5582,8 @@ if(__pcGate())KEEP.apply('payment');
         var btn = t.closest('.control-button');
         if (!btn) return;
         if (text(btn) !== '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628') return;
+        if (Date.now() - lastOpenAt < 800) return;
+        lastOpenAt = Date.now();
         /* بنخبي الجدول قبل ما الشاشة ترسم، وبندخل نفس مسار F2 على طول:
            مفيش «الكل» ولا انتظار، المسودة بتظهر من أول لحظة. */
         preStart();
@@ -5844,8 +5846,13 @@ if(__pcGate())KEEP.apply('payment');
         return (o && o.component) || null;
       } catch (e) { return null; }
     }
+    var lastOpenAt = 0;
     function openHistoryDirect() {
       try {
+        var now = Date.now();
+        if (now - lastOpenAt < 1500) return true;
+        if (filterSelect()) return true;
+        lastOpenAt = now;
         var el = document.querySelector('.receipt-screen') || document.querySelector('.product-screen');
         var comp = owlComponentOf(el);
         if (!comp || typeof comp.trigger !== 'function') return false;
@@ -5910,9 +5917,12 @@ if(__pcGate())KEEP.apply('payment');
         var waitedMs = 0;
         var hurry = setInterval(function () {
           waitedMs += 60;
+          if (filterSelect()) { clearInterval(hurry); return; }
           var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
           if (btn) {
             clearInterval(hurry);
+            if (Date.now() - lastOpenAt < 1500) return;
+            lastOpenAt = Date.now();
             press(btn);
             return;
           }
