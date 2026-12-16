@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.40';
+    var VERSION = '1.9.41';
     var label = null, timer = null;
 
     function place() {
@@ -4511,6 +4511,170 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('refund.paychanged');
+  })();
+
+  /* =====================================================================================
+     16. الأصناف دايماً على القائمة (صفوف) مش المربعات
+
+     بيعمل إيه: أول ما شاشة الأصناف تظهر، وأي مرة التيل يحاول يرجّعها مربعات (بعد بحث أو تصفية)،
+     بيدوس زر القائمة اللي في الشاشة نفسه، فالأصناف تفضل صفوف.
+
+     ليه بالدوس مش بتغيير حالة من تحت: زرين العرض هما اللي بيقروا الحالة، والدوس هو نفسه اللي
+     بيعمله الكاشير بإيده، فمفيش حالة مخفية بنغيّرها في ضهر التيل.
+
+     بيستخدم: مفتاحه items.listview، مجموعة search.
+     مقفول: مفيش أي دوس خالص، والتيل زي ما هو بالظبط.
+     ===================================================================================== */
+  (function itemsListView() {
+    var state = { mo: null, timer: null, boot: null };
+    var lastKeyAt = 0;
+    try {
+      document.addEventListener('keydown', function () { lastKeyAt = Date.now(); }, true);
+      document.addEventListener('input', function () { lastKeyAt = Date.now(); }, true);
+    } catch (e) {}
+
+    /* المربعات بتاعة نتايج البحث بتتقفل لوحدها: المربع الواحد هو ARTICLE.product مباشر جوه
+       DIV.product-list، والجدول اللي تحته هو DIV.product_list (بشرطة تحت) - أسماء متشابهة
+       ومختلفة. فبنخفي المربعات المباشرة بس، والجدول بيفضل زي ما هو وبيعرض نفس النتيجة. */
+    function css() {
+      var id = 'posxKeepListCss';
+      if (document.getElementById(id)) return;
+      var st = document.createElement('style');
+      st.id = id;
+      st.textContent =
+        '.products-widget .product-list > .product{display:none !important}' +
+        /* الصندوق الفاضي تحت القائمة: حاوية المربعات نفسها بتفضل واخدة مساحة كبيرة
+           (3183 بكسل في القياس) حتى بعد ما خفينا كروتها، فبنشيلها كلها. */
+        '.products-widget .product-list-container > div.product-list:not(.sh_product_list_main){display:none !important}' +
+        /* الصندوق الفاضي تحت القائمة: حاوية الأصناف في التل ليها خلفية بيضا وارتفاع ثابت
+           (568 بكسل)، فلما النتايج تبقى قليلة بتفضل مساحة بيضا كبيرة تحت آخر صف. لما الصفوف
+           ماتملاش الحاوية بنخلي ارتفاعها على قد المحتوى، فمافيش مستطيل فاضي تحت. */
+        '.products-widget .product-list-container.posx-short{height:auto !important;flex:0 0 auto !important}' +
+        '.products-widget .suggestion-list{background:transparent !important;border:none !important;box-shadow:none !important}' +
+        /* المستطيل الأبيض تحت آخر صف: جوه .suggestion-list فيه حاوية أصناف تانية خلفيتها بيضا،
+           وعمود الأصناف نفسه خلفيته بيضا. الاتنين بقوا شفافين وبلون الصفحة، فالمساحة اللي بعد
+           آخر صف بتبقى لون الصفحة. */
+        '.products-widget .product-list-container{background:transparent !important}' +
+        '.products-widget .suggestion-list .product-list-container{background:transparent !important;box-shadow:none !important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function noCss() {
+      var st = document.getElementById('posxKeepListCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+      var cs = document.querySelectorAll('.posx-short');
+      for (var j = 0; j < cs.length; j++) cs[j].classList.remove('posx-short');
+      showSuggestionBox();
+      paintPane(false);
+      var cs2 = document.querySelectorAll('.products-widget .product-list-container');
+      for (var k = 0; k < cs2.length; k++) cs2[k].style.removeProperty('height');
+      var sl2 = document.querySelectorAll('.products-widget .suggestion-list');
+      for (var k2 = 0; k2 < sl2.length; k2++) sl2[k2].style.removeProperty('display');
+    }
+    /* الحاوية على قد المحتوى لما الصفوف ماتملاهاش */
+    function fitList() {
+      var c = document.querySelector('.products-widget .product-list-container');
+      if (!c) return;
+      var rows = c.querySelectorAll('tr[data-product-id]');
+      if (!rows.length) { c.classList.remove('posx-short'); return; }
+      var last = rows[rows.length - 1];
+      var cr = c.getBoundingClientRect(), lr = last.getBoundingClientRect();
+      /* المستطيل الأبيض اللي تحت آخر صف: الصفوف لما ماتملاش الحاوية، الأبيض اللي بيبان هو
+         خلفية عمود الأصناف نفسه. لو الصفوف واصلة لآخر الحاوية بنسيب العمود زي ما التيل عمله،
+         ولو فيه مساحة فاضية بنلوّن العمود بلون الصفحة عشان مايبقاش مستطيل أبيض. */
+      c.classList.remove('posx-short');
+      paintPane(false);
+      hideEmptySuggestionBox();
+      /* الشريط الرمادي وزرار «البحث عن المزيد» بنسيبهم زي الأصل: الزرار أهم من الشريط. */
+    }
+    /* المستطيل الأبيض اللي تحت آخر صف مش الحاوية: عمود الأصناف نفسه (.rightpane) خلفيته
+       بيضا، فلما الحاوية تقصر بيبان الأبيض اللي وراها. لما الصفوف ماتملاش العمود بنخلي
+       خلفية العمود نفس لون الصفحة (246,247,250)، ولما تملأ العمود بنرجّعها زي الأصل. */
+    var PAGE_BG = 'rgb(246, 247, 250)';
+    function paintPane(on) {
+      var c = document.querySelector('.products-widget .product-list-container');
+      var rp = c && c.closest ? c.closest('.rightpane') : null;
+      if (!rp) return;
+      if (on) {
+        if (rp.getAttribute('data-posx-bg') === null) rp.setAttribute('data-posx-bg', rp.style.backgroundColor || '');
+        /* خلفية العمود في التل متحددة بـ!important، فلازم نكتب بـ!important وإلا السطر مش بيتنفذ */
+        rp.style.setProperty('background-color', PAGE_BG, 'important');
+      } else if (rp.getAttribute('data-posx-bg') !== null) {
+        var prev = rp.getAttribute('data-posx-bg');
+        if (prev) rp.style.setProperty('background-color', prev, 'important');
+        else rp.style.removeProperty('background-color');
+        rp.removeAttribute('data-posx-bg');
+      }
+    }
+    /* الصندوق الأبيض الفاضي تحت القائمة مش الحاوية الرئيسية: جوه .suggestion-list فيه
+       حاوية أصناف تانية (178 بكسل وخلفية بيضا) بتفضل فاضية لما مفيش اقتراحات، فبتظهر
+       مستطيل أبيض تحت آخر صف. بنخفيها لما تبقى فاضية بس، ولو فيها نتايج بنسيبها. */
+    function hideEmptySuggestionBox() {
+      var list = document.querySelectorAll('.products-widget .suggestion-list .product-list-container');
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        var has = el.querySelector('tr[data-product-id]');
+        var btn = el.querySelector('.search-more-button, button, a');
+        var txt = (el.innerText || '').trim();
+        el.style.display = (has || btn || txt) ? '' : 'none';
+      }
+    }
+    function showSuggestionBox() {
+      var list = document.querySelectorAll('.products-widget .suggestion-list .product-list-container');
+      for (var i = 0; i < list.length; i++) list[i].style.display = '';
+    }
+    function force() {
+      css();
+      fitList();
+      var g = document.querySelector('.product_grid_view');
+      var l = document.querySelector('.product_list_view');
+      if (!g || !l) return;
+      if (String(l.className).indexOf('highlight') >= 0) return;   // القائمة شغالة أصلاً
+      try { l.click(); } catch (e) {}
+    }
+    function start() {
+      if (state.mo) return;
+      var attach = function () {
+        if (state.mo) return;
+        if (!document.body) { state.timer = setTimeout(attach, 300); return; }
+        /* الكاشير بيكتب؟ منعملش أي قياس ولا تعديل في اللحظة دي: أي قراءة/كتابة على التخطيط
+           وسط الكتابة هي اللي بتحسّس إن الحروف بتتأخر. بنستنى 450 مللي بعد آخر ضغطة. */
+        state.mo = new MutationObserver(function () {
+          if (state.timer) return;
+          var idle = (Date.now() - lastKeyAt) > 400;
+          state.timer = setTimeout(function () {
+            state.timer = null;
+            try {
+              if ((Date.now() - lastKeyAt) < 300) return;
+              force();
+            } catch (e) {}
+          }, idle ? 150 : 450);
+        });
+        state.mo.observe(document.body, { childList: true, subtree: true });
+        try { force(); } catch (e) {}
+      };
+      attach();
+      /* التيل بياخد 40-60 ثانية، والزرين ممكن يظهروا متأخرين: بنحاول كل ثانية لأول دقيقة */
+      var n = 0;
+      state.boot = setInterval(function () {
+        try { force(); } catch (e) {}
+        if (++n >= 60) { clearInterval(state.boot); state.boot = null; }
+      }, 1000);
+    }
+    function stop() {
+      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.boot) { clearInterval(state.boot); state.boot = null; }
+      noCss();
+    }
+
+    KEEP.register({
+      name: 'items.listview',
+      group: 'search',
+      label: '\u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u062f\u0627\u064a\u0645\u0627\u064b \u0642\u0627\u0626\u0645\u0629 (\u0635\u0641\u0648\u0641)',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('items.listview');
   })();
 
   /* =====================================================================================
