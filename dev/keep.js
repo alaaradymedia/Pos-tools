@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.63';
+    var VERSION = '1.9.64';
     var label = null, timer = null;
 
     function place() {
@@ -5647,8 +5647,9 @@ if(__pcGate())KEEP.apply('payment');
         if (!s2) return;
         tabbed = true;
         setFilter(s2, wantTab || 'draft');
+        /* الجدول بيفضل مخبّي لحد ما التاب يثبت، بعد كده بنوريه */
         var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
-        raf(function () { raf(function () { preEnd(); }); });
+        setTimeout(function () { raf(function () { preEnd(); }); }, 1200);
       }
       if (window.MutationObserver) {
         try {
@@ -5669,6 +5670,9 @@ if(__pcGate())KEEP.apply('payment');
           return;
         }
         tryTab();
+        /* أي إعادة رسم من التيل بترجّع التاب للافتراضي، فبنثبّته طول ما إحنا في الشاشة */
+        var want = wantTab || 'draft';
+        if (sel.value !== want) setFilter(sel, want);
         if (!synced) {
           synced = true;
           var sync = null;
@@ -5820,13 +5824,21 @@ if(__pcGate())KEEP.apply('payment');
         pendingDrafts = 0;
         if (!KEEP.isOn('hist.back')) return;
         if (drafts <= 1) return;          /* مفيش مسودات باقية: يفضل على نقطة البيع */
-        setTimeout(function () {
+        /* بنستنى ظهور زرار «تاريخ الطلب» بأسرع ما يمكن (كل ٦٠ مللي) عشان مايقعدش
+           على نقطة البيع، وأول ما يظهر بندوسه وندخل على المسودة. */
+        preStart();
+        var waitedMs = 0;
+        var hurry = setInterval(function () {
+          waitedMs += 60;
           var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
-          if (!btn) return;
-          preStart();
-          press(btn);
-          watchHistory(true, 'draft');
-        }, 800);
+          if (btn) {
+            clearInterval(hurry);
+            press(btn);
+            watchHistory(true, 'draft');
+            return;
+          }
+          if (waitedMs > 6000) { clearInterval(hurry); preEnd(); }
+        }, 60);
       } catch (e) {}
     }
     function startNewOrderKey() {
