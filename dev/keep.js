@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.66';
+    var VERSION = '1.9.67';
     var label = null, timer = null;
 
     function place() {
@@ -5442,7 +5442,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!preStyle) {
           preStyle = document.createElement('style');
           preStyle.id = 'posx-keep-hist-pre';
-          preStyle.textContent = 'html.posx-hist-pre ' + HIST_TABLE + '{visibility:hidden !important}';
+          preStyle.textContent = 'html.posx-hist-pre ' + HIST_TABLE + ' tbody{visibility:hidden !important}';
           document.head.appendChild(preStyle);
         }
         document.documentElement.classList.add('posx-hist-pre');
@@ -5682,7 +5682,7 @@ if(__pcGate())KEEP.apply('payment');
         } else {
           stable++;
         }
-        if (!shownRows && stable >= 3) { shownRows = true; preEnd(); }
+        if (!shownRows && stable >= 1) { shownRows = true; preEnd(); }
         if (!synced) {
           synced = true;
           var sync = null;
@@ -5707,6 +5707,7 @@ if(__pcGate())KEEP.apply('payment');
             /* فاضل مسودات: بيفضل على المسودة، وشريط أسود شفاف تحت بيقوله فاضل كام */
             if (sayRemaining) { sayRemaining = false; if (KEEP.isOn('hist.remaining')) histToastShow(remainingText(rows.length)); }
             if (sel.value !== 'draft') setFilter(sel, 'draft');
+            if (KEEP.isOn('hist.pager')) fixPager();
             return;
           }
           /* خلصت المسودات: نرجع على نقطة البيع زي ما طلب. */
@@ -5817,6 +5818,22 @@ if(__pcGate())KEEP.apply('payment');
       skipKey = null;
     }
 
+    /* الترقيم اللي تحت بيحسب كل الطلبات، وإحنا واقفين على المسودة. بنخليه يعدّد
+       المسودات بس، من نفس القايمة اللي الشاشة بتقرا منها. */
+    function fixPager() {
+      try {
+        var pos = KEEP.pos();
+        var list = (pos && pos.db && pos.db.all_display_order) || [];
+        var n = 0, i;
+        for (i = 0; i < list.length; i++) { if (list[i] && list[i].state === 'draft') n++; }
+        var jq = window.jQuery || (window.odoo && window.odoo.$) || null;
+        if (!jq) return;
+        var el = jq('.sh_pagination');
+        if (!el || !el.length || !el.pagination) return;
+        el.pagination('updateItems', n > 0 ? n : 1);
+      } catch (e) {}
+    }
+
     /* Enter على شاشة الإيصال = دوسة الماوس على «أمر جديد». بعدها بنرجع لتاريخ الطلب على
        المسودة لو فيه مسودات باقية، ولو مفيش بنسيب التيل على نقطة البيع. */
     var pendingDrafts = 0, newOrderKey = null;
@@ -5908,6 +5925,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: function () { stopNewOrderKey(); histToastStop(); }
     });
     KEEP.apply('hist.back');
+
+    KEEP.register({
+      name: 'hist.pager',
+      group: 'history',
+      label: 'ترقيم الصفحات في تاريخ الطلب يعدّد المسودات بس',
+      install: function () {},
+      remove: function () {}
+    });
+    KEEP.apply('hist.pager');
 
     KEEP.register({
       name: 'hist.skip',
