@@ -1156,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.76';
+    var VERSION = '1.9.77';
     var label = null, timer = null;
 
     function place() {
@@ -6136,26 +6136,27 @@ if(__pcGate())KEEP.apply('payment');
         /* بنستنى ظهور زرار «تاريخ الطلب» بأسرع ما يمكن (كل ٦٠ مللي) عشان مايقعدش
            على نقطة البيع، وأول ما يظهر بندوسه وندخل على المسودة. */
         preStart();
-        /* بنفتح تاريخ الطلب على طول من غير ما نعدّي على شاشة البيع: بنبعت نفس الحدث اللي
-           زرار «تاريخ الطلب» بيبعته (show-temp-screen)، فالجدول بيظهر فوق نقطة البيع من غير
-           أي لمحة. ولو ماقدرناش، بنرجع للطريقة القديمة (ندوس الزرار أول ما يظهر). */
-        var opened = openHistoryDirect();
-        dbg('openHistoryDirect=' + opened);
         watchHistory(true, 'draft');
-        if (opened) return;
+        /* بعد «أمر جديد» التيل بيقفل الإيصال وبيروح لشاشة البيع، وإرسال حدث فتح الشاشة في
+           اللحظة دي بيرجع فاضي (اتقاس على التل: openHistoryDirect=false). فبنستنى شاشة البيع
+           تظهر فعلًا وزرار «تاريخ الطلب» يبقى ظاهر، وبعدها بندوس الزرار نفسه. */
         var waitedMs = 0;
         var hurry = setInterval(function () {
-          waitedMs += 60;
-          if (filterSelect()) { clearInterval(hurry); return; }
-          var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
-          if (btn) {
-            clearInterval(hurry);
-            if (Date.now() - lastOpenAt < 1500) return;
-            lastOpenAt = Date.now();
-            press(btn);
-            return;
-          }
-          if (waitedMs > 6000) { clearInterval(hurry); preEnd(); }
+          try {
+            waitedMs += 60;
+            var rc = document.querySelector('.receipt-screen');
+            if (rc && shown(rc) && waitedMs < 2000) return;
+            if (filterSelect()) { clearInterval(hurry); return; }
+            var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
+            if (btn && shown(btn)) {
+              clearInterval(hurry);
+              dbg('press hist button at ' + waitedMs + 'ms');
+              lastOpenAt = Date.now();
+              press(btn);
+              return;
+            }
+            if (waitedMs > 8000) { clearInterval(hurry); preEnd(); dbg('hurry timeout'); }
+          } catch (e) { clearInterval(hurry); }
         }, 60);
       } catch (e) {}
     }
