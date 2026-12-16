@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.46';
+    var VERSION = '1.9.47';
     var label = null, timer = null;
 
     function place() {
@@ -6280,11 +6280,44 @@ if(__pcGate())KEEP.apply('payment');
     /* Enter مابنلمسهوش خالص: التيل نفسه بيأكد نافذة اختيار الجلسة على keyup
        (PopupContainer._onWindowKeyup مع confirmKey = Enter). أي دوسة من عندنا على الصف
        معاه كانت بتخلي الإرسال يحصل مرتين. فالمفتاح هنا بيفتح النافذة بس. */
+    /* ---- End: بيدوس الكلمة اللي بتبعت، بنفس دوسة الماوس بالظبط ----
+       Enter مابنلمسهوش خالص (التيل بيعمل تأكيد النافذة بنفسه على keyup). End هو اللي
+       بيعمل الدوسة الكاملة: pointerdown → mousedown → focus → pointerup → mouseup → click
+       على زرار الإرسال في فوتر النافذة، ولو مفيش زرار إرسال بيدوس اسم الجلسة اللي متعلّم،
+       ولو فيه جلسة واحدة بس بيدوس عليها. */
+    var sendEnd = null;
+    function onSendEnd(ev) {
+      try {
+        if (!plain(ev) || ev.key !== 'End') return;
+        var p = sendPopup();
+        if (!p) return;
+        var word = sendWord(p);
+        if (!word) {
+          var list = sendRows(p), pick = null, i;
+          for (i = 0; i < list.length; i++) {
+            if (list[i].classList.contains('highlight')) { pick = list[i]; break; }
+          }
+          if (!pick && list.length === 1) pick = list[0];
+          if (!pick) return;
+          word = pick;
+        }
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(word);
+        try {
+          var marked = p.querySelectorAll('tr.session_row.highlight');
+          for (var j = 0; j < marked.length; j++) marked[j].classList.remove('highlight');
+        } catch (e2) {}
+      } catch (e) {}
+    }
+
     function startSendKeys() {
       if (!sendQ) { sendQ = onSendQ; document.addEventListener('keydown', sendQ, true); }
+      if (!sendEnd) { sendEnd = onSendEnd; document.addEventListener('keydown', sendEnd, true); }
     }
     function stopSendKeys() {
       if (sendQ) { document.removeEventListener('keydown', sendQ, true); sendQ = null; }
+      if (sendEnd) { document.removeEventListener('keydown', sendEnd, true); sendEnd = null; }
     }
 
     /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
