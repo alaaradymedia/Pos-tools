@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.50';
+    var VERSION = '1.9.51';
     var label = null, timer = null;
 
     function place() {
@@ -6389,6 +6389,121 @@ if(__pcGate())KEEP.apply('payment');
       if (sendEnd) { document.removeEventListener('keydown', sendEnd, true); sendEnd = null; }
     }
 
+    /* ---- طرق الدفع بحروفها ----
+       C كاش أوسكار، B بنك، N تأمين، V فودافون كاش، I انستا باي، A حساب عميل.
+       التيل عنده حروفه في موديول الاختصارات، وفيه حرف واحد متكرر: C للكاش و C لزرار
+       «العميل». الموديول بيشغّل زرار العميل الأول، فبيفتح قايمة العملاء بدل ما يختار الكاش.
+       الحل: على شاشة الدفع بس، بنشيل حرف زرار العميل من إعدادات الموديول في الذاكرة (ونرجّعه
+       زي ما كان أول ما نخرج من الشاشة)، وبننفّذ إحنا الحروف اللي فوق. ولو الموديول أصلاً
+       حاطط نفس الحرف لنفس طريقة الدفع، بنسيبه هو يعملها عشان مايحصلش دوسة مزدوجة. */
+    var JOURNAL_MAP = { C: 'cash', B: 'bank', N: 'insurance', V: 'vodafone', I: 'insta', A: 'customer' };
+    var journalDown = null, journalTimer = null, journalGuard = null;
+
+    function jnorm(v) { return String(v || '').toLowerCase().replace(/[\s_\-\.\/]/g, ''); }
+
+    function journalKind(name) {
+      var n = jnorm(name);
+      if (!n) return '';
+      if (n.indexOf('vodafone') >= 0) return 'vodafone';
+      if (n.indexOf('insta') >= 0) return 'insta';
+      if (n.indexOf('insurance') >= 0) return 'insurance';
+      if (n.indexOf('customer') >= 0 || n.indexOf('account') >= 0) return 'customer';
+      if (n.indexOf('bank') >= 0) return 'bank';
+      if (n.indexOf('cash') >= 0) return 'cash';
+      return '';
+    }
+
+    function journalButtons() {
+      var box = null;
+      try { box = document.querySelector('.paymentmethods'); } catch (e) { box = null; }
+      if (!box) return [];
+      var items = box.querySelectorAll('.paymentmethod');
+      var out = [];
+      for (var i = 0; i < items.length; i++) {
+        var el = items[i];
+        var label = el.querySelector ? el.querySelector('.payment-name') : null;
+        var nm = label ? (label.innerText || '') : (el.innerText || '');
+        out.push({ el: el, kind: journalKind(nm) });
+      }
+      return out;
+    }
+
+    /* الحرف اللي الموديول نفسه حاططه لطريقة الدفع دي، لو موجود */
+    function moduleLetter(kind) {
+      try {
+        var pos = KEEP.pos();
+        var list = (pos && pos.journal_key) || [];
+        for (var i = 0; i < list.length; i++) {
+          var it = list[i];
+          if (!it || !it.key_journals) continue;
+          var pm = it.payment_method_id || [];
+          if (journalKind(pm[1]) === kind) return String(it.key_journals).toUpperCase();
+        }
+      } catch (e) {}
+      return '';
+    }
+
+    function clickJournal(kind) {
+      var list = journalButtons();
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].kind === kind) {
+          try { list[i].el.click(); return true; } catch (e) { return false; }
+        }
+      }
+      return false;
+    }
+
+    /* زرار «العميل» مالوش حرف خالص: بنشيل حرفه من إعدادات الموديول في الذاكرة، والزرار
+       نفسه شغال بالماوس زي ما هو. لو طلب حرف للعميل بعدين، بيتحط في CUSTOMER_KEY وبس. */
+    var CUSTOMER_KEY = '';
+    var guard = null;
+    function guardApply() {
+      try {
+        var pos = KEEP.pos();
+        var sid = pos && pos.config && pos.config.select_shortcut && pos.config.select_shortcut[0];
+        var set = sid && pos.db && pos.db.shortcuts_by_id && pos.db.shortcuts_by_id[sid];
+        if (!set) return;
+        if (!guard || guard.set !== set) {
+          if (guard) { try { guard.set.customer_screen = guard.customer; } catch (e) {} }
+          guard = { set: set, customer: set.customer_screen };
+        }
+        if (set.customer_screen !== CUSTOMER_KEY) set.customer_screen = CUSTOMER_KEY;
+      } catch (e) {}
+    }
+    function guardOff() {
+      if (!guard) return;
+      try { guard.set.customer_screen = guard.customer; } catch (e) {}
+      guard = null;
+    }
+
+    function onJournalDown(ev) {
+      if (!ev || !ev.key) return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (!visible('.payment-screen')) return;
+      if (typingInField(ev)) return;
+      var pressed = String(ev.key).toUpperCase();
+      var kind = JOURNAL_MAP[pressed];
+      if (!kind) return;
+      /* الموديول شايل الحرف ده لنفس طريقة الدفع؟ يبقى هو اللي يدوس، إحنا بس بنمنع العميل */
+      if (moduleLetter(kind) === pressed) return;
+      if (!clickJournal(kind)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+
+    function startJournalKey() {
+      if (journalDown) return;
+      journalDown = onJournalDown;
+      window.addEventListener('keydown', journalDown, true);
+      guardApply();
+      journalTimer = setInterval(guardApply, 400);
+    }
+    function stopJournalKey() {
+      if (journalDown) { window.removeEventListener('keydown', journalDown, true); journalDown = null; }
+      if (journalTimer) { clearInterval(journalTimer); journalTimer = null; }
+      guardOff();
+    }
+
     /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
     KEEP.register({
       name: 'keys.refresh',
@@ -6425,6 +6540,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopSendKeys
     });
     KEEP.apply('keys.send');
+
+    KEEP.register({
+      name: 'keys.journal',
+      group: 'keys',
+      label: 'حروف طرق الدفع — C كاش أوسكار، B بنك، N تأمين، V فودافون كاش، I انستا باي، A حساب عميل (وزرار العميل من غير حرف)',
+      install: startJournalKey,
+      remove: stopJournalKey
+    });
+    KEEP.apply('keys.journal');
 
     KEEP.register({
       name: 'keys.discount',
