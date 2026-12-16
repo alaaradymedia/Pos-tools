@@ -805,7 +805,6 @@
 
     /* ---- التشغيل: نركّب، وبعدها نحافظ على التابات موجودة كل ما الشاشة ترسم تاني. */
     function start() {
-      if (!installSearch()) return false;
       window.__posxStockMode = mode();
       ensureTabs();
       if (window.MutationObserver && document.body) {
@@ -855,16 +854,9 @@
       } catch (e) {}
     }
 
-    /* مدخلين تحت نفس العنوان: البحث نفسه، والتابات اللي بتفلتره. كل واحد بيتقفل من غير التاني. */
-    KEEP.register({
-      name: 'search.match',
-      group: 'search',
-      label: '\u0628\u062d\u062b \u0627\u0644\u0623\u0635\u0646\u0627\u0641',
-      install: startFeature,
-      remove: stopFeature
-    });
-    KEEP.apply('search.match');
-    KEEP.removeSearch = stopFeature;
+    /* تعديل البحث اتشال بالكامل: مفيش أي استبدال لدالة بحث التل، ومفيش مفتاح في اللوحة ليه.
+       اللي فضل من القسم ده هو التابات (search.tabs) بس. */
+    KEEP.removeSearch = function () {};
 
     /* التابات مدخل لوحدها: تتقفل والبحث يفضل شغال، والعكس. والتاب هي كمان اللي بتفلتر القائمة
        لما الخانة تكون فاضية، فالفلتر ده بيتحط ويتشال معاها. */
@@ -1051,7 +1043,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.24';
+    var VERSION = '1.9.25';
     var label = null, timer = null;
 
     function place() {
