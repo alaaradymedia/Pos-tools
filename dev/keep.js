@@ -1051,7 +1051,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.22';
+    var VERSION = '1.9.23';
     var label = null, timer = null;
 
     function place() {
@@ -4478,18 +4478,8 @@ if(__pcGate())KEEP.apply('payment');
          العمود — الحاوية بتاخد الارتفاع المتاح كله، والصفوف بمقاسها زي ما هي. */
       c.classList.remove('posx-short');
       paintPane(false);
-      /* بنفرد الحاوية على المساحة المتاحة لتحت، فالفراغ يبقى جزء من القائمة نفسها */
-      var w = document.querySelector('.products-widget');
-      if (w) {
-        var wr = w.getBoundingClientRect();
-        var h = Math.round(wr.bottom - cr.top);
-        if (h > 100 && Math.abs(cr.height - h) > 2) c.style.height = h + 'px';
-      }
       hideEmptySuggestionBox();
-      /* الشريط الرمادي اللي تحت «البحث عن المزيد»: الحاوية بقت واخدة الطول كله، فالشريط
-         مابقاش ليه لازمة — بنخفيه هو والزرار اللي جوّه، والصفوف بتاخد مكانه. */
-      var sl = document.querySelectorAll('.products-widget .suggestion-list');
-      for (var i2 = 0; i2 < sl.length; i2++) sl[i2].style.display = 'none';
+      /* الشريط الرمادي وزرار «البحث عن المزيد» بنسيبهم زي الأصل: الزرار أهم من الشريط. */
     }
     /* المستطيل الأبيض اللي تحت آخر صف مش الحاوية: عمود الأصناف نفسه (.rightpane) خلفيته
        بيضا، فلما الحاوية تقصر بيبان الأبيض اللي وراها. لما الصفوف ماتملاش العمود بنخلي
@@ -4516,8 +4506,11 @@ if(__pcGate())KEEP.apply('payment');
     function hideEmptySuggestionBox() {
       var list = document.querySelectorAll('.products-widget .suggestion-list .product-list-container');
       for (var i = 0; i < list.length; i++) {
-        var has = list[i].querySelector('tr[data-product-id]');
-        list[i].style.display = has ? '' : 'none';
+        var el = list[i];
+        var has = el.querySelector('tr[data-product-id]');
+        var btn = el.querySelector('.search-more-button, button, a');
+        var txt = (el.innerText || '').trim();
+        el.style.display = (has || btn || txt) ? '' : 'none';
       }
     }
     function showSuggestionBox() {
