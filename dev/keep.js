@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.59';
+    var VERSION = '1.9.60';
     var label = null, timer = null;
 
     function place() {
@@ -5734,12 +5734,29 @@ if(__pcGate())KEEP.apply('payment');
     function watchBack(draftsBefore) {
       if (!KEEP.isOn('hist.back')) return;
       if (backTimer) return;
+      /* لو مفيش غير الطلب اللي اتحفظ (مسودة واحدة بس)، مفيش لازمة نفتح تاريخ الطلب خالص:
+         بنقفل الإيصال بـ«طلب جديد» وبنسيبه على نقطة البيع على طول، من غير رجوع للمسودة. */
+      var direct = KEEP.isOn('hist.lastdirect') && draftsBefore <= 1;
+      var pressedNew = false;
       var waited = 0;
       backTimer = setInterval(function () {
         waited += 150;
         if (waited > 120000) { clearInterval(backTimer); backTimer = null; return; }
         var paying = document.querySelector('.payment-screen');
         if (paying && shown(paying)) return;             /* لسه بيدفع */
+        if (direct) {
+          if (shown(document.querySelector('.product-screen'))) {
+            clearInterval(backTimer); backTimer = null;   /* وصلنا نقطة البيع، خلاص */
+            return;
+          }
+          var receipt0 = document.querySelector('.receipt-screen');
+          var next0 = buttonByText('\u0637\u0644\u0628 \u062c\u062f\u064a\u062f');
+          if (next0 && !pressedNew && (!receipt0 || shown(receipt0))) {
+            pressedNew = true;
+            press(next0);
+          }
+          return;
+        }
         if (filterSelect()) return;                       /* لسه في التاريخ، مفيش حاجة نعملها */
         var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
         if (!btn) {
@@ -5798,6 +5815,15 @@ if(__pcGate())KEEP.apply('payment');
       }
     });
     KEEP.apply('hist.back');
+
+    KEEP.register({
+      name: 'hist.lastdirect',
+      group: 'history',
+      label: 'لو المسودة فيها طلب واحد بس، بعد الحفظ يرجع لنقطة البيع على طول',
+      install: function () {},
+      remove: function () {}
+    });
+    KEEP.apply('hist.lastdirect');
 
     KEEP.register({
       name: 'hist.all',
