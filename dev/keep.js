@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.65';
+    var VERSION = '1.9.66';
     var label = null, timer = null;
 
     function place() {
@@ -5638,6 +5638,9 @@ if(__pcGate())KEEP.apply('payment');
       var synced = false;
       var tabbed = false;
       var obs = null;
+      var dispatches = 0;
+      var stable = 0;
+      var shownRows = false;
       preStart();
       /* التاب بيتظبط أول لحظة يبقى فيها الـselect في الصفحة، قبل الرسمة، فالجدول بيفتح
          على المسودة على طول من غير ما يبان أي حاجة قبله. */
@@ -5647,9 +5650,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!s2) return;
         tabbed = true;
         setFilter(s2, wantTab || 'draft');
-        /* الجدول بيفضل مخبّي لحد ما التاب يثبت، بعد كده بنوريه */
-        var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
-        setTimeout(function () { raf(function () { preEnd(); }); }, 1200);
+        dispatches++;
       }
       if (window.MutationObserver) {
         try {
@@ -5670,9 +5671,18 @@ if(__pcGate())KEEP.apply('payment');
           return;
         }
         tryTab();
-        /* أي إعادة رسم من التيل بترجّع التاب للافتراضي، فبنثبّته طول ما إحنا في الشاشة */
+        /* أي إعادة رسم من التيل بترجّع التاب للافتراضي. بنرجّعه بهدوء: أول مرتين بحدث
+           change (عشان الشاشة تعيد الرسم بالمسودة)، وبعد كده بنغيّر القيمة بس من غير حدث
+           عشان ما نعملش رفة من إعادة رسم ورا بعضها. */
         var want = wantTab || 'draft';
-        if (sel.value !== want) setFilter(sel, want);
+        if (sel.value !== want) {
+          stable = 0;
+          if (dispatches < 2) { dispatches++; setFilter(sel, want); }
+          else { try { sel.value = want; } catch (e) {} }
+        } else {
+          stable++;
+        }
+        if (!shownRows && stable >= 3) { shownRows = true; preEnd(); }
         if (!synced) {
           synced = true;
           var sync = null;
