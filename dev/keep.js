@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.67';
+    var VERSION = '1.9.68';
     var label = null, timer = null;
 
     function place() {
@@ -5436,8 +5436,26 @@ if(__pcGate())KEEP.apply('payment');
     /* جدول الطلبات في «تاريخ الطلب». بنخبيه قبل ما الشاشة تفتح، ونوريه بعد ما التاب
        يتظبط ورسمة واحدة تعدّي: مفيش صف بيترسم على تاب غلط، ومفيش قفزة ولا اهتزاز. */
     var HIST_TABLE = 'table.sh_order_list';
-    var preStyle = null, preTimer = null;
-    function preStart() {
+    var preStyle = null, preTimer = null, preCover = null;
+    /* غطاء بلون خلفية التيل بيغطي الشاشة كلها في لحظة الانتقال من الإيصال لتاريخ الطلب،
+       عشان مايبانش شاشة بيع فاضية ولا جدول فاضي في النص. */
+    function coverOn() {
+      try {
+        if (preCover) return;
+        var bg = '#f9f9f9';
+        try { bg = window.getComputedStyle(document.body).backgroundColor || bg; } catch (e) {}
+        preCover = document.createElement('div');
+        preCover.id = 'posx-keep-hist-cover';
+        preCover.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:99998;background:' + bg + ';pointer-events:none;';
+        document.body.appendChild(preCover);
+      } catch (e) {}
+    }
+    function coverOff() {
+      try { if (preCover && preCover.parentNode) preCover.parentNode.removeChild(preCover); } catch (e) {}
+      preCover = null;
+    }
+    function preStart(withCover) {
+      if (withCover) coverOn();
       try {
         if (!preStyle) {
           preStyle = document.createElement('style');
@@ -5453,6 +5471,7 @@ if(__pcGate())KEEP.apply('payment');
     function preEnd() {
       if (preTimer) { clearTimeout(preTimer); preTimer = null; }
       try { document.documentElement.classList.remove('posx-hist-pre'); } catch (e) {}
+      coverOff();
     }
     var RECEIVER = '.sh_select_receiver_popup';
     var PAY_ICON = 'i.fa-money.pay_order';
@@ -5864,12 +5883,12 @@ if(__pcGate())KEEP.apply('payment');
         if (drafts <= 1) return;          /* مفيش مسودات باقية: يفضل على نقطة البيع */
         /* بنستنى ظهور زرار «تاريخ الطلب» بأسرع ما يمكن (كل ٦٠ مللي) عشان مايقعدش
            على نقطة البيع، وأول ما يظهر بندوسه وندخل على المسودة. */
-        preStart();
+        preStart(true);
         var waitedMs = 0;
         var hurry = setInterval(function () {
           waitedMs += 60;
           var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
-          if (btn && hasCurrentOrder()) {
+          if (btn) {
             clearInterval(hurry);
             press(btn);
             watchHistory(true, 'draft');
