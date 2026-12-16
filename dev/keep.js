@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.64';
+    var VERSION = '1.9.65';
     var label = null, timer = null;
 
     function place() {
@@ -5739,6 +5739,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!sel) return;
       var icon = document.querySelector(PAY_ICON);
       if (!icon || !shown(icon)) return;
+      if (!hasCurrentOrder()) return;   /* بيمنع كراش التيل: get_order().add_product */
       ev.preventDefault();
       ev.stopImmediatePropagation();
       /* بنعد المسودات قبل الدفع، عشان نعرف بعده التاب اللي هنفتحه من غير ما نلف عليه */
@@ -5809,6 +5810,16 @@ if(__pcGate())KEEP.apply('payment');
     /* Enter على شاشة الإيصال = دوسة الماوس على «أمر جديد». بعدها بنرجع لتاريخ الطلب على
        المسودة لو فيه مسودات باقية، ولو مفيش بنسيب التيل على نقطة البيع. */
     var pendingDrafts = 0, newOrderKey = null;
+    /* التيل بيرفض يفتح مسودة للدفع لو مفيش «طلب حالي» في نقطة البيع:
+       OrderListScreen.pay_pos_order بينادي get_order().add_product والطلب بيكون undefined.
+       فبنسأل التيل قبل ما ندخل تاريخ الطلب، وقبل ما ندوس دفع. */
+    function hasCurrentOrder() {
+      try {
+        var pos = KEEP.pos();
+        if (!pos || typeof pos.get_order !== 'function') return true;
+        return !!pos.get_order();
+      } catch (e) { return true; }
+    }
     function onNewOrderEnter(ev) {
       try {
         if (!ev || (ev.key !== 'Enter' && ev.keyCode !== 13)) return;
@@ -5831,13 +5842,13 @@ if(__pcGate())KEEP.apply('payment');
         var hurry = setInterval(function () {
           waitedMs += 60;
           var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
-          if (btn) {
+          if (btn && hasCurrentOrder()) {
             clearInterval(hurry);
             press(btn);
             watchHistory(true, 'draft');
             return;
           }
-          if (waitedMs > 6000) { clearInterval(hurry); preEnd(); }
+          if (waitedMs > 8000) { clearInterval(hurry); preEnd(); }
         }, 60);
       } catch (e) {}
     }
