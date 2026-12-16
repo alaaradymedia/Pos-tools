@@ -992,7 +992,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.2';
+    var VERSION = '1.9.3';
     var label = null, timer = null;
 
     function place() {
@@ -5909,8 +5909,25 @@ if(__pcGate())KEEP.apply('payment');
       if (down || up) {
         ev.preventDefault();
         ev.stopImmediatePropagation();
+        /* التيل بيمشّي سطر السلة بنفسه مع أي سهم، حتى وإحنا في الأصناف. إحنا في الأصناف،
+           فالسلة مالهاش دعوة تتحرك: بنرجّع اختيارها زي ما كان. */
+        var keepLine = null;
+        try {
+          var oo = order();
+          keepLine = oo && oo.get_selected_orderline ? oo.get_selected_orderline() : null;
+        } catch (e) {}
         idx = down ? Math.min(idx + 1, list.length - 1) : Math.max(idx - 1, 0);
         markRow(idx);
+        if (keepLine) {
+          setTimeout(function () {
+            try {
+              var o2 = order();
+              if (o2 && o2.get_selected_orderline && o2.get_selected_orderline() !== keepLine) {
+                o2.select_orderline(keepLine);
+              }
+            } catch (e) {}
+          }, 0);
+        }
         return;
       }
 
@@ -6029,11 +6046,29 @@ if(__pcGate())KEEP.apply('payment');
     /* السلة مالهاش حركة من عندنا: التيل بنفسه بيمشي بين سطور السلة بالسهمين،
        ولو حركنا إحنا معاه بقى في حركتين على دوسة واحدة، ودي اللي بتخليه يتخطّى سطر.
        فإحنا مابنزودش حركة خالص: بنزوّق الاختيار اللي التيل عامله بس (الخط الأسود على كلاس selected). */
+    /* الدوسة بالماوس على سطر في السلة بتقول إننا بقينا في نافذة السلة، فأي دوسة بعدها
+       بتاعة السلة لوحدها. من غير كده الملف بيفضل فاكر إننا في الأصناف، والدوسة الواحدة
+       كانت بتحرّك الاتنين مع بعض. */
+    var cartClick = null;
+    function onCartClick(ev) {
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      if (!t.closest('.order-container')) return;
+      zone = ZONE_CART;
+      idx = -1;
+      clearRowMark();
+    }
+
     function startCartItemsKey() {
       addCartSelCss();
+      if (cartClick) return;
+      cartClick = onCartClick;
+      document.addEventListener('mousedown', cartClick, true);
     }
     function stopCartItemsKey() {
       dropCartSelCss();
+      if (cartClick) document.removeEventListener('mousedown', cartClick, true);
+      cartClick = null;
     }
 
     /* ---- 6) أول Down على شاشة فاضية: بينزل على أول صنف في القائمة ----
@@ -6107,6 +6142,17 @@ if(__pcGate())KEEP.apply('payment');
       return isShown(box) ? box : null;
     }
 
+    /* نافذة اللوط نفسها، سواء سطورها ظهرت أو لسه ماجتش: بنعرفها من صندوق السطور بتاعها،
+       مش من السطور. عشان Esc يقدر يقفلها في الحالتين. */
+    function lotDialog() {
+      var list = document.querySelectorAll('.popup');
+      for (var i = 0; i < list.length; i++) {
+        if (!isShown(list[i])) continue;
+        if (list[i].querySelector('.product_lot_lines, .list-lines')) return list[i];
+      }
+      return null;
+    }
+
     function lotRows(box) {
       var list = box.querySelectorAll('.product_lot_line');
       var out = [];
@@ -6177,7 +6223,55 @@ if(__pcGate())KEEP.apply('payment');
       try { btn.click(); } catch (e) {}
     }
 
+    /* الدوسة على سطر اللوط: بنعمل نفس اللي الماوس بيعمله بالظبط (ضغط ورفع ودوسة)، مش
+       click لوحده، عشان التيل ياخد باله من السطر المختار. */
+    function lotClickRow(row) {
+      if (!row) return;
+      try {
+        var r = row.getBoundingClientRect();
+        var o = {bubbles: true, cancelable: true, clientX: Math.round(r.left + 5), clientY: Math.round(r.top + 5)};
+        row.dispatchEvent(new MouseEvent('mousedown', o));
+        row.dispatchEvent(new MouseEvent('mouseup', o));
+        row.dispatchEvent(new MouseEvent('click', o));
+      } catch (e) {}
+    }
+
+    /* النافذة بتفتح قبل ما سطور اللوط تترسم. لو دوسنا قبل ما تيجي، مفيش حاجة تتأكد.
+       فبنسيب الدوسة مستنية لحد ما السطور تظهر، بمدة محدودة. ولو ماجتش خالص، مابنعملش
+       حاجة ونسيب النافذة زي ما هي: مابنقفلهاش في سكوت ومابنأكدش لوط محدش اختاره. */
+    var LOT_WAIT_TRIES = 12, LOT_WAIT_MS = 150;
+    function lotPickAndConfirm(box, tries) {
+      if (!box || !document.body.contains(box)) return;
+      var list = lotRows(box);
+      if (!list.length) {
+        if (tries >= LOT_WAIT_TRIES) return;
+        setTimeout(function () { lotPickAndConfirm(box, tries + 1); }, LOT_WAIT_MS);
+        return;
+      }
+      var i = lotIdx;
+      if (i < 0) i = 0;
+      if (i > list.length - 1) i = list.length - 1;
+      lotClickRow(list[i]);
+      setTimeout(function () {
+        if (document.body.contains(box)) lotConfirm(box);
+      }, 200);
+    }
+
     function onLotKey(ev) {
+      /* الدوسة اللي فتحت النافذة هي نفسها اللي بقت هنا بعد ما النافذة اتفتحت: صف الأصناف
+         بيعمل Enter ويفتح اللوط في نفس اللحظة. اللي اتعالج قبلنا مابيتاخدش تاني. */
+      if (ev.defaultPrevented) return;
+      /* Esc بيقفل النافذة حتى لو سطورها لسه ماجتش: الراجل مايتحبسش جوّاها. */
+      if (ev.code === 'Escape' || ev.key === 'Escape') {
+        var dlg = lotDialog();
+        if (!dlg) return;
+        var cancelBtn = lotButton(dlg, ['إلغاء', 'Cancel']);
+        if (!cancelBtn) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        try { cancelBtn.click(); } catch (e) {}
+        return;
+      }
       var box = lotPopup();
       if (!box) return;
       var down = ev.code === 'ArrowDown';
@@ -6189,24 +6283,10 @@ if(__pcGate())KEEP.apply('payment');
         return;
       }
       if (ev.key === 'Enter') {
-        var list = lotRows(box);
-        var row = list[lotIdx];
-        if (!row) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        try { row.click(); } catch (e) {}
-        setTimeout(function () {
-          var still = lotPopup();
-          if (still) lotConfirm(still);
-        }, 150);
+        lotPickAndConfirm(box, 0);
         return;
-      }
-      if (ev.code === 'Escape' || ev.key === 'Escape') {
-        var cancel = lotButton(box, ['إلغاء', 'Cancel']);
-        if (!cancel) return;
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        try { cancel.click(); } catch (e) {}
       }
     }
 
