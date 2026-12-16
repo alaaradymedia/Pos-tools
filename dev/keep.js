@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.44';
+    var VERSION = '1.9.45';
     var label = null, timer = null;
 
     function place() {
@@ -6270,7 +6270,7 @@ if(__pcGate())KEEP.apply('payment');
         var btn = sendControlButton();
         if (!btn) return;
         ev.preventDefault();
-        ev.stopPropagation();
+        ev.stopImmediatePropagation();
         sendBusy = true;
         setTimeout(function () { sendBusy = false; }, 600);
         realPress(btn.querySelector('a') || btn);
@@ -6293,8 +6293,15 @@ if(__pcGate())KEEP.apply('payment');
           word = pick;
         }
         ev.preventDefault();
-        ev.stopPropagation();
+        ev.stopImmediatePropagation();
         realPress(word);
+        /* التيل بيعمل تأكيد النافذة على keyup (PopupContainer بيعمل confirm-popup على Enter
+           keyup). فلو الصف فضل متعلّم، التأكيد بتاعه هيبعت تاني بعد ما إحنا بعتنا، والسيرفر
+           بيرفض الدفعة كلها. فبنشيل التعليم على طول بعد دوسة الماوس بتاعتنا. */
+        try {
+          var marked = p.querySelectorAll('tr.session_row.highlight');
+          for (var j = 0; j < marked.length; j++) marked[j].classList.remove('highlight');
+        } catch (e2) {}
       } catch (e) {}
     }
 
