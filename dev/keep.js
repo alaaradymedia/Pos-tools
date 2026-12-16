@@ -16,8 +16,8 @@
      0. إزاي نوصل للتيل (مشترك، مش ميزة)
      1. سجل الميزات ومفاتيحها، واللوحة اللي بتفتح من زر صغير جنب رقم النسخة.
         كل ميزة تحت ليها مفتاح لوحدها، والمقفول معناه إن أثر الميزة اتشال فعلاً مش اتخفي.
-        المفاتيح بتفتكر نفسها: القسم اللي بيتقفل مابيتحمّلش خالص في أي كليك بعده. مفيش مفتاح رئيسي:
-        الـbookmark هو التشغيل.
+        المفاتيح بتفتكر نفسها: القسم اللي بيتقفل مابيتحمّلش خالص في أي كليك بعده، والقسم اللي
+        لسه ما اتجرّبش ممكن يبدأ مقفول من الأصل (startsOff). مفيش مفتاح رئيسي: الـbookmark هو التشغيل.
      2. البحث بتاعنا: بحث بالبادئة بالاسم والكود والباركود، والتابات التلاتة
         (الكل / أصناف فيها رصيد / أصناف بدون رصيد)، والمؤشر جوه خانة البحث أول ما الشاشة تفتح.
      3. رقم النسخة تحت اللوجو.
@@ -37,9 +37,13 @@
      17. علامة «!» الحمرا على الأصناف اللي رصيدها صفر.
      18. علامة «!» الرمادية على كل صنف: رصيد الفروع التانية، بتتفتح بالدوس.
      19. إصلاح مرجع سطر المرتجع عند الحفظ: تحويل «pos.order.line(N,)» لرقم قبل ما الطلب يخرج.
+     20. تاريخ الطلب وإرسال الطلب: End و Enter على تيل الإرسال، و F2 و P على تيل الاستقبال،
+         والتاب اللي «تاريخ الطلب» بيفتح عليه بعد كده.
 
-   رقم النسخة: 1.8.7 — الملف ده هو النسخة الكاملة اللي فيها الميزات السبعة اللي اتسمّت، كلها
-   بمفاتيح، ومفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
+   رقم النسخة: 1.8.8 — القسم 20 فوق 1.8.7، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
+   مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
+   ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
 */
 (function () {
   'use strict';
@@ -87,14 +91,16 @@
      ميزة تحت تتقفل وتسيب التيل زي ما كان بالظبط. المداخل اللي بتروح لنفس المكان بتاخد نفس
      المجموعة، عشان القائمة تعرض عنوان واحد وتحته الخيارات، وكل خيار بمفتاحه.
 
-     شكل المدخل، خمس خانات:
-       name     اسم ثابت للميزة، مثال:
-                search.tabs
-       group    العنوان اللي بيقعد تحته، مثال:
-                search
-       label    اللي بيقراه على الشاشة
-       install  بيشغّل الميزة، ولازم يكون آمن لو اتنفّذ مرتين
-       remove   بيقفلها، ولازم يشيل كل حاجة عملها التشغيل، عشان التيل يتصرف كأن الميزة ما كانتش
+     شكل المدخل، ست خانات (الخانة الأخيرة اختيارية):
+       name       اسم ثابت للميزة، مثال:
+                  search.tabs
+       group      العنوان اللي بيقعد تحته، مثال:
+                  search
+       label      اللي بيقراه على الشاشة
+       install    بيشغّل الميزة، ولازم يكون آمن لو اتنفّذ مرتين
+       remove     بيقفلها، ولازم يشيل كل حاجة عملها التشغيل، عشان التيل يتصرف كأن الميزة ما كانتش
+       startsOff  اختياري: الميزة بتبدأ مقفولة، واللي على التيل بيفتحها بنفسه من اللوحة. بيتحط
+                  على الميزة اللي لسه ما اتجرّبتش على تيل حقيقي، فمابتحمّلش خالص من أول كليك.
 
      المقفول حقيقي: الإطفاء بيرجّع دالة أودو الأصلية، وبيشيل عناصر الصفحة اللي حطّها الملف ده،
      وبيوقف كل مؤقت شغّله. مفيش حاجة هنا شكلية.
@@ -116,20 +122,25 @@
   }
 
   /* ---- المفاتيح بتفتكر نفسها ----
-     حالة كل قسم متخزنة في المتصفح تحت مفتاح واحد. القسم اللي بيتقفل بيتخزن مقفول، وبعد كده
-     مابيتحمّلش خالص في أي كليك جديد - مش بيتحمّل ويتخبى. ده اللي بيخلي المفتاح مفتاح بجد. */
+     اختيار كل قسم متخزن في المتصفح تحت مفتاح واحد: 'on' لو اللي على التيل فتحه، و'off' لو قفله.
+     القسم اللي محدش لمسه مالهوش علامة، فبيعمل على حالته الأصلية: اللي مكتوب عليه startsOff بيبدأ
+     مقفول، والباقي بيبدأ مفتوح. اختيار اليد بيغلب الأصل، فاللي اتقفل مابيتحمّلش خالص في أي كليك
+     جديد - مش بيتحمّل ويتخبى. ده اللي بيخلي المفتاح مفتاح بجد. */
   var STORE_KEY = 'posxkeep.v1';
   function storedAll() {
     try { var raw = localStorage.getItem(STORE_KEY); return raw ? (JSON.parse(raw) || {}) : {}; }
     catch (e) { return {}; }
   }
-  function storedOff(name) {
-    try { return storedAll()[name] === 'off'; } catch (e) { return false; }
+  function storedState(name) {
+    try {
+      var v = storedAll()[name];
+      return v === 'on' || v === 'off' ? v : '';
+    } catch (e) { return ''; }
   }
-  function storeSet(name, off) {
+  function storeSet(name, state) {
     try {
       var m = storedAll();
-      if (off) m[name] = 'off'; else delete m[name];
+      if (state === 'on' || state === 'off') m[name] = state; else delete m[name];
       localStorage.setItem(STORE_KEY, JSON.stringify(m));
     } catch (e) {}
   }
@@ -150,24 +161,34 @@
     KEEP.standdown(name, why);
   };
 
-  KEEP.install = function (name) {
-    var e = findEntry(name);
+  /* التشغيل نفسه، من غير ما يسجّل اختيار: بيتنادى من الاتنين اللي تحت. */
+  function turnOn(e) {
     if (!e || e.on) return false;
     try { e.install(); } catch (err) { return false; }
     e.on = true;
-    storeSet(name, false);
     try { document.documentElement.setAttribute('data-posx-keep', 'on'); } catch (err) {}
     return true;
+  }
+  /* دوسة بإيد: بتشغّل وبتسجّل الاختيار عشان يفضل في الكليك اللي بعده. */
+  KEEP.install = function (name) {
+    if (!turnOn(findEntry(name))) return false;
+    storeSet(name, 'on');
+    return true;
   };
-  /* اللي بيتنادى وقت فتح الصفحة: لو القسم متخزن مقفول، مابيتحمّلش خالص */
+  /* اللي بيتنادى وقت فتح الصفحة: المقفول مابيتحمّلش خالص، واللي ليه startsOff ومحدش فتحه
+     مابيتحمّلش كمان. أي اختيار متخزن بيغلب الأصل في الحالتين، ومابنكتبش حاجة على التيل هنا. */
   KEEP.apply = function (name) {
-    if (storedOff(name)) return false;
-    return KEEP.install(name);
+    var e = findEntry(name);
+    if (!e) return false;
+    var state = storedState(name);
+    if (state === 'off') return false;
+    if (state === '' && e.startsOff) return false;
+    return turnOn(e);
   };
   KEEP.remove = function (name) {
     var e = findEntry(name);
     if (!e) return false;
-    storeSet(name, true);
+    storeSet(name, 'off');
     if (!e.on) return false;
     try { e.remove(); } catch (err) {}
     e.on = false;
@@ -212,7 +233,12 @@
     list: function () {
       var out = {};
       for (var i = 0; i < KEEP.entries.length; i++) {
-        out[KEEP.entries[i].name] = { on: KEEP.entries[i].on, group: KEEP.entries[i].group, label: KEEP.entries[i].label };
+        out[KEEP.entries[i].name] = {
+          on: KEEP.entries[i].on,
+          group: KEEP.entries[i].group,
+          label: KEEP.entries[i].label,
+          startsOff: !!KEEP.entries[i].startsOff
+        };
       }
       return out;
     }
@@ -239,7 +265,8 @@
       header: '\u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
       refund: '\u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f',
       print: '\u0627\u0644\u0637\u0628\u0627\u0639\u0629',
-      loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621'
+      loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621',
+      history: '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 \u0648\u0627\u0644\u0625\u0631\u0633\u0627\u0644'
     };
     /* كل شكل اللوحة في مكان واحد، بنفس ألوان أدوات التيل، ومفيش ستايل مكرر على العناصر */
     var CSS = [
@@ -984,7 +1011,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.8.7';
+    var VERSION = '1.8.8';
     var label = null, timer = null;
 
     function place() {
@@ -5149,6 +5176,416 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('refund.linefix');
+  })();
+
+  /* =====================================================================================
+     القسم 20 — تاريخ الطلب وإرسال الطلب.
+
+     على شاشته: تيل الإرسال (Oscar POS2) بيبعت الطلب لتيل الاستقبال، وتيل الاستقبال (Oscar
+     POS1) بيستلمه في «تاريخ الطلب» جوه تاب المسودة، ويدفع منه.
+
+     المفاتيح السبعة، كل واحد لوحده:
+       send.end     End  → يدوس «إرسال الطلب» اللي في آخر الشريط الأيمن (وبينزّل الشريط
+                          لحد ما يشوفه لو كان تحت الشاشة). لو مفيش سطر محدد في السلة،
+                          مابيعملش حاجة خالص، زي الزرار نفسه.
+       send.enter   Enter → جوّه نافذة «حدد جلسة» بيدوس الصف اللي فيها، والصف ده هو اللي
+                          بيبعت. دوسة جديدة بس، ومرة واحدة لكل دوسة.
+       hist.f2      F2   → يفتح «تاريخ الطلب»، وبينزّل الطلبات الجديدة من السيرفر
+                          (نفس زرار «Sync Orders») عشان المرسل يبان.
+       hist.draft   لما «تاريخ الطلب» يتفتح: لو فيه مسودات بينزّل على تاب المسودة،
+                          عشان اللي اتبعت يبقى قدامه على طول.
+       hist.pay     P    → جوّه المسودة بيدوس أيقونة الدفع على أول صف، فتفتح طرق الدفع.
+       hist.back    بعد الحفظ: لو لسه فيه مسودات بيرجع لـ«تاريخ الطلب» تاني عشان
+                          يدفع اللي بعده. ولما المسودة تفضى، الشاشة بترجع على «كل الطلبات».
+
+     اللي اتجرّب على تيل حقيقي: send.end و send.enter و hist.f2 — بتشتغل من أول كليك.
+     واللي لسه ما اتجرّبش على مسودة حقيقية: hist.draft و hist.pay و hist.back و hist.all —
+     كلها مكتوب عليها startsOff، فبتبدأ مقفولة ومابتحمّلش خالص لحد ما تتفتح من اللوحة، وبتفضل
+     ظاهرة في اللوحة زي أي مفتاح تاني. التيل من غيرهم بيتصرف زي ما هو.
+
+     بيستخدم: مفيش تخزين، ومفيش أي قراءة في الخلفية وهو مش شغال. المؤقت الوحيد بيشتغل
+     لحظة فتح «تاريخ الطلب» وبعد الدفع، وبيقف لوحده.
+     ===================================================================================== */
+  (function orderHistory() {
+    var FILTER = 'select.sh-pos-order-filter';
+    var RECEIVER = '.sh_select_receiver_popup';
+    var PAY_ICON = 'i.fa-money.pay_order';
+
+    function shown(el) {
+      if (!el) return false;
+      var r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    }
+
+    function text(el) {
+      return (el.innerText || '').replace(/\s+/g, ' ').trim();
+    }
+
+    /* زرار في آخر الشريط الأيمن بالاسم اللي على الشاشة. الشريط أطول من الشاشة، فالزرار
+       ممكن يكون تحت وشغال، بنجيب الإحداثيات بنفس الطريقة اللي بيعملها التيل. */
+    function controlButton(name) {
+      var list = document.querySelectorAll('.control-button');
+      for (var i = 0; i < list.length; i++) {
+        if (text(list[i]) === name) return list[i];
+      }
+      return null;
+    }
+
+    /* زرار بالاسم في الشريط الجانبي، ولو الشريط مش على الشكل المعتاد (زي شاشة الإيصال)
+       بندوّر على أي زرار في الصفحة بنفس النص. */
+    function buttonByText(name) {
+      var btn = controlButton(name);
+      if (btn) return btn;
+      var list = document.querySelectorAll('button, .button, .control-button');
+      for (var i = 0; i < list.length; i++) {
+        if (shown(list[i]) && text(list[i]) === name) return list[i];
+      }
+      return null;
+    }
+
+    /* الزرار في التيل جواه <a>، والدوسة اللي بتفتح الشاشة على الـ<a> نفسها.
+       فبندوس اللي جوه لو موجود، وإلا الزرار نفسه. */
+    function press(el) {
+      if (!el) return;
+      var inner = el.querySelector ? el.querySelector('a') : null;
+      try { (inner || el).click(); } catch (e) {}
+    }
+
+    function dialogOpen() {
+      var list = document.querySelectorAll('.popup, .modal-dialog');
+      for (var i = 0; i < list.length; i++) {
+        if (shown(list[i])) return true;
+      }
+      return false;
+    }
+
+    function filterSelect() {
+      var s = document.querySelector(FILTER);
+      return s && shown(s) ? s : null;
+    }
+
+    function setFilter(sel, value) {
+      if (!sel || sel.value === value) return;
+      var setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
+      setter.call(sel, value);
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function draftRows() {
+      var rows = document.querySelectorAll('table tbody tr');
+      var out = [];
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].querySelector(PAY_ICON) && shown(rows[i])) out.push(rows[i]);
+      }
+      return out;
+    }
+
+    /* ---- 1) End: «إرسال الطلب» ---- */
+    var endKey = null;
+    function onEnd(ev) {
+      if (ev.key !== 'End' && ev.code !== 'End') return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (dialogOpen()) return;
+      var btn = controlButton('\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628');
+      if (!btn) return;
+      /* الزرار نفسه مابيعملش حاجة من غير سطر محدد، فإحنا كمان مابنعملش حاجة */
+      var order = KEEP.order();
+      var line = null;
+      try { line = order && order.get_selected_orderline ? order.get_selected_orderline() : null; } catch (e) {}
+      if (!line) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      try { btn.scrollIntoView({ block: 'center' }); } catch (e) {}
+      press(btn);
+    }
+    function startEnd() {
+      if (endKey) return;
+      endKey = onEnd;
+      document.addEventListener('keydown', endKey, true);
+    }
+    function stopEnd() {
+      if (!endKey) return;
+      document.removeEventListener('keydown', endKey, true);
+      endKey = null;
+    }
+
+    /* ---- 2) Enter: يختار الصف في «حدد جلسة» ويبعت ---- */
+    var enterKey = null;
+    var enterBusy = false;
+    function onEnter(ev) {
+      if (ev.key !== 'Enter') return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (ev.defaultPrevented || enterBusy) return;
+      var box = document.querySelector(RECEIVER);
+      if (!box || !shown(box)) return;
+      var row = box.querySelector('tr.session_row');
+      if (!row) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      enterBusy = true;
+      try { row.click(); } catch (e) {}
+      setTimeout(function () { enterBusy = false; }, 600);
+    }
+    function startEnter() {
+      if (enterKey) return;
+      enterKey = onEnter;
+      document.addEventListener('keydown', enterKey, true);
+    }
+    function stopEnter() {
+      if (!enterKey) return;
+      document.removeEventListener('keydown', enterKey, true);
+      enterKey = null;
+    }
+
+    /* ---- 3) F2: يفتح «تاريخ الطلب» ---- */
+    var f2Key = null;
+    function onF2(ev) {
+      if (ev.key !== 'F2' && ev.code !== 'F2') return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (dialogOpen()) return;
+      var btn = controlButton('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      try { btn.scrollIntoView({ block: 'center' }); } catch (e) {}
+      press(btn);
+      watchHistory();
+    }
+    function startF2() {
+      if (f2Key) return;
+      f2Key = onF2;
+      document.addEventListener('keydown', f2Key, true);
+    }
+    function stopF2() {
+      if (!f2Key) return;
+      document.removeEventListener('keydown', f2Key, true);
+      f2Key = null;
+    }
+
+    /* ---- رسالة «فاضل كام في المسودة» ----
+       بتطلع بعد الحفظ والرجوع لـ«تاريخ الطلب»، بنفس شكل رسالة قسم التحديث بالظبط،
+       عشان التيل يفضل على شكل واحد. العدد بيتقرا من الصفوف اللي لسه موجودة بعد التنزيل،
+       مش تخمين. */
+    var histToast = null, histToastTimer = null;
+    function arabicDigits(n) {
+      var map = ['\u0660', '\u0661', '\u0662', '\u0663', '\u0664', '\u0665', '\u0666', '\u0667', '\u0668', '\u0669'];
+      return String(n).replace(/[0-9]/g, function (d) { return map[+d]; });
+    }
+    function remainingText(n) {
+      if (n === 1) return '\u0641\u0627\u0636\u0644 \u0637\u0644\u0628 \u0648\u0627\u062d\u062f \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
+      if (n === 2) return '\u0641\u0627\u0636\u0644 \u0637\u0644\u0628\u064a\u0646 \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
+      if (n <= 10) return '\u0641\u0627\u0636\u0644 ' + arabicDigits(n) + ' \u0637\u0644\u0628\u0627\u062a \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
+      return '\u0641\u0627\u0636\u0644 ' + arabicDigits(n) + ' \u0637\u0644\u0628 \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
+    }
+    function histToastShow(text) {
+      try {
+        if (!histToast) {
+          histToast = document.createElement('div');
+          histToast.id = 'posx-keep-hist-toast';
+          histToast.style.cssText = 'position:fixed;top:56px;right:16px;z-index:100000;' +
+            'padding:9px 14px;border:1px solid #1e8e5a;border-radius:4px;background:#fff;' +
+            'font:600 13px Roboto,Tahoma,Arial,sans-serif;color:#1e8e5a;direction:rtl;' +
+            'box-shadow:0 2px 6px rgba(0,0,0,.12);pointer-events:none;transition:opacity .2s';
+          document.body.appendChild(histToast);
+        }
+        histToast.textContent = '\u2713 ' + text;
+        histToast.style.opacity = '1';
+        if (histToastTimer) clearTimeout(histToastTimer);
+        histToastTimer = setTimeout(function () {
+          try { if (histToast) histToast.style.opacity = '0'; } catch (e) {}
+        }, 2000);
+      } catch (e) {}
+    }
+    function histToastStop() {
+      if (histToastTimer) { clearTimeout(histToastTimer); histToastTimer = null; }
+      try { if (histToast && histToast.parentNode) histToast.parentNode.removeChild(histToast); } catch (e) {}
+      histToast = null;
+    }
+
+    /* ---- 4 و 5 و 6) الشاشة بتفتح على إيه ----
+       بعد ما «تاريخ الطلب» يتفتح: ننزّل الطلبات الجديدة مرة واحدة، وبعدها نختار التاب.
+       فيه مسودات → المسودة. مفيش → كل الطلبات. ده اللي بيعمله «hist.draft» و«hist.all».
+       وبعد الحفظ (hist.back) بنعيد نفس الحكاية عشان يدفع اللي بعده،
+       وبنقوله فاضل كام واحد. */
+    var watch = null;
+    var sayRemaining = false;
+    var wantTab = null;
+    function watchHistory(remaining, target) {
+      if (remaining) sayRemaining = true;
+      if (target) wantTab = target;
+      if (watch) return;
+      var started = 0;
+      var synced = false;
+      var tabbed = false;
+      watch = setInterval(function () {
+        started += 250;
+        var sel = filterSelect();
+        if (!sel) {
+          if (started > 12000) { clearInterval(watch); watch = null; }
+          return;
+        }
+        /* التاب بيتظبط أول ما الشاشة تفتح، قبل التنزيل، فمفيش قفزة بين تابين */
+        if (!tabbed && wantTab) { setFilter(sel, wantTab); tabbed = true; }
+        if (!synced) {
+          synced = true;
+          var sync = null;
+          var buttons = document.querySelectorAll('button, .button');
+          for (var i = 0; i < buttons.length; i++) {
+            if (text(buttons[i]) === 'Sync Orders') { sync = buttons[i]; break; }
+          }
+          if (sync) { try { sync.click(); } catch (e) {} }
+          setTimeout(land, 2600);
+          return;
+        }
+      }, 250);
+      function stop() { if (watch) { clearInterval(watch); watch = null; } }
+      setTimeout(stop, 14000);
+      function land() {
+        var sel = filterSelect();
+        if (!sel) return;
+        if (!KEEP.isOn('hist.draft') && !KEEP.isOn('hist.all')) return;
+        if (!tabbed) { setFilter(sel, wantTab || 'draft'); tabbed = true; }
+        setTimeout(function () {
+          var rows = draftRows();
+          if (rows.length) {
+            /* العدد اللي باقي فعلاً بعد الحفظ، من الصفوف نفسها */
+            if (sayRemaining) { sayRemaining = false; histToastShow(remainingText(rows.length)); }
+            return;
+          }
+          sayRemaining = false;
+          if (KEEP.isOn('hist.all') && sel.value !== 'all') setFilter(sel, 'all');
+        }, 2200);
+      }
+    }
+    function stopWatch() {
+      if (watch) { clearInterval(watch); watch = null; }
+    }
+
+    /* ---- 5) P: أيقونة الدفع على صف المسودة ---- */
+    var payKey = null;
+    function onPay(ev) {
+      if (ev.key !== 'p' && ev.key !== 'P' && ev.code !== 'KeyP') return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      var sel = filterSelect();
+      if (!sel || sel.value !== 'draft') return;
+      var icon = document.querySelector(PAY_ICON);
+      if (!icon || !shown(icon)) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      /* بنعد المسودات قبل الدفع، عشان نعرف بعده التاب اللي هنفتحه من غير ما نلف عليه */
+      var draftsBefore = draftRows().length;
+      try { icon.click(); } catch (e) {}
+      watchBack(draftsBefore);
+    }
+    function startPay() {
+      if (payKey) return;
+      payKey = onPay;
+      document.addEventListener('keydown', payKey, true);
+    }
+    function stopPay() {
+      if (!payKey) return;
+      document.removeEventListener('keydown', payKey, true);
+      payKey = null;
+    }
+
+    /* ---- 6) بعد الحفظ: نرجع لـ«تاريخ الطلب» ----
+       بنستنى شاشة الدفع تقفل، وبعدها بندوس «تاريخ الطلب» تاني، ونعيد نفس اختيار التاب.
+       بعد الحفظ التيل بيروح على شاشة الإيصال («كيف ترغب في تلقي إيصالك؟»)، والشريط الجانبي
+       فيها مافيهوش «تاريخ الطلب» خالص، فبنقفل الإيصال بـ«طلب جديد» الأول وبعدها بنفتح التاريخ.
+       ولو الإيصال مش ظاهر (إعداد مخفّف) الزرار بيكون موجود على طول وبنفتحه من أول دورة.
+       المؤقت بيفضل يحاول لحد ما واحدة من الحالتين تحصل، وبعدها بيقف. */
+    var backTimer = null;
+    function watchBack(draftsBefore) {
+      if (!KEEP.isOn('hist.back')) return;
+      if (backTimer) return;
+      var waited = 0;
+      backTimer = setInterval(function () {
+        waited += 150;
+        if (waited > 120000) { clearInterval(backTimer); backTimer = null; return; }
+        var paying = document.querySelector('.payment-screen');
+        if (paying && shown(paying)) return;             /* لسه بيدفع */
+        if (filterSelect()) return;                       /* لسه في التاريخ، مفيش حاجة نعملها */
+        var btn = buttonByText('\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628');
+        if (!btn) {
+          /* شاشة الإيصال: بنقفلها بـ«طلب جديد» وبنسيب الدورة اللي بعدها تفتح التاريخ */
+          var receipt = document.querySelector('.receipt-screen');
+          var next = buttonByText('\u0637\u0644\u0628 \u062c\u062f\u064a\u062f');
+          if (next && (!receipt || shown(receipt))) press(next);
+          return;
+        }
+        clearInterval(backTimer);
+        backTimer = null;
+        press(btn);
+        /* مفيش لفة على تاب تاني: بندخل على التاب اللي لازم من أول لحظة */
+        watchHistory(true, draftsBefore > 1 ? 'draft' : 'all');
+      }, 400);
+    }
+
+    KEEP.register({
+      name: 'send.end',
+      group: 'history',
+      label: 'End — إرسال الطلب من آخر الشريط',
+      install: startEnd,
+      remove: stopEnd
+    });
+    KEEP.apply('send.end');
+
+    KEEP.register({
+      name: 'send.enter',
+      group: 'history',
+      label: 'Enter — يختار الجلسة في نافذة «حدد جلسة» ويبعت',
+      install: startEnter,
+      remove: stopEnter
+    });
+    KEEP.apply('send.enter');
+
+    KEEP.register({
+      name: 'hist.f2',
+      group: 'history',
+      label: 'F2 — يفتح تاريخ الطلب وينزّل الطلبات الجديدة',
+      install: startF2,
+      remove: stopF2
+    });
+    KEEP.apply('hist.f2');
+
+    KEEP.register({
+      name: 'hist.draft',
+      group: 'history',
+      label: 'تاريخ الطلب يفتح على المسودة لو فيه مسودات',
+      install: function () {},
+      remove: stopWatch
+    });
+    KEEP.apply('hist.draft');
+
+    KEEP.register({
+      name: 'hist.pay',
+      group: 'history',
+      label: 'P — يدفع أول صف في المسودة',
+      install: startPay,
+      remove: stopPay
+    });
+    KEEP.apply('hist.pay');
+
+    KEEP.register({
+      name: 'hist.back',
+      group: 'history',
+      label: 'بعد الحفظ يرجع لتاريخ الطلب لحد ما المسودة تفضى',
+      install: function () {},
+      remove: function () {
+        if (backTimer) { clearInterval(backTimer); backTimer = null; }
+        histToastStop();
+      }
+    });
+    KEEP.apply('hist.back');
+
+    KEEP.register({
+      name: 'hist.all',
+      group: 'history',
+      label: 'لما المسودة تفضى، تاريخ الطلب يفتح على كل الطلبات',
+      install: function () {},
+      remove: stopWatch
+    });
+    KEEP.apply('hist.all');
   })();
 
 })();
