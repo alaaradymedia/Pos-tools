@@ -589,8 +589,8 @@
     function passesMode(db, p, m) {
       if (m === 'all') return true;
       var q = stockOf(p);
-      if (m === 'in') return (q === null) ? true : (q > 0 || siblingHasStock(db, p));
-      return (q === null) ? true : (q <= 0);
+      if (m === 'in') return (q !== null && q > 0);
+      return (q === null || q <= 0);
     }
 
     /* ---- البحث نفسه: التيل بينادي ده لكل تصنيف ولكل استعلام. */
@@ -787,7 +787,6 @@
       var db = KEEP.db();
       if (!db || !db.product_by_id) return;
       try {
-        buildTemplateStock(db);
         if (!warmQueue) warmQueue = (db.product_by_category_id[0] || []).slice();
         var n = 0;
         while (warmQueue.length && n < 2500) {
@@ -1063,15 +1062,12 @@
     function allowedSet(db, m) {
       if (allowed.key === m && allowed.set) return allowed.set;
       var set = {};
-      var tm = buildTemplateStock(db);
       var all = db.product_by_id;
       for (var id in all) {
         var p = all[id];
         if (!p) continue;
         var q = stockOf(p);
-        var ok;
-        if (m === 'in') ok = (q === null) ? true : (q > 0 || tm[templateOf(p)] === true);
-        else ok = (q === null) ? true : (q <= 0);
+        var ok = (m === 'in') ? (q !== null && q > 0) : (q === null || q <= 0);
         if (ok) set[id] = 1;
       }
       allowed = { key: m, set: set };
@@ -1147,7 +1143,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.28';
+    var VERSION = '1.9.29';
     var label = null, timer = null;
 
     function place() {
@@ -4548,7 +4544,12 @@ if(__pcGate())KEEP.apply('payment');
            (568 بكسل)، فلما النتايج تبقى قليلة بتفضل مساحة بيضا كبيرة تحت آخر صف. لما الصفوف
            ماتملاش الحاوية بنخلي ارتفاعها على قد المحتوى، فمافيش مستطيل فاضي تحت. */
         '.products-widget .product-list-container.posx-short{height:auto !important;flex:0 0 auto !important}' +
-        '.products-widget .suggestion-list{background:transparent !important;border:none !important;box-shadow:none !important}';
+        '.products-widget .suggestion-list{background:transparent !important;border:none !important;box-shadow:none !important}' +
+        /* المستطيل الأبيض تحت آخر صف: جوه .suggestion-list فيه حاوية أصناف تانية خلفيتها بيضا،
+           وعمود الأصناف نفسه خلفيته بيضا. الاتنين بقوا شفافين وبلون الصفحة، فالمساحة اللي بعد
+           آخر صف بتبقى لون الصفحة. */
+        '.products-widget .product-list-container{background:transparent !important}' +
+        '.products-widget .suggestion-list .product-list-container{background:transparent !important;box-shadow:none !important}';
       (document.head || document.documentElement).appendChild(st);
     }
     function noCss() {
@@ -4575,7 +4576,7 @@ if(__pcGate())KEEP.apply('payment');
          خلفية عمود الأصناف نفسه. لو الصفوف واصلة لآخر الحاوية بنسيب العمود زي ما التيل عمله،
          ولو فيه مساحة فاضية بنلوّن العمود بلون الصفحة عشان مايبقاش مستطيل أبيض. */
       c.classList.remove('posx-short');
-      paintPane(lr.bottom < cr.bottom - 6);
+      paintPane(true);
       hideEmptySuggestionBox();
       /* الشريط الرمادي وزرار «البحث عن المزيد» بنسيبهم زي الأصل: الزرار أهم من الشريط. */
     }
