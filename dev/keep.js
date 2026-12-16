@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.68';
+    var VERSION = '1.9.69';
     var label = null, timer = null;
 
     function place() {
@@ -5837,6 +5837,23 @@ if(__pcGate())KEEP.apply('payment');
       skipKey = null;
     }
 
+    /* فتح «تاريخ الطلب» كشاشة مؤقتة فوق الشاشة الحالية، بنفس الحدث اللي الزرار بيبعته. */
+    function owlComponentOf(el) {
+      try {
+        var o = el && el.__owl__;
+        return (o && o.component) || null;
+      } catch (e) { return null; }
+    }
+    function openHistoryDirect() {
+      try {
+        var el = document.querySelector('.receipt-screen') || document.querySelector('.product-screen');
+        var comp = owlComponentOf(el);
+        if (!comp || typeof comp.trigger !== 'function') return false;
+        comp.trigger('show-temp-screen', { name: 'OrderListScreen', props: {} });
+        return true;
+      } catch (e) { return false; }
+    }
+
     /* الترقيم اللي تحت بيحسب كل الطلبات، وإحنا واقفين على المسودة. بنخليه يعدّد
        المسودات بس، من نفس القايمة اللي الشاشة بتقرا منها. */
     function fixPager() {
@@ -5883,7 +5900,13 @@ if(__pcGate())KEEP.apply('payment');
         if (drafts <= 1) return;          /* مفيش مسودات باقية: يفضل على نقطة البيع */
         /* بنستنى ظهور زرار «تاريخ الطلب» بأسرع ما يمكن (كل ٦٠ مللي) عشان مايقعدش
            على نقطة البيع، وأول ما يظهر بندوسه وندخل على المسودة. */
-        preStart(true);
+        preStart();
+        /* بنفتح تاريخ الطلب على طول من غير ما نعدّي على شاشة البيع: بنبعت نفس الحدث اللي
+           زرار «تاريخ الطلب» بيبعته (show-temp-screen)، فالجدول بيظهر فوق نقطة البيع من غير
+           أي لمحة. ولو ماقدرناش، بنرجع للطريقة القديمة (ندوس الزرار أول ما يظهر). */
+        var opened = openHistoryDirect();
+        watchHistory(true, 'draft');
+        if (opened) return;
         var waitedMs = 0;
         var hurry = setInterval(function () {
           waitedMs += 60;
@@ -5891,10 +5914,9 @@ if(__pcGate())KEEP.apply('payment');
           if (btn) {
             clearInterval(hurry);
             press(btn);
-            watchHistory(true, 'draft');
             return;
           }
-          if (waitedMs > 8000) { clearInterval(hurry); preEnd(); }
+          if (waitedMs > 6000) { clearInterval(hurry); preEnd(); }
         }, 60);
       } catch (e) {}
     }
