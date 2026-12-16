@@ -575,7 +575,7 @@
          دوسة - ده اللي كان بيخلي «أصناف فيها رصيد» تتقل نص ثانية عن التانيتين. */
       try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
       window.__posxStockMode = m;
-      try { pinColumns(true); } catch (e) {}   /* نثبّت الأعمدة على رسم التيل قبل ما القائمة تتغيّر */
+      try { armRows(); } catch (e) {}
       paintTabs();                       /* اللون الأول، قبل أي شغل تقيل */
       requestAnimationFrame(function () {
         rerender();
@@ -583,7 +583,6 @@
         /* العروض بتتقاس مرة واحدة في عمر الصفحة، وبعد كده بتتطبّق زي ما هي. إعادة القياس كل
            مرة كانت بتطلّع رقم مختلف شوية (خطوط تفصيل الكمية بتظهر بعد الرسم)، والأعمدة تتحرك
            تاني - وده بالظبط اللي بنمنعه. */
-        setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 80);
       });
     }
     function passesMode(db, p, m) {
@@ -867,114 +866,7 @@
 
     /* التابات مدخل لوحدها: تتقفل والبحث يفضل شغال، والعكس. والتاب هي كمان اللي بتفلتر القائمة
        لما الخانة تكون فاضية، فالفلتر ده بيتحط ويتشال معاها. */
-    /* ---- تثبيت عروض الأعمدة ----
-       التيل بيرسم عرض كل عمود حسب أوسع محتوى في القائمة. أول ما التاب يغيّر القائمة، أوسع محتوى
-       بيتغيّر، فالأعمدة بتتحرك (المقاس: الكود والكمية والسعر بيتزحزحوا 9 بكسل بين «الكل» و«فيها
-       رصيد»). الحل: نقيس عروض الأعمدة اللي التيل نفسه رسمها، ونثبّتها، ونسيب عمود الاسم ياخد
-       الباقي. القياس بيحصل وعلاماتنا مخفية، عشان الرقم يبقى رقم التيل مش رقمنا. */
-    var COLS = 'posx-cols', MEAS = 'posx-measure', colsW = null, pinTimer = null, tabsRetry = null, lastCols = null, pinTries = 0;
-    function listTable() {
-      var tr = document.querySelector('tr[data-product-id]');
-      return tr && tr.closest ? tr.closest('table') : null;
-    }
-    function colsCss() {
-      var st = document.getElementById('posxColsCss');
-      if (!st) {
-        st = document.createElement('style');
-        st.id = 'posxColsCss';
-        (document.head || document.documentElement).appendChild(st);
-      }
-      /* وقت القياس بنخفي كل حاجة إحنا ضفناها في الصف (العلامة، زر المتاجر، وسطر تفصيل الكمية)،
-         عشان الرقم يطلع مقاس التيل نفسه بالظبط، مش مقاسنا فوقه. */
-      var css = 'table.' + MEAS + ' div.posx-keep-qb{display:none!important}' +
-        'table.' + MEAS + ' button.posx-stores-mark{display:none!important}' +
-        'table.' + MEAS + ' tr.posx-zero>td.posx-flagcell::before{content:none!important}' +
-        'table.' + MEAS + ' tr.posx-zero>td.posx-flagqty{color:inherit!important;font-weight:inherit!important}';
-      if (colsW) {
-        /* box-sizing ضروري: عرض الخلية في CSS بيتحسب من غير الحشو، والخلايا هنا حشوها 12 بكسل
-           من كل ناحية، فالعمود كان بيطلع أعرض من المقاس بـ24 بكسل (114 بقيت 138). */
-        css += 'table.' + COLS + '{table-layout:fixed}' +
-               'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
-        for (var i = 0; i < colsW.length; i++) {
-          var wpx = (i === 1) ? 'auto' : (colsW[i] + 'px');   /* عمود الاسم بياخد الباقي */
-          /* رؤوس الجدول في التيل ده أبناء مباشرين لـthead (من غير tr)، وفي نسخ تانية جوه tr —
-             بنكتب الشكلين عشان يشتغل في الحالتين. */
-          css += 'table.' + COLS + '>thead>th:nth-child(' + (i + 1) + '){width:' + wpx + '}' +
-                 'table.' + COLS + '>thead>tr>th:nth-child(' + (i + 1) + '){width:' + wpx + '}';
-        }
-      }
-      if (st.textContent !== css) st.textContent = css;
-    }
-    /* القياس بيحصل على مرحلتين: قراءة، وبعد نص ثانية قراءة تانية. لو الرقمين اتطابقوا يبقى
-       القائمة استقرت ونثبّت. لو اختلفوا (لسه بترسم، أو الصور لسه بتتحمّل) بنستنى ونعيد -
-       القياس بدري كان بيطلع عرض صورة أوسع من الحقيقة وعمود اسم أضيق. */
-    function measureCols(t) {
-      var rows = t.querySelectorAll('tr[data-product-id]').length;
-      if (rows < 5) return null;
-      t.classList.remove(COLS);
-      t.classList.add(MEAS);
-      var ths = t.querySelectorAll('thead th');
-      var total = t.getBoundingClientRect().width;
-      var w = null;
-      if (ths.length && total) {
-        w = [];
-        /* بالبكسل مش بالنسبة المئوية: ده مقاس التيل نفسه زي ما هو، من غير أي تقريب. */
-        for (var i = 0; i < ths.length; i++) w.push(Math.round(ths[i].getBoundingClientRect().width));
-      }
-      t.classList.remove(MEAS);
-      return w;
-    }
-    function sameCols(a, b) {
-      if (!a || !b || a.length !== b.length) return false;
-      for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.6) return false;
-      return true;
-    }
-    /* القياس بيحصل في لحظة أول دوسة على تاب: وقتها القائمة كاملة ومستقرة، والعروض اللي على
-       الشاشة هي عروض التيل نفسه. بنقيس قبل الرسم، فالقائمة بترسم على نفس العروض من أول مرة. */
-    /* القياس لازم يكون قياس التيل وهو مستقر: الصور لسه بتتحمّل بتوسّع عمود الصورة وتضيّق الاسم،
-       فالقراءة بتطلع مش مقاس التيل. بنستنى الصور تخلص، وبنقرا مرتين ورا بعض؛ لو الرقمين
-       مااتطابقوش بنستنى ونعيد، عشان ما نثبّتش رقم قياس خد في نص الرسم. */
-    function imagesReady(t) {
-      var im = t.querySelectorAll('img'), i;
-      for (i = 0; i < im.length; i++) if (!im[i].complete) return false;
-      return true;
-    }
-    function pinColumns(measure) {
-      var t = listTable();
-      if (!t) return false;
-      colsCss();
-      if (colsW) { t.classList.add(COLS); return true; }
-      if (!measure) {
-        if (!pinTries && mode() === 'all') { pinTries = 1; setTimeout(function () { pinTries = 0; try { pinColumns(true); } catch (e) {} }, 700); }
-        return false;
-      }
-      if (pinTries > 6) return false;
-      /* العروض بتتقاس على «الكل» بس - ده رسم التيل الرئيسي. التانيتين بيعرضوا قوائم مختلفة،
-         فأوسع اسم بيتغيّر والعروض تتحرك، وده بالظبط اللي بنمنعه. */
-      if (mode() !== 'all') return false;
-      var w = measureCols(t);
-      if (!w) return false;
-      if (imagesReady(t) && sameCols(w, lastCols)) {
-        colsW = w; pinTries = 0; lastCols = null;
-        colsCss(); t.classList.add(COLS);
-        return true;
-      }
-      lastCols = w; pinTries++;
-      setTimeout(function () { pinTries--; try { pinColumns(true); } catch (e) {} }, 400);
-      return false;
-    }
-    function unpinColumns() {
-      if (pinTimer) { clearInterval(pinTimer); pinTimer = null; }
-      var ts = document.querySelectorAll('table.' + COLS + ',table.' + MEAS);
-      for (var i = 0; i < ts.length; i++) { ts[i].classList.remove(COLS); ts[i].classList.remove(MEAS); }
-      colsW = null;
-      colsTry = null;
-      colsSeenAt = 0;
-      lastCols = null;
-      pinTries = 0;
-      var st = document.getElementById('posxColsCss');
-      if (st && st.parentNode) st.parentNode.removeChild(st);
-    }
+    var tabsRetry = null;
 
     function installTabs() {
       var db = KEEP.db();
@@ -982,7 +874,6 @@
       ensureTabs();
       /* العروض بتتثبّت أول ما الكاشير يدوس تاب، مش وقت التحميل: ساعتها الصور لسه بتتحمّل
          والقياس بيطلع غلط. لغاية أول دوسة، الجدول زي ما التيل رسمه بالظبط. */
-      pinColumns(false);
       /* الملف بيتحمّل من الـbookmark قبل ما الصفحة يكون فيها body، وساعتها التابات ما كانتش
          بتتبني ولا مرة (المراقب نفسه مابيتحطش). بنعيد المحاولة لحد ما body يبقى موجود. */
       if (!tabsRetry) {
@@ -1003,7 +894,6 @@
           ensureTabs();
           /* بنعيد تركيب التثبيت على الجدول الجديد بس لو العروض اتقاست قبل كده. القياس نفسه
              بيحصل في لحظة أول دوسة على تاب، مش هنا. */
-          if (colsW && !document.querySelector('table.' + COLS)) pinColumns(false);
           if (!focused) focusSearch();
         });
         KEEP._tabsObserver.observe(document.body, { childList: true, subtree: true });
@@ -1025,7 +915,6 @@
         try { delete cp[0].__posxKeepCat; } catch (err) {}
       }
       installedCat = [];
-      unpinColumns();
       rerender();
     }
     KEEP.register({
@@ -1083,6 +972,7 @@
       var m = mode();
       if (m === 'all') {                          /* تاب «الكل»: مفيش حاجة تتخفي */
         for (var h = 0; h < hid.length; h++) hid[h].classList.remove(ROW_HIDE);
+        if (rowObs) { rowObs.disconnect(); rowObs = null; }
         return;
       }
       var db = KEEP.db();
@@ -1098,28 +988,30 @@
     function scheduleRows() { if (!rowTimer) rowTimer = setTimeout(applyRows, 90); }
     window.__posxRowsDbg = { run: function () { try { applyRows(); return 'ok'; } catch (e) { return String(e && e.message || e); } },
       state: function () { return { obs: !!rowObs, timer: !!rowTimer, mode: mode(), db: !!KEEP.db() }; } };
-    function installRows() {
+    /* المراقب بيتحط بس لما يكون فيه تاب مختار غير «الكل». على «الكل» مفيش أي حاجة من عندنا
+       شغالة على الصفحة: لا مراقب ولا فلترة، فالكتابة والبحث بسرعة التيل نفسه بالظبط. */
+    function armRows() {
+      if (mode() === 'all') {
+        if (rowObs) { rowObs.disconnect(); rowObs = null; }
+        if (rowTimer) { clearTimeout(rowTimer); rowTimer = null; }
+        rowsCssOff();
+        return true;
+      }
       rowsCssOn();
-      if (rowObs) { scheduleRows(); return true; }
-      if (!window.MutationObserver || !document.body) return false;
-      rowObs = new MutationObserver(scheduleRows);
-      rowObs.observe(document.body, { childList: true, subtree: true });
+      if (!rowObs) {
+        if (!window.MutationObserver || !document.body) return false;
+        rowObs = new MutationObserver(scheduleRows);
+        rowObs.observe(document.body, { childList: true, subtree: true });
+      }
       scheduleRows();
       return true;
     }
+    function installRows() { return armRows(); }
     function removeRows() {
       if (rowObs) { rowObs.disconnect(); rowObs = null; }
       if (rowTimer) { clearTimeout(rowTimer); rowTimer = null; }
       rowsCssOff();
     }
-    KEEP.register({
-      name: 'search.match',
-      group: 'search',
-      label: '\u0627\u0644\u0628\u062d\u062b: \u0645\u0637\u0627\u0628\u0642\u0629 \u0628\u0627\u0644\u0627\u0633\u0645 \u0648\u0627\u0644\u0643\u0648\u062f (\u0645\u062a\u0639\u062f\u062f \u0627\u0644\u0643\u0644\u0645\u0627\u062a + \u0634\u064a\u0644 \u0643\u0644\u0645\u0627\u062a \u0627\u0644\u0639\u0644\u0628\u0629)',
-      install: startFeature,
-      remove: stopFeature
-    });
-    KEEP.apply('search.match');
     KEEP.register({
       name: 'search.rows',
       group: 'search',
@@ -1143,7 +1035,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.30';
+    var VERSION = '1.9.31';
     var label = null, timer = null;
 
     function place() {
@@ -4505,170 +4397,6 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('refund.paychanged');
-  })();
-
-  /* =====================================================================================
-     16. الأصناف دايماً على القائمة (صفوف) مش المربعات
-
-     بيعمل إيه: أول ما شاشة الأصناف تظهر، وأي مرة التيل يحاول يرجّعها مربعات (بعد بحث أو تصفية)،
-     بيدوس زر القائمة اللي في الشاشة نفسه، فالأصناف تفضل صفوف.
-
-     ليه بالدوس مش بتغيير حالة من تحت: زرين العرض هما اللي بيقروا الحالة، والدوس هو نفسه اللي
-     بيعمله الكاشير بإيده، فمفيش حالة مخفية بنغيّرها في ضهر التيل.
-
-     بيستخدم: مفتاحه items.listview، مجموعة search.
-     مقفول: مفيش أي دوس خالص، والتيل زي ما هو بالظبط.
-     ===================================================================================== */
-  (function itemsListView() {
-    var state = { mo: null, timer: null, boot: null };
-    var lastKeyAt = 0;
-    try {
-      document.addEventListener('keydown', function () { lastKeyAt = Date.now(); }, true);
-      document.addEventListener('input', function () { lastKeyAt = Date.now(); }, true);
-    } catch (e) {}
-
-    /* المربعات بتاعة نتايج البحث بتتقفل لوحدها: المربع الواحد هو ARTICLE.product مباشر جوه
-       DIV.product-list، والجدول اللي تحته هو DIV.product_list (بشرطة تحت) - أسماء متشابهة
-       ومختلفة. فبنخفي المربعات المباشرة بس، والجدول بيفضل زي ما هو وبيعرض نفس النتيجة. */
-    function css() {
-      var id = 'posxKeepListCss';
-      if (document.getElementById(id)) return;
-      var st = document.createElement('style');
-      st.id = id;
-      st.textContent =
-        '.products-widget .product-list > .product{display:none !important}' +
-        /* الصندوق الفاضي تحت القائمة: حاوية المربعات نفسها بتفضل واخدة مساحة كبيرة
-           (3183 بكسل في القياس) حتى بعد ما خفينا كروتها، فبنشيلها كلها. */
-        '.products-widget .product-list-container > div.product-list:not(.sh_product_list_main){display:none !important}' +
-        /* الصندوق الفاضي تحت القائمة: حاوية الأصناف في التل ليها خلفية بيضا وارتفاع ثابت
-           (568 بكسل)، فلما النتايج تبقى قليلة بتفضل مساحة بيضا كبيرة تحت آخر صف. لما الصفوف
-           ماتملاش الحاوية بنخلي ارتفاعها على قد المحتوى، فمافيش مستطيل فاضي تحت. */
-        '.products-widget .product-list-container.posx-short{height:auto !important;flex:0 0 auto !important}' +
-        '.products-widget .suggestion-list{background:transparent !important;border:none !important;box-shadow:none !important}' +
-        /* المستطيل الأبيض تحت آخر صف: جوه .suggestion-list فيه حاوية أصناف تانية خلفيتها بيضا،
-           وعمود الأصناف نفسه خلفيته بيضا. الاتنين بقوا شفافين وبلون الصفحة، فالمساحة اللي بعد
-           آخر صف بتبقى لون الصفحة. */
-        '.products-widget .product-list-container{background:transparent !important}' +
-        '.products-widget .suggestion-list .product-list-container{background:transparent !important;box-shadow:none !important}';
-      (document.head || document.documentElement).appendChild(st);
-    }
-    function noCss() {
-      var st = document.getElementById('posxKeepListCss');
-      if (st && st.parentNode) st.parentNode.removeChild(st);
-      var cs = document.querySelectorAll('.posx-short');
-      for (var j = 0; j < cs.length; j++) cs[j].classList.remove('posx-short');
-      showSuggestionBox();
-      paintPane(false);
-      var cs2 = document.querySelectorAll('.products-widget .product-list-container');
-      for (var k = 0; k < cs2.length; k++) cs2[k].style.removeProperty('height');
-      var sl2 = document.querySelectorAll('.products-widget .suggestion-list');
-      for (var k2 = 0; k2 < sl2.length; k2++) sl2[k2].style.removeProperty('display');
-    }
-    /* الحاوية على قد المحتوى لما الصفوف ماتملاهاش */
-    function fitList() {
-      var c = document.querySelector('.products-widget .product-list-container');
-      if (!c) return;
-      var rows = c.querySelectorAll('tr[data-product-id]');
-      if (!rows.length) { c.classList.remove('posx-short'); return; }
-      var last = rows[rows.length - 1];
-      var cr = c.getBoundingClientRect(), lr = last.getBoundingClientRect();
-      /* المستطيل الأبيض اللي تحت آخر صف: الصفوف لما ماتملاش الحاوية، الأبيض اللي بيبان هو
-         خلفية عمود الأصناف نفسه. لو الصفوف واصلة لآخر الحاوية بنسيب العمود زي ما التيل عمله،
-         ولو فيه مساحة فاضية بنلوّن العمود بلون الصفحة عشان مايبقاش مستطيل أبيض. */
-      c.classList.remove('posx-short');
-      paintPane(false);
-      hideEmptySuggestionBox();
-      /* الشريط الرمادي وزرار «البحث عن المزيد» بنسيبهم زي الأصل: الزرار أهم من الشريط. */
-    }
-    /* المستطيل الأبيض اللي تحت آخر صف مش الحاوية: عمود الأصناف نفسه (.rightpane) خلفيته
-       بيضا، فلما الحاوية تقصر بيبان الأبيض اللي وراها. لما الصفوف ماتملاش العمود بنخلي
-       خلفية العمود نفس لون الصفحة (246,247,250)، ولما تملأ العمود بنرجّعها زي الأصل. */
-    var PAGE_BG = 'rgb(246, 247, 250)';
-    function paintPane(on) {
-      var c = document.querySelector('.products-widget .product-list-container');
-      var rp = c && c.closest ? c.closest('.rightpane') : null;
-      if (!rp) return;
-      if (on) {
-        if (rp.getAttribute('data-posx-bg') === null) rp.setAttribute('data-posx-bg', rp.style.backgroundColor || '');
-        /* خلفية العمود في التل متحددة بـ!important، فلازم نكتب بـ!important وإلا السطر مش بيتنفذ */
-        rp.style.setProperty('background-color', PAGE_BG, 'important');
-      } else if (rp.getAttribute('data-posx-bg') !== null) {
-        var prev = rp.getAttribute('data-posx-bg');
-        if (prev) rp.style.setProperty('background-color', prev, 'important');
-        else rp.style.removeProperty('background-color');
-        rp.removeAttribute('data-posx-bg');
-      }
-    }
-    /* الصندوق الأبيض الفاضي تحت القائمة مش الحاوية الرئيسية: جوه .suggestion-list فيه
-       حاوية أصناف تانية (178 بكسل وخلفية بيضا) بتفضل فاضية لما مفيش اقتراحات، فبتظهر
-       مستطيل أبيض تحت آخر صف. بنخفيها لما تبقى فاضية بس، ولو فيها نتايج بنسيبها. */
-    function hideEmptySuggestionBox() {
-      var list = document.querySelectorAll('.products-widget .suggestion-list .product-list-container');
-      for (var i = 0; i < list.length; i++) {
-        var el = list[i];
-        var has = el.querySelector('tr[data-product-id]');
-        var btn = el.querySelector('.search-more-button, button, a');
-        var txt = (el.innerText || '').trim();
-        el.style.display = (has || btn || txt) ? '' : 'none';
-      }
-    }
-    function showSuggestionBox() {
-      var list = document.querySelectorAll('.products-widget .suggestion-list .product-list-container');
-      for (var i = 0; i < list.length; i++) list[i].style.display = '';
-    }
-    function force() {
-      css();
-      fitList();
-      var g = document.querySelector('.product_grid_view');
-      var l = document.querySelector('.product_list_view');
-      if (!g || !l) return;
-      if (String(l.className).indexOf('highlight') >= 0) return;   // القائمة شغالة أصلاً
-      try { l.click(); } catch (e) {}
-    }
-    function start() {
-      if (state.mo) return;
-      var attach = function () {
-        if (state.mo) return;
-        if (!document.body) { state.timer = setTimeout(attach, 300); return; }
-        /* الكاشير بيكتب؟ منعملش أي قياس ولا تعديل في اللحظة دي: أي قراءة/كتابة على التخطيط
-           وسط الكتابة هي اللي بتحسّس إن الحروف بتتأخر. بنستنى 450 مللي بعد آخر ضغطة. */
-        state.mo = new MutationObserver(function () {
-          if (state.timer) return;
-          var idle = (Date.now() - lastKeyAt) > 400;
-          state.timer = setTimeout(function () {
-            state.timer = null;
-            try {
-              if ((Date.now() - lastKeyAt) < 300) return;
-              force();
-            } catch (e) {}
-          }, idle ? 150 : 450);
-        });
-        state.mo.observe(document.body, { childList: true, subtree: true });
-        try { force(); } catch (e) {}
-      };
-      attach();
-      /* التيل بياخد 40-60 ثانية، والزرين ممكن يظهروا متأخرين: بنحاول كل ثانية لأول دقيقة */
-      var n = 0;
-      state.boot = setInterval(function () {
-        try { force(); } catch (e) {}
-        if (++n >= 60) { clearInterval(state.boot); state.boot = null; }
-      }, 1000);
-    }
-    function stop() {
-      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
-      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
-      if (state.boot) { clearInterval(state.boot); state.boot = null; }
-      noCss();
-    }
-
-    KEEP.register({
-      name: 'items.listview',
-      group: 'search',
-      label: '\u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u062f\u0627\u064a\u0645\u0627\u064b \u0642\u0627\u0626\u0645\u0629 (\u0635\u0641\u0648\u0641)',
-      install: start,
-      remove: stop
-    });
-    KEEP.apply('items.listview');
   })();
 
   /* =====================================================================================
