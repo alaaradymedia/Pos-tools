@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.52';
+    var VERSION = '1.9.53';
     var label = null, timer = null;
 
     function place() {
@@ -6349,44 +6349,14 @@ if(__pcGate())KEEP.apply('payment');
     /* Enter مابنلمسهوش خالص: التيل نفسه بيأكد نافذة اختيار الجلسة على keyup
        (PopupContainer._onWindowKeyup مع confirmKey = Enter). أي دوسة من عندنا على الصف
        معاه كانت بتخلي الإرسال يحصل مرتين. فالمفتاح هنا بيفتح النافذة بس. */
-    /* ---- End: بيدوس الكلمة اللي بتبعت، بنفس دوسة الماوس بالظبط ----
-       Enter مابنلمسهوش خالص (التيل بيعمل تأكيد النافذة بنفسه على keyup). End هو اللي
-       بيعمل الدوسة الكاملة: pointerdown → mousedown → focus → pointerup → mouseup → click
-       على زرار الإرسال في فوتر النافذة، ولو مفيش زرار إرسال بيدوس اسم الجلسة اللي متعلّم،
-       ولو فيه جلسة واحدة بس بيدوس عليها. */
-    var sendEnd = null;
-    function onSendEnd(ev) {
-      try {
-        if (!plain(ev) || ev.key !== 'End') return;
-        var p = sendPopup();
-        if (!p) return;
-        var word = sendWord(p);
-        if (!word) {
-          var list = sendRows(p), pick = null, i;
-          for (i = 0; i < list.length; i++) {
-            if (list[i].classList.contains('highlight')) { pick = list[i]; break; }
-          }
-          if (!pick && list.length === 1) pick = list[0];
-          if (!pick) return;
-          word = pick;
-        }
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        realPress(word);
-        try {
-          var marked = p.querySelectorAll('tr.session_row.highlight');
-          for (var j = 0; j < marked.length; j++) marked[j].classList.remove('highlight');
-        } catch (e2) {}
-      } catch (e) {}
-    }
-
+    /* ---- Q: بيفتح نافذة اختيار الجلسة وبس ----
+       Enter مابنلمسهوش، و End اتشال خلاص. الاختيار والإرسال بالماوس زي ما هو في التيل،
+       ومفيش أي حاجة من عندنا بتلمس النافذة بعد ما تتفتح. */
     function startSendKeys() {
       if (!sendQ) { sendQ = onSendQ; document.addEventListener('keydown', sendQ, true); }
-      if (!sendEnd) { sendEnd = onSendEnd; document.addEventListener('keydown', sendEnd, true); }
     }
     function stopSendKeys() {
       if (sendQ) { document.removeEventListener('keydown', sendQ, true); sendQ = null; }
-      if (sendEnd) { document.removeEventListener('keydown', sendEnd, true); sendEnd = null; }
     }
 
     /* ---- طرق الدفع بحروفها ----
@@ -6536,7 +6506,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.send',
       group: 'keys',
-      label: 'Q \u2014 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628\u060c \u0648 Enter \u2014 \u064a\u0628\u0639\u062a \u0627\u0644\u062c\u0644\u0633\u0629',
+      label: 'Q \u2014 \u064a\u0641\u062a\u062d \u0646\u0627\u0641\u0630\u0629 \u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0644\u062c\u0644\u0633\u0629 (\u0648\u0627\u0644\u0627\u062e\u062a\u064a\u0627\u0631 \u0628\u0627\u0644\u0645\u0627\u0648\u0633)',
       install: startSendKeys,
       remove: stopSendKeys
     });
