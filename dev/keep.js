@@ -43,6 +43,7 @@
          وبعدها تحديث صامت في الخلفية (مفتاح hist.cache).
      22. كاش الإرسال: مايتسجلش طلب فاضي في unpaid_orders، وأي مدخل فاضي قديم بيتشال عند التحميل (كان بيخلي التل مايفتحش بعد reload).
      23. النافذة الفاضية اللي مالهاش كلام ولا زراير مابتقفلش الاختصارات.
+     24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
 
    رقم النسخة: 1.8.8 — القسم 20 فوق 1.8.7، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
@@ -1154,7 +1155,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.73';
+    var VERSION = '1.9.74';
     var label = null, timer = null;
 
     function place() {
@@ -5808,6 +5809,29 @@ if(__pcGate())KEEP.apply('payment');
       try { icon.click(); } catch (e) {}
       
     }
+    /* الدوسة بالماوس على أيقونة الدفع لازم تسجّل عدد المسودات زي P بالظبط، وإلا بعد الإيصال
+       وEnter على «أمر جديد» التل بيرجع لشاشة البيع بدل ما يرجع للمسودة. */
+    var payClick = null;
+    function onPayClick(ev) {
+      try {
+        var t = ev && ev.target;
+        if (!t || !t.closest) return;
+        if (!t.closest('.pay_order')) return;
+        if (!filterSelect()) return;
+        pendingDrafts = draftRows().length;
+      } catch (e) {}
+    }
+    function startPayClick() {
+      if (payClick) return;
+      payClick = onPayClick;
+      document.addEventListener('click', payClick, true);
+    }
+    function stopPayClick() {
+      if (!payClick) return;
+      document.removeEventListener('click', payClick, true);
+      payClick = null;
+    }
+
     function startPay() {
       if (payKey) return;
       payKey = onPay;
@@ -6140,8 +6164,8 @@ if(__pcGate())KEEP.apply('payment');
       name: 'hist.back',
       group: 'history',
       label: 'بعد الحفظ يفضل على الإيصال، و Enter على «أمر جديد» يرجع لتاريخ الطلب أو لنقطة البيع',
-      install: startNewOrderKey,
-      remove: function () { stopNewOrderKey(); histToastStop(); }
+      install: function () { startNewOrderKey(); startPayClick(); },
+      remove: function () { stopNewOrderKey(); stopPayClick(); histToastStop(); }
     });
     KEEP.apply('hist.back');
 
