@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.45';
+    var VERSION = '1.9.46';
     var label = null, timer = null;
 
     function place() {
@@ -6167,7 +6167,7 @@ if(__pcGate())KEEP.apply('payment');
        كله جوّه try/catch، ومفيش أي مرجع لدالة من نطاق تاني. */
     var SEND_CONTROL = '\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628';
     var SEND_POPUP = '.sh_select_receiver_popup';
-    var sendQ = null, sendEnter = null, sendBusy = false;
+    var sendQ = null, sendBusy = false;
 
     function sendShown(el) {
       if (!el) return false;
@@ -6277,41 +6277,14 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
 
-    function onSendEnter(ev) {
-      try {
-        if (!plain(ev) || ev.key !== 'Enter') return;
-        var p = sendPopup();
-        if (!p) return;
-        var word = sendWord(p);
-        if (!word) {
-          var list = sendRows(p), pick = null, i;
-          for (i = 0; i < list.length; i++) {
-            if (list[i].classList.contains('highlight')) { pick = list[i]; break; }
-          }
-          if (!pick && list.length === 1) pick = list[0];
-          if (!pick) return;
-          word = pick;
-        }
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        realPress(word);
-        /* التيل بيعمل تأكيد النافذة على keyup (PopupContainer بيعمل confirm-popup على Enter
-           keyup). فلو الصف فضل متعلّم، التأكيد بتاعه هيبعت تاني بعد ما إحنا بعتنا، والسيرفر
-           بيرفض الدفعة كلها. فبنشيل التعليم على طول بعد دوسة الماوس بتاعتنا. */
-        try {
-          var marked = p.querySelectorAll('tr.session_row.highlight');
-          for (var j = 0; j < marked.length; j++) marked[j].classList.remove('highlight');
-        } catch (e2) {}
-      } catch (e) {}
-    }
-
+    /* Enter مابنلمسهوش خالص: التيل نفسه بيأكد نافذة اختيار الجلسة على keyup
+       (PopupContainer._onWindowKeyup مع confirmKey = Enter). أي دوسة من عندنا على الصف
+       معاه كانت بتخلي الإرسال يحصل مرتين. فالمفتاح هنا بيفتح النافذة بس. */
     function startSendKeys() {
       if (!sendQ) { sendQ = onSendQ; document.addEventListener('keydown', sendQ, true); }
-      if (!sendEnter) { sendEnter = onSendEnter; document.addEventListener('keydown', sendEnter, true); }
     }
     function stopSendKeys() {
       if (sendQ) { document.removeEventListener('keydown', sendQ, true); sendQ = null; }
-      if (sendEnter) { document.removeEventListener('keydown', sendEnter, true); sendEnter = null; }
     }
 
     /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
