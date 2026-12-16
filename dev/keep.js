@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.70';
+    var VERSION = '1.9.71';
     var label = null, timer = null;
 
     function place() {
@@ -5706,13 +5706,19 @@ if(__pcGate())KEEP.apply('payment');
         if (!shownRows && stable >= 1) { shownRows = true; preEnd(); }
         if (!synced) {
           synced = true;
-          var sync = null;
-          var buttons = document.querySelectorAll('button, .button');
-          for (var i = 0; i < buttons.length; i++) {
-            if (text(buttons[i]) === 'Sync Orders') { sync = buttons[i]; break; }
-          }
-          if (sync) { try { sync.click(); } catch (e) {} }
-          setTimeout(land, 2600);
+          /* مفيش دوسة تنزيل من عندنا: الشاشة بتنزّل الطلبات لوحدها أول ما تفتح.
+             إحنا كنا بندوس تاني فبيحصل تنزيلين ورا بعض والجسم بيفضل فاضي.
+             بس لو فضل فاضي ٤ ثواني، بندوس «Sync Orders» مرة واحدة كخطة بديلة. */
+          setTimeout(function () {
+            try {
+              if (draftRows().length > 0) return;
+              var buttons = document.querySelectorAll('button, .button');
+              for (var i = 0; i < buttons.length; i++) {
+                if (text(buttons[i]) === 'Sync Orders') { buttons[i].click(); break; }
+              }
+            } catch (e) {}
+          }, 4000);
+          setTimeout(land, 1600);
           return;
         }
       }, 250);
