@@ -887,6 +887,14 @@
            من كل ناحية، فالعمود كان بيطلع أعرض من المقاس بـ24 بكسل (114 بقيت 138). */
         css += 'table.' + COLS + '{table-layout:fixed}' +
                'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
+        /* عمود «صورة» لما يتشال (مفتاح items.listview)، المساحة اللي كان واخدها بتروح لعمود
+           السعر، وإلا السعر يتكسر على سطرين. */
+        var lastCol = colsW.length - 1;
+        if (lastCol > 1 && colsW[0]) {
+          var lastW = colsW[lastCol] + colsW[0];
+          css += 'table.' + COLS + '.posx-noimg>thead>th:nth-child(' + (lastCol + 1) + '){width:' + lastW + 'px}' +
+                 'table.' + COLS + '.posx-noimg>thead>tr>th:nth-child(' + (lastCol + 1) + '){width:' + lastW + 'px}';
+        }
         for (var i = 0; i < colsW.length; i++) {
           var wpx = (i === 1) ? 'auto' : (colsW[i] + 'px');   /* عمود الاسم بياخد الباقي */
           /* رؤوس الجدول في التيل ده أبناء مباشرين لـthead (من غير tr)، وفي نسخ تانية جوه tr —
@@ -1042,7 +1050,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.9';
+    var VERSION = '1.9.10';
     var label = null, timer = null;
 
     function place() {
@@ -4420,6 +4428,7 @@ if(__pcGate())KEEP.apply('payment');
      ===================================================================================== */
   (function itemsListView() {
     var state = { mo: null, timer: null, boot: null };
+    var NOIMG = 'posx-noimg';
 
     /* المربعات بتاعة نتايج البحث بتتقفل لوحدها: المربع الواحد هو ARTICLE.product مباشر جوه
        DIV.product-list، والجدول اللي تحته هو DIV.product_list (بشرطة تحت) - أسماء متشابهة
@@ -4429,18 +4438,38 @@ if(__pcGate())KEEP.apply('payment');
       if (document.getElementById(id)) return;
       var st = document.createElement('style');
       st.id = id;
-      st.textContent = '.products-widget .product-list > .product{display:none !important}';
+      st.textContent =
+        '.products-widget .product-list > .product{display:none !important}' +
+        /* الصندوق الفاضي تحت القائمة: حاوية المربعات نفسها بتفضل واخدة مساحة كبيرة
+           (3183 بكسل في القياس) حتى بعد ما خفينا كروتها، فبنشيلها كلها. */
+        '.products-widget .product-list-container > div.product-list:not(.sh_product_list_main){display:none !important}' +
+        /* عمود «صورة» في القائمة: التيل بيرسمه أول عمود، وعند علاء فاضي في كل سطر وواخد
+           114 بكسل من العرض. بنشيله بالكامل والصفوف تاخد المساحة. */
+        'table.' + NOIMG + '>thead>th:nth-child(1),table.' + NOIMG + '>thead>tr>th:nth-child(1),' +
+        'table.' + NOIMG + '>tbody>tr>td:nth-child(1){display:none !important}';
       (document.head || document.documentElement).appendChild(st);
     }
     function noCss() {
       var st = document.getElementById('posxKeepListCss');
       if (st && st.parentNode) st.parentNode.removeChild(st);
+      var ts = document.querySelectorAll('table.' + NOIMG);
+      for (var i = 0; i < ts.length; i++) ts[i].classList.remove(NOIMG);
+    }
+    /* بنعلّم جدول القائمة بس: الجدول اللي أول عمود فيه نصه «صورة» بالظبط */
+    function tagTable() {
+      var tr = document.querySelector('tr[data-product-id]');
+      var t = tr && tr.closest ? tr.closest('table') : null;
+      if (!t) return;
+      var th = t.querySelector('thead th');
+      if (!th || (th.innerText || '').trim() !== '\u0635\u0648\u0631\u0629') return;
+      if (!t.classList.contains(NOIMG)) t.classList.add(NOIMG);
     }
     function force() {
+      css();
+      tagTable();
       var g = document.querySelector('.product_grid_view');
       var l = document.querySelector('.product_list_view');
       if (!g || !l) return;
-      css();
       if (String(l.className).indexOf('highlight') >= 0) return;   // القائمة شغالة أصلاً
       try { l.click(); } catch (e) {}
     }
