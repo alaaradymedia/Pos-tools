@@ -1011,7 +1011,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.8.8';
+    var VERSION = '1.9.5';
     var label = null, timer = null;
 
     function place() {
@@ -5286,6 +5286,8 @@ if(__pcGate())KEEP.apply('payment');
       if (ev.key !== 'End' && ev.code !== 'End') return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       if (dialogOpen()) return;
+      /* نافذة إغلاق الجلسة مفتوحة؟ End هنا معناه «إغلاق الجلسة»، مش إرسال طلب. */
+      if (document.querySelector('.close-pos-popup')) return;
       var btn = controlButton('\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628');
       if (!btn) return;
       /* الزرار نفسه مابيعملش حاجة من غير سطر محدد، فإحنا كمان مابنعملش حاجة */
@@ -5586,6 +5588,679 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopWatch
     });
     KEEP.apply('hist.all');
+  })();
+
+
+  /* =====================================================================================
+     القسم 20 — اختصارات الكيبورد.
+
+     على شاشته: كل زر بيدوس عليه كل يوم بقى له مفتاح، من غير ما يسيب مكانه على الشاشة.
+       F8        زر التحديث اللي جانب رقم الشيفت.
+       R         الاسترداد (مرتجع).
+       Q         البيع السريع.
+       F1        الخصم العالمي، وجوّاه: السهم يمين/شمال يقلب بين مثبت والنسبة والمؤشر
+                 بيفضل على القيمة، و Enter تأكيد، و Esc إلغاء.
+       Enter     جوّه شاشة المرتجع: أمر جديد.
+       Esc       جوّه شاشة المرتجع: عودة. وعلى شاشة البيع: بيدوس «إغلاق» اللي فوق شمال،
+                 فبتفتح نافذة إغلاق الجلسة والمؤشر على كاش أوسكار. وجوّه النافذة: تجاهل.
+       End       جوّه نافذة إغلاق الجلسة: إغلاق الجلسة.
+
+     القاعدة اللي الحروف ماشية عليها: الحرف بيشتغل اختصار من أي مكان على شاشة البيع، وبس
+     لما المؤشر مش جوّه خانة كتابة. لو المؤشر جوّه خانة البحث، الحرف بيتكتب في البحث زي أي
+     تيل عادي. مفاتيح F والأسهم و Enter و Esc مابيكتبوش حروف، فبتشتغل والمؤشر جوّه الخانة،
+     لكن مش بتشتغل وفيه نافذة مفتوحة فوق الشاشة.
+
+     الحرف بيتقرا من مكانه على الكيبورد مش من الحرف اللي طلع، فالاختصار واحد بالعربي
+     وبالإنجليزي. وكل اختصار وراه مفتاحه في اللوحة: المفتاح المقفول بيشيل سماعه للمفتاح ده
+     بس، والتيل بيرجع يتصرف زي ما كان.
+     ===================================================================================== */
+  (function () {
+    /* اللي كل الاختصارات بتقراه من مكان واحد. مفيش سماع ولا مؤقت هنا، فالمفتاح المقفول
+       مابيسيبش أي أثر. */
+
+    /* ظاهر بجد على الشاشة، مش موجود في الصفحة وخلاص. التيل بيسيب عناصر مخفية كتير (زي صندوق
+       تلميح «طرق البحث» اللي visibility:hidden)، ولو حسبناها نافذة مفتوحة كل الاختصارات هتتوقف. */
+    function isShown(el) {
+      if (!el) return false;
+      if (el.classList && el.classList.contains('oe_hidden')) return false;
+      try {
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        if (cs.opacity === '0') return false;
+      } catch (e) {}
+      return true;
+    }
+
+    function visible(sel) {
+      var el = null;
+      try { el = document.querySelector(sel); } catch (e) { return false; }
+      return isShown(el);
+    }
+
+    /* الشاشة اللي التيل فاتحها دلوقتي. بنسأل التيل نفسه الأول، ولو ماعندهوش الجواب بنقراه
+       من الشاشة الظاهرة. */
+    function screenName() {
+      try {
+        var p = KEEP.pos();
+        if (p && p.mainScreen && p.mainScreen.name) return p.mainScreen.name;
+      } catch (e) {}
+      if (visible('.product-screen')) return 'ProductScreen';
+      if (visible('.payment-screen')) return 'PaymentScreen';
+      if (visible('.ticket-screen')) return 'TicketScreen';
+      return '';
+    }
+
+    function onProductScreen() {
+      return screenName() === 'ProductScreen';
+    }
+
+    /* خانة كتابة = المؤشر جوّه حاجة بتتكتب. الحروف مابتشتغلش اختصار وهي جوّاها. */
+    function isTextField(el) {
+      if (!el || !el.tagName) return false;
+      if (el.isContentEditable) return true;
+      var tag = el.tagName.toLowerCase();
+      if (tag === 'textarea' || tag === 'select') return true;
+      if (tag !== 'input') return false;
+      var type = (el.getAttribute('type') || 'text').toLowerCase();
+      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio';
+    }
+
+    function typingInField(ev) {
+      if (isTextField(ev && ev.target)) return true;
+      return isTextField(document.activeElement);
+    }
+
+    /* نافذة مفتوحة فوق الشاشة: مفيش اختصار بيشتغل وراها، عشان مايفتحش نافذة فوق نافذة
+       ومايدوسش زر في نافذة تانية. العناصر المخفية مابتتحسبش. */
+    function popupOpen() {
+      var list = document.querySelectorAll('.modal-dialog, .popup, #posxPcOv, #__posxKeepPanel');
+      for (var i = 0; i < list.length; i++) {
+        if (isShown(list[i])) return true;
+      }
+      return false;
+    }
+
+    function find(sel, root) {
+      try { return (root || document).querySelector(sel); } catch (e) { return null; }
+    }
+
+    function click(el) {
+      if (!el) return false;
+      try { el.click(); return true; } catch (e) { return false; }
+    }
+
+    /* الحرف من مكانه على الكيبورد (code) هو الحكم الوحيد لما المتصفح يبلّغ عنه. السبب: في
+       الكيبورد العربي مفتاح R بيطلع حرف «ق»، فلو قبلنا الحرف كمان، مفتاح R كان بيشغّل البيع
+       السريع مع الاسترداد. الحرف العربي والإنجليزي بيتقبلوا بس لو مفيش code خالص. */
+    function isLetter(ev, code, latin, arabic) {
+      if (!ev) return false;
+      if (ev.code) return ev.code === code;
+      var key = ev.key || '';
+      if (key === latin || key === latin.toUpperCase()) return true;
+      return !!(arabic && key === arabic);
+    }
+
+    function plain(ev) {
+      return !!(ev && !ev.ctrlKey && !ev.altKey && !ev.metaKey);
+    }
+
+    /* ---- الأزرار اللي التيل نفسه رسمها، بنوصلها بشكلها مش بكلامها ---- */
+
+    /* زر الاسترداد في شريط أزرار شاشة البيع: أيقونة الرجوع لفوق. */
+    function refundControl() {
+      var icon = find('.product-screen .control-button i.fa-undo');
+      return icon && icon.closest ? icon.closest('.control-button') : null;
+    }
+
+    /* زر البيع السريع اللي جاي من موديول البيع السريع. */
+    function quickSaleControl() {
+      return find('.product-screen .sh_pos_quick_order_control_button');
+    }
+
+    /* زر الخصم العالمي. */
+    function globalDiscountControl() {
+      return find('.product-screen .global_discount_button');
+    }
+
+    /* أزرار شاشة المرتجع: أمر جديد (highlight) وعودة (discard). فيه نسخة للموبايل بأيقونة
+       لوحدها من غير كلام، فبناخد اللي ليه كلام مكتوب. */
+    function ticketButton(kind) {
+      var list = document.querySelectorAll('.ticket-screen button');
+      for (var i = 0; i < list.length; i++) {
+        var b = list[i];
+        if (!b.textContent || !b.textContent.trim()) continue;
+        if (kind === 'new' && b.classList.contains('highlight')) return b;
+        if (kind === 'back' && b.classList.contains('discard')) return b;
+      }
+      return null;
+    }
+
+    /* ---- F8: نفس زر التحديث ---- */
+    var refreshKey = null;
+    function onRefreshKey(ev) {
+      if (!plain(ev) || ev.key !== 'F8') return;
+      if (popupOpen()) return;
+      var btn = document.getElementById('__posxKeepRefresh');
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      click(btn);
+    }
+    function startRefreshKey() {
+      if (refreshKey) return;
+      refreshKey = onRefreshKey;
+      document.addEventListener('keydown', refreshKey, true);
+    }
+    function stopRefreshKey() {
+      if (!refreshKey) return;
+      document.removeEventListener('keydown', refreshKey, true);
+      refreshKey = null;
+    }
+
+    /* ---- R: الاسترداد ---- */
+    var refundKey = null;
+    function onRefundKey(ev) {
+      if (!plain(ev) || !isLetter(ev, 'KeyR', 'r', '\u0631')) return;
+      if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
+      var btn = refundControl();
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      click(btn);
+    }
+    function startRefundKey() {
+      if (refundKey) return;
+      refundKey = onRefundKey;
+      document.addEventListener('keydown', refundKey, true);
+    }
+    function stopRefundKey() {
+      if (!refundKey) return;
+      document.removeEventListener('keydown', refundKey, true);
+      refundKey = null;
+    }
+
+    /* ---- Q: البيع السريع ---- */
+    var quickKey = null;
+    function onQuickKey(ev) {
+      if (!plain(ev) || !isLetter(ev, 'KeyQ', 'q', '\u0642')) return;
+      if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
+      var btn = quickSaleControl();
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      click(btn);
+    }
+    function startQuickKey() {
+      if (quickKey) return;
+      quickKey = onQuickKey;
+      document.addEventListener('keydown', quickKey, true);
+    }
+    function stopQuickKey() {
+      if (!quickKey) return;
+      document.removeEventListener('keydown', quickKey, true);
+      quickKey = null;
+    }
+
+    /* ---- F1: الخصم العالمي، وجوّاه الأسهم و Enter و Esc ---- */
+    var discountKey = null;
+
+    function discountPopup() {
+      return find('.sh_discount_popup');
+    }
+
+    /* المؤشر بيرجع على خانة القيمة بعد أي قلبة، عشان يكتب الرقم على طول. */
+    function focusDiscountValue() {
+      var input = find('.sh_discount_popup .sh_discount_value');
+      if (!input) return;
+      try {
+        input.focus({ preventScroll: true });
+        input.selectionStart = input.selectionEnd = input.value.length;
+      } catch (e) {}
+    }
+
+    /* مثبت والنسبة اختيارين بس، فالسهمين بيعملوا نفس الحاجة: يقلبوا للتاني. */
+    function flipDiscountMode(pop) {
+      var fixed = find('#discount_fixed_radio', pop);
+      var percent = find('#discount_percentage_radio', pop);
+      if (!fixed || !percent) return;
+      var target = fixed.checked ? percent : fixed;
+      click(target);
+      setTimeout(focusDiscountValue, 0);
+    }
+
+    function onDiscountKey(ev) {
+      if (!plain(ev)) return;
+      var pop = discountPopup();
+      if (pop) {
+        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          flipDiscountMode(pop);
+          return;
+        }
+        if (ev.key === 'Enter') {
+          var ok = find('.sh_discount_footer .button.confirm', pop) || find('.button.confirm', pop);
+          if (!ok) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          click(ok);
+          return;
+        }
+        if (ev.key === 'Escape' || ev.key === 'Esc') {
+          var cancel = find('.sh_discount_footer .button.cancel', pop) || find('.button.cancel', pop);
+          if (!cancel) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          click(cancel);
+        }
+        return;
+      }
+      if (ev.key !== 'F1') return;
+      if (popupOpen() || !onProductScreen()) return;
+      var btn = globalDiscountControl();
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      click(btn);
+      setTimeout(focusDiscountValue, 300);
+    }
+    function startDiscountKey() {
+      if (discountKey) return;
+      discountKey = onDiscountKey;
+      document.addEventListener('keydown', discountKey, true);
+    }
+    function stopDiscountKey() {
+      if (!discountKey) return;
+      document.removeEventListener('keydown', discountKey, true);
+      discountKey = null;
+    }
+
+    /* ---- Enter و Esc جوّه شاشة المرتجع: أمر جديد وعودة ---- */
+    var refundNavKey = null;
+    function onRefundNavKey(ev) {
+      if (!plain(ev) || !visible('.ticket-screen.refund_order_screen')) return;
+      if (popupOpen()) return;
+      /* Enter هنا بيدوس «أمر جديد» والمؤشر فين ما كان: شاشة المرتجع بتفتح والمؤشر جوه خانة
+         البحث بتاعتها، فلو استنينا المؤشر يطلع منها المفتاح ده كان مش هيشتغل أصلاً. البحث في
+         الشاشة دي شغال وهو بيكتب، مش محتاج Enter. */
+      if (ev.key === 'Enter') {
+        var fresh = ticketButton('new');
+        if (!fresh) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        click(fresh);
+        return;
+      }
+      if (ev.key === 'Escape' || ev.key === 'Esc') {
+        var back = ticketButton('back');
+        if (!back) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        click(back);
+      }
+    }
+    function startRefundNavKey() {
+      if (refundNavKey) return;
+      refundNavKey = onRefundNavKey;
+      document.addEventListener('keydown', refundNavKey, true);
+    }
+    function stopRefundNavKey() {
+      if (!refundNavKey) return;
+      document.removeEventListener('keydown', refundNavKey, true);
+      refundNavKey = null;
+    }
+
+
+    /* ---- Esc على شاشة البيع: زرار «إغلاق» اللي فوق شمال في الشريط الأزرق ----
+       الزرار ده بيفتح نافذة إغلاق الجلسة، مش بيقفل الجلسة بنفسه. جوّاه: End = إغلاق الجلسة،
+       و Esc = تجاهل. والمؤشر بيتحط على خانة كاش أوسكار عشان يكتب مبلغ الشيفت على طول. */
+    var closeKey = null;
+
+    /* التيل فيه زرارين بنفس الكلاس: واحد قفل الكاشير (lock-button) وواحد «إغلاق». بناخد اللي
+       مكتوب عليه إغلاق، مش أول واحد في الصفحة، عشان Esc مايقفلش الكاشير. */
+    function closeButton() {
+      var heads = document.querySelectorAll('.header-button');
+      for (var i = 0; i < heads.length; i++) {
+        if (heads[i].classList.contains('lock-button')) continue;
+        if (heads[i].textContent && heads[i].textContent.trim()) return heads[i];
+      }
+      return null;
+    }
+
+    /* المؤشر على صف كاش جوّه النافذة: بنختار الصف اللي اسمه كاش، ولو مالقيناه بناخد أول خانة. */
+    function focusCashCounted() {
+      var pop = find('.close-pos-popup');
+      if (!pop) return;
+      var rows = pop.querySelectorAll('tbody tr');
+      var pick = null;
+      for (var i = 0; i < rows.length; i++) {
+        var input = rows[i].querySelector('input.pos-input');
+        if (!input) continue;
+        if (!pick) pick = input;
+        var label = rows[i].querySelector('td');
+        if (label && label.textContent && label.textContent.indexOf('\u0643\u0627\u0634') > -1) {
+          pick = input;
+          break;
+        }
+      }
+      if (!pick) return;
+      try {
+        pick.focus({ preventScroll: true });
+        pick.select && pick.select();
+      } catch (e) {}
+    }
+
+    function onCloseKey(ev) {
+      if (!plain(ev)) return;
+      var pop = find('.close-pos-popup');
+      if (pop) {
+        if (ev.key === 'End') {
+          var shut = find('.footer .button.highlight', pop);
+          if (!shut) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          click(shut);
+          return;
+        }
+        if (ev.key === 'Escape' || ev.key === 'Esc') {
+          var skip = find('.closing_popup_discard_button', pop);
+          if (!skip) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          click(skip);
+        }
+        return;
+      }
+      if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+      /* شاشة المرتجع مفتوحة؟ Esc هناك معناه «عودة»، مش «إغلاق الجلسة». */
+      if (visible('.ticket-screen.refund_order_screen')) return;
+      if (popupOpen() || !onProductScreen()) return;
+      var btn = closeButton();
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      click(btn);
+      setTimeout(focusCashCounted, 400);
+      setTimeout(focusCashCounted, 1400);
+    }
+    function startCloseKey() {
+      if (closeKey) return;
+      closeKey = onCloseKey;
+      document.addEventListener('keydown', closeKey, true);
+    }
+    function stopCloseKey() {
+      if (!closeKey) return;
+      document.removeEventListener('keydown', closeKey, true);
+      closeKey = null;
+    }
+
+    /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
+    KEEP.register({
+      name: 'keys.refresh',
+      group: 'keys',
+      label: 'F8 \u2014 \u062a\u062d\u062f\u064a\u062b \u0627\u0644\u0623\u0635\u0646\u0627\u0641',
+      install: startRefreshKey,
+      remove: stopRefreshKey
+    });
+    KEEP.apply('keys.refresh');
+
+    KEEP.register({
+      name: 'keys.refund',
+      group: 'keys',
+      label: 'R \u2014 \u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f',
+      install: startRefundKey,
+      remove: stopRefundKey
+    });
+    KEEP.apply('keys.refund');
+
+    KEEP.register({
+      name: 'keys.quicksale',
+      group: 'keys',
+      label: 'Q \u2014 \u0627\u0644\u0628\u064a\u0639 \u0627\u0644\u0633\u0631\u064a\u0639',
+      install: startQuickKey,
+      remove: stopQuickKey
+    });
+    KEEP.apply('keys.quicksale');
+
+    KEEP.register({
+      name: 'keys.discount',
+      group: 'keys',
+      label: 'F1 \u2014 \u0627\u0644\u062e\u0635\u0645 \u0627\u0644\u0639\u0627\u0644\u0645\u064a',
+      install: startDiscountKey,
+      remove: stopDiscountKey
+    });
+    KEEP.apply('keys.discount');
+
+    KEEP.register({
+      name: 'keys.refundnav',
+      group: 'keys',
+      label: 'Enter / Esc \u2014 \u062f\u0627\u062e\u0644 \u0634\u0627\u0634\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639',
+      install: startRefundNavKey,
+      remove: stopRefundNavKey
+    });
+    KEEP.apply('keys.refundnav');
+
+    KEEP.register({
+      name: 'keys.close',
+      group: 'keys',
+      label: 'Esc / End \u2014 \u0625\u063a\u0644\u0627\u0642 \u0627\u0644\u062c\u0644\u0633\u0629',
+      install: startCloseKey,
+      remove: stopCloseKey
+    });
+    KEEP.apply('keys.close');
+
+  })();
+
+  /* =====================================================================================
+     القسم 22 — التنقل بالكيبورد في شاشة البيع.
+
+     على شاشته: يشتغل على شاشة البيع بالكيبورد من غير ما يسيب مكانه، والماوس بيفضل شغال زي
+       الباركود  لو المؤشر في خانة البحث واتقرأ باركود تاني، النص القديم بيتشال لوحده.
+       Tab       بيرجّع المؤشر لخانة البحث من أي مكان، والنص اللي فيها بيتحدد عشان يكتب فوقه.
+       PageUp    بيقلب بين التابات التلاتة: الكل / أصناف فيها رصيد / أصناف بدون رصيد.
+
+     ===================================================================================== */
+  (function () {
+    var ZONE_SEARCH = 'search';
+    var zone = ZONE_SEARCH;
+    var idx = -1;
+
+    /* ظاهر بجد على الشاشة، مش موجود في الصفحة وخلاص. التيل بيسيب عناصر مخفية كتير (زي صندوق
+       تلميح «طرق البحث» اللي visibility:hidden)، ولو حسبناها نافذة مفتوحة كل الاختصارات هتتوقف. */
+    function isShown(el) {
+      if (!el) return false;
+      if (el.classList && el.classList.contains('oe_hidden')) return false;
+      try {
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        if (cs.opacity === '0') return false;
+      } catch (e) {}
+      return true;
+    }
+
+    /* نافذة مفتوحة فوق الشاشة: مفيش اختصار بيشتغل وراها، عشان مايفتحش نافذة فوق نافذة
+       ومايدوسش زر في نافذة تانية. العناصر المخفية مابتتحسبش. */
+    function popupOpen() {
+      var list = document.querySelectorAll('.modal-dialog, .popup, #posxPcOv, #__posxKeepPanel');
+      for (var i = 0; i < list.length; i++) {
+        if (isShown(list[i])) return true;
+      }
+      return false;
+    }
+
+    function productScreen() {
+      return isShown(document.querySelector('.product-screen'));
+    }
+
+    function searchInput() {
+      return document.querySelector('.products-widget-control .pos-search-bar input') ||
+             document.querySelector('.products-widget-control .search-box input') ||
+             document.querySelector('.pos-search-bar input');
+    }
+
+    /* التابات التلاتة بتاعتنا: أزرار جوّه صندوق التابات، ولكل واحد data-mode */
+    function tabButtons() {
+      var own = Array.prototype.slice.call(document.querySelectorAll('#__posxKeepTabs button[data-mode]'));
+      if (own.length) return own;
+      return Array.prototype.slice.call(document.querySelectorAll('button')).filter(function (b) {
+        var t = (b.textContent || '').trim();
+        return t === '\u0627\u0644\u0643\u0644' ||
+          t === '\u0623\u0635\u0646\u0627\u0641 \u0641\u064a\u0647\u0627 \u0631\u0635\u064a\u062f' ||
+          t === '\u0623\u0635\u0646\u0627\u0641 \u0628\u062f\u0648\u0646 \u0631\u0635\u064a\u062f';
+      });
+    }
+
+    /* التاب الشغال دلوقتي: اللي لونه مش أبيض. التابات نفسها بتلوّن الشغال في القسم 2. */
+    function activeTabIndex(list) {
+      for (var i = 0; i < list.length; i++) {
+        try {
+          var bg = window.getComputedStyle(list[i]).backgroundColor;
+          if (bg && bg !== 'rgb(255, 255, 255)' && bg !== 'rgba(0, 0, 0, 0)') return i;
+        } catch (e) {}
+      }
+      return 0;
+    }
+
+    function focusSearch(selectAll) {
+      var inp = searchInput();
+      if (!inp) return false;
+      try {
+        inp.focus({ preventScroll: true });
+        var v = inp.value || '';
+        if (selectAll && v) inp.select();
+        else inp.setSelectionRange(v.length, v.length);
+      } catch (e) {}
+      return true;
+    }
+
+    /* القسم ده مابيعلّمش صفوف ومابيلمسش السلة: دوال التعليم والاختيار اتشالت مع الاختصارات اللي مش راجعة، وفضل هنا بس تصفير الحالة. */
+    function clearRowMark() {
+      zone = ZONE_SEARCH;
+      idx = -1;
+    }
+
+    /* ---- 1) الباركود: قراءة تانية بتشيل النص القديم بدل ما تضيف عليه ---- */
+    var barcodeKey = null;
+    var lastCharAt = 0;
+    var fastRun = 0;
+
+    function onBarcodeKey(ev) {
+      var inp = searchInput();
+      if (!inp || ev.target !== inp) return;
+      var k = ev.key || '';
+      if (k.length !== 1) { fastRun = 0; return; }
+      var now = Date.now();
+      if (now - lastCharAt < 45) fastRun++; else fastRun = 1;
+      lastCharAt = now;
+      /* حرفين ورا بعض بسرعة = بداية قراءة باركود، مش كتابة عادية */
+      if (fastRun < 2) return;
+      var scanSoFar = fastRun - 1;
+      var v = inp.value || '';
+      if (v.length <= scanSoFar) return;
+      var keep = v.slice(v.length - scanSoFar);
+      try {
+        inp.value = keep;
+        inp.setSelectionRange(keep.length, keep.length);
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      } catch (e) {}
+    }
+    function startBarcodeKey() {
+      if (barcodeKey) return;
+      barcodeKey = onBarcodeKey;
+      document.addEventListener('keydown', barcodeKey, true);
+    }
+    function stopBarcodeKey() {
+      if (!barcodeKey) return;
+      document.removeEventListener('keydown', barcodeKey, true);
+      barcodeKey = null;
+      lastCharAt = 0;
+      fastRun = 0;
+    }
+
+
+    /* ---- 3) Tab: رجوع للمؤشر على خانة البحث والنص متحدد ---- */
+    var tabKey = null;
+    function onTabKey(ev) {
+      if (ev.key !== 'Tab' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (popupOpen() || !productScreen()) return;
+      if (!searchInput()) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      clearRowMark();
+      zone = ZONE_SEARCH;
+      idx = -1;
+      focusSearch(true);
+    }
+    function startTabKey() {
+      if (tabKey) return;
+      tabKey = onTabKey;
+      document.addEventListener('keydown', tabKey, true);
+    }
+    function stopTabKey() {
+      if (!tabKey) return;
+      document.removeEventListener('keydown', tabKey, true);
+      tabKey = null;
+    }
+
+
+    /* ---- 7) PageUp: يقلب بين التابات التلاتة ---- */
+    var tabsKey = null;
+    function onTabsKey(ev) {
+      if (ev.key !== 'PageUp' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (popupOpen() || !productScreen()) return;
+      var tabs = tabButtons();
+      if (tabs.length < 2) return;
+      var at = activeTabIndex(tabs);
+      var next = tabs[(at + 1) % tabs.length];
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      clearRowMark();
+      zone = ZONE_SEARCH;
+      idx = -1;
+      try { next.click(); } catch (e) {}
+    }
+    function startTabsKey() {
+      if (tabsKey) return;
+      tabsKey = onTabsKey;
+      document.addEventListener('keydown', tabsKey, true);
+    }
+    function stopTabsKey() {
+      if (!tabsKey) return;
+      document.removeEventListener('keydown', tabsKey, true);
+      tabsKey = null;
+    }
+
+
+    KEEP.register({
+      name: 'nav.barcode',
+      group: 'nav',
+      label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0627\u0644\u062c\u062f\u064a\u062f \u0628\u064a\u0634\u064a\u0644 \u0646\u0635 \u0627\u0644\u0628\u062d\u062b \u0627\u0644\u0642\u062f\u064a\u0645',
+      install: startBarcodeKey,
+      remove: stopBarcodeKey
+    });
+    KEEP.apply('nav.barcode');
+
+    KEEP.register({
+      name: 'nav.tab',
+      group: 'nav',
+      label: 'Tab \u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0645\u0624\u0634\u0631 \u0644\u0644\u0628\u062d\u062b \u0648\u0627\u0644\u0646\u0635 \u0645\u062a\u062d\u062f\u062f',
+      install: startTabKey,
+      remove: stopTabKey
+    });
+    KEEP.apply('nav.tab');
+
+    KEEP.register({
+      name: 'nav.tabs',
+      group: 'nav',
+      label: 'PageUp \u064a\u0642\u0644\u0628 \u0628\u064a\u0646 \u0627\u0644\u062a\u0627\u0628\u0627\u062a',
+      install: startTabsKey,
+      remove: stopTabsKey
+    });
+    KEEP.apply('nav.tabs');
   })();
 
 })();
