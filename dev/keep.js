@@ -777,19 +777,27 @@
        الرصيد، عشان أول بحث عنده يبقى دافي. بيجري في وقت الخمول، ومش بيغيّر حاجة على الشاشة،
        وبيقف في اللحظة اللي القسم يتقفل فيها. */
     var warmTimer = null;
+    /* التطبيع بيتحسب مرة واحدة عند التحميل، لكن على دفعات صغيرة في وقت الفراغ: 2500 صنف
+       في المرة. قبل كده كان بيلف على 20,541 صنف مرة واحدة فيعلق الصفحة، ولو استنى لحد ما
+       الكاشير يكتب يبقى الشغل دخل مسار الحرف. الدفعات دي بره الاتنين. */
+    var warmQueue = null;
     function warmUp() {
       warmTimer = null;
       if (!KEEP.isOn('search.match')) return;
       var db = KEEP.db();
-      if (!db) return;
+      if (!db || !db.product_by_id) return;
       try {
         buildTemplateStock(db);
-        var ids = db.product_by_category_id[0] || [];
-        for (var i = 0; i < ids.length; i++) {
-          var p = db.product_by_id[ids[i]];
+        if (!warmQueue) warmQueue = (db.product_by_category_id[0] || []).slice();
+        var n = 0;
+        while (warmQueue.length && n < 2500) {
+          var id = warmQueue.shift();
+          n++;
+          var p = db.product_by_id[id];
           if (!p) continue;
-          nameOf(p); stockOf(p); stripPackWords(normalize(nameOf(p)));
+          normNameOf(p); codesOf(p); stockOf(p);
         }
+        if (warmQueue.length) { scheduleWarmUp(); return; }
         ourSearch.call(db, 0, 'a');
         ourSearch.call(db, 0, '\u0627\u0644');
       } catch (e) {}
@@ -1028,6 +1036,102 @@
       install: installTabs,
       remove: removeTabs
     });
+
+    /* ---- فلترة الصفوف المعروضة: التيل بيكتب ويبحث بنفسه وبسرعته، وبعد ما يخلص رسم النتايج
+       بنشوف كل صف ظاهر ونخفي اللي مش مطابق للمطابقة بتاعتنا أو للتاب المختار. مفيش أي شغل
+       بيحصل وقت ضغطة الحرف: المراقب بيصحى بعد الرسم، وبعد مهلة قصيرة.
+       When the box is empty there is nothing to do: the tabs filter the list through
+       get_product_by_category, and we only clear any rows we hid before. */
+    var ROW_HIDE = '__posxKeepRowHide';
+    var rowObs = null, rowTimer = null, rowStyle = null;
+    function rowsCssOn() {
+      if (rowStyle) return;
+      rowStyle = document.createElement('style');
+      rowStyle.id = '__posxKeepRowCss';
+      rowStyle.textContent = 'tr.' + ROW_HIDE + '{display:none !important}';
+      (document.head || document.documentElement).appendChild(rowStyle);
+    }
+    function rowsCssOff() {
+      if (rowStyle && rowStyle.parentNode) rowStyle.parentNode.removeChild(rowStyle);
+      rowStyle = null;
+      var hid = document.querySelectorAll('tr.' + ROW_HIDE);
+      for (var i = 0; i < hid.length; i++) hid[i].classList.remove(ROW_HIDE);
+    }
+    /* مجموعة الأصناف المسموحة للتاب: بتتحسب مرة واحدة لكل تاب وبتتخزن، وبعد كده الفلترة
+       بمجرد بحث في الكائن - من غير أي حساب لكل صف. الحساب لكل صف هو اللي كان بيعلّق الصفحة. */
+    var allowed = { key: null, set: null };
+    function allowedSet(db, m) {
+      if (allowed.key === m && allowed.set) return allowed.set;
+      var set = {};
+      var tm = buildTemplateStock(db);
+      var all = db.product_by_id;
+      for (var id in all) {
+        var p = all[id];
+        if (!p) continue;
+        var q = stockOf(p);
+        var ok;
+        if (m === 'in') ok = (q === null) ? true : (q > 0 || tm[templateOf(p)] === true);
+        else ok = (q === null) ? true : (q <= 0);
+        if (ok) set[id] = 1;
+      }
+      allowed = { key: m, set: set };
+      return set;
+    }
+    function applyRows() {
+      rowTimer = null;
+      try { return applyRowsBody(); } catch (e) { window.__posxRowsErr = String(e && e.message || e); }
+    }
+    function applyRowsBody() {
+      if (!rowObs) return;
+      var hid = document.querySelectorAll('tr.' + ROW_HIDE);
+      var m = mode();
+      if (m === 'all') {                          /* تاب «الكل»: مفيش حاجة تتخفي */
+        for (var h = 0; h < hid.length; h++) hid[h].classList.remove(ROW_HIDE);
+        return;
+      }
+      var db = KEEP.db();
+      if (!db || !db.product_by_id) return;
+      var set = allowedSet(db, m);
+      var rows = document.querySelectorAll('.products-widget .product_list tr[data-product-id]');
+      for (var i = 0; i < rows.length; i++) {
+        var pid = String(rows[i].getAttribute('data-product-id'));
+        if (set[pid]) rows[i].classList.remove(ROW_HIDE);
+        else rows[i].classList.add(ROW_HIDE);
+      }
+    }
+    function scheduleRows() { if (!rowTimer) rowTimer = setTimeout(applyRows, 90); }
+    window.__posxRowsDbg = { run: function () { try { applyRows(); return 'ok'; } catch (e) { return String(e && e.message || e); } },
+      state: function () { return { obs: !!rowObs, timer: !!rowTimer, mode: mode(), db: !!KEEP.db() }; } };
+    function installRows() {
+      rowsCssOn();
+      if (rowObs) { scheduleRows(); return true; }
+      if (!window.MutationObserver || !document.body) return false;
+      rowObs = new MutationObserver(scheduleRows);
+      rowObs.observe(document.body, { childList: true, subtree: true });
+      scheduleRows();
+      return true;
+    }
+    function removeRows() {
+      if (rowObs) { rowObs.disconnect(); rowObs = null; }
+      if (rowTimer) { clearTimeout(rowTimer); rowTimer = null; }
+      rowsCssOff();
+    }
+    KEEP.register({
+      name: 'search.match',
+      group: 'search',
+      label: '\u0627\u0644\u0628\u062d\u062b: \u0645\u0637\u0627\u0628\u0642\u0629 \u0628\u0627\u0644\u0627\u0633\u0645 \u0648\u0627\u0644\u0643\u0648\u062f (\u0645\u062a\u0639\u062f\u062f \u0627\u0644\u0643\u0644\u0645\u0627\u062a + \u0634\u064a\u0644 \u0643\u0644\u0645\u0627\u062a \u0627\u0644\u0639\u0644\u0628\u0629)',
+      install: startFeature,
+      remove: stopFeature
+    });
+    KEEP.apply('search.match');
+    KEEP.register({
+      name: 'search.rows',
+      group: 'search',
+      label: '\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0635\u0641\u0648\u0641 \u0627\u0644\u0645\u0639\u0631\u0648\u0636\u0629 \u0628\u0639\u062f \u0627\u0644\u0628\u062d\u062b (\u0645\u0637\u0627\u0628\u0642\u062a\u0646\u0627 + \u0627\u0644\u062a\u0627\u0628\u0627\u062a)',
+      install: installRows,
+      remove: removeRows
+    });
+    KEEP.apply('search.rows');
     KEEP.apply('search.tabs');
     window.__posxKeepSearch = { mode: mode, setMode: setMode, rerender: rerender, input: searchInput };
   })();
@@ -1043,7 +1147,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.25';
+    var VERSION = '1.9.28';
     var label = null, timer = null;
 
     function place() {
@@ -4467,10 +4571,11 @@ if(__pcGate())KEEP.apply('payment');
       if (!rows.length) { c.classList.remove('posx-short'); return; }
       var last = rows[rows.length - 1];
       var cr = c.getBoundingClientRect(), lr = last.getBoundingClientRect();
-      /* المساحة الفاضية تحت الصفوف تبقى جزء من القائمة نفسها: مابنقصّرش الحاوية ومابنلوّنش
-         العمود — الحاوية بتاخد الارتفاع المتاح كله، والصفوف بمقاسها زي ما هي. */
+      /* المستطيل الأبيض اللي تحت آخر صف: الصفوف لما ماتملاش الحاوية، الأبيض اللي بيبان هو
+         خلفية عمود الأصناف نفسه. لو الصفوف واصلة لآخر الحاوية بنسيب العمود زي ما التيل عمله،
+         ولو فيه مساحة فاضية بنلوّن العمود بلون الصفحة عشان مايبقاش مستطيل أبيض. */
       c.classList.remove('posx-short');
-      paintPane(false);
+      paintPane(lr.bottom < cr.bottom - 6);
       hideEmptySuggestionBox();
       /* الشريط الرمادي وزرار «البحث عن المزيد» بنسيبهم زي الأصل: الزرار أهم من الشريط. */
     }
