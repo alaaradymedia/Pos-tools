@@ -1030,7 +1030,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.16';
+    var VERSION = '1.9.18';
     var label = null, timer = null;
 
     function place() {
@@ -4434,6 +4434,7 @@ if(__pcGate())KEEP.apply('payment');
       var cs = document.querySelectorAll('.posx-short');
       for (var j = 0; j < cs.length; j++) cs[j].classList.remove('posx-short');
       showSuggestionBox();
+      paintPane(false);
     }
     /* الحاوية على قد المحتوى لما الصفوف ماتملاهاش */
     function fitList() {
@@ -4444,9 +4445,28 @@ if(__pcGate())KEEP.apply('payment');
       var last = rows[rows.length - 1];
       var cr = c.getBoundingClientRect(), lr = last.getBoundingClientRect();
       var need = lr.bottom - cr.top;
-      if (need > 0 && need < cr.height - 4) c.classList.add('posx-short');
-      else c.classList.remove('posx-short');
+      if (need > 0 && need < cr.height - 4) { c.classList.add('posx-short'); paintPane(true); }
+      else { c.classList.remove('posx-short'); paintPane(false); }
       hideEmptySuggestionBox();
+    }
+    /* المستطيل الأبيض اللي تحت آخر صف مش الحاوية: عمود الأصناف نفسه (.rightpane) خلفيته
+       بيضا، فلما الحاوية تقصر بيبان الأبيض اللي وراها. لما الصفوف ماتملاش العمود بنخلي
+       خلفية العمود نفس لون الصفحة (246,247,250)، ولما تملأ العمود بنرجّعها زي الأصل. */
+    var PAGE_BG = 'rgb(246, 247, 250)';
+    function paintPane(on) {
+      var c = document.querySelector('.products-widget .product-list-container');
+      var rp = c && c.closest ? c.closest('.rightpane') : null;
+      if (!rp) return;
+      if (on) {
+        if (rp.getAttribute('data-posx-bg') === null) rp.setAttribute('data-posx-bg', rp.style.backgroundColor || '');
+        /* خلفية العمود في التل متحددة بـ!important، فلازم نكتب بـ!important وإلا السطر مش بيتنفذ */
+        rp.style.setProperty('background-color', PAGE_BG, 'important');
+      } else if (rp.getAttribute('data-posx-bg') !== null) {
+        var prev = rp.getAttribute('data-posx-bg');
+        if (prev) rp.style.setProperty('background-color', prev, 'important');
+        else rp.style.removeProperty('background-color');
+        rp.removeAttribute('data-posx-bg');
+      }
     }
     /* الصندوق الأبيض الفاضي تحت القائمة مش الحاوية الرئيسية: جوه .suggestion-list فيه
        حاوية أصناف تانية (178 بكسل وخلفية بيضا) بتفضل فاضية لما مفيش اقتراحات، فبتظهر
@@ -5404,7 +5424,9 @@ if(__pcGate())KEEP.apply('payment');
       }
       return sendManual(row, r);
     }
+    /* مقفول مؤقتًا مع send.enter: مفيش أي استثناء يطلع من keydown. */
     function onEnter(ev) {
+      if (true) return;
       if (ev.key !== 'Enter') return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       if (ev.defaultPrevented || enterBusy) return;
@@ -5439,16 +5461,11 @@ if(__pcGate())KEEP.apply('payment');
       return null;
     }
     var sendKey = null;
+    /* مقفول مؤقتًا: كان بينادي دوال (plain/isLetter/typingInField/popupOpen/onProductScreen)
+       معرّفة في نطاق تاني، فكان بيرمي ReferenceError مع أي زرار. مفيش أي شغل هنا لحد ما
+       يتجرب صح على تل. */
     function onSendKey(ev) {
-      if (!plain(ev) || !isLetter(ev, 'KeyQ', 'q', '\u0642')) return;
-      if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
-      if (quickSaleControl()) return;
-      var btn = sendControl();
-      if (!btn) return;
-      ev.preventDefault();
-      ev.stopImmediatePropagation();
-      var a = btn.querySelector ? btn.querySelector('a') : null;
-      try { (a || btn).click(); } catch (e) {}
+      return;
     }
     function startEnter() {
       if (!enterKey) {
