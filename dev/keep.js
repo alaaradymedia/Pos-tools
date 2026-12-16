@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.57';
+    var VERSION = '1.9.58';
     var label = null, timer = null;
 
     function place() {
@@ -6457,6 +6457,8 @@ if(__pcGate())KEEP.apply('payment');
        الموديول في الذاكرة، والزرار نفسه شغال بالماوس زي ما هو. لو طلب حرف تاني،
        بيتغير في CUSTOMER_KEY وبس. */
     var CUSTOMER_KEY = 'U';
+    /* حرف زرار «سداد» اللي تحت في شاشة البيع. لو اتغير تاني، بيتغير هنا وبس. */
+    var PAY_BUTTON_KEY = '';
     var guard = null;
     function guardApply() {
       try {
@@ -6465,15 +6467,22 @@ if(__pcGate())KEEP.apply('payment');
         var set = sid && pos.db && pos.db.shortcuts_by_id && pos.db.shortcuts_by_id[sid];
         if (!set) return;
         if (!guard || guard.set !== set) {
-          if (guard) { try { guard.set.customer_screen = guard.customer; } catch (e) {} }
-          guard = { set: set, customer: set.customer_screen };
+          if (guard) {
+            try { guard.set.customer_screen = guard.customer; } catch (e) {}
+            try { guard.set.next_screen = guard.next; } catch (e) {}
+          }
+          guard = { set: set, customer: set.customer_screen, next: set.next_screen };
         }
         if (set.customer_screen !== CUSTOMER_KEY) set.customer_screen = CUSTOMER_KEY;
+        /* زرار «سداد» اللي تحت في شاشة البيع بقى حرفه B عندنا، فبنشيل حرف الموديول بتاعه
+           عشان مايبقاش فيه حرفين لنفس الزرار. */
+        if (set.next_screen !== PAY_BUTTON_KEY) set.next_screen = PAY_BUTTON_KEY;
       } catch (e) {}
     }
     function guardOff() {
       if (!guard) return;
       try { guard.set.customer_screen = guard.customer; } catch (e) {}
+      try { guard.set.next_screen = guard.next; } catch (e) {}
       guard = null;
     }
 
@@ -6508,7 +6517,7 @@ if(__pcGate())KEEP.apply('payment');
     /* ---- P: زرار «سداد» في شاشة الدفع، و Esc: «تجاهل» ----
        الاتنين بيدوسوا الزرار اللي على الشاشة بنفس دوسة الماوس، مش نداء لدالة من الموديول.
        Enter مابنلمسهوش. */
-    var sadadKey = null, tajaholKey = null;
+    var sadadKey = null, tajaholKey = null, payButtonKey = null;
     function paymentButton(sels) {
       for (var j = 0; j < sels.length; j++) {
         var list = document.querySelectorAll(sels[j]);
@@ -6565,15 +6574,35 @@ if(__pcGate())KEEP.apply('payment');
         realPress(btn.querySelector('a') || btn);
       } catch (e) {}
     }
+    /* B على شاشة البيع: بيدوس زرار «سداد» اللي تحت (نفس دوسة الماوس).
+       وعلى شاشة الدفع B لسه معناها Bank — كل حرف بيشتغل حسب الشاشة اللي واقف عليها. */
+    function onPayButtonKey(ev) {
+      try {
+        if (!ev || !ev.key) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (ev.code) { if (ev.code !== 'KeyB') return; }
+        else { if (String(ev.key).toUpperCase() !== 'B') return; }
+        if (visible('.payment-screen')) return;
+        if (!onProductScreen()) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var btn = paymentButton(['.product-screen .button.pay', '.button.pay']);
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(btn.querySelector('a') || btn);
+      } catch (e) {}
+    }
     function startSadadKey() {
       if (!sadadKey) { sadadKey = onSadad; document.addEventListener('keydown', sadadKey, true); }
       if (!tajaholKey) { tajaholKey = onTajahol; document.addEventListener('keydown', tajaholKey, true); }
       if (!saveKey) { saveKey = onSaveKey; document.addEventListener('keydown', saveKey, true); }
+      if (!payButtonKey) { payButtonKey = onPayButtonKey; document.addEventListener('keydown', payButtonKey, true); }
     }
     function stopSadadKey() {
       if (sadadKey) { document.removeEventListener('keydown', sadadKey, true); sadadKey = null; }
       if (tajaholKey) { document.removeEventListener('keydown', tajaholKey, true); tajaholKey = null; }
       if (saveKey) { document.removeEventListener('keydown', saveKey, true); saveKey = null; }
+      if (payButtonKey) { document.removeEventListener('keydown', payButtonKey, true); payButtonKey = null; }
     }
 
     /* ---- التسجيل: اختصار واحد لكل مدخل، وكل واحد بمفتاحه ---- */
@@ -6616,7 +6645,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.sadad',
       group: 'keys',
-      label: 'P — زرار «سداد» في شاشة الدفع، و Esc — «تجاهل»، و Enter — تأكيد وحفظ',
+      label: 'B — زرار «سداد» تحت في شاشة البيع، و P — سداد في شاشة الدفع، و Esc — تجاهل، و Enter — تأكيد وحفظ',
       install: startSadadKey,
       remove: stopSadadKey
     });
