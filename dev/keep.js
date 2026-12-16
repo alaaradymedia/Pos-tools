@@ -1149,7 +1149,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.58';
+    var VERSION = '1.9.59';
     var label = null, timer = null;
 
     function place() {
@@ -6574,14 +6574,14 @@ if(__pcGate())KEEP.apply('payment');
         realPress(btn.querySelector('a') || btn);
       } catch (e) {}
     }
-    /* B على شاشة البيع: بيدوس زرار «سداد» اللي تحت (نفس دوسة الماوس).
-       وعلى شاشة الدفع B لسه معناها Bank — كل حرف بيشتغل حسب الشاشة اللي واقف عليها. */
+    /* P على شاشة البيع: بيدوس زرار «سداد» اللي تحت جنب إجمالي السلة (نفس دوسة الماوس).
+       وعلى شاشة الدفع P لسه بتدوس سداد، و B لسه Bank — كل حرف حسب الشاشة اللي هو فيها. */
     function onPayButtonKey(ev) {
       try {
         if (!ev || !ev.key) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-        if (ev.code) { if (ev.code !== 'KeyB') return; }
-        else { if (String(ev.key).toUpperCase() !== 'B') return; }
+        if (ev.code) { if (ev.code !== 'KeyP') return; }
+        else { if (String(ev.key).toUpperCase() !== 'P') return; }
         if (visible('.payment-screen')) return;
         if (!onProductScreen()) return;
         if (typingInField(ev) || popupOpen()) return;
@@ -6645,7 +6645,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.sadad',
       group: 'keys',
-      label: 'B — زرار «سداد» تحت في شاشة البيع، و P — سداد في شاشة الدفع، و Esc — تجاهل، و Enter — تأكيد وحفظ',
+      label: 'P — زرار «سداد» تحت في شاشة البيع وفي شاشة الدفع، و Esc — تجاهل، و Enter — تأكيد وحفظ',
       install: startSadadKey,
       remove: stopSadadKey
     });
