@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.136';
+    var VERSION = '1.9.137';
     var label = null, timer = null;
 
     function place() {
@@ -7971,33 +7971,64 @@ if(__pcGate())KEEP.apply('payment');
      بنمنع التركيز عليها لمدة قصيرة، وبنشيله لو التل حطه بنفسه في اللحظة دي.
      ===================================================================================== */
     (function keepFocusOut() {
-      var guard = null;
+      var guard = null, tick = null, lastCount = -1, mo = null;
+
+      function order() {
+        try { var p = KEEP.pos && KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; }
+      }
       function isSearchField(el) {
+        try { return !!(el && el.tagName === 'INPUT' && el.closest && el.closest('.pos-search-bar')); } catch (e) { return false; }
+      }
+      /* المؤشر بيروح على منطقة السلة نفسها (السطر المضاف جواها) */
+      function focusCart() {
         try {
-          if (!el || !el.tagName || el.tagName !== 'INPUT') return false;
-          return !!(el.closest && el.closest('.pos-search-bar'));
+          var box = document.querySelector('.order-container') || document.querySelector('.order-screen .orderlines') || document.querySelector('.orderlines');
+          if (!box) return false;
+          if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
+          box.focus({ preventScroll: true });
+          return document.activeElement === box;
         } catch (e) { return false; }
       }
+      function enforce(ms) {
+        KEEP._noSearchFocusUntil = Date.now() + (ms || 2000);
+        if (isSearchField(document.activeElement)) { try { document.activeElement.blur(); } catch (e) {} }
+        focusCart();
+      }
+      KEEP.keepFocusOutOfSearch = function (ms) { enforce(ms); };
+      KEEP.focusCart = focusCart;
+
       function onFocusIn(ev) {
         if (Date.now() >= (KEEP._noSearchFocusUntil || 0)) return;
         if (!isSearchField(ev.target)) return;
         try { ev.target.blur(); } catch (e) {}
+        focusCart();
       }
-      KEEP.keepFocusOutOfSearch = function (ms) {
-        KEEP._noSearchFocusUntil = Date.now() + (ms || 1500);
-        var inp = document.querySelector('.pos-search-bar input');
-        if (inp && document.activeElement === inp) { try { inp.blur(); } catch (e) {} }
-      };
+      /* المستخدم بيدوس على خانة البحث بنفسه = نلغي الحارس فوراً ونسيبه يكتب */
+      function onDown(ev) {
+        if (isSearchField(ev.target)) KEEP._noSearchFocusUntil = 0;
+      }
+      /* أي سطر جديد في السلة (من أي مسار: إنتر، كليك، دفعة) = المؤشر يفضل في السلة */
+      function watchLines() {
+        var o = order();
+        var n = o && o.get_orderlines ? o.get_orderlines().length : 0;
+        if (lastCount === -1) { lastCount = n; return; }
+        if (n > lastCount) { lastCount = n; enforce(2000); }
+        else if (n < lastCount) { lastCount = n; }
+      }
       function start() {
         if (guard) return;
         guard = onFocusIn;
         document.addEventListener('focusin', guard, true);
+        document.addEventListener('pointerdown', onDown, true);
+        tick = setInterval(watchLines, 200);
       }
       function stop() {
-        if (!guard) return;
-        document.removeEventListener('focusin', guard, true);
-        guard = null;
+        if (guard) { document.removeEventListener('focusin', guard, true); guard = null; }
+        document.removeEventListener('pointerdown', onDown, true);
+        if (tick) { clearInterval(tick); tick = null; }
+        if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
         KEEP._noSearchFocusUntil = 0;
+        lastCount = -1;
       }
       KEEP.register({
         name: 'focus.cart',
