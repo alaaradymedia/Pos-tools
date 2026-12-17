@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.104';
+    var VERSION = '1.9.106';
     var label = null, timer = null;
 
     function place() {
@@ -8242,6 +8242,9 @@ if(__pcGate())KEEP.apply('payment');
      سطر السلة لما وحدته تتغيّر (بوكس ↔ بيل): الدفعة القديمة بتفضل على السطر، والتيل بيرفضه
      وقت الدفع برسالة «رقم الدفعة الخاص بالمنتج غير صالح»، والسطر بيبقى أحمر.
 
+     المفتاح مقفول: أي سطر بيتغيّر صنفه (تبديل وحدة) بيرجع لصنفه الأول على طول.
+     المفتاح مفتوح: التبديل بيمشي، والدفعة تتظبط على الوحدة الجديدة.
+
      اللي بيعمله: بيراقب سطور السلة. أي سطر صنفه بيتتبع بالدفعات، وفيه دفعة واحدة على الأقل
      مش من دفعات الصنف اللي على السطر دلوقتي، بيحطّ مكانها دفعة صالحة للصنف ده (الأقرب انتهاء
      والأولى بالصرف)، بعدد الدفعات اللي التيل نفسه بيطلبه: واحدة للصنف اللي بيتتبع بالدفعات،
@@ -8249,11 +8252,11 @@ if(__pcGate())KEEP.apply('payment');
 
      مابيلمسش سطر سليم، ومابيلمسش صنف مش متتبَّع بدفعات، ومابيغيّرش كمية ولا سعر ولا صنف.
 
-     بيستخدم: مفتاح cart.unitlot، مجموعة cart.
+     بيستخدم: مفتاح cart.unit، مجموعة cart.
      لو شلت القسم ده، السطور ترجع تتصرف زي ما التيل بيعملها بنفسه.
      ===================================================================================== */
-  (function cartUnitLot() {
-    var busy = false, timer = null, lastTry = {};
+  (function cartUnit() {
+    var busy = false, timer = null, lastTry = {}, seen = {}, allow = false;
 
     function currentPos() {
       try {
@@ -8315,6 +8318,21 @@ if(__pcGate())KEEP.apply('payment');
       catch (e) { return false; }
       return true;
     }
+    /* المفتاح مقفول = مفيش تبديل وحدة خالص: أي سطر بيتغيّر صنفه بيرجع لصنفه الأول
+       بنفس اللحظة. المفتاح مفتوح = التبديل بيمشي، والدفعة تتظبط على الوحدة الجديدة. */
+    function revertLine(line, prevId) {
+      try {
+        var pos = currentPos();
+        var order = pos && pos.get_order ? pos.get_order() : null;
+        var prev = pos && pos.db && pos.db.product_by_id ? pos.db.product_by_id[prevId] : null;
+        if (!prev || !order) return false;
+        line.product = prev;
+        try { line.set_unit_price(prev.get_price(order.pricelist, line.get_quantity())); } catch (e) {}
+        try { order.recalculate(); } catch (e) {}
+        try { order.trigger('change', order); } catch (e) {}
+        return true;
+      } catch (e) { return false; }
+    }
     function sweep() {
       if (busy) return;
       busy = true;
@@ -8322,33 +8340,53 @@ if(__pcGate())KEEP.apply('payment');
         var p = currentPos();
         var order = p && p.get_order ? p.get_order() : null;
         var lines = order && order.get_orderlines ? order.get_orderlines() : [];
+        var live = {};
         for (var i = 0; i < lines.length; i++) {
-          try { fixLine(lines[i]); } catch (e) {}
+          var line = lines[i];
+          try {
+            var pid = line && line.product && line.product.id;
+            if (!pid) continue;
+            live[line.id] = 1;
+            var was = seen[line.id];
+            if (was === undefined) { seen[line.id] = pid; }
+            else if (was !== pid) {
+              if (allow) {
+                seen[line.id] = pid;          /* التبديل مسموح: نسجّل الجديد ونصلّح الدفعة */
+              } else {
+                if (revertLine(line, was)) continue;   /* اتقفل: نرجّعه زي ما كان */
+                seen[line.id] = pid;
+              }
+            }
+            fixLine(line);
+          } catch (e) {}
         }
+        /* سطور اتشالت من السلة: ننسى أثرها */
+        Object.keys(seen).forEach(function (k) { if (!live[k]) delete seen[k]; });
       } catch (e) {} finally { busy = false; }
     }
-    function start() {
+    /* المراقب بيفضل شغال في الحالتين: لما المفتاح مقفول هو اللي بيرجّع السطر لصنفه الأول،
+       ولما مفتوح هو اللي بيصلّح الدفعة. عشان كده التشغيل/الإيقاف بيغيّر `allow` بس. */
+    function start() { allow = true; arm(); }
+    function stop() { allow = false; }
+    function arm() {
       if (timer) return;
       timer = setInterval(sweep, 500);
       setTimeout(sweep, 300);
     }
-    function stop() {
-      if (timer) { clearInterval(timer); timer = null; }
-      lastTry = {};
-    }
-    window.__posxKeepUnitLot = function () { return { on: !!timer, lines: (function () {
+    window.__posxKeepUnit = function () { return { allow: allow, lines: (function () {
       try { var p = currentPos(); var o = p && p.get_order && p.get_order(); var ls = o && o.get_orderlines ? o.get_orderlines() : [];
         return ls.map(function (l) { return { p: l.product && l.product.id, n: l.product && (l.product.display_name || l.product.name), lots: lotNames(l), tr: l.product && l.product.tracking }; }); } catch (e) { return []; }
     })() }; };
 
     KEEP.register({
-      name: 'cart.unitlot',
+      name: 'cart.unit',
       group: 'cart',
-      label: '\u062f\u0641\u0639\u0629 \u0627\u0644\u0633\u0637\u0631 \u062a\u062a\u0638\u0628\u0637 \u0644\u0648\u062d\u062f\u062a\u0647 \u0627\u0644\u062c\u062f\u064a\u062f\u0629 (\u0645\u0627\u064a\u0628\u0642\u0649 \u0623\u062d\u0645\u0631 \u0648\u0627\u0644\u062f\u0641\u0639 \u064a\u0639\u062f\u064a)',
+      label: '\u062a\u0628\u062f\u064a\u0644 \u0648\u062d\u062f\u0629 \u0627\u0644\u0633\u0637\u0631 (\u0628\u0648\u0643\u0633/\u0628\u064a\u0644): \u0645\u0642\u0641\u0648\u0644 = \u0645\u0641\u064a\u0634 \u062a\u0628\u062f\u064a\u0644 \u062e\u0627\u0644\u0635\u060c \u0645\u0641\u062a\u0648\u062d = \u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u0634\u063a\u0627\u0644 \u0648\u0627\u0644\u062f\u0641\u0639\u0629 \u0645\u0638\u0628\u0648\u0637\u0629',
       install: start,
       remove: stop
     });
-    KEEP.apply('cart.unitlot');
+    KEEP.apply('cart.unit');
+    arm();
   })();
 
 
