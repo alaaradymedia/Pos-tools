@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.107';
+    var VERSION = '1.9.109';
     var label = null, timer = null;
 
     function place() {
@@ -7520,6 +7520,169 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopTabsKey
     });
     KEEP.apply('nav.tabs');
+
+    /* =====================================================================================
+     الأسهم في شبكة الأصناف: تحت/فوق بيتنقّلوا بين الأصناف الظاهرة، والمحدد بيبان بإطار،
+     و Enter بيختار الصنف (يضيفه للسلة، ولو ليه دفعات بيفتح شاشة الدفعات).
+     الأسهم بتشتغل من خانة البحث كمان: تحت بينزّل على أول نتيجة.
+     القائمة اللي بيتحرك فيها هي الظاهرة فعلاً (قائمة أو شبكة).
+     ===================================================================================== */
+    (function gridNav() {
+      var CSS_ID = '__posxKeepGridNavCss';
+      var SEL = 'posx-keep-sel';
+      var selId = null, lastChosen = null, keyDown = null;
+
+      function css() {
+        if (document.getElementById(CSS_ID)) return;
+        var st = document.createElement('style');
+        st.id = CSS_ID;
+        st.textContent = '.' + SEL + '{outline:3px solid #2d7ff9;outline-offset:-3px;border-radius:4px;}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      function cssOff() {
+        var st = document.getElementById(CSS_ID);
+        if (st && st.parentNode) st.parentNode.removeChild(st);
+        mark(null);
+      }
+      function visible(el) {
+        try { var r = el.getBoundingClientRect(); return r.height > 4 && r.width > 4; } catch (e) { return false; }
+      }
+      function items() {
+        var rows = [].slice.call(document.querySelectorAll('.product_list tr[data-product-id]')).filter(visible);
+        if (rows.length) return rows;
+        return [].slice.call(document.querySelectorAll('article.product[data-product-id]')).filter(visible);
+      }
+      function idOf(el) { return el ? String(el.getAttribute('data-product-id') || '') : ''; }
+      function mark(el) {
+        var old = document.querySelectorAll('.' + SEL);
+        for (var i = 0; i < old.length; i++) old[i].classList.remove(SEL);
+        if (el) el.classList.add(SEL);
+      }
+      function current() {
+        var list = items();
+        for (var i = 0; i < list.length; i++) if (idOf(list[i]) === selId) return { el: list[i], i: i, list: list };
+        return null;
+      }
+      function select(el) {
+        if (!el) return;
+        selId = idOf(el);
+        mark(el);
+        try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+      }
+      function step(dir) {
+        var list = items();
+        if (!list.length) return false;
+        var cur = current();
+        if (!cur) { select(dir > 0 ? list[0] : list[list.length - 1]); return true; }
+        var next = cur.i + dir;
+        if (next < 0) next = 0;
+        if (next > list.length - 1) next = list.length - 1;
+        if (next === cur.i) { select(list[cur.i]); return true; }
+        select(list[next]);
+        return true;
+      }
+      function onProductScreen() {
+        return !!(document.querySelector('.product-screen') && !document.querySelector('.payment-screen:not(.oe_hidden)'));
+      }
+      function popupOpen() {
+        var p = document.querySelector('.modal:not(.oe_hidden), .popup:not(.oe_hidden), .o_dialog');
+        return !!(p && p.getBoundingClientRect().height > 10);
+      }
+      function inField(t) {
+        return !!(t && t.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName)));
+      }
+      /* نفس تتابع الدوس اللي التيل بيفهمه */
+      function realPress(el) {
+        var mk = function (t, C, extra) {
+          try { return new C(t, Object.assign({ bubbles: true, cancelable: true }, extra || {})); } catch (e) { return null; }
+        };
+        var seq = [
+          ['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+          ['mousedown', window.MouseEvent, { buttons: 1 }],
+          ['pointerup', window.PointerEvent, { buttons: 0 }],
+          ['mouseup', window.MouseEvent, { buttons: 0 }],
+          ['click', window.MouseEvent, { buttons: 0 }]
+        ];
+        for (var i = 0; i < seq.length; i++) {
+          if (!seq[i][1]) continue;
+          var ev = mk(seq[i][0], seq[i][1], seq[i][2]);
+          if (ev) { try { el.dispatchEvent(ev); } catch (e) {} }
+        }
+      }
+      function choose() {
+        var cur = current();
+        if (!cur) return false;
+        var el = cur.el;
+        lastChosen = selId;
+        realPress(el);
+        return true;
+      }
+      function onKey(ev) {
+        try {
+          if (!ev) return;
+          if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+          var k = ev.key;
+          if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter' && k !== 'ArrowLeft') return;
+          if (!onProductScreen() || popupOpen()) return;
+          /* شمال من السلة: يرجّع على آخر صنف اتختار من الشبكة */
+          if (k === 'ArrowLeft') {
+            if (inField(ev.target)) return;
+            if (!lastChosen) return;
+            var list = items();
+            for (var i = 0; i < list.length; i++) {
+              if (idOf(list[i]) === String(lastChosen)) {
+                ev.preventDefault(); ev.stopImmediatePropagation();
+                select(list[i]);
+                return;
+              }
+            }
+            return;
+          }
+          if (k === 'Enter') {
+            if (inField(ev.target)) return;           /* إنتر في خانة البحث للتيل */
+            if (!current()) return;
+            ev.preventDefault(); ev.stopImmediatePropagation();
+            choose();
+            return;
+          }
+          /* الأسهم: من خانة البحث تحت بينزّل على أول نتيجة، وفوق في الخانة بيسيب التيل يتصرف */
+          if (inField(ev.target) && k === 'ArrowUp') return;
+          if (!items().length) return;
+          ev.preventDefault(); ev.stopImmediatePropagation();
+          step(k === 'ArrowDown' ? 1 : -1);
+        } catch (e) {}
+      }
+      /* لو القائمة اتغيّرت (بحث/تاب) المحدد القديم بيختفي: ننساه */
+      function watch() {
+        var mo = new MutationObserver(function () {
+          if (selId && !current()) { selId = null; mark(null); }
+        });
+        try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+        return mo;
+      }
+      var mo = null;
+      function start() {
+        css();
+        if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
+        if (!mo) mo = watch();
+      }
+      function stop() {
+        if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
+        if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
+        cssOff();
+        selId = null;
+      }
+      window.__posxKeepGridNav = function () { return { sel: selId, items: items().length }; };
+
+      KEEP.register({
+        name: 'nav.grid',
+        group: 'nav',
+        label: '\u0627\u0644\u0623\u0633\u0647\u0645 \u0641\u064a \u0627\u0644\u0623\u0635\u0646\u0627\u0641: \u062a\u062d\u062a/\u0641\u0648\u0642 \u0644\u0644\u062a\u0646\u0642\u0644\u060c \u0648 Enter \u064a\u062e\u062a\u0627\u0631',
+        install: start,
+        remove: stop
+      });
+      KEEP.apply('nav.grid');
+    })();
   })();
 
   /* =====================================================================================
