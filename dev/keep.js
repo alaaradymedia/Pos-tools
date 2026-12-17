@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.109';
+    var VERSION = '1.9.110';
     var label = null, timer = null;
 
     function place() {
@@ -7609,13 +7609,50 @@ if(__pcGate())KEEP.apply('payment');
           if (ev) { try { el.dispatchEvent(ev); } catch (e) {} }
         }
       }
+      /* الاختيار: بنضيف الصنف بنفس دالة التيل (نفس اللي بيحصل لما تدوس على الصنف)،
+         وبعدها لو الصنف بياخد دفعات والسطر من غير دفعة، بنفتح شاشة الدفعات بتاعت التيل. */
       function choose() {
         var cur = current();
         if (!cur) return false;
-        var el = cur.el;
+        var pos = currentPos();
+        var order = pos && pos.get_order ? pos.get_order() : null;
+        var product = pos && pos.db && pos.db.product_by_id ? pos.db.product_by_id[Number(selId)] : null;
         lastChosen = selId;
-        realPress(el);
+        if (!order || !product) { realPress(cur.el); return true; }
+        try {
+          var r = order.add_product(product, { merge: false, extras: {} });
+          if (r && r.then) r.then(function () { openLotsSoon(product); }).catch(function () {});
+          else openLotsSoon(product);
+        } catch (e) { realPress(cur.el); }
         return true;
+      }
+      function openLotsSoon(product) {
+        try {
+          if (!product || String(product.tracking || '') === 'none') return;
+          setTimeout(function () {
+            try {
+              var lines = document.querySelectorAll('.order-container .orderline');
+              var line = lines[lines.length - 1];
+              if (!line) return;
+              var icon = line.querySelector('.line-lot-icon');
+              if (icon) icon.click();
+            } catch (e) {}
+          }, 400);
+        } catch (e) {}
+      }
+      function currentPos() {
+        try {
+          var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+          var found = null;
+          (function walk(node, depth) {
+            if (!node || found || depth > 60) return;
+            var comp = node.component || (node.__owl__ && node.__owl__.component);
+            if (comp && comp.env && comp.env.pos && comp.env.pos.get_order) { found = comp.env.pos; return; }
+            var ch = node.children || (node.__owl__ && node.__owl__.children) || {};
+            Object.keys(ch).forEach(function (k) { walk(ch[k], depth + 1); });
+          })(root && (root.__owl__ ? root.__owl__ : root), 0);
+          return found;
+        } catch (e) { return null; }
       }
       function onKey(ev) {
         try {
