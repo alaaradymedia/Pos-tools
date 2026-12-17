@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.175';
+    var VERSION = '1.9.176';
     var label = null, timer = null;
 
     function place() {
@@ -7346,6 +7346,8 @@ if(__pcGate())KEEP.apply('payment');
         }
         if (typingInField(ev)) return;
         if (sendPopup()) return;
+        /* أي نافذة مفتوحة عند التيل: Q مايشتغلش خالص (شكوى علاء، 17 ديسمبر) */
+        if (popupOpen()) return;
         /* الأولوية: البيع السريع الأول لو موجود على الشاشة، وإرسال الطلب بعده. */
         if (quickSaleOnScreen()) return;
         var btn = sendControlButton();
@@ -8443,6 +8445,18 @@ if(__pcGate())KEEP.apply('payment');
             return;
           }
           var k = ev.key;
+          /* أي نافذة من نوافذ التيل مفتوحة = هي اللي ماسكة الكيبورد. أسهمنا بتقف تماماً (قائمة
+             وسلة)، والسهم بيتقفل هنا قبل المتصفح والتيل: قبل كده كنا بنرجع من غير ما نقفل،
+             فالمتصفح كان بيمرّر قائمة الأصناف اللي ورا النافذة (شكوى علاء، 17 ديسمبر).
+             النوافذ اللي ليها مفاتيح بتاعتنا (الخصم، أمين الصندوق) بتاخد السهم قبلنا على
+             window capture، فمابتتأثرش بالقفل ده. */
+          if (popupOpen()) {
+            if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'ArrowLeft' || k === 'ArrowRight') {
+              ev.preventDefault();
+              if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            }
+            return;
+          }
           /* الكتابة في خانة البحث بتلغي التحديد القديم، عشان إنتر بعد الكتابة يروح للتيل */
           if (inField(ev.target) && k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'ArrowLeft' && k !== 'Enter' && k !== 'ArrowRight') {
             if (selId) { selId = null; mark(null); }
