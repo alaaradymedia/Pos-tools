@@ -46,7 +46,7 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.8.8 — القسم 20 فوق 1.8.7، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   رقم النسخة: 1.9.84 — القسم 22 فوق 1.9.83، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
    ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
@@ -1156,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.83';
+    var VERSION = '1.9.84';
     var label = null, timer = null;
 
     function place() {
@@ -7263,15 +7263,33 @@ if(__pcGate())KEEP.apply('payment');
       });
     }
 
-    /* التاب الشغال دلوقتي: اللي لونه مش أبيض. التابات نفسها بتلوّن الشغال في القسم 2. */
-    function activeTabIndex(list) {
+    /* ترتيب التابات زي ما هي على الشاشة، واللي بعد «بدون رصيد» بيرجع لأول واحدة. */
+    var TAB_ORDER = ['all', 'in', 'out'];
+
+    /* التاب الشغال دلوقتي: بنقراه من الحالة نفسها (القسم 2 بيحفظها)، مش من لون الزرار.
+       اللون بيتغيّر بعد الرسم، والحالة بتتغيّر في نفس لحظة الدوسة، فالحالة أضمن. */
+    function currentMode() {
+      try {
+        var api = window.__posxKeepSearch;
+        if (api && typeof api.mode === 'function') return api.mode();
+      } catch (e) {}
+      try { return localStorage.getItem('posx-stock-mode') || 'all'; } catch (e) { return 'all'; }
+    }
+
+    /* بنقلب التاب بنفس اللي بيحصل لما الكاشير يدوس عليه بالماوس: setMode بتاعة القسم 2.
+       ولو مش موجودة (نسخة قديمة من القسم 2)، بندوس زرار التاب نفسه. */
+    function goMode(m) {
+      try {
+        var api = window.__posxKeepSearch;
+        if (api && typeof api.setMode === 'function') { api.setMode(m); return true; }
+      } catch (e) {}
+      var list = tabButtons();
       for (var i = 0; i < list.length; i++) {
-        try {
-          var bg = window.getComputedStyle(list[i]).backgroundColor;
-          if (bg && bg !== 'rgb(255, 255, 255)' && bg !== 'rgba(0, 0, 0, 0)') return i;
-        } catch (e) {}
+        if (list[i].getAttribute('data-mode') === m) {
+          try { list[i].click(); return true; } catch (e) {}
+        }
       }
-      return 0;
+      return false;
     }
 
     function focusSearch(selectAll) {
@@ -7348,9 +7366,17 @@ if(__pcGate())KEEP.apply('payment');
     /* Tab: بيرجّع المؤشر لخانة البحث من أي مكان والنص اللي فيها متحدد.
        PageUp: بيقلب بين التابات التلاتة. الاتنين على شاشة البيع وبس. */
     var tabKey = null, tabsKey = null;
+    /* المفتاح من مكانه على الكيبورد الأول (code)، والحرف كمان لو المتصفح مابلّغش عنه.
+       Tab و PageUp مفاتيح مش بتتغيّر بالعربي ولا بالإنجليزي، بس بنقراها من مكانها زي باقي الاختصارات. */
+    function isTabKey(ev) {
+      return !!(ev && (ev.code === 'Tab' || ev.key === 'Tab' || ev.keyCode === 9));
+    }
+    function isPageUpKey(ev) {
+      return !!(ev && (ev.code === 'PageUp' || ev.key === 'PageUp' || ev.keyCode === 33));
+    }
     function onTabKey(ev) {
       try {
-        if (!ev || ev.key !== 'Tab') return;
+        if (!isTabKey(ev)) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (!productScreen() || popupOpen()) return;
         ev.preventDefault();
@@ -7360,17 +7386,15 @@ if(__pcGate())KEEP.apply('payment');
     }
     function onTabsKey(ev) {
       try {
-        if (!ev || ev.key !== 'PageUp') return;
+        if (!isPageUpKey(ev)) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (!productScreen() || popupOpen()) return;
-        var list = tabButtons();
-        if (!list.length) return;
-        var i = activeTabIndex(list);
-        var next = list[(i + 1) % list.length];
-        if (!next) return;
+        var i = TAB_ORDER.indexOf(currentMode());
+        if (i < 0) i = 0;
+        var next = TAB_ORDER[(i + 1) % TAB_ORDER.length];
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        try { next.click(); } catch (e) {}
+        if (!goMode(next)) return;
         clearRowMark();
       } catch (e) {}
     }
