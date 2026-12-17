@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.138';
+    var VERSION = '1.9.139';
     var label = null, timer = null;
 
     function place() {
@@ -7662,7 +7662,16 @@ if(__pcGate())KEEP.apply('payment');
           else document.body.classList.remove('posx-keep-incart');
         } catch (e) {}
         if (z === 'cart') { selId = null; mark(null); }   /* الإطار بيتشال أول ما يدخل السلة */
-        else if (lastChosen) {
+        else {
+          /* رجعنا للقائمة: بنشيل تحديد سطر السلة عند التل كمان، عشان المنطقتين مايبقوش
+             مضويتين في نفس الوقت (كان بيبان إن يمين وشمال بيتحركوا مع بعض) */
+          try {
+            var pz = currentPos();
+            var oz = pz && pz.get_order ? pz.get_order() : null;
+            if (oz && oz.deselect_orderline) oz.deselect_orderline();
+          } catch (e) {}
+        }
+        if (z === 'grid' && lastChosen) {
           var list = items();
           for (var i = 0; i < list.length; i++) {
             if (idOf(list[i]) === String(lastChosen)) { select(list[i]); return; }
