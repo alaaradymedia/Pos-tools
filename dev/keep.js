@@ -1023,7 +1023,38 @@
       if (st && st.parentNode) st.parentNode.removeChild(st);
     }
 
+    /* الداتابيز بتتحمّل بعد الملف. لو تاب اتختار قبل ما الأصناف تخلص، التصفية بتتحسب على داتابيز
+       ناقصة والقائمة تفضل فاضية لحد ما الكاشير يدوس تاب تاني. فبنستنى عدد الأصناف يثبت، وبعدها
+       بنعيد تطبيق التاب مرة واحدة. */
+    var readyTimer = null;
+    function productCount(db) {
+      var n = 0;
+      try { for (var k in db.product_by_id) { n++; if (n > 30000) break; } } catch (e) {}
+      return n;
+    }
+    function armReady() {
+      if (readyTimer) return;
+      var seen = -1, tries = 0;
+      readyTimer = setInterval(function () {
+        tries++;
+        var db = KEEP.db();
+        var n = db ? productCount(db) : 0;
+        if (n > 0 && n === seen) {
+          clearInterval(readyTimer); readyTimer = null;
+          try { armRows(); } catch (e) {}
+          try { if (mode() !== 'all') setMode(mode()); } catch (e) {}
+          return;
+        }
+        seen = n;
+        if (tries > 240) { clearInterval(readyTimer); readyTimer = null; }
+      }, 500);
+    }
     function installTabs() {
+      /* بعد أي refresh التاب «الكل»: علاء طلبه صريح - الصفحة تفتح على الكل مش على تاب متخزن. */
+      try { localStorage.setItem(MODE_KEY, 'all'); } catch (e) {}
+      window.__posxStockMode = 'all';
+      try { armRows(); } catch (e) {}      /* لو التاب القديم كان مخفي سطور، بنشيلها دلوقتي */
+      armReady();
       try { pinColumns(false); } catch (e) {}
       var db = KEEP.db();
       if (db) installCategoryFilter(db);
@@ -1058,6 +1089,7 @@
       paintTabs();
     }
     function removeTabs() {
+      if (readyTimer) { clearInterval(readyTimer); readyTimer = null; }
       try { if (KEEP._tabsObserver) KEEP._tabsObserver.disconnect(); } catch (err) {}
       KEEP._tabsObserver = null;
       if (tabsRetry) { clearInterval(tabsRetry); tabsRetry = null; }
@@ -1460,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.162';
+    var VERSION = '1.9.163';
     var label = null, timer = null;
 
     function place() {
@@ -9228,7 +9260,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { return false; }
     }
 
-    var keyDown = null, beforeIn = null;
+    var keyDown = null, keyUp = null, beforeIn = null, swallowAt = 0;
     function onKey(ev) {
       try {
         if (!ev) return;
@@ -9254,7 +9286,24 @@ if(__pcGate())KEEP.apply('payment');
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
         }
+        /* الـkeyup بتاع نفس الدوسة بيتقفل كمان: التيل عنده NumberBuffer سامع keyup على window،
+           وبيمسح رقم من بافره وبيكتب الناتج على السطر المتحدد - وبعد حذف سطر الاختيار بيروح على
+           السطر اللي فوق، فالكمية بتتصفّر. القفل هنا قبل ما الحدث يوصل لـwindow. */
+        swallowAt = Date.now();
         realPress(btn);                /* السطر بيتشال من زراره هو، مرة واحدة */
+      } catch (e) {}
+    }
+    /* قفل الـkeyup بتاع دوسة اتاخدت بالفعل. مابيتقفلش أي keyup تاني: الكتابة العادية في بافر
+       الأرقام (تصحيح رقم بـBackspace) بتفضل شغالة زي التيل. */
+    function onKeyUp(ev) {
+      try {
+        if (!swallowAt) return;
+        if (Date.now() - swallowAt > 1500) { swallowAt = 0; return; }
+        if (!ev || !(ev.key === 'Backspace' || ev.keyCode === 8)) return;
+        swallowAt = 0;
+        ev.preventDefault();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        if (ev.stopPropagation) ev.stopPropagation();
       } catch (e) {}
     }
     /* حزام تاني تحت الأول: لو أي حاجة قدرت توصل للخانة قبلنا (beforeinput)، بنقفل الحذف فيها
@@ -9273,16 +9322,21 @@ if(__pcGate())KEEP.apply('payment');
     function start() {
       if (keyDown) return;
       keyDown = onKey;
+      keyUp = onKeyUp;
       beforeIn = onBeforeInput;
       document.addEventListener('keydown', keyDown, true);
+      document.addEventListener('keyup', keyUp, true);
       document.addEventListener('beforeinput', beforeIn, true);
     }
     function stop() {
       if (!keyDown) return;
       document.removeEventListener('keydown', keyDown, true);
+      if (keyUp) document.removeEventListener('keyup', keyUp, true);
       if (beforeIn) document.removeEventListener('beforeinput', beforeIn, true);
       keyDown = null;
+      keyUp = null;
       beforeIn = null;
+      swallowAt = 0;
     }
 
     KEEP.register({
