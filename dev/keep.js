@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.112';
+    var VERSION = '1.9.113';
     var label = null, timer = null;
 
     function place() {
@@ -7693,8 +7693,9 @@ if(__pcGate())KEEP.apply('payment');
             choose();
             return;
           }
-          /* الأسهم: من خانة البحث تحت بينزّل على أول نتيجة، وفوق في الخانة بيسيب التيل يتصرف */
-          if (inField(ev.target) && k === 'ArrowUp') return;
+          /* الأسهم: من خانة البحث تحت بينزّل على أول نتيجة. فوق في الخانة بيسيب التيل يتصرف،
+             إلا لو فيه صنف محدد بالفعل — ساعتها فوق بيرجع للمحدد اللي قبله. */
+          if (inField(ev.target) && k === 'ArrowUp' && !current()) return;
           if (!items().length) return;
           ev.preventDefault(); ev.stopImmediatePropagation();
           step(k === 'ArrowDown' ? 1 : -1);
