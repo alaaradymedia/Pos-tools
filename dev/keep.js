@@ -46,7 +46,7 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.9.98 — إصلاح إشعار «باقي كام» اللي كان بيضيع لو الرجوع بعد الحفظ جه في آخر
+   رقم النسخة: 1.9.99 — إشعار «باقي كام» مايفضلش معلّق لما السويتش يبقى مقفول (كان ممكن يطلع إشعار قديم بعدين). إصلاح 1.9.98 — إشعار «باقي كام» اللي كان بيضيع لو الرجوع بعد الحفظ جه في آخر
    عمر الواتش (الواتش القديم كان بيقفل بعد الطلب بلحظة). كل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.98';
+    var VERSION = '1.9.99';
     var label = null, timer = null;
 
     function place() {
@@ -5853,9 +5853,13 @@ if(__pcGate())KEEP.apply('payment');
         }
         /* الإشعار لازم يظهر في نفس لحظة الرجوع للمسودة: أول ما صفوف المسودة تبقى على الشاشة
            بنقوله، من غير ما نستنى مهلة land. الرقم بيتحدّث لو الصفوف زادت بعد كده. */
-        if (sayRemaining && KEEP.isOn('hist.remaining')) {
-          var nowRows = draftRows();
-          if (nowRows.length) { sayRemaining = false; histToastShow(nowRows.length); }
+        if (sayRemaining) {
+          /* السويتش مقفول: بنسيب الطلب يروح بدل ما يفضل معلّق ويطلع إشعار قديم بعدين. */
+          if (!KEEP.isOn('hist.remaining')) { sayRemaining = false; }
+          else {
+            var nowRows = draftRows();
+            if (nowRows.length) { sayRemaining = false; histToastShow(nowRows.length); }
+          }
         }
         if (!synced) {
           synced = true;
@@ -5925,9 +5929,13 @@ if(__pcGate())KEEP.apply('payment');
       if (watch) { clearInterval(watch); watch = null; }
       /* لو لسه مستحقين إشعار (رجوع بعد حفظ) والصفوف على الشاشة، بنقوله قبل ما نقفل،
          عشان الإشعار ما يضيعش لو الواتش قفل في نفس لحظة الرجوع. */
-      if (sayRemaining && KEEP.isOn('hist.remaining')) {
-        var rr = draftRows();
-        if (rr.length) { sayRemaining = false; histToastShow(rr.length); }
+      if (sayRemaining) {
+        if (KEEP.isOn('hist.remaining')) {
+          var rr = draftRows();
+          if (rr.length) { sayRemaining = false; histToastShow(rr.length); }
+        } else {
+          sayRemaining = false;
+        }
       }
     }
 
