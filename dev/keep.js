@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.121';
+    var VERSION = '1.9.122';
     var label = null, timer = null;
 
     function place() {
@@ -7835,7 +7835,9 @@ if(__pcGate())KEEP.apply('payment');
           return r.height > 4;
         });
       }
-      function mark(i) {
+      /* بنحدد الصف وبنسجّله في التيل نفسه كمان (دوسة على الصف)، عشان لو الكاشير داس
+         «موافق» بالماوس من غير ما يحرّك الأسهم، الدفعة تكون متختارة فعلاً ومفيش رسالة خطأ. */
+      function mark(i, pressIt) {
         clearMark();
         var list = rows();
         if (!list.length) { idx = -1; return; }
@@ -7843,6 +7845,7 @@ if(__pcGate())KEEP.apply('payment');
         if (i > list.length - 1) i = list.length - 1;
         idx = i;
         try { list[i].classList.add(SEL); list[i].scrollIntoView({ block: 'nearest' }); } catch (e) {}
+        if (pressIt !== false) { press(list[i]); }
       }
       function press(el) {
         try {
@@ -7872,7 +7875,7 @@ if(__pcGate())KEEP.apply('payment');
           ev.preventDefault();
           ev.stopImmediatePropagation();
           if (k === 'Enter') { confirm(); return; }
-          mark(idx < 0 ? 0 : idx + (k === 'ArrowDown' ? 1 : -1));
+          mark(idx < 0 ? 0 : idx + (k === 'ArrowDown' ? 1 : -1), true);
         } catch (e) {}
       }
       function arm() {
@@ -7881,11 +7884,11 @@ if(__pcGate())KEEP.apply('payment');
         if (!mo) {
           mo = new MutationObserver(function () {
             if (!popup()) { idx = -1; return; }
-            if (idx < 0) { if (rows().length) mark(0); }
+            if (idx < 0) { if (rows().length) mark(0, true); }
           });
           try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
         }
-        if (popup() && idx < 0 && rows().length) mark(0);
+        if (popup() && idx < 0 && rows().length) mark(0, true);
       }
       function start() { arm(); }
       function stop() {
