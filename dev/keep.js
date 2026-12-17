@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.145';
+    var VERSION = '1.9.146';
     var label = null, timer = null;
 
     function place() {
@@ -7661,14 +7661,26 @@ if(__pcGate())KEEP.apply('payment');
       /* الجزء النشط: 'grid' = قائمة الأصناف، 'cart' = السلة. الجزء التاني بيتجمّد. */
       /* تمرير الصف جوه قائمة الأصناف بس: scrollIntoView كان بيحرّك الحاوية الكبيرة كمان
          فالسلة كانت بتتحرك لفوق ولتحت مع القائمة. */
+      /* تمرير الصف: بنمشي لفوق لحد أول حاوية بتتمرر فعلاً، وبنحرّكها هي بس.
+         scrollIntoView كان بيحرّك كل الحاويات (فالسلة كانت بتتحرك)، وتثبيت الحاوية على
+         .product-list-container كان غلط لما القايمة بتتمرر في حاوية تانية أو في الصفحة. */
       function scrollRowIntoView(el) {
         try {
-          var box = el.closest ? el.closest('.product-list-container') : null;
-          if (!box) box = el.parentNode;
-          if (!box || !box.getBoundingClientRect) return;
-          var r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-          if (r.top < b.top) box.scrollTop -= (b.top - r.top);
-          else if (r.bottom > b.bottom) box.scrollTop += (r.bottom - b.bottom);
+          var node = el.parentNode;
+          while (node && node.nodeType === 1 && node !== document.body) {
+            var st = getComputedStyle(node);
+            var scrollable = node.scrollHeight - node.clientHeight > 4 &&
+              /(auto|scroll)/.test(st.overflowY || '');
+            if (scrollable) {
+              var r = el.getBoundingClientRect(), b = node.getBoundingClientRect();
+              if (r.top < b.top) node.scrollTop -= (b.top - r.top);
+              else if (r.bottom > b.bottom) node.scrollTop += (r.bottom - b.bottom);
+              return;
+            }
+            node = node.parentNode;
+          }
+          /* مفيش حاوية تمرير: الصفحة نفسها هي اللي بتتمرر — أقل حركة ممكنة */
+          try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
         } catch (e) {}
       }
       function setZone(z) {
