@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.134';
+    var VERSION = '1.9.135';
     var label = null, timer = null;
 
     function place() {
@@ -8007,6 +8007,86 @@ if(__pcGate())KEEP.apply('payment');
         remove: stop
       });
       KEEP.apply('focus.cart');
+    })();
+
+    /* =====================================================================================
+     الباركود بيدخل البحث مهما كان المؤشر فين: قارئ الباركود بيكتب حروف سريعة (أقل من ٤٠ مللي
+     بين الحرف والتاني) وبينهي بـEnter. لو المؤشر في السلة، الأرقام دي كانت هتتكتب على كمية
+     السطر — فبنكتشف البِيرست، بنرجّع كمية السطر زي ما كانت، وبنحوّل النص لخانة البحث.
+     الكتابة اليدوية البطيئة في السلة بتفضل تعديل كمية زي ما هي.
+     ===================================================================================== */
+    (function scanRoute() {
+      var keyDown = null;
+      var burst = null;
+
+      function order() {
+        try { var p = KEEP.pos && KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; }
+      }
+      function snapshot() {
+        try {
+          var o = order();
+          var l = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
+          return l ? { line: l, qty: l.quantity } : null;
+        } catch (e) { return null; }
+      }
+      function restore(snap) {
+        try { if (snap && snap.line) snap.line.set_quantity(snap.qty); } catch (e) {}
+      }
+      function isSearchField(el) {
+        try { return !!(el && el.tagName === 'INPUT' && el.closest && el.closest('.pos-search-bar')); } catch (e) { return false; }
+      }
+      function toSearch(txt) {
+        try {
+          KEEP._noSearchFocusUntil = 0;
+          var inp = document.querySelector('.pos-search-bar input');
+          if (!inp) return false;
+          inp.focus();
+          var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+          setter.call(inp, txt);
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        } catch (e) { return false; }
+      }
+      function onKey(ev) {
+        try {
+          if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+          var k = ev.key;
+          if (typeof k !== 'string' || k.length !== 1) { if (k === 'Enter' || k === 'Tab') burst = null; return; }
+          if (isSearchField(ev.target)) { burst = null; return; }
+          var now = Date.now();
+          if (!burst || now - burst.last > 60) { burst = { t: k, start: now, last: now, snap: snapshot() }; return; }
+          burst.t += k;
+          burst.last = now;
+          if (burst.t.length < 6) return;
+          if (now - burst.start > 350) { burst = { t: k, start: now, last: now, snap: snapshot() }; return; }
+          /* ده باركود: بنرجّع الكمية وبنحوّل النص للبحث */
+          var snap = burst.snap, txt = burst.t;
+          restore(snap);
+          if (toSearch(txt)) {
+            setTimeout(function () { restore(snap); }, 220);
+            burst = null;
+          }
+        } catch (e) {}
+      }
+      function start() {
+        if (keyDown) return;
+        keyDown = onKey;
+        document.addEventListener('keydown', keyDown, true);
+      }
+      function stop() {
+        if (!keyDown) return;
+        document.removeEventListener('keydown', keyDown, true);
+        keyDown = null;
+        burst = null;
+      }
+      KEEP.register({
+        name: 'scan.route',
+        group: 'nav',
+        label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u064a\u062f\u062e\u0644 \u0627\u0644\u0628\u062d\u062b \u0645\u0647\u0645\u0627 \u0643\u0627\u0646 \u0627\u0644\u0645\u0624\u0634\u0631',
+        install: start,
+        remove: stop
+      });
+      KEEP.apply('scan.route');
     })();
 
     /* =====================================================================================
