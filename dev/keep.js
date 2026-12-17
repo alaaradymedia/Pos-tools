@@ -1101,6 +1101,93 @@
       rowStyle = null;
       var hid = document.querySelectorAll('tr.' + ROW_HIDE);
       for (var i = 0; i < hid.length; i++) hid[i].classList.remove(ROW_HIDE);
+      stripesClear();
+    }
+    /* ---- خطوط الصفوف: صف أبيض وصف رمادي على اللي ظاهر بس ----
+       التيل بيلوّن الصفوف بالتناوب بقاعدة في الستايل بتاعة الثيم (nth-child)، والقاعدة دي بتعد
+       الصفوف المخفية كأنها لسه موجودة. أول ما التاب يخفي صفوف، التناوب يتلخبط واللي ظاهر كله
+       بيطلع نفس اللون - وده اللي علاء شافه في نتايج البحث.
+       الحل: بنقرا لونين التيل نفسه من الصفوف قبل أي دهان (أبيض + الرمادي اللي جنبه)، وبعدين
+       بنعيد التلوين على الصفوف الظاهرة بس بترتيبها على الشاشة. الدهان ده بتاعنا ومحدود:
+       بنحط العلامة data-posx-stripe، وبالشيل بنشيل اللي إحنا حاطينه بس، فالصفوف ترجع لون التيل.
+       لما مفيش صف مخفي مابنلمسش حاجة: التيل بيلوّن بنفسه وده الأصح. */
+    var ST_MARK = 'data-posx-stripe';
+    var stLast = null;
+    function stRows() {
+      return document.querySelectorAll('.products-widget .product_list tr[data-product-id]');
+    }
+    function stColor(el) {
+      try {
+        var c = getComputedStyle(el).backgroundColor || '';
+        if (!c || c === 'transparent' || c === 'rgba(0, 0, 0, 0)') return '';
+        return c;
+      } catch (e) { return ''; }
+    }
+    function stUnpaint(el) {
+      try {
+        if (!el || !el.hasAttribute || !el.hasAttribute(ST_MARK)) return;
+        el.removeAttribute(ST_MARK);
+        el.style.removeProperty('background-color');
+      } catch (e) {}
+    }
+    function stripesClear() {
+      stLast = null;
+      var rows = stRows();
+      for (var i = 0; i < rows.length; i++) {
+        stUnpaint(rows[i]);
+        var cells = rows[i].children || [];
+        for (var j = 0; j < cells.length; j++) stUnpaint(cells[j]);
+      }
+    }
+    function stripesApply() {
+      if (!KEEP.isOn('search.stripes')) return;
+      var rows = stRows();
+      if (!rows.length) return;
+      var hidN = document.querySelectorAll('tr.' + ROW_HIDE).length;
+      var sig = mode() + '|' + rows.length + '|' + hidN + '|' +
+        rows[0].getAttribute('data-product-id') + '>' + rows[rows.length - 1].getAttribute('data-product-id');
+      if (sig === stLast) return;
+      /* الصفوف الظاهرة بترتيب الشاشة */
+      var vis = [];
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].classList.contains(ROW_HIDE)) continue;
+        var dp = '';
+        try { dp = getComputedStyle(rows[i]).display; } catch (e) {}
+        if (dp === 'none') continue;
+        vis.push(rows[i]);
+      }
+      if (!hidN || vis.length < 2) { stripesClear(); stLast = sig; return; }
+      /* بنشيل دهاننا الأول عشان نقرا لون التيل زي ما هو */
+      for (var a = 0; a < rows.length; a++) {
+        stUnpaint(rows[a]);
+        var c0 = rows[a].children || [];
+        for (var b = 0; b < c0.length; b++) stUnpaint(c0[b]);
+      }
+      var first = '', second = '';
+      for (var k = 0; k < rows.length; k++) {
+        var c = stColor(rows[k]);
+        if (!c && rows[k].children[0]) c = stColor(rows[k].children[0]);
+        if (!c) continue;
+        if (!first) { first = c; continue; }
+        if (c !== first) { second = c; break; }
+      }
+      /* الأبيض هو أول لون دايماً، زي ما الصف الأول في التيل بيبان */
+      var WHITE = 'rgb(255, 255, 255)';
+      if (first !== WHITE) {
+        if (second === WHITE) { var tmp = first; first = second; second = tmp; }
+      }
+      if (!first || !second) { stLast = sig; return; }   /* التيل مش مخطط: مابنخترعش ألوان */
+      for (var v = 0; v < vis.length; v++) {
+        var col = (v % 2 === 0) ? first : second;
+        vis[v].setAttribute(ST_MARK, '1');
+        vis[v].style.setProperty('background-color', col, 'important');
+        var tds = vis[v].children || [];
+        for (var t = 0; t < tds.length; t++) {
+          tds[t].setAttribute(ST_MARK, '1');
+          tds[t].style.setProperty('background-color', col, 'important');
+        }
+      }
+      stLast = sig;
     }
     /* مجموعة الأصناف المسموحة للتاب: بتتحسب مرة واحدة لكل تاب وبتتخزن، وبعد كده الفلترة
        بمجرد بحث في الكائن - من غير أي حساب لكل صف. الحساب لكل صف هو اللي كان بيعلّق الصفحة. */
@@ -1128,6 +1215,7 @@
       var m = mode();
       if (m === 'all') {                          /* تاب «الكل»: مفيش حاجة تتخفي */
         for (var h = 0; h < hid.length; h++) hid[h].classList.remove(ROW_HIDE);
+        stripesClear();
         if (rowObs) { rowObs.disconnect(); rowObs = null; }
         return;
       }
@@ -1140,6 +1228,8 @@
         if (set[pid]) rows[i].classList.remove(ROW_HIDE);
         else rows[i].classList.add(ROW_HIDE);
       }
+      /* بعد الإخفاء: الصفوف الظاهرة تاخد التناوب من أول وجديد */
+      try { stripesApply(); } catch (e) { window.__posxStripesErr = String(e && e.message || e); }
     }
     function scheduleRows() { if (!rowTimer) rowTimer = setTimeout(applyRows, 90); }
     window.__posxRowsDbg = { run: function () { try { applyRows(); return 'ok'; } catch (e) { return String(e && e.message || e); } },
@@ -1191,6 +1281,16 @@
       remove: removeRows
     });
     KEEP.apply('search.rows');
+    /* خطوط الصفوف مفتوحة افتراضي: علاء طلبها بنفسه. مقفولة: مفيش أي دهان من عندنا، والتيل
+       بيلوّن بنفسه (وبيتلخبط لما نختفي صفوف - ده اختياره لو قفلها). */
+    KEEP.register({
+      name: 'search.stripes',
+      group: 'search',
+      label: '\u062e\u0637\u0648\u0637 \u0627\u0644\u0635\u0641\u0648\u0641: \u0635\u0641 \u0623\u0628\u064a\u0636 \u0648\u0635\u0641 \u0631\u0645\u0627\u062f\u064a \u0639\u0644\u0649 \u0627\u0644\u0644\u064a \u0638\u0627\u0647\u0631',
+      install: function () { stLast = null; stripesApply(); return true; },
+      remove: function () { stripesClear(); }
+    });
+    KEEP.apply('search.stripes');
     KEEP.apply('search.tabs');
 
     /* ---- البحث الضيق: نتايج التل نفسها (نفس السرعة ونفس الترتيب) بس مفلترة على القاعدة
@@ -1360,7 +1460,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.158';
+    var VERSION = '1.9.159';
     var label = null, timer = null;
 
     function place() {
