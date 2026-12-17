@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.147';
+    var VERSION = '1.9.148';
     var label = null, timer = null;
 
     function place() {
@@ -7672,15 +7672,21 @@ if(__pcGate())KEEP.apply('payment');
             var scrollable = node.scrollHeight - node.clientHeight > 4 &&
               /(auto|scroll)/.test(st.overflowY || '');
             if (scrollable) {
+              /* توسيط: الصف في نص الحاوية، مع الكلامب الطبيعي عند أول وآخر القائمة
+                 (فوق خالص / تحت خالص) — والمتصفح بيقص القيمة لوحده على مدى التمرير. */
               var r = el.getBoundingClientRect(), b = node.getBoundingClientRect();
-              if (r.top < b.top) node.scrollTop -= (b.top - r.top);
-              else if (r.bottom > b.bottom) node.scrollTop += (r.bottom - b.bottom);
+              var delta = (r.top + r.height / 2) - (b.top + node.clientHeight / 2);
+              var target = node.scrollTop + delta;
+              var max = node.scrollHeight - node.clientHeight;
+              if (target < 0) target = 0;
+              if (target > max) target = max;
+              node.scrollTop = target;
               return;
             }
             node = node.parentNode;
           }
-          /* مفيش حاوية تمرير: الصفحة نفسها هي اللي بتتمرر — أقل حركة ممكنة */
-          try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+          /* مفيش حاوية تمرير: الصفحة نفسها هي اللي بتتمرر — توسيط برضه، والكلامب طبيعي */
+          try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
         } catch (e) {}
       }
       function setZone(z) {
