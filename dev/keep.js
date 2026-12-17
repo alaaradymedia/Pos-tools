@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.166';
+    var VERSION = '1.9.171';
     var label = null, timer = null;
 
     function place() {
@@ -7393,6 +7393,21 @@ if(__pcGate())KEEP.apply('payment');
        الموديول في الذاكرة، والزرار نفسه شغال بالماوس زي ما هو. لو طلب حرف تاني،
        بيتغير في CUSTOMER_KEY وبس. */
     var CUSTOMER_KEY = 'U';
+    /* حروف طرق الدفع بتاعتنا. أي حرف منهم ممنوع يوصل لحروف التل العامة على شاشة الدفع. */
+    var JOURNAL_LETTERS = { C: 1, B: 1, N: 1, V: 1, I: 1, A: 1 };
+    function shortcutSet() {
+      try {
+        var pos = KEEP.pos();
+        var sid = pos && pos.config && pos.config.select_shortcut && pos.config.select_shortcut[0];
+        return (sid && pos.db && pos.db.shortcuts_by_id) ? pos.db.shortcuts_by_id[sid] : null;
+      } catch (e) { return null; }
+    }
+    /* حرف «الرجوع» في إعدادات التل. لو ده نفس حرف طريقة دفع، الرجوع بيفتح تأكيد «حذف طرق
+       الدفع» — وده اللي حصل مع B. */
+    function backLetter() {
+      var set = shortcutSet();
+      return set ? String(set.back_screen || '').toUpperCase() : '';
+    }
     /* حرف زرار «سداد» اللي تحت في شاشة البيع. لو اتغير تاني، بيتغير هنا وبس. */
     var PAY_BUTTON_KEY = '';
     var guard = null;
@@ -7407,18 +7422,23 @@ if(__pcGate())KEEP.apply('payment');
             try { guard.set.customer_screen = guard.customer; } catch (e) {}
             try { guard.set.next_screen = guard.next; } catch (e) {}
           }
-          guard = { set: set, customer: set.customer_screen, next: set.next_screen };
+          guard = { set: set, customer: set.customer_screen, next: set.next_screen, back: set.back_screen };
         }
         if (set.customer_screen !== CUSTOMER_KEY) set.customer_screen = CUSTOMER_KEY;
         /* زرار «سداد» اللي تحت في شاشة البيع بقى حرفه B عندنا، فبنشيل حرف الموديول بتاعه
            عشان مايبقاش فيه حرفين لنفس الزرار. */
         if (set.next_screen !== PAY_BUTTON_KEY) set.next_screen = PAY_BUTTON_KEY;
+        /* لو حرف «الرجوع» في التل هو نفسه حرف طريقة دفع (B مثلاً)، بنشيله وهو على شاشة الدفع
+           عشان مايفتحش تأكيد حذف طرق الدفع. الرجوع لسه موجود بـEsc، وبنرجّع الحرف زي ما كان
+           أول ما نخرج من الشاشة. */
+        if (set.back_screen && JOURNAL_LETTERS[String(set.back_screen).toUpperCase()]) set.back_screen = '';
       } catch (e) {}
     }
     function guardOff() {
       if (!guard) return;
       try { guard.set.customer_screen = guard.customer; } catch (e) {}
       try { guard.set.next_screen = guard.next; } catch (e) {}
+      try { guard.set.back_screen = guard.back; } catch (e) {}
       guard = null;
     }
 
@@ -7441,11 +7461,15 @@ if(__pcGate())KEEP.apply('payment');
       if (!pressed) return;
       var kind = JOURNAL_MAP[pressed];
       if (!kind) return;
-      /* الموديول شايل الحرف ده لنفس طريقة الدفع؟ يبقى هو اللي يدوس، إحنا بس بنمنع العميل */
-      if (moduleLetter(kind) === pressed) return;
-      if (!clickJournal(kind)) return;
+      /* الموديول شايل نفس الحرف لطريقة الدفع، و«الرجوع» مش واخد نفس الحرف: نسيبه هو يدوس. */
+      if (moduleLetter(kind) === pressed && backLetter() !== pressed) return;
+      /* غير كده الحرف بتاعنا ومابيوصلش للتل خالص: ممكن التل يكون رابط نفس الحرف بـ«رجوع»،
+         والرجوع بيفتح «هل أنت متأكد؟ حذف طرق الدفع». بنقفل الحدث من هنا (window capture) قبل
+         ما يوصل لحروف التل، وبعدها بنضغط طريقة الدفع بنفسنا. */
       ev.preventDefault();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
       ev.stopPropagation();
+      clickJournal(kind);
     }
 
     function startJournalKey() {
