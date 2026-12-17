@@ -582,6 +582,10 @@
     function setMode(m) {
       /* الرصيد مابيتغيّرش لما الكاشير يدوس تاب، فمفيش سبب نرمي خريطة الرصيد ونبنيها تاني كل
          دوسة - ده اللي كان بيخلي «أصناف فيها رصيد» تتقل نص ثانية عن التانيتين. */
+      /* بنفتكر مكانه قبل إعادة الرسم: الصنف اللي الإطار عليه، وموضع التمرير. */
+      var keepId = (KEEP.gridSel && KEEP.gridSel()) || null;
+      var sc0 = (KEEP.listScroller && KEEP.listScroller()) || null;
+      var keepTop = sc0 ? sc0.scrollTop : null;
       try { localStorage.setItem(MODE_KEY, m); } catch (e) {}
       window.__posxStockMode = m;
       try { armRows(); } catch (e) {}
@@ -589,6 +593,16 @@
       paintTabs();                       /* اللون الأول، قبل أي شغل تقيل */
       requestAnimationFrame(function () {
         rerender();
+        /* بعد الرسم: الإطار يرجع على نفس الصنف لو لسه في التاب الجديد، وإلا التمرير يفضل مكانه */
+        setTimeout(function () {
+          try {
+            if (keepId && KEEP.gridSelect && KEEP.gridSelect(keepId)) return;
+            if (keepTop !== null) {
+              var sc1 = (KEEP.listScroller && KEEP.listScroller()) || null;
+              if (sc1 && Math.abs(sc1.scrollTop - keepTop) > 1) sc1.scrollTop = keepTop;
+            }
+          } catch (e) {}
+        }, 60);
         setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 120);
         setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 450);
         setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 1100);
@@ -598,11 +612,24 @@
            تاني - وده بالظبط اللي بنمنعه. */
       });
     }
+    /* التل نفسه بيعتبر الخدمة والأصناف غير المخزّنة متاحة دايماً
+       (hide_out_of_stock_products بيستثني type in ['service','consu'])، فبنعمل زيه. */
+    function alwaysAvailable(p) {
+      try { return !!(p && (p.type === 'service' || p.type === 'consu')); } catch (e) { return false; }
+    }
+    /* صنف «فيها رصيد»: رقمه > 0، أو خدمة/غير مخزّن، أو رقمه مش موجود خالص (مابنخفيهوش)،
+       أو أخوه من نفس القالب عنده رصيد (العلبة/الشريط). غير كده = «بدون رصيد». */
+    function isInStock(db, p) {
+      if (alwaysAvailable(p)) return true;
+      var q = stockOf(p);
+      if (q === null) return true;
+      if (q > 0) return true;
+      try { return siblingHasStock(db, p); } catch (e) { return false; }
+    }
     function passesMode(db, p, m) {
       if (m === 'all') return true;
-      var q = stockOf(p);
-      if (m === 'in') return (q !== null && q > 0);
-      return (q === null || q <= 0);
+      var ok = isInStock(db, p);
+      return (m === 'in') ? ok : !ok;
     }
 
     /* ---- البحث نفسه: التيل بينادي ده لكل تصنيف ولكل استعلام. */
@@ -1077,8 +1104,7 @@
       for (var id in all) {
         var p = all[id];
         if (!p) continue;
-        var q = stockOf(p);
-        var ok = (m === 'in') ? (q !== null && q > 0) : (q === null || q <= 0);
+        var ok = (m === 'in') ? isInStock(db, p) : !isInStock(db, p);
         if (ok) set[id] = 1;
       }
       allowed = { key: m, set: set };
@@ -1216,7 +1242,8 @@
         var q = parseQuery(query);
         if (!q) return null;                       /* خانة فاضية أو رموز بس: التل يتصرف */
         var ids = db.product_by_category_id && db.product_by_category_id[categoryId];
-        var key = categoryId + '|' + (ids ? ids.length : 0) + '|' + q.raw;
+        var md = mode();
+        var key = categoryId + '|' + (ids ? ids.length : 0) + '|' + q.raw + '|' + md;
         if (cache.key === key && cache.hits) return cache;
         var cands = tillCandidates(db, categoryId, query);
         if (!cands) return null;                   /* مفيش mirror: نرجّع للتل */
@@ -1224,6 +1251,8 @@
         for (var i = 0; i < cands.length; i++) {
           var p = cands[i];
           if (!nameMatches(normNameOf(p), q) && !codeMatches(p, q)) continue;
+          /* التاب المختار جزء من البحث: العدد اللي التل بيحسبه هو عدد المطابقين في التاب نفسه */
+          if (md !== 'all' && !passesMode(db, p, md)) continue;
           hits.push(p);
         }
         cache = { key: key, hits: hits, cands: cands.length };
@@ -1323,7 +1352,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.156';
+    var VERSION = '1.9.157';
     var label = null, timer = null;
 
     function place() {
@@ -8238,6 +8267,27 @@ if(__pcGate())KEEP.apply('payment');
         selId = null;
         zone = 'grid';
       }
+      KEEP.gridSel = function () { return selId; };
+      KEEP.gridSelect = function (id) {
+        try {
+          var list = items();
+          for (var i = 0; i < list.length; i++) if (idOf(list[i]) === String(id)) { select(list[i]); return true; }
+        } catch (e) {}
+        return false;
+      };
+      /* حاوية تمرير القائمة الحقيقية (نفس اللي بنمرّرها وقت التنقل) */
+      KEEP.listScroller = function () {
+        try {
+          var list = items();
+          var node = list[0] && list[0].parentNode;
+          while (node && node.nodeType === 1 && node !== document.body) {
+            var st = getComputedStyle(node);
+            if (node.scrollHeight - node.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) return node;
+            node = node.parentNode;
+          }
+        } catch (e) {}
+        return null;
+      };
       window.__posxKeepGridNav = function () { return { sel: selId, items: items().length, last: lastChosen }; };
       window.__posxKeepGridNavReset = function () { selId = null; mark(null); };
 
