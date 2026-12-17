@@ -1584,7 +1584,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.177';
+    var VERSION = '1.9.178';
     var label = null, timer = null;
 
     function place() {
@@ -5091,6 +5091,10 @@ if(__pcGate())KEEP.apply('payment');
            وعمود الأصناف نفسه خلفيته بيضا. الاتنين بقوا شفافين وبلون الصفحة، فالمساحة اللي بعد
            آخر صف بتبقى لون الصفحة. */
         '.products-widget .product-list-container{background:transparent !important}' +
+        /* الشريط الغامق اللي كان بيبان تحت آخر صف: لما الحاوية بتقصر على قد الصفوف (posx-short)
+           المساحة اللي تحتها بتفضل خلفية الودجت نفسها. بنلوّنها بلون الصفحة نفسه، فمفيش أي
+           شريط غامق تحت آخر صف. (مش بنلمس أي حاجة تانية في الودجت.) */
+        '.products-widget{background-color:rgb(246, 247, 250) !important}' +
         '.products-widget .suggestion-list .product-list-container{background:transparent !important;box-shadow:none !important}';
       (document.head || document.documentElement).appendChild(st);
     }
