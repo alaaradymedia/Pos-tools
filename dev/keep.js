@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.120';
+    var VERSION = '1.9.121';
     var label = null, timer = null;
 
     function place() {
@@ -7622,6 +7622,23 @@ if(__pcGate())KEEP.apply('payment');
       }
       /* الاختيار: بنضيف الصنف بنفس دالة التيل (نفس اللي بيحصل لما تدوس على الصنف)،
          وبعدها لو الصنف بياخد دفعات والسطر من غير دفعة، بنفتح شاشة الدفعات بتاعت التيل. */
+      /* بعد الاختيار المؤشر بيروح على الكمية: بنحدد سطر السلة الجديد وبنشيل التركيز من خانة
+         البحث، فأرقام الكيبورد بتروح على المخزن الرقمي بتاع التيل (زي ما بيحصل بالماوس). */
+      function focusQty() {
+        setTimeout(function () {
+          try {
+            var pos = currentPos();
+            var order = pos && pos.get_order ? pos.get_order() : null;
+            var lines = order && order.get_orderlines ? order.get_orderlines() : [];
+            var line = lines[lines.length - 1];
+            if (line && order.select_orderline) order.select_orderline(line);
+          } catch (e) {}
+          try {
+            var inp = document.querySelector('.pos-search-bar input');
+            if (inp) inp.blur();
+          } catch (e) {}
+        }, 120);
+      }
       function choose() {
         var cur = current();
         if (!cur) return false;
@@ -7646,14 +7663,15 @@ if(__pcGate())KEEP.apply('payment');
                 });
               };
               var r2 = run();
-              if (r2 && r2.catch) r2.catch(function () {});
+              if (r2 && r2.then) r2.then(function () { focusQty(); }).catch(function () {});
               return true;
             } catch (e) {}
           }
         }
         try {
           var r = order.add_product(product, { merge: false, extras: {} });
-          if (r && r.then) r.catch(function () {});
+          if (r && r.then) r.then(function () { focusQty(); }).catch(function () {});
+          else focusQty();
         } catch (e) { realPress(cur.el); }
         return true;
       }
@@ -7731,7 +7749,13 @@ if(__pcGate())KEEP.apply('payment');
       /* لو القائمة اتغيّرت (بحث/تاب) المحدد القديم بيختفي: ننساه */
       function watch() {
         var mo = new MutationObserver(function () {
-          if (selId && !current()) { selId = null; mark(null); }
+          if (!selId) return;
+          /* الجدول بيتعاد رسمه بعد البحث أو التحديث، والعنصر بيتغيّر: التحديد بيتمسح.
+             بنلاقي عنصر الصنف نفسه ونعيد عليه التحديد، وبنشيله بس لو الصنف اختفى فعلاً. */
+          var list = items(), hit = null;
+          for (var i = 0; i < list.length; i++) if (idOf(list[i]) === String(selId)) { hit = list[i]; break; }
+          if (!hit) { selId = null; mark(null); return; }
+          if (!hit.classList.contains(SEL)) mark(hit);
         });
         try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
         return mo;
