@@ -766,6 +766,8 @@
     function focusSearch() {
       var inp = searchInput();
       if (!inp || focused) return;
+      /* بعد إضافة صنف أو قفل رسالة، المؤشر بيفضل في السلة (طلب علاء) — مفيش رجوع للبحث */
+      if (Date.now() < (KEEP._noSearchFocusUntil || 0)) return;
       if (document.querySelector('.modal-dialog .popup, .popup.popup-text')) return;
       /* التركيز مابيتاخدش غصب عن الكاشير: لو المؤشر في أي خانة كتابة، أو حد كتب خلال آخر
          ٣ ثواني، بنسيبه مكانه. والتعليم على النص (select) اتشال: كان بيخلي الحرف الجاي
@@ -1158,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.131';
+    var VERSION = '1.9.132';
     var label = null, timer = null;
 
     function place() {
@@ -7650,10 +7652,7 @@ if(__pcGate())KEEP.apply('payment');
             if (line && order.select_orderline) order.select_orderline(line);
             setZone('cart');
           } catch (e) {}
-          try {
-            var inp = document.querySelector('.pos-search-bar input');
-            if (inp) inp.blur();
-          } catch (e) {}
+          try { KEEP.keepFocusOutOfSearch(1500); } catch (e) {}
         }, 120);
       }
       function choose() {
@@ -7906,6 +7905,7 @@ if(__pcGate())KEEP.apply('payment');
              زي ما هو — القفلة عليه بتتحسب تأكيد وبتضيف الصنف. */
           if (!closeViaBus()) return false;
           lastEv = ev;
+          try { if (KEEP.keepFocusOutOfSearch) KEEP.keepFocusOutOfSearch(1200); } catch (e) {}
           return true;
         } catch (e) { return false; }
       }
@@ -7941,6 +7941,49 @@ if(__pcGate())KEEP.apply('payment');
         remove: stop
       });
       KEEP.apply('popup.enter');
+    })();
+
+    /* =====================================================================================
+     المؤشر بيفضل في السلة: بعد ما صنف يتضاف، أو بعد ما رسالة تتقفل، مفيش رجوع لخانة البحث.
+     بنمنع التركيز عليها لمدة قصيرة، وبنشيله لو التل حطه بنفسه في اللحظة دي.
+     ===================================================================================== */
+    (function keepFocusOut() {
+      var guard = null;
+      function isSearchField(el) {
+        try {
+          if (!el || !el.tagName || el.tagName !== 'INPUT') return false;
+          return !!(el.closest && el.closest('.pos-search-bar'));
+        } catch (e) { return false; }
+      }
+      function onFocusIn(ev) {
+        if (Date.now() >= (KEEP._noSearchFocusUntil || 0)) return;
+        if (!isSearchField(ev.target)) return;
+        try { ev.target.blur(); } catch (e) {}
+      }
+      KEEP.keepFocusOutOfSearch = function (ms) {
+        KEEP._noSearchFocusUntil = Date.now() + (ms || 1500);
+        var inp = document.querySelector('.pos-search-bar input');
+        if (inp && document.activeElement === inp) { try { inp.blur(); } catch (e) {} }
+      };
+      function start() {
+        if (guard) return;
+        guard = onFocusIn;
+        document.addEventListener('focusin', guard, true);
+      }
+      function stop() {
+        if (!guard) return;
+        document.removeEventListener('focusin', guard, true);
+        guard = null;
+        KEEP._noSearchFocusUntil = 0;
+      }
+      KEEP.register({
+        name: 'focus.cart',
+        group: 'nav',
+        label: '\u0627\u0644\u0645\u0624\u0634\u0631 \u064a\u0641\u0636\u0644 \u0641\u064a \u0627\u0644\u0633\u0644\u0629 \u0628\u0639\u062f \u0627\u0644\u0625\u0636\u0627\u0641\u0629',
+        install: start,
+        remove: stop
+      });
+      KEEP.apply('focus.cart');
     })();
 
     /* =====================================================================================
