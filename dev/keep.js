@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.168';
+    var VERSION = '1.9.169';
     var label = null, timer = null;
 
     function place() {
@@ -8602,13 +8602,12 @@ if(__pcGate())KEEP.apply('payment');
       window.__posxKeepGridNav = function () { return { sel: selId, items: items().length, last: lastChosen }; };
       window.__posxKeepGridNavReset = function () { selId = null; mark(null); };
 
-      /* مفتاح تنقّل الأسهم في القائمة، مقفول من الأصل: سهم في القائمة عدّل سلة بيع حقيقية
-         (الإجمالي اتغيّر 638 -> 655 -> 816 -> 617 -> 890) وهو بيتفرج على القائمة بس.
-         باقي القسم شغال زي ما هو: يمين/شمال، وأسهم السلة، وEnter. */
+      /* مفتاح تنقّل الأسهم في القائمة. شغال افتراضي، ومقفول ممكن من اللوحة.
+         اللي اتغيّر مش التنقل نفسه: بقى كل سهم في وضع القائمة يتقفل قبل ما يوصل للتل أو للمتصفح،
+         عشان مفيش تمرير متسلسل للسلة ولا دوسة على سطورها من حروف التل. */
       KEEP.register({
         name: 'nav.gridArrows',
         group: 'nav',
-        startsOff: true,
         label: '\u0627\u0644\u0623\u0633\u0647\u0645 \u062a\u062d\u062a/\u0641\u0648\u0642 \u062a\u0646\u0642\u0644 \u0641\u064a \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0623\u0635\u0646\u0627\u0641 (\u0645\u0642\u0641\u0648\u0644)',
         install: function () { return true; },
         remove: function () {}
