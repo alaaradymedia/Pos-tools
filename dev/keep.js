@@ -1156,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.79';
+    var VERSION = '1.9.80';
     var label = null, timer = null;
 
     function place() {
@@ -6958,12 +6958,23 @@ if(__pcGate())KEEP.apply('payment');
       guard = null;
     }
 
+    /* الحرف بيتقرا من مكانه الفيزيائي على الكيبورد (KeyB/KeyC/...) مش من الحرف اللي طلع،
+       عشان الاختصار يشتغل والكيبورد عربي أو إنجليزي. */
+    var JOURNAL_CODES = { KeyC: 'C', KeyB: 'B', KeyN: 'N', KeyV: 'V', KeyI: 'I', KeyA: 'A' };
+    function journalLetter(ev) {
+      var c = ev && ev.code ? String(ev.code) : '';
+      if (c && JOURNAL_CODES[c]) return JOURNAL_CODES[c];
+      var k = String((ev && ev.key) || '').toUpperCase();
+      return JOURNAL_MAP[k] ? k : '';
+    }
+
     function onJournalDown(ev) {
-      if (!ev || !ev.key) return;
+      if (!ev) return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       if (!visible('.payment-screen')) return;
       if (typingInField(ev)) return;
-      var pressed = String(ev.key).toUpperCase();
+      var pressed = journalLetter(ev);
+      if (!pressed) return;
       var kind = JOURNAL_MAP[pressed];
       if (!kind) return;
       /* الموديول شايل الحرف ده لنفس طريقة الدفع؟ يبقى هو اللي يدوس، إحنا بس بنمنع العميل */
