@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.126';
+    var VERSION = '1.9.127';
     var label = null, timer = null;
 
     function place() {
@@ -7813,6 +7813,75 @@ if(__pcGate())KEEP.apply('payment');
         remove: stop
       });
       KEEP.apply('nav.grid');
+    })();
+
+    /* =====================================================================================
+     Enter على رسالة التل: يقفل الرسالة اللي واقفة في النص (زي «الصنف منتهي الصلاحية» أو
+     «رقم الدفعة غير صالح») ويكمّل الشغل، والصنف مابيتضافش. بنضغط زرار الرسالة نفسه، ومفيش
+     أي إضافة أو إعادة محاولة هنا — ضغطة Enter واحدة = قفلة واحدة.
+     ===================================================================================== */
+    (function popupEnter() {
+      var keyDown = null;
+
+      function shown(el) {
+        try {
+          if (!el || !el.getBoundingClientRect) return false;
+          if (el.classList && el.classList.contains('oe_hidden')) return false;
+          var st = getComputedStyle(el);
+          if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+          return el.getBoundingClientRect().height > 10;
+        } catch (e) { return false; }
+      }
+
+      /* رسالة = بوباب مفيهوش اختيار: مفيش خانة كتابة، مفيش اختيار دفعة، وزرار واحد (أو اتنين كتير) */
+      function messagePopup() {
+        var list = document.querySelectorAll('.popup-error, .popup-alert, .popup');
+        for (var i = 0; i < list.length; i++) {
+          var p = list[i];
+          if (!shown(p)) continue;
+          if (p.querySelector('#product_lots, .product_lot_lines, input, select, textarea')) continue;
+          var btns = [];
+          var all = p.querySelectorAll('button, .button');
+          for (var j = 0; j < all.length; j++) if (shown(all[j])) btns.push(all[j]);
+          if (!btns.length || btns.length > 2) continue;
+          return { popup: p, btn: btns[0] };
+        }
+        return null;
+      }
+
+      function onKey(ev) {
+        try {
+          if (!ev || ev.key !== 'Enter') return;
+          if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+          var hit = messagePopup();
+          if (!hit) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          hit.btn.click();
+        } catch (e) {}
+      }
+
+      function start() {
+        if (keyDown) return;
+        keyDown = onKey;
+        window.addEventListener('keydown', keyDown, true);
+      }
+
+      function stop() {
+        if (!keyDown) return;
+        window.removeEventListener('keydown', keyDown, true);
+        keyDown = null;
+      }
+
+      KEEP.register({
+        name: 'popup.enter',
+        group: 'nav',
+        label: 'Enter \u064a\u0642\u0641\u0644 \u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u062a\u0644 \u0648\u064a\u0643\u0645\u0651\u0644 \u0645\u0646 \u063a\u064a\u0631 \u0625\u0636\u0627\u0641\u0629',
+        install: start,
+        remove: stop
+      });
+      KEEP.apply('popup.enter');
     })();
 
     /* =====================================================================================
