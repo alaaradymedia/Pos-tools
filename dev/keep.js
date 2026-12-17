@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.165';
+    var VERSION = '1.9.166';
     var label = null, timer = null;
 
     function place() {
@@ -7914,6 +7914,9 @@ if(__pcGate())KEEP.apply('payment');
       var selId = null, lastChosen = null, lastFrame = null, keyDown = null, onInput = null, zone = 'grid';
       /* بوباب اختيار (دفعة/خصائص) اتفتح من عندنا ولسه ماخلصش: مفيش اختيار تاني قبل ما يقفل */
       var popupBusy = false;
+      /* آخر لحظة اتضاف فيها صنف: بعد الإضافة التيل بيختار السطر الجديد وبيتمرر له، وده مش
+         «تحرك مع القائمة» - فالقفل بيسيب السلة في حالها في اللحظة دي. */
+      var lastAddAt = 0;
 
       function css() {
         if (document.getElementById(CSS_ID)) return;
@@ -7953,21 +7956,40 @@ if(__pcGate())KEEP.apply('payment');
         mark(el);
         scrollRowIntoView(el);   /* قائمة الأصناف بس — scrollIntoView كان بيحرّك السلة معاها */
       }
-      /* التنقل في القائمة مابيحرّكش السلة: بناخد موضع تمرير السلة قبل الحركة وبنرجّعه لو
-         اتغيّر، لمدة نص ثانية (عشان لو التيل بيعمل تمرير متحرك smooth). القفل ده مش بيعتمد
-         على سبب الحركة. */
-      function keepCartStill(why) {
+      /* التنقل في القائمة مابيحرّكش السلة — لا تمرير ولا اختيار سطر. بناخد صورة من السلة قبل
+         الحركة (موضع التمرير + السطر المختار) وبنرجّعها لو اتغيّرت، لمدة نص ثانية (عشان لو
+         التيل بيعمل تمرير متحرك smooth). القفل ده مش بيعتمد على سبب الحركة. */
+      function cartSnap() {
         try {
+          var o = cartOrder();
+          var sel = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
           var sc = cartScroller();
-          if (!sc) return;
-          var top = sc.scrollTop, left = sc.scrollLeft, until = Date.now() + 550, moved = false;
+          return { cid: sel ? sel.cid : null, top: sc ? sc.scrollTop : null, left: sc ? sc.scrollLeft : null };
+        } catch (e) { return null; }
+      }
+      function keepCartStill(why, snap) {
+        try {
+          if (Date.now() - lastAddAt < 1200) return;   /* لسه بيضيف: السلة بتتحرك بحق */
+          snap = snap || cartSnap();
+          if (!snap) return;
+          var until = Date.now() + 550, movedS = false, movedC = false;
           var fix = function () {
             try {
-              if (sc.scrollTop !== top) { sc.scrollTop = top; moved = true; }
-              if (sc.scrollLeft !== left) { sc.scrollLeft = left; moved = true; }
+              var sc = cartScroller();
+              if (sc && snap.top !== null && sc.scrollTop !== snap.top) { sc.scrollTop = snap.top; movedS = true; }
+              if (sc && snap.left !== null && sc.scrollLeft !== snap.left) { sc.scrollLeft = snap.left; movedS = true; }
+              if (snap.cid !== null) {
+                var o = cartOrder();
+                var sel = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
+                var cid = sel ? sel.cid : null;
+                if (cid !== snap.cid) {
+                  var ls = o && o.get_orderlines ? o.get_orderlines() : [];
+                  for (var i = 0; i < ls.length; i++) if (ls[i].cid === snap.cid) { o.select_orderline(ls[i]); movedC = true; break; }
+                }
+              }
             } catch (e) {}
             if (Date.now() < until && window.requestAnimationFrame) requestAnimationFrame(fix);
-            else if (moved) logEv('cartstill:' + why);
+            else if (movedS || movedC) logEv('cartstill:' + why + (movedS ? ':scroll' : '') + (movedC ? ':sel' : ''));
           };
           if (window.requestAnimationFrame) requestAnimationFrame(fix);
         } catch (e) {}
@@ -7988,9 +8010,26 @@ if(__pcGate())KEEP.apply('payment');
       function onProductScreen() {
         return !!(document.querySelector('.product-screen') && !document.querySelector('.payment-screen:not(.oe_hidden)'));
       }
+      /* عدد البوبابات المفتوحة في ستاك التيل نفسه (مش في الـDOM). ده الحكم الحقيقي:
+         لو فيه أي بوباب في الستاك يبقى الشاشة مشغولة، مهما كان اللي ظاهر في الـDOM. */
+      function tillPopupStack() {
+        try {
+          var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+          var found = null;
+          (function walk(n, d) {
+            if (!n || found || d > 80) return;
+            var c = n.component || (n.__owl__ && n.__owl__.component);
+            if (c && c.popups && c.constructor && /Popup/i.test(c.constructor.name || '')) { found = c; return; }
+            var ch = n.children || {};
+            Object.keys(ch).forEach(function (k) { walk(ch[k], d + 1); });
+          })(root && (root.__owl__ ? root.__owl__ : root), 0);
+          return (found && found.popups) ? found.popups.length : 0;
+        } catch (e) { return 0; }
+      }
       /* بوباب مفتوح فعلاً: التيل بيسيب بوباب «طرق البحث» في الصفحة مخفي (visibility:hidden)،
          فبنشترط إنه يبان على الشاشة فعلاً قبل ما نعتبره مفتوح. */
       function popupOpen() {
+        if (tillPopupStack() > 0) return true;
         var list = document.querySelectorAll('.modal, .popup, .o_dialog');
         for (var i = 0; i < list.length; i++) {
           var p = list[i];
@@ -8112,6 +8151,7 @@ if(__pcGate())KEEP.apply('payment');
             var lines = order && order.get_orderlines ? order.get_orderlines() : [];
             var line = lines[lines.length - 1];
             if (line && order.select_orderline) order.select_orderline(line);
+            lastAddAt = Date.now();
             setZone('cart');
           } catch (e) {}
           try { KEEP.keepFocusOutOfSearch(1500); } catch (e) {}
@@ -8143,10 +8183,11 @@ if(__pcGate())KEEP.apply('payment');
                 });
               };
               popupBusy = true;
+              KEEP._popupBusy = true;
               logEv('lot-popup-open');
               var r2 = run();
-              if (r2 && r2.then) r2.then(function () { popupBusy = false; logEv('lot-popup-closed'); handToCart(selId, beforeCount); })
-                .catch(function () { popupBusy = false; logEv('lot-popup-failed'); });
+              if (r2 && r2.then) r2.then(function () { popupBusy = false; KEEP._popupBusy = false; logEv('lot-popup-closed'); handToCart(selId, beforeCount); })
+                .catch(function () { popupBusy = false; KEEP._popupBusy = false; logEv('lot-popup-failed'); });
               return true;
             } catch (e) {}
           }
@@ -8395,6 +8436,7 @@ if(__pcGate())KEEP.apply('payment');
             if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); logEv('enter-repeat-ignored'); return; }
             if (popupBusy) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); logEv('enter-while-popup-busy'); return; }
             ev.preventDefault(); ev.stopImmediatePropagation();
+            enterUpAt = Date.now();
             choose();
             return;
           }
@@ -8425,7 +8467,7 @@ if(__pcGate())KEEP.apply('payment');
       /* Safety net: no arrow key may leave the caret in the customer search field.
          A real mouse click is always allowed; only an arrow-initiated focus is pulled back. */
       var lastArrowAt = 0, lastPointerAt = 0, arrowKey = null, arrowFocus = null, pointerMark = null;
-      var arrowUpKey = null;
+      var arrowUpKey = null, enterUpKey = null;
       function markArrow(ev) {
         try {
           var k = ev.key;
@@ -8458,9 +8500,27 @@ if(__pcGate())KEEP.apply('payment');
           if (ev.stopPropagation) ev.stopPropagation();
         } catch (e) {}
       }
+      /* إنتر اللي بنختار بيه صنف: الـkeyup بتاعه لازم يتقفل قبل ما يوصل لـwindow.
+         PosPopupController في التل سامع keyup على window وبيعمل confirm-popup لأي Enter
+         وهدفه مش input — فأول ما بوباب الدفعة يفتح، الـkeyup بتاع نفس الدوسة بيأكده فوراً
+         فالبوباب يختفي قبل ما الكاشير يختار. القفل هنا قبل المستمع بتاع التيل. */
+      var enterUpAt = 0;
+      function onEnterUp(ev) {
+        try {
+          if (!enterUpAt) return;
+          if (Date.now() - enterUpAt > 1500) { enterUpAt = 0; return; }
+          if (!ev || ev.key !== 'Enter') return;
+          enterUpAt = 0;
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          if (ev.stopPropagation) ev.stopPropagation();
+          logEv('enter-keyup-swallowed');
+        } catch (e) {}
+      }
       function start() {
         css();
         if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
+        if (!enterUpKey) { enterUpKey = onEnterUp; document.addEventListener('keyup', enterUpKey, true); }
         if (!arrowUpKey) { arrowUpKey = onArrowUp; document.addEventListener('keyup', arrowUpKey, true); }
         if (!arrowKey) {
           arrowKey = markArrow; pointerMark = markPointer; arrowFocus = onArrowFocus;
@@ -8474,6 +8534,7 @@ if(__pcGate())KEEP.apply('payment');
       function stop() {
         if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
         if (arrowUpKey) { document.removeEventListener('keyup', arrowUpKey, true); arrowUpKey = null; swallowKey = null; }
+        if (enterUpKey) { document.removeEventListener('keyup', enterUpKey, true); enterUpKey = null; enterUpAt = 0; }
         if (arrowKey) {
           document.removeEventListener('keydown', arrowKey, true); arrowKey = null;
           document.removeEventListener('pointerdown', pointerMark, true); pointerMark = null;
@@ -8598,6 +8659,8 @@ if(__pcGate())KEEP.apply('payment');
         try {
           if (!ev || ev.key !== 'Enter') return false;
           if (ev.ctrlKey || ev.altKey || ev.metaKey) return false;
+          /* صنف مستني بوباب دفعة من عندنا: مفيش أي قفلة رسالة في اللحظة دي */
+          if (KEEP._popupBusy) return false;
           if (ev === lastEv) return true;
           var hit = messagePopup();
           if (!hit) return false;
