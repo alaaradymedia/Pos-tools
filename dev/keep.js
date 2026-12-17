@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.129';
+    var VERSION = '1.9.130';
     var label = null, timer = null;
 
     function place() {
@@ -7881,6 +7881,10 @@ if(__pcGate())KEEP.apply('payment');
           var bus = pos && pos.env && pos.env.posbus;
           if (!bus || !bus.trigger) return false;
           var last = c.popups[c.popups.length - 1];
+          /* بس رسالة: خطأ/تنبيه/معلومة. مش بوباب اختيار (دفعة، دفع، عميل) — القفلة على واحد
+             من دول بتتحسب «تأكيد» عند التل فبتضيف الصنف. */
+          var nm = String((last && last.name) || '');
+          if (!/^(ErrorPopup|ErrorTracebackPopup|AlertPopup|WarningPopup|InfoPopup|NotificationPopup)$/.test(nm)) return false;
           var id = last && last.props ? last.props.id : null;
           if (id === null || id === undefined) return false;
           bus.trigger('close-popup', { popupId: id });
