@@ -1158,6 +1158,157 @@
     });
     KEEP.apply('search.rows');
     KEEP.apply('search.tabs');
+
+    /* ---- البحث الضيق: نتايج التل نفسها (نفس السرعة ونفس الترتيب) بس مفلترة على القاعدة
+       اللي طلبها علاء: الاسم من أوله أو الكود/الباركود من أوله.
+       مابنستبدلش البحث بمسح كامل للكتالوج (ده اللي كان ببطّأ البحث)، بنعمل حاجتين:
+         1. بناخد مرشّحي التل بنفس الـregex بتاعه على category_search_string (سطر لكل صنف).
+         2. بنفلتر المرشّحين دول بقاعدتنا، وبعدها بنحط search_total_count ونرجّع صفحة
+            (limit/offset) — فالترقيم و«البحث عن المزيد» بيفضلوا شغالين زي التل.
+       لو الـregex بتاع التل اتغيّر أو مالوش mirror، بنرجّع بحث التل زي ما هو (مفيش بحث ميّت). */
+    (function strictSearch() {
+      var cache = { key: null, hits: null, cands: null };
+      function unaccent(s) { try { return String(s == null ? '' : s).toLowerCase(); } catch (e) { return ''; } }
+      function buildRe(db, query) {
+        var q = String(query == null ? '' : query), re = null;
+        try {
+          if (db.dawa_search_logic) {
+            if (db.search_by_equal_value) {
+              q = unaccent(q);
+              re = RegExp('(?:^|\\n)([0-9]+):(\\[' + q + '\\].*|(\\[.*\\]\\s)?' + q + '|.*\\|' + q + ')(\\||\\n)', 'gi');
+            } else {
+              q = q.replace(/[\[\]()*?\!&^$|~_{}:,\\\/]/g, '.')
+                   .replace(/\+\s+"(.*)"/g, '\\|$1')
+                   .replace(/"(.+)"/g, '\\|$1')
+                   .replace(/\./g, '\\.')
+                   .replace(/%/g, '.+')
+                   .replace(/ /g, '.+')
+                   .replace(/(\.\+)+/g, '.+');
+              re = RegExp('(?:^|\\n)([0-9]+):.*?' + unaccent(q), 'gi');
+            }
+          } else {
+            q = q.replace(/[\[\]\(\)\+\*\?\.\-\!\&\^\$\|\~\_\{\}\:\,\\\/]/g, '.').replace(/ /g, '.+');
+            re = RegExp('([0-9]+):.*?' + unaccent(q), 'gi');
+          }
+        } catch (e) { re = null; }
+        return re;
+      }
+      /* مرشّحي التل بترتيب الكتالوج، بنفس طريقته */
+      function tillCandidates(db, categoryId, query) {
+        try {
+          var str = db.category_search_string && db.category_search_string[categoryId];
+          if (typeof str !== 'string' || !str) return null;
+          var re = buildRe(db, query);
+          if (!re) return null;
+          var out = [], seen = {}, m, guard = 0;
+          while ((m = re.exec(str)) && guard++ < 60000) {
+            var id = Number(m[1]);
+            if (!id || seen[id]) continue;
+            seen[id] = 1;
+            var p = db.product_by_id && db.product_by_id[id];
+            if (!p || !p.active || !p.available_in_pos) continue;
+            out.push(p);
+          }
+          return out;
+        } catch (e) { return null; }
+      }
+      function strictHits(db, categoryId, query) {
+        var q = parseQuery(query);
+        if (!q) return null;                       /* خانة فاضية أو رموز بس: التل يتصرف */
+        var ids = db.product_by_category_id && db.product_by_category_id[categoryId];
+        var key = categoryId + '|' + (ids ? ids.length : 0) + '|' + q.raw;
+        if (cache.key === key && cache.hits) return cache;
+        var cands = tillCandidates(db, categoryId, query);
+        if (!cands) return null;                   /* مفيش mirror: نرجّع للتل */
+        var hits = [];
+        for (var i = 0; i < cands.length; i++) {
+          var p = cands[i];
+          if (!nameMatches(normNameOf(p), q) && !codeMatches(p, q)) continue;
+          hits.push(p);
+        }
+        cache = { key: key, hits: hits, cands: cands.length };
+        return cache;
+      }
+      var installedStrict = [];
+      function installStrict() {
+        var db = KEEP.db();
+        if (!db || typeof db.search_product_in_category !== 'function') return false;
+        if (db.__posxKeepStrict) return true;
+        var original = db.search_product_in_category;
+        var wrapped = function (categoryId, query) {
+          try {
+            var r = strictHits(this, categoryId, query);
+            if (r) {
+              if (!r.cands) {
+                /* المرشّحين صفر: ممكن الـmirror مش مطابق للتل — نشوف التل نفسه قبل ما نرجّع فاضي */
+                var alt = original.apply(this, arguments);
+                if (alt && alt.length) return alt;
+              }
+              var lim = (typeof this.limit === 'number' && this.limit > 0) ? this.limit : 100;
+              var off = (typeof this.search_offset === 'number' && this.search_offset > 0) ? this.search_offset : 0;
+              try { this.search_total_count = r.hits.length; } catch (e) {}
+              return r.hits.slice(off, off + lim);
+            }
+          } catch (e) {}
+          return original.apply(this, arguments);
+        };
+        wrapped.clear = function () {
+          cache = { key: null, hits: null, cands: null };
+          try { if (original && typeof original.clear === 'function') original.clear(); } catch (e) {}
+        };
+        try {
+          db.search_product_in_category = wrapped;
+          db.__posxKeepStrict = true;
+        } catch (e) { return false; }
+        installedStrict.push([db, original]);
+        return true;
+      }
+      function removeStrict() {
+        for (var i = 0; i < installedStrict.length; i++) {
+          var pair = installedStrict[i];
+          pair[0].search_product_in_category = pair[1];
+          try { delete pair[0].__posxKeepStrict; } catch (e) {}
+        }
+        installedStrict = [];
+        cache = { key: null, hits: null, cands: null };
+        try {
+          var inp = searchInput();
+          if (inp) inp.dispatchEvent(new Event('input', { bubbles: true }));
+        } catch (e) {}
+      }
+      var tries = 0;
+      function startStrict() {
+        tries = 0;
+        (function wait() {
+          if (installStrict()) return;
+          if (++tries > 150) return;
+          setTimeout(wait, 400);
+        })();
+      }
+      KEEP.register({
+        name: 'search.strict',
+        group: 'search',
+        label: '\u0627\u0644\u0628\u062d\u062b: \u0646\u062a\u0627\u064a\u062c \u0645\u0637\u0627\u0628\u0642\u0629 \u0644\u0644\u0645\u0643\u062a\u0648\u0628 \u0628\u0633 (\u0627\u0644\u0627\u0633\u0645 \u0645\u0646 \u0623\u0648\u0644\u0647 \u0623\u0648 \u0627\u0644\u0643\u0648\u062f/\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0645\u0646 \u0623\u0648\u0644\u0647)\u060c \u0628\u0633\u0631\u0639\u0629 \u0627\u0644\u062a\u0644 \u0648\u0628\u0646\u0641\u0633 \u0627\u0644\u062a\u0631\u0642\u064a\u0645',
+        install: startStrict,
+        remove: removeStrict
+      });
+      window.__posxKeepStrictDbg = function (q) {
+        try {
+          var db = KEEP.db();
+          var qq = (q == null) ? '' : String(q);
+          var cands = tillCandidates(db, 0, qq);
+          var hits = strictHits(db, 0, qq);
+          return {
+            cands: cands ? cands.length : null,
+            hits: hits ? hits.length : null,
+            limit: db && db.limit, offset: db && db.search_offset,
+            total: db && db.search_total_count,
+            first: hits ? hits.slice(0, 5).map(function (p) { return nameOf(p); }) : null
+          };
+        } catch (e) { return { err: String(e && e.message || e) }; }
+      };
+      if (!KEEP.isOn('search.match2')) KEEP.apply('search.strict');
+    })();
     window.__posxKeepSearch = { mode: mode, setMode: setMode, rerender: rerender, input: searchInput };
   })();
 
@@ -1172,7 +1323,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.155';
+    var VERSION = '1.9.156';
     var label = null, timer = null;
 
     function place() {
