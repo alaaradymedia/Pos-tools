@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.132';
+    var VERSION = '1.9.133';
     var label = null, timer = null;
 
     function place() {
@@ -7466,6 +7466,8 @@ if(__pcGate())KEEP.apply('payment');
         if (!productScreen() || popupOpen()) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
+        /* Tab هو طريق علاء للرجوع للبحث: بنلغي حارس «المؤشر يفضل في السلة» عشان مايتعارضش معاه */
+        KEEP._noSearchFocusUntil = 0;
         focusSearch(true);
       } catch (e) {}
     }
