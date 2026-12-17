@@ -676,9 +676,14 @@
     /* ---- التابات على الشاشة: تلات أزرار صغيرة فوق قائمة الأصناف. */
     var tabsEl = null;
     function searchInput() {
-      return document.querySelector('.products-widget-control .pos-search-bar input') ||
-             document.querySelector('.products-widget-control .search-box input') ||
-             document.querySelector('.pos-search-bar input');
+      var a = document.querySelector('.products-widget-control .pos-search-bar input') ||
+              document.querySelector('.products-widget-control .search-box input');
+      if (a) return a;
+      var all = document.querySelectorAll('.pos-search-bar input');
+      for (var i = 0; i < all.length; i++) {
+        if (!(all[i].closest && all[i].closest('.customer-search-box-container'))) return all[i];
+      }
+      return null;
     }
     function buildTabs() {
       var d = document.createElement('div');
@@ -1167,7 +1172,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.149';
+    var VERSION = '1.9.150';
     var label = null, timer = null;
 
     function place() {
@@ -7366,10 +7371,26 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     function searchInput() {
-      return document.querySelector('.products-widget-control .pos-search-bar input') ||
-             document.querySelector('.products-widget-control .search-box input') ||
-             document.querySelector('.pos-search-bar input');
+      var a = document.querySelector('.products-widget-control .pos-search-bar input') ||
+              document.querySelector('.products-widget-control .search-box input');
+      if (a) return a;
+      var all = document.querySelectorAll('.pos-search-bar input');
+      for (var i = 0; i < all.length; i++) {
+        if (!(all[i].closest && all[i].closest('.customer-search-box-container'))) return all[i];
+      }
+      return null;
     }
+    function prodSearch() { return searchInput(); }
+    function isProdSearch(el) {
+      try {
+        return !!(el && el.closest && el.closest('.pos-search-bar') && !el.closest('.customer-search-box-container'));
+      } catch (e) { return false; }
+    }
+    function isCustSearch(el) {
+      try { return !!(el && el.tagName === 'INPUT' && el.closest && el.closest('.customer-search-box-container')); }
+      catch (e) { return false; }
+    }
+
 
     /* التابات التلاتة بتاعتنا: أزرار جوّه صندوق التابات، ولكل واحد data-mode */
     function tabButtons() {
@@ -7726,6 +7747,7 @@ if(__pcGate())KEEP.apply('payment');
           var t = ev.target;
           if (!t || t.tagName !== 'INPUT') return;
           if (!(t.closest && t.closest('.pos-search-bar'))) return;
+          if (t.closest('.customer-search-box-container')) return;   /* customer search is not ours to reset */
           reactivateGrid();
         } catch (e) {}
       }
@@ -7831,21 +7853,32 @@ if(__pcGate())KEEP.apply('payment');
              جوه السلة. بنسيب شمال للتل بس لما المؤشر في خانة بحث الأصناف نفسها (مؤشر النص). */
           if (k === 'ArrowLeft') {
             var tL = ev.target;
-            var inProdSearch = !!(tL && tL.closest && tL.closest('.pos-search-bar'));
-            if (inProdSearch) return;
-            if (zone !== 'cart' && !lastChosen) return;
+            var inCustL = isCustSearch(tL);
+            /* customer search field: with text, left/right move the caret - leave them.
+               when empty, left takes him back to the list instead of trapping him there. */
+            if (inCustL && String(tL.value || '').length) return;
+            if (!inCustL && isProdSearch(tL)) return;
+            if (zone !== 'cart' && !lastChosen && !inCustL) return;
             ev.preventDefault(); ev.stopImmediatePropagation();
             setZone('grid');
             /* المؤشر يرجع لخانة البحث عشان فوق/تحت يتحركوا في القائمة على طول */
-            try { var si = document.querySelector('.pos-search-bar input'); if (si) { KEEP._noSearchFocusUntil = 0; si.focus({ preventScroll: true }); } } catch (e) {}
+            try { var si = prodSearch(); if (si) { KEEP._noSearchFocusUntil = 0; si.focus({ preventScroll: true }); } } catch (e) {}
             return;
           }
           /* يمين في القائمة: ندخل السلة. يمين جوّه السلة: تبديل الوحدة — بننفّذها إحنا ونقفل
              المفتاح، عشان التل ماينقلش المؤشر لخانة «البحث عن عميل» زي ما كان بيحصل. */
           if (k === 'ArrowRight') {
             var tR = ev.target;
-            var inProdSearchR = !!(tR && tR.closest && tR.closest('.pos-search-bar'));
-            if (inProdSearchR) return;
+            var inCustR = isCustSearch(tR);
+            if (inCustR && String(tR.value || '').length) return;
+            if (!inCustR && isProdSearch(tR)) return;
+            /* from the customer search field: right goes into the cart, never stays there */
+            if (inCustR) {
+              ev.preventDefault(); ev.stopImmediatePropagation();
+              setZone('cart');
+              try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
+              return;
+            }
             if (zone === 'cart') {
               ev.preventDefault(); ev.stopImmediatePropagation();
               try {
@@ -7901,14 +7934,45 @@ if(__pcGate())KEEP.apply('payment');
         return mo;
       }
       var mo = null;
+      /* Safety net: no arrow key may leave the caret in the customer search field.
+         A real mouse click is always allowed; only an arrow-initiated focus is pulled back. */
+      var lastArrowAt = 0, lastPointerAt = 0, arrowKey = null, arrowFocus = null, pointerMark = null;
+      function markArrow(ev) {
+        try {
+          var k = ev.key;
+          if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') lastArrowAt = Date.now();
+        } catch (e) {}
+      }
+      function markPointer() { lastPointerAt = Date.now(); }
+      function onArrowFocus(ev) {
+        try {
+          if (!isCustSearch(ev.target)) return;
+          if (Date.now() - lastPointerAt < 700) return;
+          if (Date.now() - lastArrowAt > 700) return;
+          try { ev.target.blur(); } catch (e) {}
+          if (zone === 'cart') { if (KEEP.focusCart) KEEP.focusCart(); }
+          else { var p2 = prodSearch(); if (p2) p2.focus({ preventScroll: true }); }
+        } catch (e) {}
+      }
       function start() {
         css();
         if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
+        if (!arrowKey) {
+          arrowKey = markArrow; pointerMark = markPointer; arrowFocus = onArrowFocus;
+          document.addEventListener('keydown', arrowKey, true);
+          document.addEventListener('pointerdown', pointerMark, true);
+          document.addEventListener('focusin', arrowFocus, true);
+        }
         if (!onInput) { onInput = onSearchInput; document.addEventListener('input', onInput, true); }
         if (!mo) mo = watch();
       }
       function stop() {
         if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
+        if (arrowKey) {
+          document.removeEventListener('keydown', arrowKey, true); arrowKey = null;
+          document.removeEventListener('pointerdown', pointerMark, true); pointerMark = null;
+          document.removeEventListener('focusin', arrowFocus, true); arrowFocus = null;
+        }
         if (onInput) { document.removeEventListener('input', onInput, true); onInput = null; }
         if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
         try { document.body.classList.remove('posx-keep-incart'); } catch (e) {}
@@ -8063,7 +8127,10 @@ if(__pcGate())KEEP.apply('payment');
         try { var p = KEEP.pos && KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; }
       }
       function isSearchField(el) {
-        try { return !!(el && el.tagName === 'INPUT' && el.closest && el.closest('.pos-search-bar')); } catch (e) { return false; }
+        try {
+          return !!(el && el.tagName === 'INPUT' && el.closest && el.closest('.pos-search-bar') &&
+            !el.closest('.customer-search-box-container'));
+        } catch (e) { return false; }
       }
       /* المؤشر بيروح على منطقة السلة نفسها (السطر المضاف جواها) */
       var CSS_ID = '__posxKeepCartFocusCss';
@@ -8170,12 +8237,21 @@ if(__pcGate())KEEP.apply('payment');
         try { if (snap && snap.line) snap.line.set_quantity(snap.qty); } catch (e) {}
       }
       function isSearchField(el) {
-        try { return !!(el && el.tagName === 'INPUT' && el.closest && el.closest('.pos-search-bar')); } catch (e) { return false; }
+        try {
+          return !!(el && el.tagName === 'INPUT' && el.closest && el.closest('.pos-search-bar') &&
+            !el.closest('.customer-search-box-container'));
+        } catch (e) { return false; }
       }
       function toSearch(txt) {
         try {
           KEEP._noSearchFocusUntil = 0;
-          var inp = document.querySelector('.pos-search-bar input');
+          var inp = document.querySelector('.products-widget-control .pos-search-bar input');
+          if (!inp) {
+            var all = document.querySelectorAll('.pos-search-bar input');
+            for (var i = 0; i < all.length; i++) {
+              if (!(all[i].closest && all[i].closest('.customer-search-box-container'))) { inp = all[i]; break; }
+            }
+          }
           if (!inp) return false;
           inp.focus();
           var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
