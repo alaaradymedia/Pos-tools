@@ -972,6 +972,15 @@
       if (!t.querySelectorAll('thead th').length) return null;
       /* القياس على نسخة من الجدول بره الشاشة (نفس عرضه): الجدول اللي على الشاشة مابيتلمسش
          ولا لحظة، فالأعمدة مابتحركش ولا مرة — لا وانت بتقلب بين التابات ولا وإحنا بنعيد القياس. */
+      /* أول قياس (والجدول لسه مش مثبّت) بنقرا الجدول نفسه: دي عروض التيل الأصلية بالظبط،
+         مفيش أي فرق تقريب. بعد التثبيت أي قياس جديد بيبقى على نسخة بره الشاشة عشان الجدول
+         اللي على الشاشة مايتلمسش ولا لحظة. */
+      if (!t.classList.contains(COLS)) {
+        var thsLive = t.querySelectorAll('thead th');
+        var wLive = [];
+        for (var q = 0; q < thsLive.length; q++) wLive.push(Math.round(thsLive[q].getBoundingClientRect().width));
+        if (wLive.length && wLive[0] > 0) return wLive;
+      }
       var box = document.getElementById(MEAS_BOX);
       if (!box) {
         box = document.createElement('div');
@@ -1063,15 +1072,38 @@
       if (!w) return !!colsW;
       if (imagesReady(t) && sameCols(w, lastCols)) {
         colsW = w; pinTries = 0; lastCols = null;
-        colsCss(); t.classList.add(COLS); fitQtyNotes();
+        colsCss(); t.classList.add(COLS); fitQtyNotes(); colsGuard();
         return true;
       }
       lastCols = w; pinTries++;
       setTimeout(function () { pinTries--; try { pinColumns(true); } catch (e) {} }, 400);
       return !!colsW;
     }
+    /* التيل بيعيد رسم جدول الأصناف عند كل دوسة تاب، وبيعمل جدول جديد من غير الكلاس بتاعنا.
+       لو استنينا التايمرات (120/450/1100 مللي) العين بتشوف الهيدر بيتزحزح ويرجع — ده «الاهتزاز»
+       اللي علاء شافه. المراقب ده بيلزق الكلاس تاني في نفس اللحظة اللي الجدول بيتغيّر فيها (قبل
+       الرسم)، فالعمود بيترسم بعرضه الصح من أول فريم. */
+    var colObs = null;
+    function colsGuard() {
+      if (colObs || !window.MutationObserver || !document.body) return;
+      colObs = new MutationObserver(function () {
+        try {
+          if (!colsW) return;
+          var t = listTable();
+          if (!t || t.classList.contains(COLS)) return;
+          t.classList.add(COLS);
+          fitQtyNotes();
+        } catch (e) {}
+      });
+      try { colObs.observe(document.body, { childList: true, subtree: true }); } catch (e) { colObs = null; }
+    }
+    function colsGuardOff() {
+      if (colObs) { try { colObs.disconnect(); } catch (e) {} colObs = null; }
+    }
+
     function unpinColumns() {
       if (pinTimer) { clearInterval(pinTimer); pinTimer = null; }
+      colsGuardOff();
       var ts = document.querySelectorAll('table.' + COLS + ',table.' + MEAS);
       for (var i = 0; i < ts.length; i++) { ts[i].classList.remove(COLS); ts[i].classList.remove(MEAS); }
       colsW = null;
@@ -1552,7 +1584,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.175';
+    var VERSION = '1.9.176';
     var label = null, timer = null;
 
     function place() {
