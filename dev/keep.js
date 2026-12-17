@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.127';
+    var VERSION = '1.9.128';
     var label = null, timer = null;
 
     function place() {
@@ -7728,6 +7728,12 @@ if(__pcGate())KEEP.apply('payment');
         try {
           if (!ev) return;
           if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+          /* رسالة مفتوحة على الشاشة: Enter بيقفلها (قسم popup.enter) ومابيضيفش حاجة */
+          if (KEEP.enterClaim && KEEP.enterClaim(ev)) {
+            ev.preventDefault();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            return;
+          }
           var k = ev.key;
           /* الكتابة في خانة البحث بتلغي التحديد القديم، عشان إنتر بعد الكتابة يروح للتيل */
           if (inField(ev.target) && k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'ArrowLeft' && k !== 'Enter') {
@@ -7849,26 +7855,40 @@ if(__pcGate())KEEP.apply('payment');
         return null;
       }
 
-      function onKey(ev) {
+      var lastEv = null;
+      /* ضغطة إنتر واحدة = قفلة واحدة: بنسجّل الضغطة اللي قفلناها، فأي قسم تاني بيشوف
+         نفس الضغطة بيعرف إنها اتقفلت ومابيعملش حاجة (مفيش إضافة ورا القفلة). */
+      function claim(ev) {
         try {
-          if (!ev || ev.key !== 'Enter') return;
-          if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+          if (!ev || ev.key !== 'Enter') return false;
+          if (ev.ctrlKey || ev.altKey || ev.metaKey) return false;
+          if (ev === lastEv) return true;
           var hit = messagePopup();
-          if (!hit) return;
+          if (!hit) return false;
+          lastEv = ev;
+          hit.btn.click();
+          return true;
+        } catch (e) { return false; }
+      }
+
+      function onKey(ev) {
+        if (!claim(ev)) return;
+        try {
           ev.preventDefault();
           ev.stopPropagation();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-          hit.btn.click();
         } catch (e) {}
       }
 
       function start() {
+        KEEP.enterClaim = claim;
         if (keyDown) return;
         keyDown = onKey;
         window.addEventListener('keydown', keyDown, true);
       }
 
       function stop() {
+        if (KEEP.enterClaim === claim) delete KEEP.enterClaim;
         if (!keyDown) return;
         window.removeEventListener('keydown', keyDown, true);
         keyDown = null;
