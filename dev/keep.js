@@ -940,15 +940,20 @@
       if (colsW) {
         /* box-sizing ضروري: عرض الخلية في CSS بيتحسب من غير الحشو، والخلايا هنا حشوها 12 بكسل
            من كل ناحية، فالعمود كان بيطلع أعرض من المقاس بـ24 بكسل (114 بقيت 138). */
+        var sumW = 0;
+        for (var si = 0; si < colsW.length; si++) sumW += colsW[si];
         /* سطر تفصيل الكمية جوّه خانة «الكمية في اليد»: العمود بقى عرضه ثابت، فالسطر لازم يفضل
            جوّه الخانة (مش يزقّها) ومش يتقصّ من بره. لو مافيش مكان ليه بنخفيه من fitQtyNotes. */
         css += 'table.' + COLS + ' div.posx-keep-qb{max-width:100%;overflow:hidden;white-space:nowrap;' +
                'font-size:10px;line-height:1.2;text-align:inherit}' +
                'table.' + COLS + '>tbody>tr>td{overflow:hidden}' +
-               'table.' + COLS + '{table-layout:fixed}' +
+               'table.' + COLS + '{table-layout:fixed;width:' + sumW + 'px}' +
                'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
         for (var i = 0; i < colsW.length; i++) {
-          var wpx = (i === 1) ? 'auto' : (colsW[i] + 'px');   /* عمود الاسم بياخد الباقي */
+          /* كل عمود بعرضه المقيس بالظبط، وعرض الجدول نفسه مجموع العروض: كده اللي بيترسم
+             هو نفس الرقم اللي اتقاس، مش تقريب. (عمود الاسم لوحده بـauto كان بياخد فرق
+             التقريب، فالعروض تطلع 70 و534 بدل 72 و533.) */
+          var wpx = colsW[i] + 'px';
           /* رؤوس الجدول في التيل ده أبناء مباشرين لـthead (من غير tr)، وفي نسخ تانية جوه tr —
              بنكتب الشكلين عشان يشتغل في الحالتين. */
           css += 'table.' + COLS + '>thead>th:nth-child(' + (i + 1) + '){width:' + wpx + '}' +
@@ -960,21 +965,33 @@
     /* القياس بيحصل على مرحلتين: قراءة، وبعد نص ثانية قراءة تانية. لو الرقمين اتطابقوا يبقى
        القائمة استقرت ونثبّت. لو اختلفوا (لسه بترسم، أو الصور لسه بتتحمّل) بنستنى ونعيد -
        القياس بدري كان بيطلع عرض صورة أوسع من الحقيقة وعمود اسم أضيق. */
+    var MEAS_BOX = '__posxColsMeasureBox';
     function measureCols(t) {
       var rows = t.querySelectorAll('tr[data-product-id]').length;
       if (rows < 5) return null;
-      t.classList.remove(COLS);
-      t.classList.add(MEAS);
-      var ths = t.querySelectorAll('thead th');
-      var total = t.getBoundingClientRect().width;
-      var w = null;
-      if (ths.length && total) {
-        w = [];
-        /* بالبكسل مش بالنسبة المئوية: ده مقاس التيل نفسه زي ما هو، من غير أي تقريب. */
-        for (var i = 0; i < ths.length; i++) w.push(Math.round(ths[i].getBoundingClientRect().width));
+      if (!t.querySelectorAll('thead th').length) return null;
+      /* القياس على نسخة من الجدول بره الشاشة (نفس عرضه): الجدول اللي على الشاشة مابيتلمسش
+         ولا لحظة، فالأعمدة مابتحركش ولا مرة — لا وانت بتقلب بين التابات ولا وإحنا بنعيد القياس. */
+      var box = document.getElementById(MEAS_BOX);
+      if (!box) {
+        box = document.createElement('div');
+        box.id = MEAS_BOX;
+        box.style.cssText = 'position:absolute;left:-10000px;top:0;visibility:hidden;pointer-events:none;';
+        (document.body || document.documentElement).appendChild(box);
       }
-      t.classList.remove(MEAS);
-      return w;
+      var tw = Math.round(t.getBoundingClientRect().width);
+      if (!tw) return null;
+      box.style.width = tw + 'px';
+      box.innerHTML = '';
+      var c = t.cloneNode(true);
+      c.classList.remove(COLS);
+      c.classList.add(MEAS);
+      box.appendChild(c);
+      var ths = c.querySelectorAll('thead th');
+      var w = [];
+      for (var i = 0; i < ths.length; i++) w.push(Math.round(ths[i].getBoundingClientRect().width));
+      box.innerHTML = '';
+      return w.length ? w : null;
     }
     /* بصمة الصفوف الظاهرة: عددها وأول وآخر صنف. لما تتغيّر على القائمة الكاملة بنعيد القياس
        بدل ما نجمّد رقم واحد لبقية عمر الصفحة. */
@@ -1025,26 +1042,25 @@
       var sig = fullList ? visibleSig(t) : '';
       var changed = !!(sig && rowSig && sig !== rowSig);
       if (sig && sig !== rowSig) rowSig = sig;
-      if (changed) {
-        colsW = null; lastCols = null; pinTries = 0;
-        t.classList.remove(COLS);
-        if (!measure) {
-          setTimeout(function () { try { pinColumns(true); } catch (e) {} }, 450);
-          return false;
-        }
-      }
-      if (colsW) { t.classList.add(COLS); fitQtyNotes(); return true; }
+      /* العروض المقيسة بتفضل مطبقة طول الوقت: مابنشيلهاش عشان نقيس، ولا بنسيبها فاضية لحظة. */
+      if (colsW) { t.classList.add(COLS); fitQtyNotes(); }
+      if (changed && fullList) { lastCols = null; pinTries = 0; }
+      var needMeasure = !colsW || (changed && fullList);
+      if (!needMeasure) return !!colsW;
       if (!measure) {
-        if (!pinTries && mode() === 'all') { pinTries = 1; setTimeout(function () { pinTries = 0; try { pinColumns(true); } catch (e) {} }, 700); }
-        return false;
+        if (mode() === 'all' && pinTries < 2) {
+          pinTries++;
+          setTimeout(function () { pinTries = Math.max(0, pinTries - 1); try { pinColumns(true); } catch (e) {} }, 450);
+        }
+        return !!colsW;
       }
-      if (pinTries > 6) return false;
+      if (pinTries > 6) return !!colsW;
       /* العروض بتتقاس على «الكل» بس - ده رسم التيل الرئيسي. التانيتين بيعرضوا قوائم مختلفة،
          فأوسع اسم بيتغيّر والعروض تتحرك، وده بالظبط اللي بنمنعه. */
-      if (mode() !== 'all') return false;
-      if (si && String(si.value || '').trim()) return false;   /* قائمة مفلترة: مش رسم التل الكامل */
+      if (mode() !== 'all') return !!colsW;
+      if (si && String(si.value || '').trim()) return !!colsW;   /* قائمة مفلترة: مش رسم التل الكامل */
       var w = measureCols(t);
-      if (!w) return false;
+      if (!w) return !!colsW;
       if (imagesReady(t) && sameCols(w, lastCols)) {
         colsW = w; pinTries = 0; lastCols = null;
         colsCss(); t.classList.add(COLS); fitQtyNotes();
@@ -1052,7 +1068,7 @@
       }
       lastCols = w; pinTries++;
       setTimeout(function () { pinTries--; try { pinColumns(true); } catch (e) {} }, 400);
-      return false;
+      return !!colsW;
     }
     function unpinColumns() {
       if (pinTimer) { clearInterval(pinTimer); pinTimer = null; }
@@ -1536,7 +1552,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.174';
+    var VERSION = '1.9.175';
     var label = null, timer = null;
 
     function place() {
