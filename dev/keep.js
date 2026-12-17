@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.135';
+    var VERSION = '1.9.136';
     var label = null, timer = null;
 
     function place() {
@@ -8083,6 +8083,7 @@ if(__pcGate())KEEP.apply('payment');
         name: 'scan.route',
         group: 'nav',
         label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u064a\u062f\u062e\u0644 \u0627\u0644\u0628\u062d\u062b \u0645\u0647\u0645\u0627 \u0643\u0627\u0646 \u0627\u0644\u0645\u0624\u0634\u0631',
+        startsOff: true,
         install: start,
         remove: stop
       });
