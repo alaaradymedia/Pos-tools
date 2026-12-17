@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.113';
+    var VERSION = '1.9.114';
     var label = null, timer = null;
 
     function place() {
@@ -7670,6 +7670,11 @@ if(__pcGate())KEEP.apply('payment');
           if (!ev) return;
           if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
           var k = ev.key;
+          /* الكتابة في خانة البحث بتلغي التحديد القديم، عشان إنتر بعد الكتابة يروح للتيل */
+          if (inField(ev.target) && k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'ArrowLeft' && k !== 'Enter') {
+            if (selId) { selId = null; mark(null); }
+            return;
+          }
           if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter' && k !== 'ArrowLeft') return;
           if (!onProductScreen() || popupOpen()) return;
           /* شمال من السلة: يرجّع على آخر صنف اتختار من الشبكة */
@@ -7687,7 +7692,7 @@ if(__pcGate())KEEP.apply('payment');
             return;
           }
           if (k === 'Enter') {
-            if (inField(ev.target)) return;           /* إنتر في خانة البحث للتيل */
+            /* فيه صنف محدد بالأسهم: إنتر بيختاره. مفيش: إنتر للتيل زي ما هو (باركود/بحث). */
             if (!current()) return;
             ev.preventDefault(); ev.stopImmediatePropagation();
             choose();
