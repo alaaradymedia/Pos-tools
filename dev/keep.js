@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.99';
+    var VERSION = '1.9.100';
     var label = null, timer = null;
 
     function place() {
@@ -8170,5 +8170,73 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('shift.diag');
   })();
+
+  /* =====================================================================================
+     27. الباركود الجديد بيمسح القديم من خانة البحث
+
+     بيعمل إيه: الكاشير بيضرب باركود، وبعدها باركود تاني بعد ثانية أو أكتر. من غير الحاجة دي
+     الحرف الأول من الباركود التاني بيتلزق في آخر الأول، فالخانة تبقى «6223005444561622300...»
+     ومحدش يعرف يقراها. لما الإضافة تلاقي وقفة بين الضربات (٤٠٠ مللي أو أكتر) والخانة فيها
+     كلام، بتفضّي الخانة قبل أول حرف من الضربة الجديدة، فالباركود الجديد بيتقرا لوحده.
+
+     مش بتلمس أي حرف أثناء الضربة نفسها: الحروف بتيجي متتابعة بسرعة (أقل من ٤٠٠ مللي بين
+     الحرف والتاني)، فمفيش تفريغ في نصها.
+
+     بيستخدم: مفتاحه search.barcode، مجموعة search.
+     مقفول: مفيش أي تفريغ، والخانة زي ما التيل بيسيبها.
+     ===================================================================================== */
+  (function barcodeClear() {
+    var GAP = 400;
+    var lastAt = 0, bound = null;
+    function searchInput() {
+      return document.querySelector('.products-widget-control .pos-search-bar input') ||
+             document.querySelector('.products-widget-control .search-box input') ||
+             document.querySelector('.pos-search-bar input');
+    }
+    function isSearch(el) {
+      var inp = searchInput();
+      return !!(inp && el && (el === inp || (inp.contains && inp.contains(el))));
+    }
+    function clearField(el) {
+      try {
+        var s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        s.call(el, '');
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      } catch (e) {}
+    }
+    function onKeyDown(ev) {
+      try {
+        if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        var el = ev.target;
+        if (!el || el.tagName !== 'INPUT') return;
+        if (!isSearch(el)) return;
+        var now = Date.now();
+        var gap = now - lastAt;
+        lastAt = now;
+        if (gap > GAP && el.value) clearField(el);
+      } catch (e) {}
+    }
+    function start() {
+      if (bound) return;
+      bound = onKeyDown;
+      document.addEventListener('keydown', bound, true);
+    }
+    function stop() {
+      if (!bound) return;
+      document.removeEventListener('keydown', bound, true);
+      bound = null;
+      lastAt = 0;
+    }
+
+    KEEP.register({
+      name: 'search.barcode',
+      group: 'search',
+      label: '\u0628\u0627\u0631\u0643\u0648\u062f \u062c\u062f\u064a\u062f \u064a\u0645\u0633\u062d \u0627\u0644\u0642\u062f\u064a\u0645 \u0645\u0646 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('search.barcode');
+  })();
+
 
 })();
