@@ -1156,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.82';
+    var VERSION = '1.9.83';
     var label = null, timer = null;
 
     function place() {
@@ -5461,6 +5461,8 @@ if(__pcGate())KEEP.apply('payment');
       preCover = null;
     }
     function preStart(withCover) {
+      /* الشاشة بتفتح: دوسة Esc جديدة تبقى شغالة من أول مرة. */
+      skipEpoch++;
       if (withCover) coverOn();
       try {
         if (!preStyle) {
@@ -5888,8 +5890,11 @@ if(__pcGate())KEEP.apply('payment');
        المؤقت بيفضل يحاول لحد ما واحدة من الحالتين تحصل، وبعدها بيقف. */
     var backTimer = null;
     /* Esc في تاريخ الطلب = دوسة واحدة على «تخطي» (الرجوع لنقطة البيع).
-       دوسة واحدة بس: لو الحرف اتكرر بسرعة بنمنع التانية، عشان مايحصلش تنفيذ مزدوج. */
-    var skipKey = null, lastSkipAt = 0;
+       دوسة واحدة بس على نفس الشاشة: الدوسة التانية في خلال ٧٠٠ مللي بتتشال من غير ما تعمل
+       أي فعل تاني. المؤقت مربوط بفتحة الشاشة مش بالساعة بس: كل ما الشاشة تتفتح من جديد
+       العدّاد بيتغير (أو الزرار نفسه يبقى عنصر جديد)، فأول دوسة Esc على أي شاشة جديدة
+       بتنفّذ على طول مهما كان فيه دوسة قبلها بكام مللي. */
+    var skipKey = null, skipBtn = null, lastSkipAt = 0, skipEpoch = 0, skipAtEpoch = -1;
     function skipButton() {
       var screen = document.querySelector('.templateproductlist-screen');
       if (!screen) return null;
@@ -5903,12 +5908,22 @@ if(__pcGate())KEEP.apply('payment');
     function onSkipKey(ev) {
       try {
         if (!ev || (ev.key !== 'Escape' && ev.key !== 'Esc')) return;
-        if (!filterSelect()) return;
-        if (dialogOpen()) return;
         var now = Date.now();
-        if (now - lastSkipAt < 700) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
-        var btn = skipButton();
+        var btn = filterSelect() ? skipButton() : null;
+        var same = skipAtEpoch === skipEpoch;
+        /* زرار جديد معناه شاشة اتفتحت من جديد، حتى لو عدّاد الفتح مااتغيرش. */
+        if (btn && skipBtn && btn !== skipBtn) same = false;
+        /* دوسة تانية في خلال ٧٠٠ مللي من الدوسة اللي نفّذت: تتشال ومتعملش أي فعل تاني،
+           حتى لو الشاشة اتقفلت خلاص (ما تفتحش نافذة إغلاق الجلسة على شاشة البيع). */
+        if (same && now - lastSkipAt < 700) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          return;
+        }
         if (!btn) return;
+        if (dialogOpen()) return;
+        skipAtEpoch = skipEpoch;
+        skipBtn = btn;
         lastSkipAt = now;
         ev.preventDefault();
         ev.stopImmediatePropagation();
