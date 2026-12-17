@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.116';
+    var VERSION = '1.9.118';
     var label = null, timer = null;
 
     function place() {
@@ -7630,26 +7630,40 @@ if(__pcGate())KEEP.apply('payment');
         var product = pos && pos.db && pos.db.product_by_id ? pos.db.product_by_id[Number(selId)] : null;
         lastChosen = selId;
         if (!order || !product) { realPress(cur.el); return true; }
+        /* صنف بياخد دفعات: بنفتح شاشة الدفعة الأول (بنفس دالة التيل اللي بتفتحها قبل الإضافة)،
+           والسطر مابيتضافش غير لما يختار الدفعة ويأكد. صنف عادي: بيتضاف على طول. */
+        var tracking = String(product.tracking || '');
+        if (tracking === 'lot' || tracking === 'serial') {
+          var scr = productScreen();
+          if (scr && typeof scr.addProductToCurrentOrder === 'function') {
+            try {
+              var rr = scr.addProductToCurrentOrder(product);
+              if (rr && rr.then) rr.catch(function () {});
+              return true;
+            } catch (e) {}
+          }
+        }
         try {
           var r = order.add_product(product, { merge: false, extras: {} });
-          if (r && r.then) r.then(function () { openLotsSoon(product); }).catch(function () {});
-          else openLotsSoon(product);
+          if (r && r.then) r.catch(function () {});
         } catch (e) { realPress(cur.el); }
         return true;
       }
-      function openLotsSoon(product) {
+
+      /* كومبوننت شاشة المنتجات نفسه — فيه دالة التيل اللي بتفتح شاشة الدفعة قبل الإضافة */
+      function productScreen() {
         try {
-          if (!product || String(product.tracking || '') === 'none') return;
-          setTimeout(function () {
-            try {
-              var lines = document.querySelectorAll('.order-container .orderline');
-              var line = lines[lines.length - 1];
-              if (!line) return;
-              var icon = line.querySelector('.line-lot-icon');
-              if (icon) icon.click();
-            } catch (e) {}
-          }, 400);
-        } catch (e) {}
+          var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+          var found = null;
+          (function walk(node, depth) {
+            if (!node || found || depth > 60) return;
+            var comp = node.component || (node.__owl__ && node.__owl__.component);
+            if (comp && typeof comp.addProductToCurrentOrder === 'function') { found = comp; return; }
+            var ch = node.children || (node.__owl__ && node.__owl__.children) || {};
+            Object.keys(ch).forEach(function (k) { walk(ch[k], depth + 1); });
+          })(root && (root.__owl__ ? root.__owl__ : root), 0);
+          return found;
+        } catch (e) { return null; }
       }
       function currentPos() {
         try {
@@ -8448,134 +8462,8 @@ if(__pcGate())KEEP.apply('payment');
   })();
 
 
-  /* =====================================================================================
-     القسم 26 — تشخيص أرقام الشيفت (مقفول افتراضي).
 
-     على شاشته: مفيش حاجة. بيسجّل في الذاكرة كل مرة رقم الشيفت بيتغيّر: الوقت، الرقم قبل، الرقم بعد،
-     ومصدر التحديث لو اتعرف (إشارة الإيصال / قراءة يدوية / هوفر). الغرض إن أول فاتورة حقيقية على
-     التل تقولنا بالدليل إذا كان التحديث التلقائي شغال ولا لأ، من غير أي كتابة ولا أي تجربة.
 
-     القراءة: window.__posxShiftLog  (مصفوفة) و window.__posxShiftLogText() (نص جاهز للنسخ).
-
-     المفتاح: shift.diag — بيبدأ مقفول.
-     ===================================================================================== */
-  (function () {
-    var LOG = [];
-    var timer = null, last = null, lastSource = null;
-
-    function current() {
-      var el = document.querySelector('#posx-keep-shift-box b');
-      return el ? String(el.textContent || '') : null;
-    }
-    function push(source, from, to) {
-      LOG.push({ at: new Date().toISOString(), source: source || '', from: from, to: to });
-      if (LOG.length > 300) LOG.shift();
-      try { window.__posxShiftLog = LOG; } catch (e) {}
-    }
-    function tick() {
-      try {
-        var v = current();
-        if (v !== last) {
-          push(lastSource || 'watch', last, v);
-          last = v;
-          lastSource = null;
-        }
-      } catch (e) {}
-    }
-    function start() {
-      try {
-        if (!timer) timer = setInterval(tick, 500);
-        last = current();
-        push('start', null, last);
-      } catch (e) {}
-      try {
-        window.__posxShiftLogText = function () {
-          return LOG.map(function (r) { return r.at + ' | ' + (r.source || '-') + ' | ' + r.from + ' -> ' + r.to; }).join('\n');
-        };
-      } catch (e) {}
-    }
-    function stop() {
-      if (timer) { clearInterval(timer); timer = null; }
-      try { delete window.__posxShiftLogText; } catch (e) {}
-    }
-
-    KEEP.register({
-      name: 'shift.diag',
-      group: 'header',
-      label: '\u062a\u0634\u062e\u064a\u0635 \u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0634\u064a\u0641\u062a: \u064a\u0633\u062c\u0651\u0644 \u0643\u0644 \u062a\u063a\u064a\u064a\u0631 \u0648\u0642\u062a\u0647 \u0648\u0645\u0635\u062f\u0631\u0647',
-      install: start,
-      remove: stop,
-      startsOff: true
-    });
-    KEEP.apply('shift.diag');
-  })();
-
-  /* =====================================================================================
-     27. الباركود الجديد بيمسح القديم من خانة البحث
-
-     بيعمل إيه: الكاشير بيضرب باركود، وبعدها باركود تاني بعد ثانية أو أكتر. من غير الحاجة دي
-     الحرف الأول من الباركود التاني بيتلزق في آخر الأول، فالخانة تبقى «6223005444561622300...»
-     ومحدش يعرف يقراها. لما الإضافة تلاقي وقفة بين الضربات (٤٠٠ مللي أو أكتر) والخانة فيها
-     كلام، بتفضّي الخانة قبل أول حرف من الضربة الجديدة، فالباركود الجديد بيتقرا لوحده.
-
-     مش بتلمس أي حرف أثناء الضربة نفسها: الحروف بتيجي متتابعة بسرعة (أقل من ٤٠٠ مللي بين
-     الحرف والتاني)، فمفيش تفريغ في نصها.
-
-     بيستخدم: مفتاحه search.barcode، مجموعة search.
-     مقفول: مفيش أي تفريغ، والخانة زي ما التيل بيسيبها.
-     ===================================================================================== */
-  (function barcodeClear() {
-    var GAP = 400;
-    var lastAt = 0, bound = null;
-    function searchInput() {
-      return document.querySelector('.products-widget-control .pos-search-bar input') ||
-             document.querySelector('.products-widget-control .search-box input') ||
-             document.querySelector('.pos-search-bar input');
-    }
-    function isSearch(el) {
-      var inp = searchInput();
-      return !!(inp && el && (el === inp || (inp.contains && inp.contains(el))));
-    }
-    function clearField(el) {
-      try {
-        var s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-        s.call(el, '');
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      } catch (e) {}
-    }
-    function onKeyDown(ev) {
-      try {
-        if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-        var el = ev.target;
-        if (!el || el.tagName !== 'INPUT') return;
-        if (!isSearch(el)) return;
-        var now = Date.now();
-        var gap = now - lastAt;
-        lastAt = now;
-        if (gap > GAP && el.value) clearField(el);
-      } catch (e) {}
-    }
-    function start() {
-      if (bound) return;
-      bound = onKeyDown;
-      document.addEventListener('keydown', bound, true);
-    }
-    function stop() {
-      if (!bound) return;
-      document.removeEventListener('keydown', bound, true);
-      bound = null;
-      lastAt = 0;
-    }
-
-    KEEP.register({
-      name: 'search.barcode',
-      group: 'search',
-      label: '\u0628\u0627\u0631\u0643\u0648\u062f \u062c\u062f\u064a\u062f \u064a\u0645\u0633\u062d \u0627\u0644\u0642\u062f\u064a\u0645 \u0645\u0646 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b',
-      install: start,
-      remove: stop
-    });
-    KEEP.apply('search.barcode');
-  })();
 
   /* =====================================================================================
      سطر السلة لما وحدته تتغيّر (بوكس ↔ بيل): الدفعة القديمة بتفضل على السطر، والتيل بيرفضه
