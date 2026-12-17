@@ -1460,7 +1460,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.159';
+    var VERSION = '1.9.160';
     var label = null, timer = null;
 
     function place() {
@@ -9434,32 +9434,28 @@ if(__pcGate())KEEP.apply('payment');
         }
       } catch (e) {}
     }
+    /* Delete = زرار «−» في الشريط العلوي وبس: بيشيل صفحة السلة، مش سطر، ومش كمية، ومش طلب تاني.
+       الشروط: شاشة البيع بس (يعني الطلب اللي على الشاشة هو الطلب النشط)، ومفيش نافذة/تأكيد مفتوح،
+       والزرار نفسه موجود وظاهر وشغال. مفيش أي نداء لدالة من جوه التيل هنا: بنعمل نفس اللي
+       الكاشير بيعمله بإيده، فالتأكيد وتنفيذ الحذف كله بتاع التيل، ومفيش كتابة من عندنا على أي طلب. */
     function onMinus(ev) {
       try {
         if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (!(ev.code === 'Delete' || ev.key === 'Delete' || ev.keyCode === 46)) return;
-        if (popupOpen()) return;
-        /* خانة كمية جوه السلة: بنقفل المفتاح فوراً — Delete ما بيلمسش أي كمية، لا في الطلب
-           الحالي ولا في أي طلب تاني. */
-        if (inOrderField(ev.target)) {
+        if (ev.repeat) return;                        /* دوسة واحدة = مرة واحدة، مفيش تكرار */
+        if (popupOpen()) return;                      /* فيه نافذة مفتوحة: التيل بيتصرف */
+        if (!onProductScreen()) return;               /* مش شاشة البيع: مفيش أي لمسة لطلب تاني */
+        /* Delete مابيكتبش في أي خانة: لا بيمسح رقم كمية ولا حرف بحث - شغله الوحيد صفحة السلة. */
+        if (typingInField(ev) || inOrderField(ev.target)) {
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-        } else if (typingInField(ev) && String((ev.target && ev.target.value) || '').length) {
-          return;   /* خانة بحث فيها نص: Delete بيمسح حرف زي ما هو */
         }
         var b = topBarButton('minus');
-        if (b) {
-          ev.preventDefault();
-          ev.stopImmediatePropagation();
-          realPress(b);
-          return;
-        }
-        var c = orderButtonComp();
-        if (c && typeof c._onDeleteOrder === 'function') {
-          ev.preventDefault();
-          ev.stopImmediatePropagation();
-          c._onDeleteOrder();
-        }
+        if (!b || b.disabled) return;
+        if (b.classList && (b.classList.contains('disabled') || b.classList.contains('oe_hidden'))) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(b);
       } catch (e) {}
     }
     function startPlus() {
@@ -9492,13 +9488,11 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('keys.plus');
 
-    /* Delete مقفول افتراضياً وباسم جديد (keys.minus2): المفتاح ده بيمسح طلب كامل، ومحصلش
-       قياس على التيل يثبت إنه مابيلمسش طلب تاني — واسم جديد معناه إن أي اختيار قديم متخزن
-       باسم keys.minus مابيأثرش عليه. مش بنكتب حاجة على التيل. */
+    /* Delete مفتوح افتراضياً (علاء حدد المفتاح ده بنفسه): الزرار «−» في الشريط العلوي، وبس.
+       الاسم keys.minus2 عشان أي اختيار قديم متخزن باسم keys.minus مابيأثرش عليه. */
     KEEP.register({
       name: 'keys.minus2',
       group: 'keys',
-      startsOff: true,
       label: 'Delete \u2014 \u0632\u0631\u0627\u0631 \u00ab\u2212\u00bb (\u0627\u0644\u0631\u062c\u0648\u0639) \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
       install: startMinus,
       remove: stopMinus
