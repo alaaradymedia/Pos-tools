@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.130';
+    var VERSION = '1.9.131';
     var label = null, timer = null;
 
     function place() {
@@ -7902,8 +7902,10 @@ if(__pcGate())KEEP.apply('payment');
           if (ev === lastEv) return true;
           var hit = messagePopup();
           if (!hit) return false;
+          /* بنقفل رسالة بس. أي بوباب اختيار (زي اختيار الدفعة EditListPopup) بنسيبه للتل
+             زي ما هو — القفلة عليه بتتحسب تأكيد وبتضيف الصنف. */
+          if (!closeViaBus()) return false;
           lastEv = ev;
-          if (!closeViaBus()) hit.btn.click();   /* الاحتياطي: الزرار، لو التل ماسمعلش */
           return true;
         } catch (e) { return false; }
       }
