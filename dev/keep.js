@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.111';
+    var VERSION = '1.9.112';
     var label = null, timer = null;
 
     function place() {
@@ -7584,9 +7584,20 @@ if(__pcGate())KEEP.apply('payment');
       function onProductScreen() {
         return !!(document.querySelector('.product-screen') && !document.querySelector('.payment-screen:not(.oe_hidden)'));
       }
+      /* بوباب مفتوح فعلاً: التيل بيسيب بوباب «طرق البحث» في الصفحة مخفي (visibility:hidden)،
+         فبنشترط إنه يبان على الشاشة فعلاً قبل ما نعتبره مفتوح. */
       function popupOpen() {
-        var p = document.querySelector('.modal:not(.oe_hidden), .popup:not(.oe_hidden), .o_dialog');
-        return !!(p && p.getBoundingClientRect().height > 10);
+        var list = document.querySelectorAll('.modal, .popup, .o_dialog');
+        for (var i = 0; i < list.length; i++) {
+          var p = list[i];
+          try {
+            if (p.classList.contains('oe_hidden')) continue;
+            var st = getComputedStyle(p);
+            if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+            if (p.getBoundingClientRect().height > 10) return true;
+          } catch (e) {}
+        }
+        return false;
       }
       function inField(t) {
         return !!(t && t.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName)));
