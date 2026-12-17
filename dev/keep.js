@@ -671,12 +671,20 @@
       if (db.__posxKeepCat) return;
       var original = db.get_product_by_category;
       db.get_product_by_category = function (categoryId) {
-        var list = original.call(this, categoryId);
         var m = mode();
-        if (m === 'all' || !list) return list;
+        if (m === 'all') return original.call(this, categoryId);
+        /* التل بيرجّع أول limit صنف بس من التصنيف. لو فلترنا الـ100 دول بس، «فيها رصيد»
+           بتعرض جزء من أول 100 مش أول 100 من اللي فيها رصيد. فبنمشي على التصنيف كله
+           وبناخد أول limit صنف مطابق — نفس حجم صفحة التل بالظبط. */
+        var ids = this.product_by_category_id && this.product_by_category_id[categoryId];
+        if (!ids) return original.call(this, categoryId);
+        var lim = (typeof this.limit === 'number' && this.limit > 0) ? this.limit : 100;
         var out = [];
-        for (var i = 0; i < list.length; i++) {
-          if (passesMode(this, list[i], m)) out.push(list[i]);
+        for (var i = 0; i < ids.length && out.length < lim; i++) {
+          var p = this.product_by_id[ids[i]];
+          if (!p || !p.active || !p.available_in_pos) continue;
+          if (!passesMode(this, p, m)) continue;
+          out.push(p);
         }
         return out;
       };
@@ -1352,7 +1360,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.157';
+    var VERSION = '1.9.158';
     var label = null, timer = null;
 
     function place() {
@@ -8083,7 +8091,7 @@ if(__pcGate())KEEP.apply('payment');
       function focusGridQuiet() {
         try {
           var ae = document.activeElement;
-          if (!ae || ae.tagName !== 'INPUT') return;
+          if (!ae || ae === document.body) return;
           if (!(ae.closest && (ae.closest('.orderline') || ae.closest('.orderlines') || ae.closest('.order-container')))) return;
           var box = document.querySelector('.product_list') || document.querySelector('.products-widget-control') || document.querySelector('.products-widget');
           if (!box) return;
@@ -8187,9 +8195,10 @@ if(__pcGate())KEEP.apply('payment');
             enterCart();
             return;
           }
-          /* مفيش تجميد: الأسهم بتتحرك في الجزء اللي المؤشر فيه بس.
-             المؤشر في خانة البحث = القائمة. المؤشر في السلة = سايبينه للتل. */
-          if (!inField(ev.target)) return;
+          /* الأسهم بتتحرك في المنطقة النشطة (zone) مش في الخانة اللي المؤشر واقف فيها:
+             بعد الشمال المنطقة بتبقى القائمة، فلازم فوق/تحت يحركوا القائمة حتى لو التركيز
+             لسه على حاوية السلة. */
+          if (zone !== 'grid') return;
           if (!onProductScreen() || popupOpen()) return;
           if (k === 'Enter') {
             /* فيه صنف محدد بالأسهم: إنتر بيختاره. مفيش: إنتر للتيل زي ما هو (باركود/بحث). */
