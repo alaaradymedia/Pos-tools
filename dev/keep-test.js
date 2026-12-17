@@ -46,7 +46,7 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.9.86 — القسم 20 فوق 1.9.85، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   رقم النسخة: 1.9.88 — القسم 23 فوق 1.9.87، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
    ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
@@ -273,7 +273,8 @@
       print: '\u0627\u0644\u0637\u0628\u0627\u0639\u0629',
       loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621',
       history: '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 \u0648\u0627\u0644\u0625\u0631\u0633\u0627\u0644',
-      send: '\u0627\u0644\u0625\u0631\u0633\u0627\u0644'
+      send: '\u0627\u0644\u0625\u0631\u0633\u0627\u0644',
+      close: '\u0625\u063a\u0644\u0627\u0642 ا\u0644جلسة'
     };
     /* كل شكل اللوحة في مكان واحد، بنفس ألوان أدوات التيل، ومفيش ستايل مكرر على العناصر */
     var CSS = [
@@ -1156,7 +1157,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.86';
+    var VERSION = '1.9.88';
     var label = null, timer = null;
 
     function place() {
@@ -1500,44 +1501,81 @@
       }, 1200);
     }
 
-    /* ربط الأحداث بدوال الطلب نفسها، عشان الرقم يتحدّث من غير ما الكاشير يعمل أي حاجة */
-    function hookOrderModel() {
+    /* ربط الأحداث بدوال الطلب نفسها، عشان الرقم يتحدّث من غير ما الكاشير يعمل أي حاجة.
+
+       اتصلح في 1.9.87: قبل كده كنا بنزوّد على موديل Order الأساسي وبنسجّل «تم» حتى لو
+       التزويق ماحصلش (الدوال كانت undefined على الكلاس ده)، فالأرقام كانت بتتحدّث بالهوفر بس.
+       دلوقتي بنوصل للكلاس الشغال فعلاً من الطلبات المفتوحة على التل، ومانسجّلش «تم» غير لما
+       نزوّق حاجة بجد. وبناخد كل دفعة (كاش أو آجل) مش الكاش بس. */
+    function patchOrderProto(proto) {
+      if (!proto || proto.__posxKeepShiftHooked) return 0;
+      var n = 0;
       try {
-        var services = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
-        var R = services && services['point_of_sale.Registries'];
-        var M = services && services['point_of_sale.models'];
-        if (!R || !M || !R.Model || !M.Order) return false;
-        var OrderModel = R.Model.get(M.Order);
-        var proto = OrderModel && OrderModel.prototype;
-        if (!proto || proto.__posxKeepShiftHooked) return true;
         var addPayment = proto.add_payment;
         if (typeof addPayment === 'function') {
           proto.add_payment = function (payment) {
             var result = addPayment.apply(this, arguments);
             try {
               var method = payment && (payment.payment_method || payment.payment_method_id);
-              if (method && method.is_cash_count) afterSale('cash-payment');
+              afterSale(method && method.is_cash_count ? 'cash-payment' : 'payment');
             } catch (e) {}
             return result;
           };
+          n++;
         }
-        var finalize = proto.finalize || proto._finalizeValidation;
-        var finalizeName = proto.finalize ? 'finalize' : '_finalizeValidation';
-        if (typeof finalize === 'function') {
-          proto[finalizeName] = function () {
+      } catch (e) {}
+      try {
+        var fname = (typeof proto.finalize === 'function') ? 'finalize'
+          : ((typeof proto._finalizeValidation === 'function') ? '_finalizeValidation' : '');
+        if (fname) {
+          var fin = proto[fname];
+          proto[fname] = function () {
             var self = this, args = arguments;
-            var out = finalize.apply(self, args);
+            var out = fin.apply(self, args);
             try {
               if (out && typeof out.then === 'function') out.then(function () { afterSale('order-saved'); }, function () {});
               else afterSale('order-saved');
             } catch (e) {}
             return out;
           };
+          n++;
         }
-        proto.__posxKeepShiftHooked = true;
-        return true;
-      } catch (e) { return false; }
+      } catch (e) {}
+      if (n) { try { proto.__posxKeepShiftHooked = true; } catch (e) {} }
+      return n;
     }
+
+    function orderProtos() {
+      var out = [];
+      try {
+        var pos = KEEP.pos();
+        var list = (pos && pos.orders) || [];
+        for (var i = 0; i < list.length && i < 3; i++) {
+          if (list[i]) out.push(Object.getPrototypeOf(list[i]));
+        }
+        if (!out.length && pos && typeof pos.get_order === 'function') {
+          var one = pos.get_order();
+          if (one) out.push(Object.getPrototypeOf(one));
+        }
+      } catch (e) {}
+      try {
+        var services = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
+        var R = services && services['point_of_sale.Registries'];
+        var M = services && services['point_of_sale.models'];
+        if (R && M && R.Model && M.Order) out.push(R.Model.get(M.Order).prototype);
+      } catch (e) {}
+      return out;
+    }
+
+    function hookOrderModel() {
+      var patched = 0;
+      try {
+        var protos = orderProtos();
+        for (var i = 0; i < protos.length; i++) patched += patchOrderProto(protos[i]);
+      } catch (e) { return false; }
+      return patched > 0;
+    }
+
     function onDocumentClick(ev) {
       try {
         var t = ev.target;
@@ -7501,6 +7539,160 @@ if(__pcGate())KEEP.apply('payment');
       remove: unhook
     });
     KEEP.apply('send.guard');
+  })();
+
+
+  /* =====================================================================================
+     القسم 23 — تنبيه «فرق الدفع» وقت إغلاق الجلسة.
+
+     على شاشته: زرار صغير «موافق» بيظهر وقت ما تنبيه «فرق الدفع» بالتحديد يطلع، وبيدوس زرار
+     «موافق» اللي جوّه التنبيه. وجوّه التنبيه بس: Enter = موافق، Esc = إلغاء. بره التنبيه
+     الاتنين سايبين للتيل زي ما هما، ومفيش أي تصرف منهم. ما بيدوسش لوحده أبدًا: هو اللي يدوس.
+
+     المفتاح: paydiff — بيبدأ مقفول (startsOff).
+     ===================================================================================== */
+  (function () {
+    var DIALOG_TEXT = '\u0641\u0631\u0642 \u0627\u0644\u062f\u0641\u0639';
+    var OK_TEXT = '\u0645\u0648\u0627\u0641\u0642';
+    var CANCEL_TEXT = '\u0625\u0644\u063a\u0627\u0621';
+
+    function shown(el) {
+      if (!el) return false;
+      try {
+        if (el.classList && el.classList.contains('oe_hidden')) return false;
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+      } catch (e) { return false; }
+      return true;
+    }
+
+    /* التنبيه نفسه: أي حاوية ظاهرة فيها نص «فرق الدفع». مش بنعتمد على كلاس واحد،
+       لأن التنبيه بيطلع من موديول التيل وممكن يتغيّر شكله. */
+    function payDiffPopup() {
+      var list = document.querySelectorAll('.modal-dialog, .popup, .modal, .o_dialog, .dialog');
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (!shown(el)) continue;
+        var txt = String(el.innerText || '');
+        if (txt.indexOf(DIALOG_TEXT) > -1) return el;
+      }
+      return null;
+    }
+
+    function buttonWith(pop, label) {
+      var list = pop.querySelectorAll('button, .button, a.button');
+      for (var i = 0; i < list.length; i++) {
+        var t = String(list[i].innerText || '').replace(/\s+/g, ' ').trim();
+        if (t === label) return list[i];
+      }
+      for (var j = 0; j < list.length; j++) {
+        var t2 = String(list[j].innerText || '').replace(/\s+/g, ' ').trim();
+        if (t2.indexOf(label) > -1) return list[j];
+      }
+      return null;
+    }
+
+    /* دوسة ماوس كاملة على الزرار، زي اللي بيحصل بالإيد. */
+    function realPress(el) {
+      if (!el) return false;
+      var x = 0, y = 0;
+      try { var r = el.getBoundingClientRect(); x = Math.round(r.left + r.width / 2); y = Math.round(r.top + r.height / 2); } catch (e) {}
+      function mk(type, Ctor, extra) {
+        var o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, detail: 1 };
+        if (extra) { for (var k in extra) { if (extra.hasOwnProperty(k)) o[k] = extra[k]; } }
+        try { return new Ctor(type, o); } catch (e) { return null; }
+      }
+      var seq = [
+        ['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mousedown', window.MouseEvent, { buttons: 1 }],
+        ['pointerup', window.PointerEvent, { buttons: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mouseup', window.MouseEvent, { buttons: 0 }],
+        ['click', window.MouseEvent, { buttons: 0 }]
+      ];
+      for (var i = 0; i < seq.length; i++) {
+        if (!seq[i][1]) continue;
+        if (seq[i][0] === 'mousedown' || seq[i][0] === 'pointerdown') { try { el.focus && el.focus(); } catch (e2) {} }
+        var ev = mk(seq[i][0], seq[i][1], seq[i][2]);
+        if (ev) { try { el.dispatchEvent(ev); } catch (e3) {} }
+      }
+      return true;
+    }
+
+    /* زرارنا: بيظهر بس وقت ما التنبيه ظاهر، وبيتشال أول ما يقفل. */
+    var btn = null;
+    function ensureButton(pop) {
+      if (!pop) {
+        if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+        btn = null;
+        return;
+      }
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = '__posxKeepPayDiffOk';
+        btn.textContent = '\u0645\u0648\u0627\u0641\u0642 (Enter)';
+        btn.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:100001;cursor:pointer;' +
+          'border:1px solid #1565c0;background:#1565c0;color:#fff;border-radius:6px;padding:8px 16px;' +
+          'font:600 13px Tahoma,Arial,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.2);direction:rtl';
+        btn.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          var pop2 = payDiffPopup();
+          if (!pop2) return;
+          var ok = buttonWith(pop2, OK_TEXT);
+          if (ok) realPress(ok);
+        });
+        document.body.appendChild(btn);
+      }
+      return btn;
+    }
+
+    /* المراقبة: فحص خفيف كل ٤٠٠ مللي — مفيش أي قراءة من السيرفر، ومفيش أي أثر وهو مقفول. */
+    function tick() {
+      var pop = payDiffPopup();
+      ensureButton(pop);
+    }
+
+    var keyDown = null;
+    function onKey(ev) {
+      try {
+        if (!ev) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        var isEnter = ev.key === 'Enter' || ev.keyCode === 13;
+        var isEsc = ev.key === 'Escape' || ev.key === 'Esc' || ev.keyCode === 27;
+        if (!isEnter && !isEsc) return;
+        var pop = payDiffPopup();
+        if (!pop) return;
+        var target = isEnter ? buttonWith(pop, OK_TEXT) : buttonWith(pop, CANCEL_TEXT);
+        if (!target) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(target);
+      } catch (e) {}
+    }
+
+    function start() {
+      if (!timer) timer = setInterval(tick, 400);
+      if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
+      tick();
+    }
+    function stop() {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
+      if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+      btn = null;
+    }
+
+    KEEP.register({
+      name: 'paydiff',
+      group: 'close',
+      label: '\u062a\u0646\u0628\u064a\u0647 \u00ab\u0641\u0631\u0642 \u0627\u0644\u062f\u0641\u0639\u00bb: \u0632\u0631 \u0645\u0648\u0627\u0641\u0642\u060c \u0648 Enter = \u0645\u0648\u0627\u0641\u0642 / Esc = \u0625\u0644\u063a\u0627\u0621 \u062c\u0648\u0651\u0647 \u0628\u0633',
+      install: start,
+      remove: stop,
+      startsOff: true
+    });
+    KEEP.apply('paydiff');
   })();
 
 })();
