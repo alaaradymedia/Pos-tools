@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.174';
+    var VERSION = '1.9.175';
     var label = null, timer = null;
 
     function place() {
@@ -7919,6 +7919,19 @@ if(__pcGate())KEEP.apply('payment');
         if (!isTabKey(ev)) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (!productScreen() || popupOpen()) return;
+        var inp = searchInput();
+        /* Tab تاني والمؤشر جوه خانة البحث: بنشيل التحديد ونطلع المؤشر من الخانة خالص.
+           (طلب علاء، 17 ديسمبر 2026: تاب تبديل، مش اتجاه واحد.) */
+        if (inp && document.activeElement === inp) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          try {
+            var len = (inp.value || '').length;
+            inp.setSelectionRange(len, len);
+          } catch (e) {}
+          try { inp.blur(); } catch (e) {}
+          return;
+        }
         ev.preventDefault();
         ev.stopImmediatePropagation();
         /* Tab هو طريق علاء للرجوع للبحث: بنلغي حارس «المؤشر يفضل في السلة» عشان مايتعارضش معاه */
