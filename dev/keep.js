@@ -788,7 +788,7 @@
     var warmQueue = null;
     function warmUp() {
       warmTimer = null;
-      if (!KEEP.isOn('search.match')) return;
+      if (!KEEP.isOn('search.match2')) return;
       var db = KEEP.db();
       if (!db || !db.product_by_id) return;
       try {
@@ -1129,14 +1129,21 @@
       if (rowTimer) { clearTimeout(rowTimer); rowTimer = null; }
       rowsCssOff();
     }
+    /* بحث التيل هو اللي بيشتغل افتراضياً (طلب علاء 19:32: «خليه زي الأصل»).
+       بديل البحث بتاعنا اتقفل افتراضياً لأنه كان بيغيّر سلوك البحث نفسه: مفيش
+       .clear() على الدالة (فأزرار «التالي/السابق» بتقع)، ومفيش limit/offset
+       وsearch_total_count (فالترقيم و«البحث عن المزيد» مش زي الأصل)، والنتايج
+       كانت بتترتب بالاسم مش بترتيب الكتالوج، ومفيش حد أقصى للنتايج.
+       المفتاح فضل موجود — لو طلبه يتفتح من اللوحة. */
     KEEP.register({
-      name: 'search.match',
+      name: 'search.match2',
       group: 'search',
+      startsOff: true,
       label: '\u0627\u0644\u0628\u062d\u062b: \u0645\u0637\u0627\u0628\u0642\u0629 \u0628\u0627\u0644\u0627\u0633\u0645 \u0648\u0627\u0644\u0643\u0648\u062f (\u0645\u062a\u0639\u062f\u062f \u0627\u0644\u0643\u0644\u0645\u0627\u062a + \u0634\u064a\u0644 \u0643\u0644\u0645\u0627\u062a \u0627\u0644\u0639\u0644\u0628\u0629)',
       install: startFeature,
       remove: stopFeature
     });
-    KEEP.apply('search.match');
+    KEEP.apply('search.match2');
     KEEP.register({
       name: 'search.rows',
       group: 'search',
@@ -1160,7 +1167,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.148';
+    var VERSION = '1.9.149';
     var label = null, timer = null;
 
     function place() {
