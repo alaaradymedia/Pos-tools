@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.163';
+    var VERSION = '1.9.164';
     var label = null, timer = null;
 
     function place() {
@@ -8012,10 +8012,16 @@ if(__pcGate())KEEP.apply('payment');
       /* تمرير الصف: بنمشي لفوق لحد أول حاوية بتتمرر فعلاً، وبنحرّكها هي بس.
          scrollIntoView كان بيحرّك كل الحاويات (فالسلة كانت بتتحرك)، وتثبيت الحاوية على
          .product-list-container كان غلط لما القايمة بتتمرر في حاوية تانية أو في الصفحة. */
+      /* تمرير قائمة الأصناف بس. ممنوع أي حاوية تانية: لو لقينا حاوية فيها سطور السلة أو حاوية
+         بره عمود الأصناف، بنقف - عشان فوق/تحت في القائمة مايحركوش السلة معاهم. ومفيش أي
+         scrollIntoView احتياطي: دي كانت بتتمرر الحاوية اللي فيها الاتنين. */
       function scrollRowIntoView(el) {
         try {
           var node = el.parentNode;
+          var widget = document.querySelector('.products-widget');
           while (node && node.nodeType === 1 && node !== document.body) {
+            if (widget && !widget.contains(node)) break;
+            if (node.querySelector && node.querySelector('.orderline')) break;
             var st = getComputedStyle(node);
             var scrollable = node.scrollHeight - node.clientHeight > 4 &&
               /(auto|scroll)/.test(st.overflowY || '');
@@ -8033,8 +8039,6 @@ if(__pcGate())KEEP.apply('payment');
             }
             node = node.parentNode;
           }
-          /* مفيش حاوية تمرير: الصفحة نفسها هي اللي بتتمرر — توسيط برضه، والكلامب طبيعي */
-          try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) {}
         } catch (e) {}
       }
       function setZone(z) {
@@ -8201,14 +8205,27 @@ if(__pcGate())KEEP.apply('payment');
           return p0 && p0.get_order ? p0.get_order() : null;
         } catch (e) { return null; }
       }
+      /* السطر الحالي بنقراه من الشاشة الأول (الصف اللي التيل عامل عليه selected) وبعدين من
+         الموديل. السبب: لو الموديل مامسوكش نفس السطر اللي على الشاشة، الحركة كانت بتنط سطر
+         زيادة. وبنحرك خطوة واحدة بالظبط من السطر الظاهر. */
+      function cartIndex(o, ls) {
+        var rows = cartRows();
+        if (rows.length === ls.length) {
+          for (var j = 0; j < rows.length; j++) {
+            var c = String(rows[j].className || '');
+            if (/(^|\s)(selected|selected-orderline)(\s|$)/.test(c)) return j;
+          }
+        }
+        var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+        return sel ? ls.indexOf(sel) : -1;
+      }
       function moveCart(dir) {
         try {
           var o = cartOrder();
           if (!o || !o.get_orderlines) return false;
           var ls = o.get_orderlines();
           if (!ls.length) return false;
-          var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
-          var i = sel ? ls.indexOf(sel) : -1;
+          var i = cartIndex(o, ls);
           var next;
           if (i < 0) next = dir > 0 ? 0 : ls.length - 1;
           else { next = i + dir; if (next < 0) next = 0; if (next > ls.length - 1) next = ls.length - 1; }
@@ -8269,9 +8286,12 @@ if(__pcGate())KEEP.apply('payment');
              (preventDefault) عشان مايبقاش فيه حركتين مع كل ضغطة — دي اللي كانت بترتعش. */
           if (zone === 'cart' && (k === 'ArrowDown' || k === 'ArrowUp') && !popupOpen() && onProductScreen()) {
             if (isCustSearch(ev.target) && String(ev.target.value || '').length) return;
+            /* ضغطة واحدة = حركة واحدة: تكرار الكيبورد (الدوسة الطويلة) مابيتحركش تاني */
+            if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); return; }
             if (moveCart(k === 'ArrowDown' ? 1 : -1)) {
               ev.preventDefault();
               if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+              swallowArrowUp(k);
             }
             return;
           }
@@ -8343,6 +8363,7 @@ if(__pcGate())KEEP.apply('payment');
              إلا لو فيه صنف محدد بالفعل — ساعتها فوق بيرجع للمحدد اللي قبله. */
           if (inField(ev.target) && k === 'ArrowUp' && !current()) return;
           if (!items().length) return;
+          if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); return; }
           ev.preventDefault(); ev.stopImmediatePropagation();
           step(k === 'ArrowDown' ? 1 : -1);
         } catch (e) {}
@@ -8365,6 +8386,7 @@ if(__pcGate())KEEP.apply('payment');
       /* Safety net: no arrow key may leave the caret in the customer search field.
          A real mouse click is always allowed; only an arrow-initiated focus is pulled back. */
       var lastArrowAt = 0, lastPointerAt = 0, arrowKey = null, arrowFocus = null, pointerMark = null;
+      var arrowUpKey = null;
       function markArrow(ev) {
         try {
           var k = ev.key;
@@ -8382,9 +8404,25 @@ if(__pcGate())KEEP.apply('payment');
           else { var p2 = prodSearch(); if (p2) p2.focus({ preventScroll: true }); }
         } catch (e) {}
       }
+      /* الـkeyup بتاع السهم اللي إحنا استهلكناه: بيتقفل قبل ما يوصل لـwindow، زي اللي عملناه
+         مع Backspace. لو التيل سامع السهم على keyup، الحركة كانت بتحصل مرتين. */
+      var swallowKey = null, swallowAt2 = 0;
+      function swallowArrowUp(k) { swallowKey = k; swallowAt2 = Date.now(); }
+      function onArrowUp(ev) {
+        try {
+          if (!swallowKey) return;
+          if (Date.now() - swallowAt2 > 1200) { swallowKey = null; return; }
+          if (!ev || ev.key !== swallowKey) return;
+          swallowKey = null;
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          if (ev.stopPropagation) ev.stopPropagation();
+        } catch (e) {}
+      }
       function start() {
         css();
         if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
+        if (!arrowUpKey) { arrowUpKey = onArrowUp; document.addEventListener('keyup', arrowUpKey, true); }
         if (!arrowKey) {
           arrowKey = markArrow; pointerMark = markPointer; arrowFocus = onArrowFocus;
           document.addEventListener('keydown', arrowKey, true);
@@ -8396,6 +8434,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       function stop() {
         if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
+        if (arrowUpKey) { document.removeEventListener('keyup', arrowUpKey, true); arrowUpKey = null; swallowKey = null; }
         if (arrowKey) {
           document.removeEventListener('keydown', arrowKey, true); arrowKey = null;
           document.removeEventListener('pointerdown', pointerMark, true); pointerMark = null;
