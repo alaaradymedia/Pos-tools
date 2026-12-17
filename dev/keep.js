@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.164';
+    var VERSION = '1.9.165';
     var label = null, timer = null;
 
     function place() {
@@ -7912,6 +7912,8 @@ if(__pcGate())KEEP.apply('payment');
       var CSS_ID = '__posxKeepGridNavCss';
       var SEL = 'posx-keep-sel';
       var selId = null, lastChosen = null, lastFrame = null, keyDown = null, onInput = null, zone = 'grid';
+      /* بوباب اختيار (دفعة/خصائص) اتفتح من عندنا ولسه ماخلصش: مفيش اختيار تاني قبل ما يقفل */
+      var popupBusy = false;
 
       function css() {
         if (document.getElementById(CSS_ID)) return;
@@ -7951,9 +7953,29 @@ if(__pcGate())KEEP.apply('payment');
         mark(el);
         scrollRowIntoView(el);   /* قائمة الأصناف بس — scrollIntoView كان بيحرّك السلة معاها */
       }
+      /* التنقل في القائمة مابيحرّكش السلة: بناخد موضع تمرير السلة قبل الحركة وبنرجّعه لو
+         اتغيّر، لمدة نص ثانية (عشان لو التيل بيعمل تمرير متحرك smooth). القفل ده مش بيعتمد
+         على سبب الحركة. */
+      function keepCartStill(why) {
+        try {
+          var sc = cartScroller();
+          if (!sc) return;
+          var top = sc.scrollTop, left = sc.scrollLeft, until = Date.now() + 550, moved = false;
+          var fix = function () {
+            try {
+              if (sc.scrollTop !== top) { sc.scrollTop = top; moved = true; }
+              if (sc.scrollLeft !== left) { sc.scrollLeft = left; moved = true; }
+            } catch (e) {}
+            if (Date.now() < until && window.requestAnimationFrame) requestAnimationFrame(fix);
+            else if (moved) logEv('cartstill:' + why);
+          };
+          if (window.requestAnimationFrame) requestAnimationFrame(fix);
+        } catch (e) {}
+      }
       function step(dir) {
         var list = items();
         if (!list.length) return false;
+        keepCartStill('step');
         var cur = current();
         if (!cur) { select(dir > 0 ? list[0] : list[list.length - 1]); return true; }
         var next = cur.i + dir;
@@ -8120,8 +8142,11 @@ if(__pcGate())KEEP.apply('payment');
                   return self2._addProduct(product, opts);
                 });
               };
+              popupBusy = true;
+              logEv('lot-popup-open');
               var r2 = run();
-              if (r2 && r2.then) r2.then(function () { handToCart(selId, beforeCount); }).catch(function () {});
+              if (r2 && r2.then) r2.then(function () { popupBusy = false; logEv('lot-popup-closed'); handToCart(selId, beforeCount); })
+                .catch(function () { popupBusy = false; logEv('lot-popup-failed'); });
               return true;
             } catch (e) {}
           }
@@ -8162,6 +8187,16 @@ if(__pcGate())KEEP.apply('payment');
           })(root && (root.__owl__ ? root.__owl__ : root), 0);
           return found;
         } catch (e) { return null; }
+      }
+      /* ---- سجل صغير للتشخيص: آخر 40 حدث في window.__posxLog، وآخر 12 منهم كمان في
+         data-posx-log على <html> عشان يتقروا من بره من غير ما حد يفتح console. ---- */
+      var LOG = (window.__posxLog = window.__posxLog || []);
+      function logEv(what) {
+        try {
+          LOG.push(Date.now() + ' ' + what);
+          if (LOG.length > 40) LOG.splice(0, LOG.length - 40);
+          document.documentElement.setAttribute('data-posx-log', LOG.slice(-12).join(' | '));
+        } catch (e) {}
       }
       /* ---- السلة: فوق/تحت سطر واحد لكل ضغطة، ومن غير أي تمرير من المتصفح. ---- */
       function cartScroller() {
@@ -8355,6 +8390,10 @@ if(__pcGate())KEEP.apply('payment');
           if (k === 'Enter') {
             /* فيه صنف محدد بالأسهم: إنتر بيختاره. مفيش: إنتر للتيل زي ما هو (باركود/بحث). */
             if (!current()) return;
+            /* دوسة واحدة = اختيار واحد: تكرار الإنتر (دوسة طويلة) كان بيفتح بوباب الدفعة
+               تاني قبل ما الأول يترسم، فالأول يتقفل ويبان كأنه اختفى. */
+            if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); logEv('enter-repeat-ignored'); return; }
+            if (popupBusy) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); logEv('enter-while-popup-busy'); return; }
             ev.preventDefault(); ev.stopImmediatePropagation();
             choose();
             return;
