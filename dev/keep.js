@@ -919,7 +919,7 @@
        بيتغيّر، فالأعمدة بتتحرك (المقاس: الكود والكمية والسعر بيتزحزحوا 9 بكسل بين «الكل» و«فيها
        رصيد»). الحل: نقيس عروض الأعمدة اللي التيل نفسه رسمها، ونثبّتها، ونسيب عمود الاسم ياخد
        الباقي. القياس بيحصل وعلاماتنا مخفية، عشان الرقم يبقى رقم التيل مش رقمنا. */
-    var COLS = 'posx-cols', MEAS = 'posx-measure', colsW = null, pinTimer = null, tabsRetry = null, lastCols = null, pinTries = 0;
+    var COLS = 'posx-cols', MEAS = 'posx-measure', colsW = null, pinTimer = null, tabsRetry = null, lastCols = null, pinTries = 0, rowSig = '';
     function listTable() {
       var tr = document.querySelector('tr[data-product-id]');
       return tr && tr.closest ? tr.closest('table') : null;
@@ -940,7 +940,12 @@
       if (colsW) {
         /* box-sizing ضروري: عرض الخلية في CSS بيتحسب من غير الحشو، والخلايا هنا حشوها 12 بكسل
            من كل ناحية، فالعمود كان بيطلع أعرض من المقاس بـ24 بكسل (114 بقيت 138). */
-        css += 'table.' + COLS + '{table-layout:fixed}' +
+        /* سطر تفصيل الكمية جوّه خانة «الكمية في اليد»: العمود بقى عرضه ثابت، فالسطر لازم يفضل
+           جوّه الخانة (مش يزقّها) ومش يتقصّ من بره. لو مافيش مكان ليه بنخفيه من fitQtyNotes. */
+        css += 'table.' + COLS + ' div.posx-keep-qb{max-width:100%;overflow:hidden;white-space:nowrap;' +
+               'font-size:10px;line-height:1.2;text-align:inherit}' +
+               'table.' + COLS + '>tbody>tr>td{overflow:hidden}' +
+               'table.' + COLS + '{table-layout:fixed}' +
                'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
         for (var i = 0; i < colsW.length; i++) {
           var wpx = (i === 1) ? 'auto' : (colsW[i] + 'px');   /* عمود الاسم بياخد الباقي */
@@ -971,6 +976,29 @@
       t.classList.remove(MEAS);
       return w;
     }
+    /* بصمة الصفوف الظاهرة: عددها وأول وآخر صنف. لما تتغيّر على القائمة الكاملة بنعيد القياس
+       بدل ما نجمّد رقم واحد لبقية عمر الصفحة. */
+    function visibleSig(t) {
+      try {
+        var rows = t.querySelectorAll('tr[data-product-id]');
+        if (!rows.length) return '';
+        var a = rows[0].getAttribute('data-product-id') || '';
+        var b = rows[rows.length - 1].getAttribute('data-product-id') || '';
+        return rows.length + '|' + a + '|' + b;
+      } catch (e) { return ''; }
+    }
+    /* سطر تفصيل الكمية جوّه خانة الرصيد: لو مش لاقي مكانه جوّه عرض العمود بنخفيه، عشان مايزقّش
+       العمود ومايتقصّش نصّه. */
+    function fitQtyNotes() {
+      try {
+        var qbs = document.querySelectorAll('table.' + COLS + ' div.posx-keep-qb');
+        for (var i = 0; i < qbs.length; i++) {
+          var q = qbs[i], cell = q.parentNode;
+          q.style.display = '';
+          if (cell && q.scrollWidth > cell.clientWidth + 1) q.style.display = 'none';
+        }
+      } catch (e) {}
+    }
     function sameCols(a, b) {
       if (!a || !b || a.length !== b.length) return false;
       for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.6) return false;
@@ -990,7 +1018,22 @@
       var t = listTable();
       if (!t) return false;
       colsCss();
-      if (colsW) { t.classList.add(COLS); return true; }
+      /* البصمة والقرار على القائمة الكاملة بس: «الكل» من غير بحث. القائمة المفلترة أوسع اسم
+         فيها أقصر، فقياسها بيرجّع عروض أضيق من الأصل. */
+      var si = document.querySelector('.products-widget-control .pos-search-bar input');
+      var fullList = (mode() === 'all') && !(si && String(si.value || '').trim());
+      var sig = fullList ? visibleSig(t) : '';
+      var changed = !!(sig && rowSig && sig !== rowSig);
+      if (sig && sig !== rowSig) rowSig = sig;
+      if (changed) {
+        colsW = null; lastCols = null; pinTries = 0;
+        t.classList.remove(COLS);
+        if (!measure) {
+          setTimeout(function () { try { pinColumns(true); } catch (e) {} }, 450);
+          return false;
+        }
+      }
+      if (colsW) { t.classList.add(COLS); fitQtyNotes(); return true; }
       if (!measure) {
         if (!pinTries && mode() === 'all') { pinTries = 1; setTimeout(function () { pinTries = 0; try { pinColumns(true); } catch (e) {} }, 700); }
         return false;
@@ -999,11 +1042,12 @@
       /* العروض بتتقاس على «الكل» بس - ده رسم التيل الرئيسي. التانيتين بيعرضوا قوائم مختلفة،
          فأوسع اسم بيتغيّر والعروض تتحرك، وده بالظبط اللي بنمنعه. */
       if (mode() !== 'all') return false;
+      if (si && String(si.value || '').trim()) return false;   /* قائمة مفلترة: مش رسم التل الكامل */
       var w = measureCols(t);
       if (!w) return false;
       if (imagesReady(t) && sameCols(w, lastCols)) {
         colsW = w; pinTries = 0; lastCols = null;
-        colsCss(); t.classList.add(COLS);
+        colsCss(); t.classList.add(COLS); fitQtyNotes();
         return true;
       }
       lastCols = w; pinTries++;
@@ -1492,7 +1536,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.173';
+    var VERSION = '1.9.174';
     var label = null, timer = null;
 
     function place() {
@@ -7436,7 +7480,7 @@ if(__pcGate())KEEP.apply('payment');
     /* زرار «العميل» حرفه U (مش C، عشان C بقت كاش أوسكار). الحرف بيتحط في إعدادات
        الموديول في الذاكرة، والزرار نفسه شغال بالماوس زي ما هو. لو طلب حرف تاني،
        بيتغير في CUSTOMER_KEY وبس. */
-    var CUSTOMER_KEY = 'U';
+    var CUSTOMER_KEY = 'Y';
     /* حروف طرق الدفع بتاعتنا. أي حرف منهم ممنوع يوصل لحروف التل العامة على شاشة الدفع. */
     var JOURNAL_LETTERS = { C: 1, B: 1, N: 1, V: 1, I: 1, A: 1 };
     function shortcutSet() {
@@ -7669,7 +7713,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.journal',
       group: 'keys',
-      label: 'حروف طرق الدفع — C كاش أوسكار، B بنك، N تأمين، V فودافون كاش، I انستا باي، A حساب عميل، وزرار العميل U',
+      label: 'حروف طرق الدفع — C كاش أوسكار، B بنك، N تأمين، V فودافون كاش، I انستا باي، A حساب عميل، وزرار العميل Y',
       install: startJournalKey,
       remove: stopJournalKey
     });
@@ -7918,6 +7962,19 @@ if(__pcGate())KEEP.apply('payment');
         if (!isTabKey(ev)) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (!productScreen() || popupOpen()) return;
+        var inp = searchInput();
+        /* Tab تاني والمؤشر جوه خانة البحث: بنشيل التحديد ونطلع المؤشر من الخانة خالص.
+           (طلب علاء، 17 ديسمبر 2026: تاب تبديل، مش اتجاه واحد.) */
+        if (inp && document.activeElement === inp) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          try {
+            var len = (inp.value || '').length;
+            inp.setSelectionRange(len, len);
+          } catch (e) {}
+          try { inp.blur(); } catch (e) {}
+          return;
+        }
         ev.preventDefault();
         ev.stopImmediatePropagation();
         /* Tab هو طريق علاء للرجوع للبحث: بنلغي حارس «المؤشر يفضل في السلة» عشان مايتعارضش معاه */
@@ -8118,6 +8175,16 @@ if(__pcGate())KEEP.apply('payment');
           } catch (e) {}
         }
         return false;
+      }
+      /* نافذة الخصم مفتوحة؟ بنطابق نافذة الخصم نفسها (.sh_discount_popup) مش أي نافذة. */
+      function discountPopupOpen() {
+        try {
+          var p = document.querySelector('.sh_discount_popup');
+          if (!p) return false;
+          var st = getComputedStyle(p);
+          if (st.display === 'none' || st.visibility === 'hidden') return false;
+          return p.getBoundingClientRect().height > 10;
+        } catch (e) { return false; }
       }
       function inField(t) {
         return !!(t && t.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName)));
@@ -8429,6 +8496,17 @@ if(__pcGate())KEEP.apply('payment');
             return;
           }
           var k = ev.key;
+          /* نافذة الخصم مفتوحة: مفاتيحنا بتتقفل قبل المتصفح وقبل التل، فمفيش سطر في القائمة ولا
+             في السلة بيتحرك وراها. مقصور على نافذة الخصم بس — مش ملكية كيبورد لكل النوافذ.
+             مفاتيح النافذة نفسها (يمين/شمال وEnter وEsc) بتاخدها معالجة الخصم قبلنا لأنها
+             مسجّلة قبلنا على document. */
+          if (discountPopupOpen()) {
+            if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter') {
+              ev.preventDefault();
+              if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            }
+            return;
+          }
           /* الكتابة في خانة البحث بتلغي التحديد القديم، عشان إنتر بعد الكتابة يروح للتيل */
           if (inField(ev.target) && k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'ArrowLeft' && k !== 'Enter' && k !== 'ArrowRight') {
             if (selId) { selId = null; mark(null); }
