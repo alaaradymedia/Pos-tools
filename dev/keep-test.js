@@ -46,7 +46,7 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.9.93 — القسمان 4 و24 فوق 1.9.92، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   رقم النسخة: 1.9.94 — القسم 4 فوق 1.9.93، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
    ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
@@ -1157,7 +1157,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.93';
+    var VERSION = '1.9.94';
     var label = null, timer = null;
 
     function place() {
@@ -1545,24 +1545,36 @@
       return n;
     }
 
+    /* الدوال الحقيقية مش على أول بروتوتايب: التيل بيورّث الطلب على أكتر من مستوى،
+       add_payment و finalize بيتلاقوا فوق في السلسلة. فبنمشي على السلسلة كلها. */
+    function chainProtos(obj, out, depth) {
+      var p = obj ? Object.getPrototypeOf(obj) : null;
+      var n = 0;
+      while (p && n < 6) {
+        out.push(p);
+        p = Object.getPrototypeOf(p);
+        n++;
+      }
+      return out;
+    }
     function orderProtos() {
       var out = [];
       try {
         var pos = KEEP.pos();
         var list = (pos && pos.orders) || [];
         for (var i = 0; i < list.length && i < 3; i++) {
-          if (list[i]) out.push(Object.getPrototypeOf(list[i]));
+          if (list[i]) chainProtos(list[i], out, 0);
         }
         if (!out.length && pos && typeof pos.get_order === 'function') {
           var one = pos.get_order();
-          if (one) out.push(Object.getPrototypeOf(one));
+          if (one) chainProtos(one, out, 0);
         }
       } catch (e) {}
       try {
         var services = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
         var R = services && services['point_of_sale.Registries'];
         var M = services && services['point_of_sale.models'];
-        if (R && M && R.Model && M.Order) out.push(R.Model.get(M.Order).prototype);
+        if (R && M && R.Model && M.Order) chainProtos({ __p: R.Model.get(M.Order).prototype }, out, 0);
       } catch (e) {}
       return out;
     }
