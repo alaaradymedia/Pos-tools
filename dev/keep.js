@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.141';
+    var VERSION = '1.9.142';
     var label = null, timer = null;
 
     function place() {
@@ -7597,7 +7597,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!el) return;
         selId = idOf(el);
         mark(el);
-        try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+        scrollRowIntoView(el);   /* قائمة الأصناف بس — scrollIntoView كان بيحرّك السلة معاها */
       }
       function step(dir) {
         var list = items();
