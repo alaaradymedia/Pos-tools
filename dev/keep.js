@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.140';
+    var VERSION = '1.9.141';
     var label = null, timer = null;
 
     function place() {
@@ -8017,11 +8017,27 @@ if(__pcGate())KEEP.apply('payment');
         try { return !!(el && el.tagName === 'INPUT' && el.closest && el.closest('.pos-search-bar')); } catch (e) { return false; }
       }
       /* المؤشر بيروح على منطقة السلة نفسها (السطر المضاف جواها) */
+      var CSS_ID = '__posxKeepCartFocusCss';
+      function css() {
+        if (document.getElementById(CSS_ID)) return;
+        var st = document.createElement('style');
+        st.id = CSS_ID;
+        /* مفيش أي إطار أو ظل حوالين السلة: التركيز بيتحط عليها من غير أي علامة بصرية */
+        st.textContent = '.posx-keep-cartfocus,.posx-keep-cartfocus:focus,.posx-keep-cartfocus:focus-visible' +
+          '{outline:none !important;box-shadow:none !important;}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      function cssOff() {
+        var st = document.getElementById(CSS_ID);
+        if (st && st.parentNode) st.parentNode.removeChild(st);
+      }
       function focusCart() {
         try {
           var box = document.querySelector('.order-container') || document.querySelector('.order-screen .orderlines') || document.querySelector('.orderlines');
           if (!box) return false;
           if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
+          box.classList.add('posx-keep-cartfocus');
+          try { box.style.outline = 'none'; box.style.boxShadow = 'none'; } catch (e) {}
           box.focus({ preventScroll: true });
           return document.activeElement === box;
         } catch (e) { return false; }
@@ -8054,6 +8070,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       function start() {
         if (guard) return;
+        css();
         guard = onFocusIn;
         document.addEventListener('focusin', guard, true);
         document.addEventListener('pointerdown', onDown, true);
@@ -8066,6 +8083,9 @@ if(__pcGate())KEEP.apply('payment');
         if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
         KEEP._noSearchFocusUntil = 0;
         lastCount = -1;
+        cssOff();
+        var cf = document.querySelectorAll('.posx-keep-cartfocus');
+        for (var i = 0; i < cf.length; i++) { cf[i].classList.remove('posx-keep-cartfocus'); try { cf[i].style.outline = ''; cf[i].style.boxShadow = ''; } catch (e) {} }
       }
       KEEP.register({
         name: 'focus.cart',
