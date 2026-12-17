@@ -656,10 +656,6 @@
       db.__posxKeepCat = true;
       installedCat.push([db, original]);
     }
-    /* تأخير الفلترة (debounce) اختياري: الحرف يظهر فوراً، والفلترة تتأجل شوية.
-       الباركود مستثنى: أي رقم طويل بيتنفذ على طول. */
-    var debTimer = null, debResult = null, debConsumed = false;
-    function looksLikeBarcode(q) { return /^[0-9]{6,}$/.test(String(q || '').replace(/\s+/g, '')); }
     function installSearch() {
       var db = KEEP.db();
       if (!db || typeof db.search_product_in_category !== 'function') return false;
@@ -669,24 +665,7 @@
         try {
           /* خانة فاضية: التيل يتصرف بنفسه (وقائمة التصنيف بتتفلتر بالتاب من get_product_by_category). */
           if (!parseQuery(query)) return original.call(this, categoryId, query);
-          if (!KEEP.isOn('search.debounce') || looksLikeBarcode(query)) {
-            debConsumed = false;
-            debResult = ourSearch.call(this, categoryId, query);
-            return debResult;
-          }
-          /* إعادة الرسم اللي جاية من المؤقت نفسه: نرجّع النتيجة الجاهزة من غير ما نأجل تاني. */
-          if (debConsumed && debResult) { debConsumed = false; return debResult; }
-          if (debTimer) { clearTimeout(debTimer); }
-          var self = this, cat = categoryId, qq = query;
-          debTimer = setTimeout(function () {
-            debTimer = null;
-            try {
-              debResult = ourSearch.call(self, cat, qq);
-              debConsumed = true;
-              if (window.__posxKeepSearch && window.__posxKeepSearch.rerender) window.__posxKeepSearch.rerender();
-            } catch (e) {}
-          }, 120);
-          return debResult || original.call(this, categoryId, query);
+          return ourSearch.call(this, categoryId, query);
         } catch (e) { return original.call(this, categoryId, query); }
       };
       db.__posxKeepSearch = true;
@@ -1157,19 +1136,6 @@
     });
     KEEP.apply('search.match');
     KEEP.register({
-      name: 'search.debounce',
-      group: 'search',
-      label: '\u062a\u0623\u062c\u064a\u0644 \u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0628\u062d\u062b 120 \u0645\u0644\u0644\u064a (\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0645\u0633\u062a\u062b\u0646\u0649)',
-      install: function () {},
-      remove: function () {
-        if (debTimer) { clearTimeout(debTimer); debTimer = null; }
-        debResult = null; debConsumed = false;
-      },
-      startsOff: true
-    });
-    KEEP.apply('search.debounce');
-
-    KEEP.register({
       name: 'search.rows',
       group: 'search',
       label: '\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0635\u0641\u0648\u0641 \u0627\u0644\u0645\u0639\u0631\u0648\u0636\u0629 \u0628\u0639\u062f \u0627\u0644\u0628\u062d\u062b (\u0645\u0637\u0627\u0628\u0642\u062a\u0646\u0627 + \u0627\u0644\u062a\u0627\u0628\u0627\u062a)',
@@ -1192,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.101';
+    var VERSION = '1.9.102';
     var label = null, timer = null;
 
     function place() {
