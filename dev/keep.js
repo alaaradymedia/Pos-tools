@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.146';
+    var VERSION = '1.9.147';
     var label = null, timer = null;
 
     function place() {
@@ -7814,9 +7814,12 @@ if(__pcGate())KEEP.apply('payment');
             return;
           }
           if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter' && k !== 'ArrowLeft' && k !== 'ArrowRight') return;
-          /* شمال من السلة: نرجع للقائمة على آخر صنف */
+          /* شمال من السلة: نرجع للقائمة على آخر صنف — حتى لو المؤشر وقع في خانة «البحث عن عميل»
+             جوه السلة. بنسيب شمال للتل بس لما المؤشر في خانة بحث الأصناف نفسها (مؤشر النص). */
           if (k === 'ArrowLeft') {
-            if (inField(ev.target)) return;
+            var tL = ev.target;
+            var inProdSearch = !!(tL && tL.closest && tL.closest('.pos-search-bar'));
+            if (inProdSearch) return;
             if (zone !== 'cart' && !lastChosen) return;
             ev.preventDefault(); ev.stopImmediatePropagation();
             setZone('grid');
@@ -7824,9 +7827,21 @@ if(__pcGate())KEEP.apply('payment');
             try { var si = document.querySelector('.pos-search-bar input'); if (si) { KEEP._noSearchFocusUntil = 0; si.focus({ preventScroll: true }); } } catch (e) {}
             return;
           }
-          /* يمين في القائمة: ندخل السلة. يمين جوّه السلة: نسيبها للتيل (تبديل الوحدة). */
+          /* يمين في القائمة: ندخل السلة. يمين جوّه السلة: تبديل الوحدة — بننفّذها إحنا ونقفل
+             المفتاح، عشان التل ماينقلش المؤشر لخانة «البحث عن عميل» زي ما كان بيحصل. */
           if (k === 'ArrowRight') {
-            if (inField(ev.target)) return;
+            var tR = ev.target;
+            var inProdSearchR = !!(tR && tR.closest && tR.closest('.pos-search-bar'));
+            if (inProdSearchR) return;
+            if (zone === 'cart') {
+              ev.preventDefault(); ev.stopImmediatePropagation();
+              try {
+                var scrR = productScreen();
+                if (scrR && scrR._switchSelectedLineVariant) scrR._switchSelectedLineVariant();
+              } catch (e) {}
+              try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
+              return;
+            }
             if (zone !== 'grid') return;
             if (!lastChosen) return;
             ev.preventDefault(); ev.stopImmediatePropagation();
