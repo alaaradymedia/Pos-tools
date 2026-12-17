@@ -1156,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.81';
+    var VERSION = '1.9.82';
     var label = null, timer = null;
 
     function place() {
@@ -5711,12 +5711,15 @@ if(__pcGate())KEEP.apply('payment');
       preStart();
       /* التاب بيتظبط أول لحظة يبقى فيها الـselect في الصفحة، قبل الرسمة، فالجدول بيفتح
          على المسودة على طول من غير ما يبان أي حاجة قبله. */
+      /* أي تغيير في الصفحة (رسمة جديدة أو إعادة رسم) بنتأكد فيه في نفس اللحظة إن التاب
+         على «مسودة»، ولو التل رجّعه لأي سبب بنرجّعه على طول قبل ما الجدول يبان. */
       function tryTab() {
-        if (tabbed) return;
         var s2 = filterSelect();
         if (!s2) return;
+        var want = wantTab || 'draft';
+        if (s2.value === want) { tabbed = true; return; }
         tabbed = true;
-        setFilter(s2, wantTab || 'draft');
+        setFilter(s2, want);
         dispatches++;
       }
       if (window.MutationObserver) {
