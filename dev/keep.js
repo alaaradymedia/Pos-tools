@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.137';
+    var VERSION = '1.9.138';
     var label = null, timer = null;
 
     function place() {
@@ -3817,6 +3817,22 @@ if(__pcGate())KEEP.apply('payment');
    ===================================================================================== */
   (function lineDiscountBlock() {
     var CLS = 'posx-keep-disc';
+    var CSS_ID = '__posxKeepDiscCss';
+    function css() {
+      if (document.getElementById(CSS_ID)) return;
+      var st = document.createElement('style');
+      st.id = CSS_ID;
+      st.textContent =
+        'li.info.' + CLS + '{display:block !important;height:auto !important;min-height:0 !important;' +
+        'white-space:normal !important;overflow:visible !important;line-height:1.4 !important;' +
+        'margin:2px 0 0 0 !important;padding:0 !important;font-size:0.92em !important;}' +
+        'li.info.' + CLS + ' span{display:inline !important;}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function cssOff() {
+      var st = document.getElementById(CSS_ID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
     var NB = '\u00A0';
     var WORD = '\u062E\u0635\u0645';
     var DISC = '\u0627\u0644\u062E\u0635\u0645';
@@ -3883,12 +3899,19 @@ if(__pcGate())KEEP.apply('payment');
       if (!lis.length) return;
       if (lines.length !== lis.length) return;
       for (var i = 0; i < lis.length; i++) {
-        var li = lis[i], a = amounts(lines[i]), old = li.querySelector('span.' + CLS);
+        var li = lis[i], a = amounts(lines[i]), old = li.querySelector('.' + CLS);
         if (!a) { drop(old); continue; }
         var row = discRow(li);
         if (!row) { drop(old); continue; }
-        if (old && old.parentNode !== row) { drop(old); old = null; }
-        if (!old) { old = document.createElement('span'); old.className = CLS; row.appendChild(old); }
+        /* سطر لوحده تحت سطر الخصم بتاع التل: مفيش تراكب على نص التل مهما كان طول النص */
+        if (!old) {
+          old = document.createElement('li');
+          old.className = CLS + ' info';
+          if (row.parentNode) row.parentNode.insertBefore(old, row.nextSibling);
+          else { drop(old); continue; }
+        } else if (row.nextSibling !== old && row.parentNode) {
+          row.parentNode.insertBefore(old, row.nextSibling);
+        }
         var t = text(a, false);
         if (old.textContent !== t) old.textContent = t;
       }
@@ -3966,6 +3989,7 @@ if(__pcGate())KEEP.apply('payment');
 
     function start() {
       if (state.mo) return;
+      css();
       var attach = function () {
         if (state.mo) return;
         if (!document.body) { state.timer = setTimeout(attach, 300); return; }
@@ -3977,6 +4001,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     function stop() {
       if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
+      cssOff();
       if (state.timer) { clearTimeout(state.timer); state.timer = null; }
       if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
       var x = document.querySelectorAll('.' + CLS);
