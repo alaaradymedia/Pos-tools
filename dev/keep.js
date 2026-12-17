@@ -942,18 +942,22 @@
            من كل ناحية، فالعمود كان بيطلع أعرض من المقاس بـ24 بكسل (114 بقيت 138). */
         var sumW = 0;
         for (var si = 0; si < colsW.length; si++) sumW += colsW[si];
+        if (!sumW) sumW = 1;
         /* سطر تفصيل الكمية جوّه خانة «الكمية في اليد»: العمود بقى عرضه ثابت، فالسطر لازم يفضل
            جوّه الخانة (مش يزقّها) ومش يتقصّ من بره. لو مافيش مكان ليه بنخفيه من fitQtyNotes. */
         css += 'table.' + COLS + ' div.posx-keep-qb{max-width:100%;overflow:hidden;white-space:nowrap;' +
                'font-size:10px;line-height:1.2;text-align:inherit}' +
                'table.' + COLS + '>tbody>tr>td{overflow:hidden}' +
-               'table.' + COLS + '{table-layout:fixed;width:' + sumW + 'px}' +
+               /* الجدول بياخد عرض الحاوية بالظبط (100%)، وكل عمود بنسبته من مجموع العروض
+                  المقيسة: نفس التقسيم الأصلي بالحرف، بس مفيش أي زيادة على الحاوية، فمفيش
+                  سكرول أفقي ولا الشريط الغامق اللي كان بيبان تحتها. */
+               'table.' + COLS + '{table-layout:fixed;width:100% !important;max-width:100% !important}' +
                'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
         for (var i = 0; i < colsW.length; i++) {
           /* كل عمود بعرضه المقيس بالظبط، وعرض الجدول نفسه مجموع العروض: كده اللي بيترسم
              هو نفس الرقم اللي اتقاس، مش تقريب. (عمود الاسم لوحده بـauto كان بياخد فرق
              التقريب، فالعروض تطلع 70 و534 بدل 72 و533.) */
-          var wpx = colsW[i] + 'px';
+          var wpx = (colsW[i] / sumW * 100).toFixed(4) + '%';
           /* رؤوس الجدول في التيل ده أبناء مباشرين لـthead (من غير tr)، وفي نسخ تانية جوه tr —
              بنكتب الشكلين عشان يشتغل في الحالتين. */
           css += 'table.' + COLS + '>thead>th:nth-child(' + (i + 1) + '){width:' + wpx + '}' +
@@ -1584,7 +1588,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.178';
+    var VERSION = '1.9.179';
     var label = null, timer = null;
 
     function place() {
@@ -5091,10 +5095,6 @@ if(__pcGate())KEEP.apply('payment');
            وعمود الأصناف نفسه خلفيته بيضا. الاتنين بقوا شفافين وبلون الصفحة، فالمساحة اللي بعد
            آخر صف بتبقى لون الصفحة. */
         '.products-widget .product-list-container{background:transparent !important}' +
-        /* الشريط الغامق اللي كان بيبان تحت آخر صف: لما الحاوية بتقصر على قد الصفوف (posx-short)
-           المساحة اللي تحتها بتفضل خلفية الودجت نفسها. بنلوّنها بلون الصفحة نفسه، فمفيش أي
-           شريط غامق تحت آخر صف. (مش بنلمس أي حاجة تانية في الودجت.) */
-        '.products-widget{background-color:rgb(246, 247, 250) !important}' +
         '.products-widget .suggestion-list .product-list-container{background:transparent !important;box-shadow:none !important}';
       (document.head || document.documentElement).appendChild(st);
     }
