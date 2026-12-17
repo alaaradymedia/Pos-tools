@@ -46,7 +46,7 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.9.88 — القسم 23 فوق 1.9.87، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   رقم النسخة: 1.9.91 — القسم 25 فوق 1.9.89، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
    ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
@@ -1157,7 +1157,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.88';
+    var VERSION = '1.9.91';
     var label = null, timer = null;
 
     function place() {
@@ -7392,6 +7392,7 @@ if(__pcGate())KEEP.apply('payment');
     function isTabKey(ev) {
       return !!(ev && (ev.code === 'Tab' || ev.key === 'Tab' || ev.keyCode === 9));
     }
+    /* تبديل التابات على PageUp (قرار علاء النهائي، 17 ديسمبر: مفيش تغيير هنا). */
     function isPageUpKey(ev) {
       return !!(ev && (ev.code === 'PageUp' || ev.key === 'PageUp' || ev.keyCode === 33));
     }
@@ -7693,6 +7694,336 @@ if(__pcGate())KEEP.apply('payment');
       startsOff: true
     });
     KEEP.apply('paydiff');
+  })();
+
+
+  /* =====================================================================================
+     القسم 24 — Backspace: حذف سطر السلة المتحدد بدوسة واحدة.
+
+     على شاشته: الكاشير بيدوس على سطر في السلة (اختيار التيل نفسه)، وبيدوس Backspace مرة واحدة
+     فالسطر بيتشال على طول — من غير تحذير، ومن غير أحمرار، ومن غير دوسة تانية.
+
+     بنستخدم اختيار التيل نفسه: بنلاقي السطر المتحدد، وبنضغط زرار الحذف بتاعه بنفس دوسة الماوس.
+     مفيش أي حذف لو مفيش سطر متحدد، ولو المؤشر جوّه خانة كتابة (بحث/كمية) Backspace بيتصرف
+     زي التيل العادي.
+
+     المفتاح: basket.del.
+     ===================================================================================== */
+  (function () {
+    /* كل الأسماء اللي اختيار السطر بياخدها في نسخ التيل المختلفة. */
+    var SELECTED = [
+      '.orderline.selected',
+      '.orderline.selected-orderline',
+      'tr.orderline.selected',
+      '.order-line.selected',
+      '.order .selected.orderline',
+      '.order-summary .selected'
+    ];
+    var DELETE_BTN = ['.delete-button', '.line-remove', '.remove-button', '.orderline-delete', 'i.fa-trash'];
+
+    function shown(el) {
+      if (!el) return false;
+      try {
+        if (el.classList && el.classList.contains('oe_hidden')) return false;
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+      } catch (e) { return false; }
+      return true;
+    }
+
+    function onProductScreen() {
+      try {
+        var p = KEEP.pos();
+        if (p && p.mainScreen && p.mainScreen.name) return p.mainScreen.name === 'ProductScreen';
+      } catch (e) {}
+      return shown(document.querySelector('.product-screen'));
+    }
+
+    function typingInField(ev) {
+      var el = (ev && ev.target) || document.activeElement;
+      if (!el || !el.tagName) return false;
+      var tag = el.tagName.toLowerCase();
+      if (el.isContentEditable) return true;
+      if (tag === 'textarea' || tag === 'select') return true;
+      if (tag !== 'input') return false;
+      var type = (el.getAttribute('type') || 'text').toLowerCase();
+      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio';
+    }
+
+    function popupOpen() {
+      var list = document.querySelectorAll('.popup, #posxPcOv, #__posxKeepPanel');
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (!shown(el)) continue;
+        if (el.classList && el.classList.contains('popup')) {
+          var txt = String(el.innerText || '').trim();
+          if (!txt && !el.querySelector('button, .button, input, select, textarea')) continue;
+        }
+        return true;
+      }
+      return false;
+    }
+
+    function selectedLine() {
+      for (var i = 0; i < SELECTED.length; i++) {
+        var el = document.querySelector(SELECTED[i]);
+        if (el && shown(el)) return el;
+      }
+      return null;
+    }
+
+    function deleteButton(line) {
+      for (var i = 0; i < DELETE_BTN.length; i++) {
+        var el = line.querySelector(DELETE_BTN[i]);
+        if (el && shown(el)) return el;
+      }
+      return null;
+    }
+
+    function realPress(el) {
+      if (!el) return false;
+      var x = 0, y = 0;
+      try { var r = el.getBoundingClientRect(); x = Math.round(r.left + r.width / 2); y = Math.round(r.top + r.height / 2); } catch (e) {}
+      function mk(type, Ctor, extra) {
+        var o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, detail: 1 };
+        if (extra) { for (var k in extra) { if (extra.hasOwnProperty(k)) o[k] = extra[k]; } }
+        try { return new Ctor(type, o); } catch (e) { return null; }
+      }
+      var seq = [
+        ['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mousedown', window.MouseEvent, { buttons: 1 }],
+        ['pointerup', window.PointerEvent, { buttons: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mouseup', window.MouseEvent, { buttons: 0 }],
+        ['click', window.MouseEvent, { buttons: 0 }]
+      ];
+      for (var i = 0; i < seq.length; i++) {
+        if (!seq[i][1]) continue;
+        var ev = mk(seq[i][0], seq[i][1], seq[i][2]);
+        if (ev) { try { el.dispatchEvent(ev); } catch (e2) {} }
+      }
+      return true;
+    }
+
+    /* للتشخيص على التل بس: بيقول لقى إيه من غير ما يمسح حاجة. */
+    window.__posxKeepDelDbg = function () {
+      var line = selectedLine();
+      return {
+        found: !!line,
+        lineClass: line ? String(line.className || '') : null,
+        btn: line ? (deleteButton(line) ? String(deleteButton(line).className || deleteButton(line).tagName) : null) : null
+      };
+    };
+
+    var keyDown = null;
+    function onKey(ev) {
+      try {
+        if (!ev) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (ev.key !== 'Backspace' && ev.keyCode !== 8) return;
+        if (!onProductScreen()) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var line = selectedLine();
+        if (!line) return;
+        var btn = deleteButton(line);
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(btn);
+      } catch (e) {}
+    }
+
+    function start() {
+      if (keyDown) return;
+      keyDown = onKey;
+      document.addEventListener('keydown', keyDown, true);
+    }
+    function stop() {
+      if (!keyDown) return;
+      document.removeEventListener('keydown', keyDown, true);
+      keyDown = null;
+    }
+
+    KEEP.register({
+      name: 'basket.del',
+      group: 'nav',
+      label: 'Backspace \u2014 \u062d\u0630\u0641 \u0633\u0637\u0631 \u0627\u0644\u0633\u0644\u0629 \u0627\u0644\u0645\u062a\u062d\u062f\u062f \u0628\u062f\u0648\u0633\u0629 \u0648\u0627\u062d\u062f\u0629',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('basket.del');
+  })();
+
+
+  /* =====================================================================================
+     القسم 25 — زرارَي الشريط العلوي: «+» و«−».
+
+     على شاشته: Insert بيدوس زرار «+» اللي في الشريط العلوي (اللي بيفتح صفحة/طلب جديد)،
+     و Delete بيدوس زرار «−» (الرجوع). دوسة ماوس كاملة على نفس الزرار، مش نداء لدالة.
+
+     المفاتيح: keys.plus (Insert)، keys.minus (Delete).
+     ===================================================================================== */
+  (function () {
+    var PLUS = ['+', '\uFF0B', '\uFE62'];
+    var MINUS = ['-', '\u2212', '\uFF0D'];
+
+    function shown(el) {
+      if (!el) return false;
+      try {
+        if (el.classList && el.classList.contains('oe_hidden')) return false;
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+      } catch (e) { return false; }
+      return true;
+    }
+
+    function onProductScreen() {
+      try {
+        var p = KEEP.pos();
+        if (p && p.mainScreen && p.mainScreen.name) return p.mainScreen.name === 'ProductScreen';
+      } catch (e) {}
+      return shown(document.querySelector('.product-screen'));
+    }
+
+    function typingInField(ev) {
+      var el = (ev && ev.target) || document.activeElement;
+      if (!el || !el.tagName) return false;
+      var tag = el.tagName.toLowerCase();
+      if (el.isContentEditable) return true;
+      if (tag === 'textarea' || tag === 'select') return true;
+      if (tag !== 'input') return false;
+      var type = (el.getAttribute('type') || 'text').toLowerCase();
+      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio';
+    }
+
+    function popupOpen() {
+      var list = document.querySelectorAll('.popup, #posxPcOv, #__posxKeepPanel');
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (!shown(el)) continue;
+        if (el.classList && el.classList.contains('popup')) {
+          var txt = String(el.innerText || '').trim();
+          if (!txt && !el.querySelector('button, .button, input, select, textarea')) continue;
+        }
+        return true;
+      }
+      return false;
+    }
+
+    /* زرار الشريط: بنقراه من نصه. الشريط بيحط الزرارين دول جنب «الطلبات». */
+    function topBarButton(kind) {
+      var want = (kind === 'plus') ? PLUS : MINUS;
+      var list = document.querySelectorAll('.pos-topheader button, .pos-topheader .button, .pos-topheader a, .pos-topheader span[role=button]');
+      for (var i = 0; i < list.length; i++) {
+        if (!shown(list[i])) continue;
+        var t = String(list[i].innerText || '').replace(/\s+/g, '');
+        for (var j = 0; j < want.length; j++) if (t === want[j]) return list[i];
+      }
+      return null;
+    }
+
+    function realPress(el) {
+      if (!el) return false;
+      var x = 0, y = 0;
+      try { var r = el.getBoundingClientRect(); x = Math.round(r.left + r.width / 2); y = Math.round(r.top + r.height / 2); } catch (e) {}
+      function mk(type, Ctor, extra) {
+        var o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, detail: 1 };
+        if (extra) { for (var k in extra) { if (extra.hasOwnProperty(k)) o[k] = extra[k]; } }
+        try { return new Ctor(type, o); } catch (e) { return null; }
+      }
+      var seq = [
+        ['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mousedown', window.MouseEvent, { buttons: 1 }],
+        ['pointerup', window.PointerEvent, { buttons: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mouseup', window.MouseEvent, { buttons: 0 }],
+        ['click', window.MouseEvent, { buttons: 0 }]
+      ];
+      for (var i = 0; i < seq.length; i++) {
+        if (!seq[i][1]) continue;
+        var ev = mk(seq[i][0], seq[i][1], seq[i][2]);
+        if (ev) { try { el.dispatchEvent(ev); } catch (e2) {} }
+      }
+      return true;
+    }
+
+    window.__posxKeepTopDbg = function () {
+      var p = topBarButton('plus'), m = topBarButton('minus');
+      return {
+        plus: p ? (p.tagName + '.' + String(p.className || '')) : null,
+        minus: m ? (m.tagName + '.' + String(m.className || '')) : null,
+        bar: Array.from(document.querySelectorAll('.pos-topheader button, .pos-topheader a')).map(function (b) {
+          return String(b.innerText || '').replace(/\s+/g, '').slice(0, 8);
+        }).slice(0, 20)
+      };
+    };
+
+    var plusKey = null, minusKey = null;
+
+    function onPlus(ev) {
+      try {
+        if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (!(ev.code === 'Insert' || ev.key === 'Insert' || ev.keyCode === 45)) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var b = topBarButton('plus');
+        if (!b) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(b);
+      } catch (e) {}
+    }
+    function onMinus(ev) {
+      try {
+        if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (!(ev.code === 'Delete' || ev.key === 'Delete' || ev.keyCode === 46)) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var b = topBarButton('minus');
+        if (!b) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(b);
+      } catch (e) {}
+    }
+    function startPlus() {
+      if (plusKey) return;
+      plusKey = onPlus;
+      document.addEventListener('keydown', plusKey, true);
+    }
+    function stopPlus() {
+      if (!plusKey) return;
+      document.removeEventListener('keydown', plusKey, true);
+      plusKey = null;
+    }
+    function startMinus() {
+      if (minusKey) return;
+      minusKey = onMinus;
+      document.addEventListener('keydown', minusKey, true);
+    }
+    function stopMinus() {
+      if (!minusKey) return;
+      document.removeEventListener('keydown', minusKey, true);
+      minusKey = null;
+    }
+
+    KEEP.register({
+      name: 'keys.plus',
+      group: 'keys',
+      label: 'Insert \u2014 \u0632\u0631\u0627\u0631 \u00ab+\u00bb \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
+      install: startPlus,
+      remove: stopPlus
+    });
+    KEEP.apply('keys.plus');
+
+    KEEP.register({
+      name: 'keys.minus',
+      group: 'keys',
+      label: 'Delete \u2014 \u0632\u0631\u0627\u0631 \u00ab\u2212\u00bb (\u0627\u0644\u0631\u062c\u0648\u0639) \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
+      install: startMinus,
+      remove: stopMinus
+    });
+    KEEP.apply('keys.minus');
   })();
 
 })();
