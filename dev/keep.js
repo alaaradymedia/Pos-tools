@@ -1172,7 +1172,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.154';
+    var VERSION = '1.9.155';
     var label = null, timer = null;
 
     function place() {
@@ -8905,51 +8905,6 @@ if(__pcGate())KEEP.apply('payment');
     function cartOrder() {
       try { var p = KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; }
     }
-    /* صورة لكميات باقي السطور قبل الحذف: أي تغيير فيها بعد الضغطة بيترجع زي ما كان. */
-    function snapQuantities(except) {
-      try {
-        var o = cartOrder();
-        if (!o || !o.get_orderlines) return null;
-        var ls = o.get_orderlines(), out = [];
-        for (var i = 0; i < ls.length; i++) if (ls[i] !== except) out.push({ line: ls[i], q: ls[i].quantity });
-        return out;
-      } catch (e) { return null; }
-    }
-    function restoreQuantities(snap) {
-      if (!snap) return;
-      try {
-        var o = cartOrder();
-        if (!o || !o.get_orderlines) return;
-        var live = o.get_orderlines();
-        for (var i = 0; i < snap.length; i++) {
-          var rec = snap[i];
-          if (live.indexOf(rec.line) < 0) continue;
-          if (rec.line.quantity !== rec.q) { try { rec.line.set_quantity(rec.q); } catch (e) {} }
-        }
-      } catch (e) {}
-    }
-
-    /* نسخة محلية: حماية كميات الطلبات التانية من نفس الضغطة. */
-    function basketSnapOthers(cur) {
-      try {
-        var p = KEEP.pos();
-        if (!p || !p.orders || !p.orders.length) return null;
-        var out = [];
-        p.orders.forEach(function (o) {
-          if (!o || o === cur || !o.get_orderlines) return;
-          o.get_orderlines().forEach(function (l) { out.push({ line: l, q: l.quantity }); });
-        });
-        return out;
-      } catch (e) { return null; }
-    }
-    function basketRestoreZeroed(snap) {
-      if (!snap) return;
-      for (var i = 0; i < snap.length; i++) {
-        var rec = snap[i];
-        try { if (rec.q > 0 && rec.line && rec.line.quantity === 0) rec.line.set_quantity(rec.q); } catch (e) {}
-      }
-    }
-
     var keyDown = null;
     function onKey(ev) {
       try {
@@ -8968,19 +8923,9 @@ if(__pcGate())KEEP.apply('payment');
         if (!line) return;
         var btn = deleteButton(line);
         if (!btn) return;
-        var o0 = cartOrder();
-        var sel0 = o0 && o0.get_selected_orderline ? o0.get_selected_orderline() : null;
-        var snap = snapQuantities(sel0);
-        /* نفس الحماية للطلبات التانية: مفيش سطر في طلب تاني بيتصفّر من ضغطة عندنا. */
-        var snapOthers = basketSnapOthers(o0);
         ev.preventDefault();
         ev.stopImmediatePropagation();
         realPress(btn);
-        /* ضغطة واحدة = سطر واحد. أي كمية اتغيّرت في سطر تاني بترجع زي ما كانت. */
-        setTimeout(function () { restoreQuantities(snap); }, 200);
-        setTimeout(function () { restoreQuantities(snap); }, 700);
-        setTimeout(function () { basketRestoreZeroed(snapOthers); }, 250);
-        setTimeout(function () { basketRestoreZeroed(snapOthers); }, 900);
       } catch (e) {}
     }
 
@@ -9078,8 +9023,9 @@ if(__pcGate())KEEP.apply('payment');
         el = document.querySelector(byClass[i]);
         if (el && shown(el)) return el;
       }
-      var byIcon = (kind === 'plus') ? ['.pos-topheader .fa-plus', '.pos-topheader .fa-plus-circle', '.fa-plus', '.fa-plus-circle']
-        : ['.pos-topheader .fa-minus', '.pos-topheader .fa-minus-circle', '.fa-minus', '.fa-minus-circle'];
+      /* الأيقونات جوه الشريط العلوي بس — أي .fa-minus في الصفحة ممكن يكون زرار تاني خالص. */
+      var byIcon = (kind === 'plus') ? ['.pos-topheader .fa-plus', '.pos-topheader .fa-plus-circle']
+        : ['.pos-topheader .fa-minus', '.pos-topheader .fa-minus-circle'];
       for (i = 0; i < byIcon.length; i++) {
         el = document.querySelector(byIcon[i]);
         if (el && shown(el)) return (el.closest('div, button, a') || el);
@@ -9142,27 +9088,6 @@ if(__pcGate())KEEP.apply('payment');
     function currentOrder() {
       try { var p = KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; }
     }
-    /* صورة لكميات الطلبات التانية قبل أي حذف: أي سطر بيتصفّر بالغلط بيرجع زي ما كان. */
-    function snapOtherOrders(cur) {
-      try {
-        var p = KEEP.pos();
-        if (!p || !p.orders || !p.orders.length) return null;
-        var out = [];
-        p.orders.forEach(function (o) {
-          if (!o || o === cur || !o.get_orderlines) return;
-          o.get_orderlines().forEach(function (l) { out.push({ line: l, q: l.quantity }); });
-        });
-        return out;
-      } catch (e) { return null; }
-    }
-    function restoreZeroed(snap) {
-      if (!snap) return;
-      for (var i = 0; i < snap.length; i++) {
-        var rec = snap[i];
-        try { if (rec.q > 0 && rec.line && rec.line.quantity === 0) rec.line.set_quantity(rec.q); } catch (e) {}
-      }
-    }
-
     /* خطة احتياطية لو الزرار مش في الصفحة: بننادي نفس دالة التيل اللي الزرار بيناديها. */
     function orderButtonComp() {
       try {
@@ -9212,14 +9137,11 @@ if(__pcGate())KEEP.apply('payment');
         } else if (typingInField(ev) && String((ev.target && ev.target.value) || '').length) {
           return;   /* خانة بحث فيها نص: Delete بيمسح حرف زي ما هو */
         }
-        var snapOthers = snapOtherOrders(currentOrder());
         var b = topBarButton('minus');
         if (b) {
           ev.preventDefault();
           ev.stopImmediatePropagation();
           realPress(b);
-          setTimeout(function () { restoreZeroed(snapOthers); }, 250);
-          setTimeout(function () { restoreZeroed(snapOthers); }, 900);
           return;
         }
         var c = orderButtonComp();
@@ -9228,8 +9150,6 @@ if(__pcGate())KEEP.apply('payment');
           ev.stopImmediatePropagation();
           c._onDeleteOrder();
         }
-        setTimeout(function () { restoreZeroed(snapOthers); }, 250);
-        setTimeout(function () { restoreZeroed(snapOthers); }, 900);
       } catch (e) {}
     }
     function startPlus() {
@@ -9262,14 +9182,18 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('keys.plus');
 
+    /* Delete مقفول افتراضياً وباسم جديد (keys.minus2): المفتاح ده بيمسح طلب كامل، ومحصلش
+       قياس على التيل يثبت إنه مابيلمسش طلب تاني — واسم جديد معناه إن أي اختيار قديم متخزن
+       باسم keys.minus مابيأثرش عليه. مش بنكتب حاجة على التيل. */
     KEEP.register({
-      name: 'keys.minus',
+      name: 'keys.minus2',
       group: 'keys',
+      startsOff: true,
       label: 'Delete \u2014 \u0632\u0631\u0627\u0631 \u00ab\u2212\u00bb (\u0627\u0644\u0631\u062c\u0648\u0639) \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
       install: startMinus,
       remove: stopMinus
     });
-    KEEP.apply('keys.minus');
+    KEEP.apply('keys.minus2');
   })();
 
 
