@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.128';
+    var VERSION = '1.9.129';
     var label = null, timer = null;
 
     function place() {
@@ -7855,6 +7855,39 @@ if(__pcGate())KEEP.apply('payment');
         return null;
       }
 
+      /* القفلة من باب التل نفسه: شاشة الرسائل بتسمع على posbus باسم close-popup،
+         وبناخد آخر رسالة في الستاك ونقفلها بالـid بتاعها. الزرار لوحده مش كفاية
+         (ضغطة برمجية على «موافق» مابتقفلش الرسالة على التل). */
+      function popupController() {
+        try {
+          var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+          var found = null;
+          (function walk(n, d) {
+            if (!n || found || d > 80) return;
+            var c = n.component || (n.__owl__ && n.__owl__.component);
+            if (c && c.popups && c.constructor && /Popup/i.test(c.constructor.name || '')) { found = c; return; }
+            var ch = n.children || {};
+            Object.keys(ch).forEach(function (k) { walk(ch[k], d + 1); });
+          })(root && (root.__owl__ ? root.__owl__ : root), 0);
+          return found;
+        } catch (e) { return null; }
+      }
+
+      function closeViaBus() {
+        try {
+          var c = popupController();
+          if (!c || !c.popups || !c.popups.length) return false;
+          var pos = KEEP.pos && KEEP.pos();
+          var bus = pos && pos.env && pos.env.posbus;
+          if (!bus || !bus.trigger) return false;
+          var last = c.popups[c.popups.length - 1];
+          var id = last && last.props ? last.props.id : null;
+          if (id === null || id === undefined) return false;
+          bus.trigger('close-popup', { popupId: id });
+          return true;
+        } catch (e) { return false; }
+      }
+
       var lastEv = null;
       /* ضغطة إنتر واحدة = قفلة واحدة: بنسجّل الضغطة اللي قفلناها، فأي قسم تاني بيشوف
          نفس الضغطة بيعرف إنها اتقفلت ومابيعملش حاجة (مفيش إضافة ورا القفلة). */
@@ -7866,7 +7899,7 @@ if(__pcGate())KEEP.apply('payment');
           var hit = messagePopup();
           if (!hit) return false;
           lastEv = ev;
-          hit.btn.click();
+          if (!closeViaBus()) hit.btn.click();   /* الاحتياطي: الزرار، لو التل ماسمعلش */
           return true;
         } catch (e) { return false; }
       }
