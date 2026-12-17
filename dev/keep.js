@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.115';
+    var VERSION = '1.9.116';
     var label = null, timer = null;
 
     function place() {
@@ -8710,8 +8710,54 @@ if(__pcGate())KEEP.apply('payment');
     /* الحجب المباشر: سهم تبديل الوحدة في التيل هو ArrowRight على السطر المحدد.
        لما المفتاح مقفول بنلغيه في مرحلة capture قبل ما يوصل للتيل، فمفيش تبديل أصلاً. */
     var keyDown = null;
+    /* تبديل الوحدة في التيل بيشيل السطر ويضيف سطر جديد من غير دفعة. بنفتكر دفعة السطر
+       القديم قبل الدوسة، وبعدها بنحطها على السطر الجديد فوراً — قبل ما التيل يرسم الأحمر. */
+    function rememberLot() {
+      try {
+        var pos = currentPos();
+        var order = pos && pos.get_order ? pos.get_order() : null;
+        var line = order && order.get_selected_orderline ? order.get_selected_orderline() : null;
+        if (!line || !line.product) return null;
+        var names = lotNames(line);
+        if (!names.length) return null;
+        return { lot: names[0], master: line.product.master_variant_id };
+      } catch (e) { return null; }
+    }
+    function applyRemembered(mem, tries) {
+      if (!mem) return;
+      try {
+        var pos = currentPos();
+        var order = pos && pos.get_order ? pos.get_order() : null;
+        var lines = order && order.get_orderlines ? order.get_orderlines() : [];
+        for (var i = 0; i < lines.length; i++) {
+          var l = lines[i];
+          if (!l || !l.product) continue;
+          if (String(l.product.tracking || '') !== 'lot') continue;
+          var names = lotNames(l);
+          if (names.length) continue;
+          /* نفس عيلة الصنف اللي كانت محددة */
+          var fam = l.product.master_variant_id;
+          var sameFamily = false;
+          try {
+            if (Array.isArray(mem.master) && Array.isArray(fam) && mem.master[0] === fam[0]) sameFamily = true;
+          } catch (e) {}
+          if (!sameFamily) continue;
+          try { l.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: mem.lot }] }); } catch (e) {}
+        }
+      } catch (e) {}
+      if (tries > 0) setTimeout(function () { applyRemembered(mem, tries - 1); }, 250);
+    }
     function onKey(ev) {
       try {
+        if (allow && ev && ev.key === 'ArrowRight' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+          var t0 = ev.target;
+          if (!(t0 && t0.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t0.tagName)))) {
+            var mem = rememberLot();
+            if (mem) {
+              setTimeout(function () { applyRemembered(mem, 6); }, 0);
+            }
+          }
+        }
         if (allow) return;
         if (!ev || ev.key !== 'ArrowRight') return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
