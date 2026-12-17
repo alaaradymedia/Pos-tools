@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.166';
+    var VERSION = '1.9.168';
     var label = null, timer = null;
 
     function place() {
@@ -7393,6 +7393,21 @@ if(__pcGate())KEEP.apply('payment');
        الموديول في الذاكرة، والزرار نفسه شغال بالماوس زي ما هو. لو طلب حرف تاني،
        بيتغير في CUSTOMER_KEY وبس. */
     var CUSTOMER_KEY = 'U';
+    /* حروف طرق الدفع بتاعتنا. أي حرف منهم ممنوع يوصل لحروف التل العامة على شاشة الدفع. */
+    var JOURNAL_LETTERS = { C: 1, B: 1, N: 1, V: 1, I: 1, A: 1 };
+    function shortcutSet() {
+      try {
+        var pos = KEEP.pos();
+        var sid = pos && pos.config && pos.config.select_shortcut && pos.config.select_shortcut[0];
+        return (sid && pos.db && pos.db.shortcuts_by_id) ? pos.db.shortcuts_by_id[sid] : null;
+      } catch (e) { return null; }
+    }
+    /* حرف «الرجوع» في إعدادات التل. لو ده نفس حرف طريقة دفع، الرجوع بيفتح تأكيد «حذف طرق
+       الدفع» — وده اللي حصل مع B. */
+    function backLetter() {
+      var set = shortcutSet();
+      return set ? String(set.back_screen || '').toUpperCase() : '';
+    }
     /* حرف زرار «سداد» اللي تحت في شاشة البيع. لو اتغير تاني، بيتغير هنا وبس. */
     var PAY_BUTTON_KEY = '';
     var guard = null;
@@ -7407,18 +7422,23 @@ if(__pcGate())KEEP.apply('payment');
             try { guard.set.customer_screen = guard.customer; } catch (e) {}
             try { guard.set.next_screen = guard.next; } catch (e) {}
           }
-          guard = { set: set, customer: set.customer_screen, next: set.next_screen };
+          guard = { set: set, customer: set.customer_screen, next: set.next_screen, back: set.back_screen };
         }
         if (set.customer_screen !== CUSTOMER_KEY) set.customer_screen = CUSTOMER_KEY;
         /* زرار «سداد» اللي تحت في شاشة البيع بقى حرفه B عندنا، فبنشيل حرف الموديول بتاعه
            عشان مايبقاش فيه حرفين لنفس الزرار. */
         if (set.next_screen !== PAY_BUTTON_KEY) set.next_screen = PAY_BUTTON_KEY;
+        /* لو حرف «الرجوع» في التل هو نفسه حرف طريقة دفع (B مثلاً)، بنشيله وهو على شاشة الدفع
+           عشان مايفتحش تأكيد حذف طرق الدفع. الرجوع لسه موجود بـEsc، وبنرجّع الحرف زي ما كان
+           أول ما نخرج من الشاشة. */
+        if (set.back_screen && JOURNAL_LETTERS[String(set.back_screen).toUpperCase()]) set.back_screen = '';
       } catch (e) {}
     }
     function guardOff() {
       if (!guard) return;
       try { guard.set.customer_screen = guard.customer; } catch (e) {}
       try { guard.set.next_screen = guard.next; } catch (e) {}
+      try { guard.set.back_screen = guard.back; } catch (e) {}
       guard = null;
     }
 
@@ -7441,11 +7461,15 @@ if(__pcGate())KEEP.apply('payment');
       if (!pressed) return;
       var kind = JOURNAL_MAP[pressed];
       if (!kind) return;
-      /* الموديول شايل الحرف ده لنفس طريقة الدفع؟ يبقى هو اللي يدوس، إحنا بس بنمنع العميل */
-      if (moduleLetter(kind) === pressed) return;
-      if (!clickJournal(kind)) return;
+      /* الموديول شايل نفس الحرف لطريقة الدفع، و«الرجوع» مش واخد نفس الحرف: نسيبه هو يدوس. */
+      if (moduleLetter(kind) === pressed && backLetter() !== pressed) return;
+      /* غير كده الحرف بتاعنا ومابيوصلش للتل خالص: ممكن التل يكون رابط نفس الحرف بـ«رجوع»،
+         والرجوع بيفتح «هل أنت متأكد؟ حذف طرق الدفع». بنقفل الحدث من هنا (window capture) قبل
+         ما يوصل لحروف التل، وبعدها بنضغط طريقة الدفع بنفسنا. */
       ev.preventDefault();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
       ev.stopPropagation();
+      clickJournal(kind);
     }
 
     function startJournalKey() {
@@ -8442,10 +8466,17 @@ if(__pcGate())KEEP.apply('payment');
           }
           /* الأسهم: من خانة البحث تحت بينزّل على أول نتيجة. فوق في الخانة بيسيب التيل يتصرف،
              إلا لو فيه صنف محدد بالفعل — ساعتها فوق بيرجع للمحدد اللي قبله. */
-          if (inField(ev.target) && k === 'ArrowUp' && !current()) return;
-          if (!items().length) return;
+          /* أي سهم في وضع القائمة بيتقفل هنا — حتى لو إحنا مش بنعمل بيه حاجة. السبب: التل
+             عنده حروف عامة بتتعامل مع ARROWUP/ARROWDOWN، وواحد منها بيدوس على سطور السلة
+             (‎$('li.orderline.selected').prev().click()‎)، فالسلة كانت بتتغيّر والكاشير بيتنقل
+             في القائمة بس. مفيش سهم بيوصل للتل من هنا خلاص. */
           if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); return; }
-          ev.preventDefault(); ev.stopImmediatePropagation();
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          /* التنقل بالأسهم في القائمة مقفول دلوقتي (طلب علاء، 22:59): بيتقفل قبل أي حركة،
+             والسهم مابيوصلش للتل ومابيحركش أي حاجة. */
+          if (!KEEP.isOn('nav.gridArrows')) { logEv('list-arrow-blocked'); return; }
+          if (!items().length) return;
           step(k === 'ArrowDown' ? 1 : -1);
         } catch (e) {}
       }
@@ -8571,6 +8602,17 @@ if(__pcGate())KEEP.apply('payment');
       window.__posxKeepGridNav = function () { return { sel: selId, items: items().length, last: lastChosen }; };
       window.__posxKeepGridNavReset = function () { selId = null; mark(null); };
 
+      /* مفتاح تنقّل الأسهم في القائمة، مقفول من الأصل: سهم في القائمة عدّل سلة بيع حقيقية
+         (الإجمالي اتغيّر 638 -> 655 -> 816 -> 617 -> 890) وهو بيتفرج على القائمة بس.
+         باقي القسم شغال زي ما هو: يمين/شمال، وأسهم السلة، وEnter. */
+      KEEP.register({
+        name: 'nav.gridArrows',
+        group: 'nav',
+        startsOff: true,
+        label: '\u0627\u0644\u0623\u0633\u0647\u0645 \u062a\u062d\u062a/\u0641\u0648\u0642 \u062a\u0646\u0642\u0644 \u0641\u064a \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0623\u0635\u0646\u0627\u0641 (\u0645\u0642\u0641\u0648\u0644)',
+        install: function () { return true; },
+        remove: function () {}
+      });
       KEEP.register({
         name: 'nav.grid',
         group: 'nav',
