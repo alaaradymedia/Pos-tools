@@ -1460,7 +1460,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.160';
+    var VERSION = '1.9.161';
     var label = null, timer = null;
 
     function place() {
@@ -9093,8 +9093,8 @@ if(__pcGate())KEEP.apply('payment');
      فالسطر بيتشال على طول — من غير تحذير، ومن غير أحمرار، ومن غير دوسة تانية.
 
      بنستخدم اختيار التيل نفسه: بنلاقي السطر المتحدد، وبنضغط زرار الحذف بتاعه بنفس دوسة الماوس.
-     مفيش أي حذف لو مفيش سطر متحدد، ولو المؤشر جوّه خانة كتابة (بحث/كمية) Backspace بيتصرف
-     زي التيل العادي.
+     مفيش أي حذف لو مفيش سطر متحدد. وخانة البحث/النص العادية Backspace فيها بيتصرف زي التيل.
+     أما أي خانة كمية في أي طلب فـ Backspace ما بيوصلهاش خالص (شوف isQtyField تحت).
 
      المفتاح: basket.del.
      ===================================================================================== */
@@ -9205,49 +9205,84 @@ if(__pcGate())KEEP.apply('payment');
       };
     };
 
-    /* خانة الكمية جوه السلة مش زي خانة البحث: Backspace فيها بيحذف السطر، مش بيصفّر الكمية. */
-    function inCartField(el) {
-      try {
-        return !!(el && el.tagName === 'INPUT' && el.closest &&
-          (el.closest('.orderline') || el.closest('.orderlines') || el.closest('.order-container')));
-      } catch (e) { return false; }
-    }
     function cartOrder() {
       try { var p = KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; }
     }
-    var keyDown = null;
+    /* أي خانة كمية، في أي طلب، في أي ترتيب: بنعرفها من مكانها ومن اسمها. الكشف واسع بالقصد،
+       لإن اللي بيهمنا إن المفتاح ما يوصلش للخانة أصلاً - مش إننا نعرف نية الكاشير.
+       المستثنى الوحيد: خانات البحث/النص (البحث عن صنف أو عميل) وخانات جوّه النوافذ. */
+    function isQtyField(el) {
+      try {
+        if (!el || String(el.tagName || '').toUpperCase() !== 'INPUT') return false;
+        var t = String(el.getAttribute('type') || 'text').toLowerCase();
+        if (t !== 'text' && t !== 'number' && t !== 'tel') return false;
+        if (el.readOnly || el.disabled) return false;
+        if (el.closest) {
+          if (el.closest('.pos-search-bar') || el.closest('.search-box') || el.closest('.popup') ||
+              el.closest('.modal') || el.closest('.modal-dialog') || el.closest('#posxPcOv') ||
+              el.closest('#__posxKeepPanel')) return false;
+          if (el.closest('.orderline') || el.closest('.orderlines') || el.closest('.order-container') ||
+              el.closest('.orderlist') || el.closest('.order-list') || el.closest('.order')) return true;
+        }
+        return /qty|quantity|num/i.test(String(el.className || ''));
+      } catch (e) { return false; }
+    }
+
+    var keyDown = null, beforeIn = null;
     function onKey(ev) {
       try {
         if (!ev) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (ev.key !== 'Backspace' && ev.keyCode !== 8) return;
         if (!onProductScreen()) return;
-        var inCartQty = inCartField(ev.target);
         if (popupOpen()) return;
-        if (inCartQty) {
-          /* Backspace جوه خانة الكمية مابيلمسش نص الخانة — بيمسح السطر المتحدد بس */
+        var qty = isQtyField(ev.target || document.activeElement);
+        if (qty) {
+          /* الثقب اللي كان بيفرّغ كمية السطر اللي فوق: المفتاح بيتقفل هنا قبل ما يوصل للخانة،
+             في أي طلب، وحتى لو مفيش سطر متحدد. مفيش أي كتابة على كمية من عندنا. */
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-        } else if (typingInField(ev)) return;
+          if (ev.stopPropagation) ev.stopPropagation();
+        } else if (typingInField(ev)) {
+          return;                      /* خانة بحث/نص عادية: الكتابة زي التيل */
+        }
         var line = selectedLine();
         if (!line) return;
         var btn = deleteButton(line);
         if (!btn) return;
+        if (!qty) {
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        }
+        realPress(btn);                /* السطر بيتشال من زراره هو، مرة واحدة */
+      } catch (e) {}
+    }
+    /* حزام تاني تحت الأول: لو أي حاجة قدرت توصل للخانة قبلنا (beforeinput)، بنقفل الحذف فيها
+       كمان. الاتنين مع بعض معناهم إن مفيش مسار بيفرّغ كمية. */
+    function onBeforeInput(ev) {
+      try {
+        if (!ev) return;
+        if (String(ev.inputType || '').indexOf('delete') !== 0) return;
+        if (!onProductScreen()) return;
+        if (!isQtyField(ev.target || document.activeElement)) return;
         ev.preventDefault();
-        ev.stopImmediatePropagation();
-        realPress(btn);
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
       } catch (e) {}
     }
 
     function start() {
       if (keyDown) return;
       keyDown = onKey;
+      beforeIn = onBeforeInput;
       document.addEventListener('keydown', keyDown, true);
+      document.addEventListener('beforeinput', beforeIn, true);
     }
     function stop() {
       if (!keyDown) return;
       document.removeEventListener('keydown', keyDown, true);
+      if (beforeIn) document.removeEventListener('beforeinput', beforeIn, true);
       keyDown = null;
+      beforeIn = null;
     }
 
     KEEP.register({
