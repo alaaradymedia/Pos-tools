@@ -46,7 +46,7 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.9.92 — القسم 25 فوق 1.9.91، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   رقم النسخة: 1.9.93 — القسمان 4 و24 فوق 1.9.92، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
    ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
@@ -1157,7 +1157,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.92';
+    var VERSION = '1.9.93';
     var label = null, timer = null;
 
     function place() {
@@ -1587,6 +1587,25 @@
       if (!document.hidden) readTotals('visible');
     }
 
+    /* إشارة تانية مستقلة عن موديل الطلب: شاشة الإيصال بتظهر بعد أي حفظ (بيع، مرتجع، أي طريقة دفع).
+       أول ما تظهر بنقرا أرقام الشيفت. مش بنعتمد على الموديل بس. */
+    var receiptObs = null, receiptSeen = false;
+    function startReceiptWatch() {
+      if (receiptObs || !window.MutationObserver || !document.body) return;
+      receiptObs = new MutationObserver(function () {
+        var rc = document.querySelector('.receipt-screen');
+        var vis = false;
+        try { vis = !!(rc && rc.getClientRects().length); } catch (e) {}
+        if (vis && !receiptSeen) { receiptSeen = true; afterSale('receipt'); }
+        else if (!vis && receiptSeen) { receiptSeen = false; }
+      });
+      receiptObs.observe(document.body, { childList: true, subtree: true });
+    }
+    function stopReceiptWatch() {
+      if (receiptObs) { try { receiptObs.disconnect(); } catch (e) {} receiptObs = null; }
+      receiptSeen = false;
+    }
+
     function startShift() {
       state.loading = false;
       mount();
@@ -1600,10 +1619,15 @@
       document.addEventListener('click', onDocumentClick, true);
       document.addEventListener('visibilitychange', onVisible);
       hookOrderModel();
-      if (!hookTimer) hookTimer = setInterval(function () { if (hookOrderModel() && hookTimer) { clearInterval(hookTimer); hookTimer = null; } }, 1500);
+      /* بنفضل ندوّر: الطلب بيتغيّر كل ما فاتورة تتحفظ، وممكن الكلاس اللي بيحفظ يظهر بعد أول فاتورة.
+         الفحص رخيص (شوية مقارنات على مصفوفة صغيرة) ومابيعملش أي قراءة من السيرفر. */
+      if (!hookTimer) hookTimer = setInterval(hookOrderModel, 3000);
+      startReceiptWatch();
     }
 
     function stopShift() {
+      stopReceiptWatch();
+      if (hookTimer) { clearInterval(hookTimer); hookTimer = null; }
       try { if (window.__posxShiftRefresh === fetchTotals) delete window.__posxShiftRefresh; } catch (e) {}
       if (placeTimer) { clearInterval(placeTimer); placeTimer = null; }
       if (hookTimer) { clearInterval(hookTimer); hookTimer = null; }
@@ -7719,7 +7743,7 @@ if(__pcGate())KEEP.apply('payment');
       '.order .selected.orderline',
       '.order-summary .selected'
     ];
-    var DELETE_BTN = ['.delete-button', '.line-remove', '.remove-button', '.orderline-delete', 'i.fa-trash'];
+    var DELETE_BTN = ['.span_delete_icon', '.delete-button', '.line-remove', '.remove-button', '.orderline-delete', 'i.fa-trash-o', 'i.fa-trash'];
 
     function shown(el) {
       if (!el) return false;
