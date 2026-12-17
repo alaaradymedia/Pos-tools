@@ -1156,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.78';
+    var VERSION = '1.9.79';
     var label = null, timer = null;
 
     function place() {
@@ -5548,11 +5548,36 @@ if(__pcGate())KEEP.apply('payment');
       return s && shown(s) ? s : null;
     }
 
+    /* تثبيت التاب لازم يبقى فلتر حقيقي للبيانات مش شكل بس: بنغيّر قيمة الـselect، وبنبعت
+       حدث change، ولو التيل ماعملش رندر بالفلتر بننادي دالة الفلتر بتاعته نفسه. */
     function setFilter(sel, value) {
-      if (!sel || sel.value === value) return;
+      if (!sel) return;
       var setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value').set;
       setter.call(sel, value);
       sel.dispatchEvent(new Event('change', { bubbles: true }));
+      var comp = owlComponentOf(document.querySelector('.templateproductlist-screen'));
+      if (comp && typeof comp.ShApplyFilter === 'function') {
+        try { comp.ShApplyFilter(); } catch (e) {}
+      }
+    }
+
+    /* حالة الصف زي ما هي مكتوبة في عمود الحالة في الجدول. المسودة بتظهر «جديد». */
+    function rowState(row) {
+      var cell = row.querySelector('.pos_order_state') || row.querySelector('.sh_orderlist_state_td');
+      return cell ? text(cell) : '';
+    }
+    /* الجدول كله مسودات؟ ده اللي بيخلي التاب فلتر حقيقي. */
+    function onlyDrafts() {
+      var rows = document.querySelectorAll('table.sh_order_list tbody tr');
+      var seen = 0, i;
+      for (i = 0; i < rows.length; i++) {
+        if (!shown(rows[i])) continue;
+        if (!rows[i].querySelector(PAY_ICON)) continue;
+        seen++;
+        var st = rowState(rows[i]);
+        if (st && st.indexOf('جديد') < 0 && st.indexOf('مسودة') < 0) return false;
+      }
+      return seen > 0;
     }
 
     function draftRows() {
@@ -5724,7 +5749,10 @@ if(__pcGate())KEEP.apply('payment');
         } else {
           stable++;
         }
-        if (!shownRows && stable >= 1) { shownRows = true; preEnd(); }
+        if (!shownRows && stable >= 1) {
+          if (onlyDrafts()) { shownRows = true; preEnd(); }
+          else if (dispatches < 6) { dispatches++; setFilter(sel, want); }
+        }
         if (!synced) {
           synced = true;
           /* مفيش دوسة تنزيل من عندنا: الشاشة بتنزّل الطلبات لوحدها أول ما تفتح.
