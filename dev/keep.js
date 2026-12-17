@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.172';
+    var VERSION = '1.9.173';
     var label = null, timer = null;
 
     function place() {
@@ -7068,6 +7068,50 @@ if(__pcGate())KEEP.apply('payment');
       discountKey = null;
     }
 
+    /* ---- D: «إزالة الخصم» على شاشة البيع ----
+       مفتاح لوحده، ومابيشتغلش والمؤشر في أي خانة كتابة أو خانة كمية (typingInField بتغطي
+       الاتنين)، ولا وفيه نافذة مفتوحة، ولا على شاشة غير شاشة البيع. الحرف بيتقري من مكانه
+       الفيزيائي (event.code = KeyD) زي باقي حروفنا، فالكيبورد العربي والإنجليزي واحد عنده.
+
+       زرار «إزالة الخصم» مالوش كلاس خاص بيه في التل (القالب: div.control-button جواه a.btn)،
+       فبنلاقيه بكلامه جوه عمود أزرار شاشة البيع. لو الكلام مااتطابقش مابنعملش أي حاجة خالص:
+       أحسن ما ندوس زرار تاني بالغلط زي «إنشاء أمر الشراء». */
+    var REMOVE_DISC_RE = /remove\s*discount|إزالة\s*الخصم|ازالة\s*الخصم/i;
+
+    function removeDiscountControl() {
+      var gd = globalDiscountControl();
+      var box = gd && gd.parentNode;
+      if (!box) return null;
+      var list = box.querySelectorAll('.control-button');
+      for (var i = 0; i < list.length; i++) {
+        var t = (list[i].textContent || '').replace(/\s+/g, ' ').trim();
+        if (t && REMOVE_DISC_RE.test(t)) return list[i];
+      }
+      return null;
+    }
+
+    var gdiscKey = null;
+    function onGlobalDiscKey(ev) {
+      try {
+        if (!plain(ev)) return;
+        if (!isLetter(ev, 'KeyD', 'd', '\u062f')) return;
+        if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
+        var btn = removeDiscountControl();
+        if (!btn || !isShown(btn)) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        click(btn);
+      } catch (e) {}
+    }
+    function startGlobalDiscKey() {
+      if (gdiscKey) return;
+      gdiscKey = onGlobalDiscKey;
+      document.addEventListener('keydown', gdiscKey, true);
+    }
+    function stopGlobalDiscKey() {
+      if (gdiscKey) { document.removeEventListener('keydown', gdiscKey, true); gdiscKey = null; }
+    }
+
     /* ---- Enter و Esc جوّه شاشة المرتجع: أمر جديد وعودة ---- */
     var refundNavKey = null;
     function onRefundNavKey(ev) {
@@ -7639,6 +7683,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopDiscountKey
     });
     KEEP.apply('keys.discount');
+
+    KEEP.register({
+      name: 'keys.globaldisc',
+      group: 'keys',
+      label: 'D — إزالة الخصم على شاشة البيع',
+      install: startGlobalDiscKey,
+      remove: stopGlobalDiscKey
+    });
+    KEEP.apply('keys.globaldisc');
 
     KEEP.register({
       name: 'keys.refundnav',
