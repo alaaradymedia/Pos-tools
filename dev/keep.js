@@ -1460,7 +1460,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.161';
+    var VERSION = '1.9.162';
     var label = null, timer = null;
 
     function place() {
@@ -9523,16 +9523,11 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('keys.plus');
 
-    /* Delete مفتوح افتراضياً (علاء حدد المفتاح ده بنفسه): الزرار «−» في الشريط العلوي، وبس.
-       الاسم keys.minus2 عشان أي اختيار قديم متخزن باسم keys.minus مابيأثرش عليه. */
-    KEEP.register({
-      name: 'keys.minus2',
-      group: 'keys',
-      label: 'Delete \u2014 \u0632\u0631\u0627\u0631 \u00ab\u2212\u00bb (\u0627\u0644\u0631\u062c\u0648\u0639) \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
-      install: startMinus,
-      remove: stopMinus
-    });
-    KEEP.apply('keys.minus2');
+    /* Delete متوقف خالص ومش مسجّل في اللوحة: على التل لسه بيصفّر كمية آخر سطر في الفاتورة اللي
+       قبلها. المفتاح بيتشال من اللوحة كلها لحد ما السبب يبان بالأدلة - مش بنسيب مفتاح يقدر
+       يتفتح ويصفّر كمية. الدوال (startMinus/stopMinus) موجودة هنا عشان لما نرجع نبنيه على سبب
+       معروف. ملاحظة: مفيش KEEP.apply ولا KEEP.register - يعني مفيش أي مستمع كيبورد لـDelete. */
+    void startMinus; void stopMinus;
   })();
 
 
