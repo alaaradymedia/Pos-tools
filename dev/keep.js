@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.139';
+    var VERSION = '1.9.140';
     var label = null, timer = null;
 
     function place() {
@@ -7655,6 +7655,18 @@ if(__pcGate())KEEP.apply('payment');
       /* بعد الاختيار بنسلّم للتيل: بنحدد سطر السلة الجديد وبنشيل التركيز من خانة البحث،
          فأرقام الكيبورد بتروح على سطر السلة (زي ما بيحصل بالماوس). مفيش خانة كمية بنحددها. */
       /* الجزء النشط: 'grid' = قائمة الأصناف، 'cart' = السلة. الجزء التاني بيتجمّد. */
+      /* تمرير الصف جوه قائمة الأصناف بس: scrollIntoView كان بيحرّك الحاوية الكبيرة كمان
+         فالسلة كانت بتتحرك لفوق ولتحت مع القائمة. */
+      function scrollRowIntoView(el) {
+        try {
+          var box = el.closest ? el.closest('.product-list-container') : null;
+          if (!box) box = el.parentNode;
+          if (!box || !box.getBoundingClientRect) return;
+          var r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+          if (r.top < b.top) box.scrollTop -= (b.top - r.top);
+          else if (r.bottom > b.bottom) box.scrollTop += (r.bottom - b.bottom);
+        } catch (e) {}
+      }
       function setZone(z) {
         zone = z;
         try {
@@ -7662,16 +7674,7 @@ if(__pcGate())KEEP.apply('payment');
           else document.body.classList.remove('posx-keep-incart');
         } catch (e) {}
         if (z === 'cart') { selId = null; mark(null); }   /* الإطار بيتشال أول ما يدخل السلة */
-        else {
-          /* رجعنا للقائمة: بنشيل تحديد سطر السلة عند التل كمان، عشان المنطقتين مايبقوش
-             مضويتين في نفس الوقت (كان بيبان إن يمين وشمال بيتحركوا مع بعض) */
-          try {
-            var pz = currentPos();
-            var oz = pz && pz.get_order ? pz.get_order() : null;
-            if (oz && oz.deselect_orderline) oz.deselect_orderline();
-          } catch (e) {}
-        }
-        if (z === 'grid' && lastChosen) {
+        else if (lastChosen) {
           var list = items();
           for (var i = 0; i < list.length; i++) {
             if (idOf(list[i]) === String(lastChosen)) { select(list[i]); return; }
@@ -8214,7 +8217,7 @@ if(__pcGate())KEEP.apply('payment');
         if (i < 0) i = 0;
         if (i > list.length - 1) i = list.length - 1;
         idx = i;
-        try { list[i].classList.add(SEL); list[i].scrollIntoView({ block: 'nearest' }); } catch (e) {}
+        try { list[i].classList.add(SEL); scrollRowIntoView(list[i]); } catch (e) {}
         if (pressIt !== false) { press(list[i]); }
       }
       function press(el) {
