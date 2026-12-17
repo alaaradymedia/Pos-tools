@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.171';
+    var VERSION = '1.9.172';
     var label = null, timer = null;
 
     function place() {
@@ -8464,12 +8464,17 @@ if(__pcGate())KEEP.apply('payment');
             choose();
             return;
           }
-          /* الأسهم: من خانة البحث تحت بينزّل على أول نتيجة. فوق في الخانة بيسيب التيل يتصرف،
-             إلا لو فيه صنف محدد بالفعل — ساعتها فوق بيرجع للمحدد اللي قبله. */
-          if (inField(ev.target) && k === 'ArrowUp' && !current()) return;
+          /* كل سهم في وضع القائمة بيتقفل هنا قبل أي حاجة. السبب: قبل كده سهم فوق والمؤشر في
+             خانة البحث ومفيش صنف محدد كان بيعدّي للمتصفح، والمتصفح بيمرّر الحاوية اللي فيها
+             السلة كمان لما قائمة الأصناف تبقى على آخر تمريرها. والتل كمان عنده حروف عامة
+             بتتعامل مع ARROWUP/ARROWDOWN وبتدوس على السطر اللي قبل/بعد في السلة. فمفيش سهم
+             بيوصل لا للمتصفح ولا للتل من هنا. */
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          if (ev.repeat) return;
+          /* فوق في خانة البحث ومفيش صنف محدد: مفيش حركة (زي ما كانت) — بس السهم مقفول برضه */
+          if (inField(ev.target) && k === 'ArrowUp' && !current()) { logEv('arrow-up-in-field-blocked'); return; }
           if (!items().length) return;
-          if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); return; }
-          ev.preventDefault(); ev.stopImmediatePropagation();
           step(k === 'ArrowDown' ? 1 : -1);
         } catch (e) {}
       }
