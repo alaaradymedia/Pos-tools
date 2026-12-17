@@ -1538,7 +1538,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.181';
+    var VERSION = '1.9.182';
     var label = null, timer = null;
 
     function place() {
@@ -7159,167 +7159,6 @@ if(__pcGate())KEEP.apply('payment');
       if (gdiscKey) { document.removeEventListener('keydown', gdiscKey, true); gdiscKey = null; }
     }
 
-    /* ---- نوافذ «تغيير أمين الصندوق» و«كلمة المرور» ----
-       نافذة اختيار أمين الصندوق في التل = SelectionPopup، وconfirmKey بتاعها false (يعني Enter
-       مابيعملش حاجة جوّاها أصلاً)، ومفيش أي اسم متحدد أول ما تفتح. اللي بنعمله هنا:
-       أول اسم بيتحدد لوحده، والأسهم بتلف فوق وتحت (آخر اسم ← أول اسم، والعكس)، وEnter بيختار
-       الاسم اللي واقف عليه، وEsc = «إلغاء». نافذة كلمة المرور (NumberPopup + popup-password):
-       Enter = Ok، وEsc = Cancel.
-       الاتنين بناخدهم على window capture قبل التل، وبنقفل الـkeyup بتاع الدوسة اللي خدناها عشان
-       PopupController بتاع التل (سامع keyup على window) مايأكّدش تاني بنفس الدوسة.
-       نافذة الدفعات (lot) مالهاش أي علاقة: بنطابق عنوان النافذة نفسها، ومابنلمسهاش. */
-    var CASH_TITLE_RE = /(\u0623\u0645\u064a\u0646|\u0627\u0645\u064a\u0646)\s*\u0627\u0644\u0635\u0646\u062f\u0648\u0642|cashier/i;
-    var CASH_CSS_ID = '__posxKeepCashCss';
-    var CASH_SEL = 'posx-cash-sel';
-    var cashDown = null, cashUp = null, cashTimer = null, cashUpKey = '', cashUpAt = 0;
-
-    function cashCss() {
-      if (document.getElementById(CASH_CSS_ID)) return;
-      var st = document.createElement('style');
-      st.id = CASH_CSS_ID;
-      st.textContent = '.' + CASH_SEL + '{background:#dbeafe !important;}';
-      try { (document.head || document.documentElement).appendChild(st); } catch (e) {}
-    }
-    function cashCssOff() {
-      var st = document.getElementById(CASH_CSS_ID);
-      if (st && st.parentNode) st.parentNode.removeChild(st);
-    }
-
-    /* نافذة أمين الصندوق: قايمة اختيار (selection-item) وعنوانها فيه «أمين الصندوق». */
-    function cashierPopup() {
-      var pops = document.querySelectorAll('.popup');
-      for (var i = pops.length - 1; i >= 0; i--) {
-        var p = pops[i];
-        if (!isShown(p)) continue;
-        var list = p.querySelector('.selection.scrollable-y');
-        if (!list) continue;
-        var items = list.querySelectorAll('.selection-item');
-        if (!items.length) continue;
-        var head = p.querySelector('.title') || p.querySelector('header');
-        var tt = head ? (head.textContent || '') : '';
-        if (!CASH_TITLE_RE.test(tt)) continue;
-        return { pop: p, items: items };
-      }
-      return null;
-    }
-
-    /* نافذة كلمة المرور: NumberPopup اللي عليها popup-password. */
-    function passwordPopup() {
-      var list = document.querySelectorAll('.popup.popup-password');
-      for (var i = list.length - 1; i >= 0; i--) if (isShown(list[i])) return list[i];
-      return null;
-    }
-
-    function cashIndex(info) {
-      for (var i = 0; i < info.items.length; i++) {
-        if (info.items[i].classList && info.items[i].classList.contains(CASH_SEL)) return i;
-      }
-      return -1;
-    }
-    function cashMark(info, idx) {
-      try {
-        for (var i = 0; i < info.items.length; i++) info.items[i].classList.remove(CASH_SEL);
-        var el = info.items[idx];
-        if (!el) return;
-        el.classList.add(CASH_SEL);
-        try { el.scrollIntoView({ block: 'nearest' }); } catch (e) {}
-      } catch (e) {}
-    }
-
-    /* أول اسم بيتحدد لوحده أول ما النافذة تفتح (وكل مرة تفتح من جديد). */
-    function cashTick() {
-      try {
-        var info = cashierPopup();
-        if (!info) return;
-        if (cashIndex(info) < 0) cashMark(info, 0);
-      } catch (e) {}
-    }
-
-    function cashSwallow(keyName) { cashUpKey = keyName; cashUpAt = Date.now(); }
-    function onCashierUp(ev) {
-      try {
-        if (!cashUpKey) return;
-        if (Date.now() - cashUpAt > 1500) { cashUpKey = ''; return; }
-        if (!ev || ev.key !== cashUpKey) return;
-        cashUpKey = '';
-        ev.preventDefault();
-        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-        ev.stopPropagation();
-      } catch (e) {}
-    }
-
-    function cashTake(ev, keyName) {
-      ev.preventDefault();
-      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-      ev.stopPropagation();
-      cashSwallow(keyName);
-    }
-
-    function onCashierKey(ev) {
-      try {
-        if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-        var k = ev.key || '';
-        var info = cashierPopup();
-        if (info) {
-          var n = info.items.length;
-          if (k === 'ArrowDown' || k === 'ArrowUp') {
-            var i = cashIndex(info);
-            var next = i < 0 ? (k === 'ArrowDown' ? 0 : n - 1)
-                             : (k === 'ArrowDown' ? (i + 1) % n : (i - 1 + n) % n);
-            cashTake(ev, k);
-            cashMark(info, next);
-            return;
-          }
-          if (k === 'Enter') {
-            var at = cashIndex(info);
-            if (at < 0) { cashMark(info, 0); at = 0; }
-            var el = info.items[at];
-            if (!el) return;
-            cashTake(ev, 'Enter');
-            realPress(el);
-            return;
-          }
-          if (k === 'Escape' || k === 'Esc') {
-            var cancel = info.pop.querySelector('.footer .button.cancel') || info.pop.querySelector('.button.cancel');
-            if (!cancel) return;
-            cashTake(ev, k);
-            realPress(cancel);
-            return;
-          }
-          return;
-        }
-        var pw = passwordPopup();
-        if (!pw) return;
-        if (k === 'Enter') {
-          var ok = pw.querySelector('.footer .button.confirm') || pw.querySelector('.button.confirm');
-          if (!ok) return;
-          cashTake(ev, 'Enter');
-          realPress(ok);
-          return;
-        }
-        if (k === 'Escape' || k === 'Esc') {
-          var no = pw.querySelector('.footer .button.cancel') || pw.querySelector('.button.cancel');
-          if (!no) return;
-          cashTake(ev, k);
-          realPress(no);
-        }
-      } catch (e) {}
-    }
-
-    function startCashierKeys() {
-      try { cashCss(); } catch (e) {}
-      if (!cashDown) { cashDown = onCashierKey; window.addEventListener('keydown', cashDown, true); }
-      if (!cashUp) { cashUp = onCashierUp; window.addEventListener('keyup', cashUp, true); }
-      if (!cashTimer) cashTimer = setInterval(cashTick, 300);
-      try { cashTick(); } catch (e) {}
-    }
-    function stopCashierKeys() {
-      if (cashDown) { window.removeEventListener('keydown', cashDown, true); cashDown = null; }
-      if (cashUp) { window.removeEventListener('keyup', cashUp, true); cashUp = null; }
-      if (cashTimer) { clearInterval(cashTimer); cashTimer = null; }
-      cashCssOff();
-    }
-
     /* ---- Enter و Esc جوّه شاشة المرتجع: أمر جديد وعودة ---- */
     var refundNavKey = null;
     function onRefundNavKey(ev) {
@@ -7896,15 +7735,6 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.apply('keys.discount');
 
     KEEP.register({
-      name: 'keys.cashierpopup',
-      group: 'keys',
-      label: '\u0646\u0627\u0641\u0630\u0629 \u0623\u0645\u064a\u0646 \u0627\u0644\u0635\u0646\u062f\u0648\u0642 \u0648\u0643\u0644\u0645\u0629 \u0627\u0644\u0645\u0631\u0648\u0631: \u0623\u0633\u0647\u0645 + Enter + Esc',
-      install: startCashierKeys,
-      remove: stopCashierKeys
-    });
-    KEEP.apply('keys.cashierpopup');
-
-    KEEP.register({
       name: 'keys.globaldisc',
       group: 'keys',
       label: 'D \u2014 \u0625\u0632\u0627\u0644\u0629 \u0627\u0644\u062e\u0635\u0645 \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0628\u064a\u0639',
@@ -7998,16 +7828,6 @@ if(__pcGate())KEEP.apply('payment');
       return null;
     }
     function prodSearch() { return searchInput(); }
-    /* زرار أمين الصندوق في الهيدر: القالب عنده <div class="oe_status" t-on-click="selectCashier">
-       وجواه <span class="username">. التل نفسه بيدوس <span class="username"> في اختصار تبديل
-       المستخدم، فبنضغط نفس الحاجة (دوسة ماوس كاملة) عشان نافذة «تغيير أمين الصندوق» تفتح. */
-    function cashierButton() {
-      try {
-        var u = document.querySelector('span.username');
-        if (!u) return null;
-        return (u.closest && u.closest('.oe_status')) || u;
-      } catch (e) { return null; }
-    }
     function isProdSearch(el) {
       try {
         return !!(el && el.closest && el.closest('.pos-search-bar') && !el.closest('.customer-search-box-container'));
@@ -8762,21 +8582,9 @@ if(__pcGate())KEEP.apply('payment');
           if (!onProductScreen() || popupOpen()) return;
           if (k === 'Enter') {
             /* فيه صنف محدد بالأسهم: إنتر بيختاره. */
-            if (!current()) {
-              /* مفيش صنف متحدد: إنتر بيفتح نافذة أمين الصندوق (طلب علاء، 17 ديسمبر — بيفتحها
-                 في أول الشيفت قبل أي صنف). الشرط الوحيد اللي فضل: مفيش نافذة مفتوحة (اتأكد
-                 فوق) والمؤشر مش في خانة كتابة (اتأكد فوق)، ومفيش صنف متحدد بالأسهم — لأن
-                 إنتر مع صنف متحدد بيضيفه للسلة، وده متأكد شغال على التل من 1.9.172. */
-              var cBtn = cashierButton();
-              if (!cBtn) return;
-              if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); return; }
-              ev.preventDefault();
-              ev.stopImmediatePropagation();
-              enterUpAt = Date.now();   /* الـkeyup بتاع نفس الدوسة مايوصلش لنافذة التل */
-              realPress(cBtn);
-              logEv('enter-opens-cashier');
-              return;
-            }
+            /* مفيش صنف متحدد: إنتر للتيل زي ما هو. (علاء ألغى فتح نافذة أمين الصندوق بـEnter،
+               17 ديسمبر — رجعنا لسلوك التل الأصلي بالكامل.) */
+            if (!current()) return;
             /* دوسة واحدة = اختيار واحد: تكرار الإنتر (دوسة طويلة) كان بيفتح بوباب الدفعة
                تاني قبل ما الأول يترسم، فالأول يتقفل ويبان كأنه اختفى. */
             if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); logEv('enter-repeat-ignored'); return; }
@@ -9217,7 +9025,6 @@ if(__pcGate())KEEP.apply('payment');
           var snap = burst.snap, txt = burst.t;
           restore(snap);
           if (toSearch(txt)) {
-            KEEP._lastScanAt = Date.now();   /* إنتر اللي بعد قراءة الباركود مايفتحش نافذة أمين الصندوق */
             setTimeout(function () { restore(snap); }, 220);
             burst = null;
           }
