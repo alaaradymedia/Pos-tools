@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.123';
+    var VERSION = '1.9.125';
     var label = null, timer = null;
 
     function place() {
@@ -7623,8 +7623,8 @@ if(__pcGate())KEEP.apply('payment');
       }
       /* الاختيار: بنضيف الصنف بنفس دالة التيل (نفس اللي بيحصل لما تدوس على الصنف)،
          وبعدها لو الصنف بياخد دفعات والسطر من غير دفعة، بنفتح شاشة الدفعات بتاعت التيل. */
-      /* بعد الاختيار المؤشر بيروح على الكمية: بنحدد سطر السلة الجديد وبنشيل التركيز من خانة
-         البحث، فأرقام الكيبورد بتروح على المخزن الرقمي بتاع التيل (زي ما بيحصل بالماوس). */
+      /* بعد الاختيار بنسلّم للتيل: بنحدد سطر السلة الجديد وبنشيل التركيز من خانة البحث،
+         فأرقام الكيبورد بتروح على سطر السلة (زي ما بيحصل بالماوس). مفيش خانة كمية بنحددها. */
       /* الجزء النشط: 'grid' = قائمة الأصناف، 'cart' = السلة. الجزء التاني بيتجمّد. */
       function setZone(z) {
         zone = z;
@@ -7640,13 +7640,17 @@ if(__pcGate())KEEP.apply('payment');
           }
         }
       }
-      function focusQty() {
+      function handToCart(expectId, beforeCount) {
         setTimeout(function () {
           try {
             var pos = currentPos();
             var order = pos && pos.get_order ? pos.get_order() : null;
             var lines = order && order.get_orderlines ? order.get_orderlines() : [];
+            /* بنتأكد إن سطر جديد اتضاف فعلاً، وبنشوف آخر سطر هو الصنف اللي اخترناه.
+               لو مفيش إضافة (اتلغت الدفعة، أو التيل رفض)، الإطار بيفضل مكانه. */
+            if (!lines.length || (typeof beforeCount === 'number' && lines.length <= beforeCount)) return;
             var line = lines[lines.length - 1];
+            if (expectId && line && line.product && String(line.product.id) !== String(expectId)) return;
             if (line && order.select_orderline) order.select_orderline(line);
             setZone('cart');
           } catch (e) {}
@@ -7664,6 +7668,8 @@ if(__pcGate())KEEP.apply('payment');
         var product = pos && pos.db && pos.db.product_by_id ? pos.db.product_by_id[Number(selId)] : null;
         lastChosen = selId;
         if (!order || !product) { realPress(cur.el); return true; }
+        /* عدد سطور السلة قبل الإضافة، عشان نعرف بعدها إذا كان السطر اتضاف ولا لأ */
+        var beforeCount = order.get_orderlines ? order.get_orderlines().length : 0;
         /* صنف بياخد دفعات: بنفتح شاشة الدفعة الأول (بنفس دالة التيل اللي بتفتحها قبل الإضافة)،
            والسطر مابيتضافش غير لما يختار الدفعة ويأكد. صنف عادي: بيتضاف على طول. */
         var tracking = String(product.tracking || '');
@@ -7680,16 +7686,16 @@ if(__pcGate())KEEP.apply('payment');
                 });
               };
               var r2 = run();
-              if (r2 && r2.then) r2.then(function () { focusQty(); }).catch(function () {});
+              if (r2 && r2.then) r2.then(function () { handToCart(selId, beforeCount); }).catch(function () {});
               return true;
             } catch (e) {}
           }
         }
         try {
           var r = order.add_product(product, { merge: false, extras: {} });
-          if (r && r.then) r.then(function () { focusQty(); }).catch(function () {});
-          else focusQty();
-        } catch (e) { realPress(cur.el); }
+          if (r && r.then) r.then(function () { handToCart(selId, beforeCount); }).catch(function () {});
+          else handToCart(selId, beforeCount);
+        } catch (e) { realPress(cur.el); handToCart(selId, beforeCount); }
         return true;
       }
 
