@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.142';
+    var VERSION = '1.9.143';
     var label = null, timer = null;
 
     function place() {
@@ -3817,16 +3817,18 @@ if(__pcGate())KEEP.apply('payment');
    ===================================================================================== */
   (function lineDiscountBlock() {
     var CLS = 'posx-keep-disc';
+    var ROWCLS = 'posx-keep-drow';
     var CSS_ID = '__posxKeepDiscCss';
     function css() {
       if (document.getElementById(CSS_ID)) return;
       var st = document.createElement('style');
       st.id = CSS_ID;
       st.textContent =
-        'li.info.' + CLS + '{display:block !important;height:auto !important;min-height:0 !important;' +
-        'white-space:normal !important;overflow:visible !important;line-height:1.4 !important;' +
-        'margin:2px 0 0 0 !important;padding:0 !important;font-size:0.92em !important;}' +
-        'li.info.' + CLS + ' span{display:inline !important;}';
+        'li.info.' + ROWCLS + '{display:block !important;height:auto !important;min-height:0 !important;' +
+        'max-height:none !important;white-space:normal !important;overflow:visible !important;' +
+        'line-height:1.4 !important;padding-top:1px !important;padding-bottom:1px !important;}' +
+        'li.info.' + ROWCLS + ' > *{display:inline !important;}' +
+        'span.' + CLS + '{display:inline !important;white-space:nowrap !important;}';
       (document.head || document.documentElement).appendChild(st);
     }
     function cssOff() {
@@ -3891,6 +3893,12 @@ if(__pcGate())KEEP.apply('payment');
       return null;
     }
     function drop(el) { if (el && el.parentNode) el.parentNode.removeChild(el); }
+    function clearRowCls(li) {
+      try {
+        var r = li.querySelectorAll('li.info.' + ROWCLS);
+        for (var i = 0; i < r.length; i++) r[i].classList.remove(ROWCLS);
+      } catch (e) {}
+    }
 
     function drawCart(p) {
       var order = p.get_order ? p.get_order() : null;
@@ -3900,18 +3908,14 @@ if(__pcGate())KEEP.apply('payment');
       if (lines.length !== lis.length) return;
       for (var i = 0; i < lis.length; i++) {
         var li = lis[i], a = amounts(lines[i]), old = li.querySelector('.' + CLS);
-        if (!a) { drop(old); continue; }
+        if (!a) { drop(old); clearRowCls(li); continue; }
         var row = discRow(li);
         if (!row) { drop(old); continue; }
-        /* سطر لوحده تحت سطر الخصم بتاع التل: مفيش تراكب على نص التل مهما كان طول النص */
-        if (!old) {
-          old = document.createElement('li');
-          old.className = CLS + ' info';
-          if (row.parentNode) row.parentNode.insertBefore(old, row.nextSibling);
-          else { drop(old); continue; }
-        } else if (row.nextSibling !== old && row.parentNode) {
-          row.parentNode.insertBefore(old, row.nextSibling);
-        }
+        /* النص بتاعنا جوه سطر النسبة بتاع التل نفسه (فوق سطر «بي إن»)، والسطر مسموح له
+           يكبر ويلتف فالسطر اللي تحته بينزل معاه بدل ما نصنا يركب عليه. */
+        row.classList.add(ROWCLS);
+        if (!old) { old = document.createElement('span'); old.className = CLS; }
+        if (old.parentNode !== row) row.appendChild(old);
         var t = text(a, false);
         if (old.textContent !== t) old.textContent = t;
       }
