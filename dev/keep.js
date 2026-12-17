@@ -46,7 +46,7 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.9.95 — القسم 23 فوق 1.9.94، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   رقم النسخة: 1.9.96 — القسم 26 فوق 1.9.95، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
    ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
@@ -1157,7 +1157,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.95';
+    var VERSION = '1.9.96';
     var label = null, timer = null;
 
     function place() {
@@ -8079,6 +8079,69 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopMinus
     });
     KEEP.apply('keys.minus');
+  })();
+
+
+  /* =====================================================================================
+     القسم 26 — تشخيص أرقام الشيفت (مقفول افتراضي).
+
+     على شاشته: مفيش حاجة. بيسجّل في الذاكرة كل مرة رقم الشيفت بيتغيّر: الوقت، الرقم قبل، الرقم بعد،
+     ومصدر التحديث لو اتعرف (إشارة الإيصال / قراءة يدوية / هوفر). الغرض إن أول فاتورة حقيقية على
+     التل تقولنا بالدليل إذا كان التحديث التلقائي شغال ولا لأ، من غير أي كتابة ولا أي تجربة.
+
+     القراءة: window.__posxShiftLog  (مصفوفة) و window.__posxShiftLogText() (نص جاهز للنسخ).
+
+     المفتاح: shift.diag — بيبدأ مقفول.
+     ===================================================================================== */
+  (function () {
+    var LOG = [];
+    var timer = null, last = null, lastSource = null;
+
+    function current() {
+      var el = document.querySelector('#posx-keep-shift-box b');
+      return el ? String(el.textContent || '') : null;
+    }
+    function push(source, from, to) {
+      LOG.push({ at: new Date().toISOString(), source: source || '', from: from, to: to });
+      if (LOG.length > 300) LOG.shift();
+      try { window.__posxShiftLog = LOG; } catch (e) {}
+    }
+    function tick() {
+      try {
+        var v = current();
+        if (v !== last) {
+          push(lastSource || 'watch', last, v);
+          last = v;
+          lastSource = null;
+        }
+      } catch (e) {}
+    }
+    function start() {
+      try {
+        if (!timer) timer = setInterval(tick, 500);
+        last = current();
+        push('start', null, last);
+      } catch (e) {}
+      try {
+        window.__posxShiftLogText = function () {
+          return LOG.map(function (r) { return r.at + ' | ' + (r.source || '-') + ' | ' + r.from + ' -> ' + r.to; }).join('\n');
+        };
+      } catch (e) {}
+    }
+    function stop() {
+      if (timer) { clearInterval(timer); timer = null; }
+      try { delete window.__posxShiftLogText; } catch (e) {}
+    }
+
+    KEEP.register({
+      name: 'shift.diag',
+      group: 'header',
+      label: '\u062a\u0634\u062e\u064a\u0635 \u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0634\u064a\u0641\u062a: \u064a\u0633\u062c\u0651\u0644 \u0643\u0644 \u062a\u063a\u064a\u064a\u0631 \u0648\u0642\u062a\u0647 \u0648\u0645\u0635\u062f\u0631\u0647',
+      install: start,
+      remove: stop,
+      startsOff: true
+    });
+    KEEP.apply('shift.diag');
   })();
 
 })();
