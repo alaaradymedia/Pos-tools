@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.173';
+    var VERSION = '1.9.174';
     var label = null, timer = null;
 
     function place() {
@@ -7071,19 +7071,37 @@ if(__pcGate())KEEP.apply('payment');
     /* ---- D: الخصم العالمي على شاشة البيع ----
        مفتاح لوحده، ومابيشتغلش والمؤشر في أي خانة كتابة أو خانة كمية (typingInField بتغطي
        الاتنين)، ولا وفيه نافذة مفتوحة، ولا على شاشة غير شاشة البيع. المفتاح ده ماكانش مربوط
-       بأي حاجة عندنا قبل كده، فمفيش تعارض مع أي اختصار تاني. */
+       بأي حاجة عندنا قبل كده، فمفيش تعارض مع أي اختصار تاني.
+       الحرف بيتقري من مكانه الفيزيائي (event.code = KeyD) زي باقي حروفنا، فالفرق بين
+       الكيبورد العربي والإنجليزي مابيفرقش. */
+    var REMOVE_DISC_RE = /remove\s*discount|\u0625\u0632\u0627\u0644\u0629\s*\u0627\u0644\u062e\u0635\u0645|\u0627\u0632\u0627\u0644\u0629\s*\u0627\u0644\u062e\u0635\u0645/i;
+
+    /* زرار «إزالة الخصم» مالوش كلاس خاص بيه في التل (القالب: div.control-button جواه a.btn)،
+       فبنلاقيه بكلامه جوه عمود أزرار شاشة البيع. لو الكلام مااتطابقش مابنعملش أي حاجة خالص:
+       أحسن ما ندوس زرار تاني بالغلط زي «إنشاء أمر الشراء». */
+    function removeDiscountControl() {
+      var gd = globalDiscountControl();
+      var box = gd && gd.parentNode;
+      if (!box) return null;
+      var list = box.querySelectorAll('.control-button');
+      for (var i = 0; i < list.length; i++) {
+        var t = (list[i].textContent || '').replace(/\s+/g, ' ').trim();
+        if (t && REMOVE_DISC_RE.test(t)) return list[i];
+      }
+      return null;
+    }
+
     var gdiscKey = null;
     function onGlobalDiscKey(ev) {
       try {
         if (!plain(ev)) return;
         if (!isLetter(ev, 'KeyD', 'd', '\u062f')) return;
         if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
-        var btn = globalDiscountControl();
+        var btn = removeDiscountControl();
         if (!btn || !isShown(btn)) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
         click(btn);
-        setTimeout(focusDiscountValue, 300);
       } catch (e) {}
     }
     function startGlobalDiscKey() {
@@ -7670,7 +7688,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.globaldisc',
       group: 'keys',
-      label: 'D \u2014 \u0627\u0644\u062e\u0635\u0645 \u0627\u0644\u0639\u0627\u0644\u0645\u064a \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0628\u064a\u0639',
+      label: 'D \u2014 \u0625\u0632\u0627\u0644\u0629 \u0627\u0644\u062e\u0635\u0645 \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0628\u064a\u0639',
       install: startGlobalDiscKey,
       remove: stopGlobalDiscKey
     });
