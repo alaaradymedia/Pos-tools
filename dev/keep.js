@@ -46,7 +46,7 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.9.85 — القسم 20 فوق 1.9.84، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   رقم النسخة: 1.9.95 — القسم 23 فوق 1.9.94، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
    ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
@@ -273,7 +273,8 @@
       print: '\u0627\u0644\u0637\u0628\u0627\u0639\u0629',
       loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621',
       history: '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 \u0648\u0627\u0644\u0625\u0631\u0633\u0627\u0644',
-      send: '\u0627\u0644\u0625\u0631\u0633\u0627\u0644'
+      send: '\u0627\u0644\u0625\u0631\u0633\u0627\u0644',
+      close: '\u0625\u063a\u0644\u0627\u0642 ا\u0644جلسة'
     };
     /* كل شكل اللوحة في مكان واحد، بنفس ألوان أدوات التيل، ومفيش ستايل مكرر على العناصر */
     var CSS = [
@@ -1156,7 +1157,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.85';
+    var VERSION = '1.9.95';
     var label = null, timer = null;
 
     function place() {
@@ -1500,44 +1501,93 @@
       }, 1200);
     }
 
-    /* ربط الأحداث بدوال الطلب نفسها، عشان الرقم يتحدّث من غير ما الكاشير يعمل أي حاجة */
-    function hookOrderModel() {
+    /* ربط الأحداث بدوال الطلب نفسها، عشان الرقم يتحدّث من غير ما الكاشير يعمل أي حاجة.
+
+       اتصلح في 1.9.87: قبل كده كنا بنزوّد على موديل Order الأساسي وبنسجّل «تم» حتى لو
+       التزويق ماحصلش (الدوال كانت undefined على الكلاس ده)، فالأرقام كانت بتتحدّث بالهوفر بس.
+       دلوقتي بنوصل للكلاس الشغال فعلاً من الطلبات المفتوحة على التل، ومانسجّلش «تم» غير لما
+       نزوّق حاجة بجد. وبناخد كل دفعة (كاش أو آجل) مش الكاش بس. */
+    function patchOrderProto(proto) {
+      if (!proto || proto.__posxKeepShiftHooked) return 0;
+      var n = 0;
       try {
-        var services = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
-        var R = services && services['point_of_sale.Registries'];
-        var M = services && services['point_of_sale.models'];
-        if (!R || !M || !R.Model || !M.Order) return false;
-        var OrderModel = R.Model.get(M.Order);
-        var proto = OrderModel && OrderModel.prototype;
-        if (!proto || proto.__posxKeepShiftHooked) return true;
         var addPayment = proto.add_payment;
         if (typeof addPayment === 'function') {
           proto.add_payment = function (payment) {
             var result = addPayment.apply(this, arguments);
             try {
               var method = payment && (payment.payment_method || payment.payment_method_id);
-              if (method && method.is_cash_count) afterSale('cash-payment');
+              afterSale(method && method.is_cash_count ? 'cash-payment' : 'payment');
             } catch (e) {}
             return result;
           };
+          n++;
         }
-        var finalize = proto.finalize || proto._finalizeValidation;
-        var finalizeName = proto.finalize ? 'finalize' : '_finalizeValidation';
-        if (typeof finalize === 'function') {
-          proto[finalizeName] = function () {
+      } catch (e) {}
+      try {
+        var fname = (typeof proto.finalize === 'function') ? 'finalize'
+          : ((typeof proto._finalizeValidation === 'function') ? '_finalizeValidation' : '');
+        if (fname) {
+          var fin = proto[fname];
+          proto[fname] = function () {
             var self = this, args = arguments;
-            var out = finalize.apply(self, args);
+            var out = fin.apply(self, args);
             try {
               if (out && typeof out.then === 'function') out.then(function () { afterSale('order-saved'); }, function () {});
               else afterSale('order-saved');
             } catch (e) {}
             return out;
           };
+          n++;
         }
-        proto.__posxKeepShiftHooked = true;
-        return true;
-      } catch (e) { return false; }
+      } catch (e) {}
+      if (n) { try { proto.__posxKeepShiftHooked = true; } catch (e) {} }
+      return n;
     }
+
+    /* الدوال الحقيقية مش على أول بروتوتايب: التيل بيورّث الطلب على أكتر من مستوى،
+       add_payment و finalize بيتلاقوا فوق في السلسلة. فبنمشي على السلسلة كلها. */
+    function chainProtos(obj, out, depth) {
+      var p = obj ? Object.getPrototypeOf(obj) : null;
+      var n = 0;
+      while (p && n < 6) {
+        out.push(p);
+        p = Object.getPrototypeOf(p);
+        n++;
+      }
+      return out;
+    }
+    function orderProtos() {
+      var out = [];
+      try {
+        var pos = KEEP.pos();
+        var list = (pos && pos.orders) || [];
+        for (var i = 0; i < list.length && i < 3; i++) {
+          if (list[i]) chainProtos(list[i], out, 0);
+        }
+        if (!out.length && pos && typeof pos.get_order === 'function') {
+          var one = pos.get_order();
+          if (one) chainProtos(one, out, 0);
+        }
+      } catch (e) {}
+      try {
+        var services = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
+        var R = services && services['point_of_sale.Registries'];
+        var M = services && services['point_of_sale.models'];
+        if (R && M && R.Model && M.Order) chainProtos({ __p: R.Model.get(M.Order).prototype }, out, 0);
+      } catch (e) {}
+      return out;
+    }
+
+    function hookOrderModel() {
+      var patched = 0;
+      try {
+        var protos = orderProtos();
+        for (var i = 0; i < protos.length; i++) patched += patchOrderProto(protos[i]);
+      } catch (e) { return false; }
+      return patched > 0;
+    }
+
     function onDocumentClick(ev) {
       try {
         var t = ev.target;
@@ -1547,6 +1597,25 @@
     }
     function onVisible() {
       if (!document.hidden) readTotals('visible');
+    }
+
+    /* إشارة تانية مستقلة عن موديل الطلب: شاشة الإيصال بتظهر بعد أي حفظ (بيع، مرتجع، أي طريقة دفع).
+       أول ما تظهر بنقرا أرقام الشيفت. مش بنعتمد على الموديل بس. */
+    var receiptObs = null, receiptSeen = false;
+    function startReceiptWatch() {
+      if (receiptObs || !window.MutationObserver || !document.body) return;
+      receiptObs = new MutationObserver(function () {
+        var rc = document.querySelector('.receipt-screen');
+        var vis = false;
+        try { vis = !!(rc && rc.getClientRects().length); } catch (e) {}
+        if (vis && !receiptSeen) { receiptSeen = true; afterSale('receipt'); }
+        else if (!vis && receiptSeen) { receiptSeen = false; }
+      });
+      receiptObs.observe(document.body, { childList: true, subtree: true });
+    }
+    function stopReceiptWatch() {
+      if (receiptObs) { try { receiptObs.disconnect(); } catch (e) {} receiptObs = null; }
+      receiptSeen = false;
     }
 
     function startShift() {
@@ -1562,10 +1631,15 @@
       document.addEventListener('click', onDocumentClick, true);
       document.addEventListener('visibilitychange', onVisible);
       hookOrderModel();
-      if (!hookTimer) hookTimer = setInterval(function () { if (hookOrderModel() && hookTimer) { clearInterval(hookTimer); hookTimer = null; } }, 1500);
+      /* بنفضل ندوّر: الطلب بيتغيّر كل ما فاتورة تتحفظ، وممكن الكلاس اللي بيحفظ يظهر بعد أول فاتورة.
+         الفحص رخيص (شوية مقارنات على مصفوفة صغيرة) ومابيعملش أي قراءة من السيرفر. */
+      if (!hookTimer) hookTimer = setInterval(hookOrderModel, 3000);
+      startReceiptWatch();
     }
 
     function stopShift() {
+      stopReceiptWatch();
+      if (hookTimer) { clearInterval(hookTimer); hookTimer = null; }
       try { if (window.__posxShiftRefresh === fetchTotals) delete window.__posxShiftRefresh; } catch (e) {}
       if (placeTimer) { clearInterval(placeTimer); placeTimer = null; }
       if (hookTimer) { clearInterval(hookTimer); hookTimer = null; }
@@ -5654,35 +5728,43 @@ if(__pcGate())KEEP.apply('payment');
        عشان التيل يفضل على شكل واحد. العدد بيتقرا من الصفوف اللي لسه موجودة بعد التنزيل،
        مش تخمين. */
     var histToast = null, histToastTimer = null;
-    function arabicDigits(n) {
-      var map = ['\u0660', '\u0661', '\u0662', '\u0663', '\u0664', '\u0665', '\u0666', '\u0667', '\u0668', '\u0669'];
-      return String(n).replace(/[0-9]/g, function (d) { return map[+d]; });
+    /* الإشعار اللي تحت بعد الحفظ: بيقول إننا رجعنا للمسودة، وكام فاتورة باقية.
+       الأرقام أرقام مش حروف، ويفضل ٣ ثواني، وشكله كارت أبيض بحرف أزرق زي التيل نفسه. */
+    function remainingTitle() { return '\u0631\u062c\u0639\u0646\u0627 \u0644\u0644\u0645\u0633\u0648\u062f\u0629'; }
+    function remainingCount(n) {
+      if (n === 1) return '\u0628\u0627\u0642\u064a 1 \u0641\u0627\u062a\u0648\u0631\u0629';
+      return '\u0628\u0627\u0642\u064a ' + n + ' \u0641\u0627\u062a\u0648\u0631\u0629';
     }
-    /* الإشعار اللي تحت بعد الحفظ: بيقول إننا رجعنا للمسودة عشان فيه طلبات تانية، وكام واحد باقي. */
-    function remainingText(n) {
-      var head = '\u0631\u062c\u0639\u0646\u0627 \u0644\u0644\u0645\u0633\u0648\u062f\u0629 \u0639\u0634\u0627\u0646 \u0641\u064a\u0647 \u0637\u0644\u0628\u0627\u062a \u062a\u0627\u0646\u064a\u0629 \u2014 ';
-      if (n === 1) return head + '\u0628\u0627\u0642\u064a \u0637\u0644\u0628 \u0648\u0627\u062d\u062f \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
-      if (n === 2) return head + '\u0628\u0627\u0642\u064a \u0637\u0644\u0628\u064a\u0646 \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
-      if (n <= 10) return head + '\u0628\u0627\u0642\u064a ' + arabicDigits(n) + ' \u0637\u0644\u0628\u0627\u062a \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
-      return head + '\u0628\u0627\u0642\u064a ' + arabicDigits(n) + ' \u0637\u0644\u0628 \u0641\u064a \u0627\u0644\u0645\u0633\u0648\u062f\u0629';
-    }
-    function histToastShow(text) {
+    function histToastShow(n) {
       try {
         if (!histToast) {
           histToast = document.createElement('div');
           histToast.id = 'posx-keep-hist-toast';
-          histToast.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);' +
-            'z-index:100000;padding:11px 22px;border-radius:6px;background:rgba(0,0,0,.72);' +
-            'font:600 15px Roboto,Tahoma,Arial,sans-serif;color:#fff;direction:rtl;' +
-            'white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .18s';
+          histToast.setAttribute('dir', 'rtl');
+          histToast.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);' +
+            'z-index:100000;min-width:190px;padding:10px 16px;border-radius:8px;background:#fff;' +
+            'border:1px solid #d6dee5;border-right:4px solid #1565c0;' +
+            'box-shadow:0 6px 18px rgba(0,0,0,.18);direction:rtl;text-align:right;' +
+            'pointer-events:none;opacity:0;transition:opacity .16s';
+          var t = document.createElement('div');
+          t.className = 'posx-toast-title';
+          t.style.cssText = 'font:600 11.5px/1.5 Tahoma,Arial,sans-serif;color:#607d8b;margin:0 0 2px';
+          t.textContent = remainingTitle();
+          var c = document.createElement('div');
+          c.className = 'posx-toast-count';
+          c.style.cssText = 'font:700 15px/1.5 Tahoma,Arial,sans-serif;color:#263238;' +
+            'font-variant-numeric:tabular-nums;white-space:nowrap';
+          histToast.appendChild(t);
+          histToast.appendChild(c);
           document.body.appendChild(histToast);
         }
-        histToast.textContent = text;
+        var countEl = histToast.querySelector('.posx-toast-count');
+        if (countEl) countEl.textContent = remainingCount(n);
         histToast.style.opacity = '1';
         if (histToastTimer) clearTimeout(histToastTimer);
         histToastTimer = setTimeout(function () {
           try { if (histToast) histToast.style.opacity = '0'; } catch (e) {}
-        }, 2000);
+        }, 3000);
       } catch (e) {}
     }
     function histToastStop() {
@@ -5759,6 +5841,12 @@ if(__pcGate())KEEP.apply('payment');
           if (onlyDrafts()) { shownRows = true; preEnd(); }
           else if (dispatches < 6) { dispatches++; setFilter(sel, want); }
         }
+        /* الإشعار لازم يظهر في نفس لحظة الرجوع للمسودة: أول ما صفوف المسودة تبقى على الشاشة
+           بنقوله، من غير ما نستنى مهلة land. الرقم بيتحدّث لو الصفوف زادت بعد كده. */
+        if (sayRemaining && KEEP.isOn('hist.remaining')) {
+          var nowRows = draftRows();
+          if (nowRows.length) { sayRemaining = false; histToastShow(nowRows.length); }
+        }
         if (!synced) {
           synced = true;
           /* مفيش دوسة تنزيل من عندنا: الشاشة بتنزّل الطلبات لوحدها أول ما تفتح.
@@ -5792,7 +5880,7 @@ if(__pcGate())KEEP.apply('payment');
           if (!rows.length && !loaded) return;
           if (rows.length) {
             /* فاضل مسودات: بيفضل على المسودة، وشريط أسود شفاف تحت بيقوله فاضل كام */
-            if (sayRemaining) { sayRemaining = false; if (KEEP.isOn('hist.remaining')) histToastShow(remainingText(rows.length)); }
+            if (sayRemaining) { sayRemaining = false; if (KEEP.isOn('hist.remaining')) histToastShow(rows.length); }
             if (sel.value !== 'draft') setFilter(sel, 'draft');
             if (KEEP.isOn('hist.pager')) fixPager();
             return;
@@ -7340,6 +7428,7 @@ if(__pcGate())KEEP.apply('payment');
     function isTabKey(ev) {
       return !!(ev && (ev.code === 'Tab' || ev.key === 'Tab' || ev.keyCode === 9));
     }
+    /* تبديل التابات على PageUp (قرار علاء النهائي، 17 ديسمبر: مفيش تغيير هنا). */
     function isPageUpKey(ev) {
       return !!(ev && (ev.code === 'PageUp' || ev.key === 'PageUp' || ev.keyCode === 33));
     }
@@ -7487,6 +7576,509 @@ if(__pcGate())KEEP.apply('payment');
       remove: unhook
     });
     KEEP.apply('send.guard');
+  })();
+
+
+  /* =====================================================================================
+     القسم 23 — تنبيه «فرق الدفع» وقت إغلاق الجلسة.
+
+     على شاشته: زرار صغير «موافق» بيظهر وقت ما تنبيه «فرق الدفع» بالتحديد يطلع، وبيدوس زرار
+     «موافق» اللي جوّه التنبيه. وجوّه التنبيه بس: Enter = موافق، Esc = إلغاء. بره التنبيه
+     الاتنين سايبين للتيل زي ما هما، ومفيش أي تصرف منهم. ما بيدوسش لوحده أبدًا: هو اللي يدوس.
+
+     المفتاح: paydiff — بيبدأ مقفول (startsOff).
+     ===================================================================================== */
+  (function () {
+    var DIALOG_TEXT = '\u0641\u0631\u0642 \u0627\u0644\u062f\u0641\u0639';
+    var OK_TEXT = '\u0645\u0648\u0627\u0641\u0642';
+    var CANCEL_TEXT = '\u0625\u0644\u063a\u0627\u0621';
+
+    function shown(el) {
+      if (!el) return false;
+      try {
+        if (el.classList && el.classList.contains('oe_hidden')) return false;
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+      } catch (e) { return false; }
+      return true;
+    }
+
+    /* التنبيه نفسه: أي حاوية ظاهرة فيها نص «فرق الدفع». مش بنعتمد على كلاس واحد،
+       لأن التنبيه بيطلع من موديول التيل وممكن يتغيّر شكله. */
+    function payDiffPopup() {
+      var list = document.querySelectorAll('.modal-dialog, .popup, .modal, .o_dialog, .dialog');
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (!shown(el)) continue;
+        var txt = String(el.innerText || '');
+        if (txt.indexOf(DIALOG_TEXT) > -1) return el;
+      }
+      return null;
+    }
+
+    function buttonWith(pop, label) {
+      var list = pop.querySelectorAll('button, .button, a.button');
+      for (var i = 0; i < list.length; i++) {
+        var t = String(list[i].innerText || '').replace(/\s+/g, ' ').trim();
+        if (t === label) return list[i];
+      }
+      for (var j = 0; j < list.length; j++) {
+        var t2 = String(list[j].innerText || '').replace(/\s+/g, ' ').trim();
+        if (t2.indexOf(label) > -1) return list[j];
+      }
+      return null;
+    }
+
+    /* دوسة ماوس كاملة على الزرار، زي اللي بيحصل بالإيد. */
+    function realPress(el) {
+      if (!el) return false;
+      var x = 0, y = 0;
+      try { var r = el.getBoundingClientRect(); x = Math.round(r.left + r.width / 2); y = Math.round(r.top + r.height / 2); } catch (e) {}
+      function mk(type, Ctor, extra) {
+        var o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, detail: 1 };
+        if (extra) { for (var k in extra) { if (extra.hasOwnProperty(k)) o[k] = extra[k]; } }
+        try { return new Ctor(type, o); } catch (e) { return null; }
+      }
+      var seq = [
+        ['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mousedown', window.MouseEvent, { buttons: 1 }],
+        ['pointerup', window.PointerEvent, { buttons: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mouseup', window.MouseEvent, { buttons: 0 }],
+        ['click', window.MouseEvent, { buttons: 0 }]
+      ];
+      for (var i = 0; i < seq.length; i++) {
+        if (!seq[i][1]) continue;
+        if (seq[i][0] === 'mousedown' || seq[i][0] === 'pointerdown') { try { el.focus && el.focus(); } catch (e2) {} }
+        var ev = mk(seq[i][0], seq[i][1], seq[i][2]);
+        if (ev) { try { el.dispatchEvent(ev); } catch (e3) {} }
+      }
+      return true;
+    }
+
+    /* زرارنا: بيظهر بس وقت ما التنبيه ظاهر، وبيتشال أول ما يقفل. */
+    var btn = null;
+    function ensureButton(pop) {
+      if (!pop) {
+        if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+        btn = null;
+        return;
+      }
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = '__posxKeepPayDiffOk';
+        btn.textContent = '\u0645\u0648\u0627\u0641\u0642 (Enter)';
+        btn.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:100001;cursor:pointer;' +
+          'border:1px solid #1565c0;background:#1565c0;color:#fff;border-radius:6px;padding:8px 16px;' +
+          'font:600 13px Tahoma,Arial,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.2);direction:rtl';
+        btn.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          var pop2 = payDiffPopup();
+          if (!pop2) return;
+          var ok = buttonWith(pop2, OK_TEXT);
+          if (ok) realPress(ok);
+        });
+        document.body.appendChild(btn);
+      }
+      return btn;
+    }
+
+    /* المراقبة: فحص خفيف كل ٤٠٠ مللي — مفيش أي قراءة من السيرفر، ومفيش أي أثر وهو مقفول. */
+    function tick() {
+      try {
+        var pop = payDiffPopup();
+        ensureButton(pop);
+      } catch (e) {}
+    }
+
+    var keyDown = null;
+    function onKey(ev) {
+      try {
+        if (!ev) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        var isEnter = ev.key === 'Enter' || ev.keyCode === 13;
+        var isEsc = ev.key === 'Escape' || ev.key === 'Esc' || ev.keyCode === 27;
+        if (!isEnter && !isEsc) return;
+        var pop = payDiffPopup();
+        if (!pop) return;
+        var target = isEnter ? buttonWith(pop, OK_TEXT) : buttonWith(pop, CANCEL_TEXT);
+        if (!target) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(target);
+      } catch (e) {}
+    }
+
+    /* التشغيل مابيرميش أي خطأ أبدًا: لو أي جزء فشل، المفتاح بيفضل شغال بالباقي بدل ما يقفل
+       نفسه من غير ما نعرف السبب. */
+    function start() {
+      try { if (!timer) timer = setInterval(tick, 400); } catch (e) {}
+      try { if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); } } catch (e) {}
+      try { tick(); } catch (e) {}
+    }
+    function stop() {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
+      if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+      btn = null;
+    }
+
+    KEEP.register({
+      name: 'paydiff',
+      group: 'close',
+      label: '\u062a\u0646\u0628\u064a\u0647 \u00ab\u0641\u0631\u0642 \u0627\u0644\u062f\u0641\u0639\u00bb: \u0632\u0631 \u0645\u0648\u0627\u0641\u0642\u060c \u0648 Enter = \u0645\u0648\u0627\u0641\u0642 / Esc = \u0625\u0644\u063a\u0627\u0621 \u062c\u0648\u0651\u0647 \u0628\u0633',
+      install: start,
+      remove: stop,
+      startsOff: true
+    });
+    KEEP.apply('paydiff');
+  })();
+
+
+  /* =====================================================================================
+     القسم 24 — Backspace: حذف سطر السلة المتحدد بدوسة واحدة.
+
+     على شاشته: الكاشير بيدوس على سطر في السلة (اختيار التيل نفسه)، وبيدوس Backspace مرة واحدة
+     فالسطر بيتشال على طول — من غير تحذير، ومن غير أحمرار، ومن غير دوسة تانية.
+
+     بنستخدم اختيار التيل نفسه: بنلاقي السطر المتحدد، وبنضغط زرار الحذف بتاعه بنفس دوسة الماوس.
+     مفيش أي حذف لو مفيش سطر متحدد، ولو المؤشر جوّه خانة كتابة (بحث/كمية) Backspace بيتصرف
+     زي التيل العادي.
+
+     المفتاح: basket.del.
+     ===================================================================================== */
+  (function () {
+    /* كل الأسماء اللي اختيار السطر بياخدها في نسخ التيل المختلفة. */
+    var SELECTED = [
+      '.orderline.selected',
+      '.orderline.selected-orderline',
+      'tr.orderline.selected',
+      '.order-line.selected',
+      '.order .selected.orderline',
+      '.order-summary .selected'
+    ];
+    var DELETE_BTN = ['.span_delete_icon', '.delete-button', '.line-remove', '.remove-button', '.orderline-delete', 'i.fa-trash-o', 'i.fa-trash'];
+
+    function shown(el) {
+      if (!el) return false;
+      try {
+        if (el.classList && el.classList.contains('oe_hidden')) return false;
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+      } catch (e) { return false; }
+      return true;
+    }
+
+    function onProductScreen() {
+      try {
+        var p = KEEP.pos();
+        if (p && p.mainScreen && p.mainScreen.name) return p.mainScreen.name === 'ProductScreen';
+      } catch (e) {}
+      return shown(document.querySelector('.product-screen'));
+    }
+
+    function typingInField(ev) {
+      var el = (ev && ev.target) || document.activeElement;
+      if (!el || !el.tagName) return false;
+      var tag = el.tagName.toLowerCase();
+      if (el.isContentEditable) return true;
+      if (tag === 'textarea' || tag === 'select') return true;
+      if (tag !== 'input') return false;
+      var type = (el.getAttribute('type') || 'text').toLowerCase();
+      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio';
+    }
+
+    function popupOpen() {
+      var list = document.querySelectorAll('.popup, #posxPcOv, #__posxKeepPanel');
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (!shown(el)) continue;
+        if (el.classList && el.classList.contains('popup')) {
+          var txt = String(el.innerText || '').trim();
+          if (!txt && !el.querySelector('button, .button, input, select, textarea')) continue;
+        }
+        return true;
+      }
+      return false;
+    }
+
+    function selectedLine() {
+      for (var i = 0; i < SELECTED.length; i++) {
+        var el = document.querySelector(SELECTED[i]);
+        if (el && shown(el)) return el;
+      }
+      return null;
+    }
+
+    function deleteButton(line) {
+      for (var i = 0; i < DELETE_BTN.length; i++) {
+        var el = line.querySelector(DELETE_BTN[i]);
+        if (el && shown(el)) return el;
+      }
+      return null;
+    }
+
+    function realPress(el) {
+      if (!el) return false;
+      var x = 0, y = 0;
+      try { var r = el.getBoundingClientRect(); x = Math.round(r.left + r.width / 2); y = Math.round(r.top + r.height / 2); } catch (e) {}
+      function mk(type, Ctor, extra) {
+        var o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, detail: 1 };
+        if (extra) { for (var k in extra) { if (extra.hasOwnProperty(k)) o[k] = extra[k]; } }
+        try { return new Ctor(type, o); } catch (e) { return null; }
+      }
+      var seq = [
+        ['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mousedown', window.MouseEvent, { buttons: 1 }],
+        ['pointerup', window.PointerEvent, { buttons: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mouseup', window.MouseEvent, { buttons: 0 }],
+        ['click', window.MouseEvent, { buttons: 0 }]
+      ];
+      for (var i = 0; i < seq.length; i++) {
+        if (!seq[i][1]) continue;
+        var ev = mk(seq[i][0], seq[i][1], seq[i][2]);
+        if (ev) { try { el.dispatchEvent(ev); } catch (e2) {} }
+      }
+      return true;
+    }
+
+    /* للتشخيص على التل بس: بيقول لقى إيه من غير ما يمسح حاجة. */
+    window.__posxKeepDelDbg = function () {
+      var line = selectedLine();
+      return {
+        found: !!line,
+        lineClass: line ? String(line.className || '') : null,
+        btn: line ? (deleteButton(line) ? String(deleteButton(line).className || deleteButton(line).tagName) : null) : null
+      };
+    };
+
+    var keyDown = null;
+    function onKey(ev) {
+      try {
+        if (!ev) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (ev.key !== 'Backspace' && ev.keyCode !== 8) return;
+        if (!onProductScreen()) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var line = selectedLine();
+        if (!line) return;
+        var btn = deleteButton(line);
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(btn);
+      } catch (e) {}
+    }
+
+    function start() {
+      if (keyDown) return;
+      keyDown = onKey;
+      document.addEventListener('keydown', keyDown, true);
+    }
+    function stop() {
+      if (!keyDown) return;
+      document.removeEventListener('keydown', keyDown, true);
+      keyDown = null;
+    }
+
+    KEEP.register({
+      name: 'basket.del',
+      group: 'nav',
+      label: 'Backspace \u2014 \u062d\u0630\u0641 \u0633\u0637\u0631 \u0627\u0644\u0633\u0644\u0629 \u0627\u0644\u0645\u062a\u062d\u062f\u062f \u0628\u062f\u0648\u0633\u0629 \u0648\u0627\u062d\u062f\u0629',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('basket.del');
+  })();
+
+
+  /* =====================================================================================
+     القسم 25 — زرارَي الشريط العلوي: «+» و«−».
+
+     على شاشته: Insert بيدوس زرار «+» اللي في الشريط العلوي (اللي بيفتح صفحة/طلب جديد)،
+     و Delete بيدوس زرار «−» (الرجوع). دوسة ماوس كاملة على نفس الزرار، مش نداء لدالة.
+
+     المفاتيح: keys.plus (Insert)، keys.minus (Delete).
+     ===================================================================================== */
+  (function () {
+    var PLUS = ['+', '\uFF0B', '\uFE62'];
+    var MINUS = ['-', '\u2212', '\uFF0D'];
+
+    function shown(el) {
+      if (!el) return false;
+      try {
+        if (el.classList && el.classList.contains('oe_hidden')) return false;
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs) return true;
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+      } catch (e) { return false; }
+      return true;
+    }
+
+    function onProductScreen() {
+      try {
+        var p = KEEP.pos();
+        if (p && p.mainScreen && p.mainScreen.name) return p.mainScreen.name === 'ProductScreen';
+      } catch (e) {}
+      return shown(document.querySelector('.product-screen'));
+    }
+
+    function typingInField(ev) {
+      var el = (ev && ev.target) || document.activeElement;
+      if (!el || !el.tagName) return false;
+      var tag = el.tagName.toLowerCase();
+      if (el.isContentEditable) return true;
+      if (tag === 'textarea' || tag === 'select') return true;
+      if (tag !== 'input') return false;
+      var type = (el.getAttribute('type') || 'text').toLowerCase();
+      return type !== 'button' && type !== 'submit' && type !== 'checkbox' && type !== 'radio';
+    }
+
+    function popupOpen() {
+      var list = document.querySelectorAll('.popup, #posxPcOv, #__posxKeepPanel');
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (!shown(el)) continue;
+        if (el.classList && el.classList.contains('popup')) {
+          var txt = String(el.innerText || '').trim();
+          if (!txt && !el.querySelector('button, .button, input, select, textarea')) continue;
+        }
+        return true;
+      }
+      return false;
+    }
+
+    /* زرار الشريط. على التل الزرارين دول divs بأيقونة جوّاهم (fa-plus / fa-minus) ومالهمش نص،
+       فبنقراهم من الكلاس بتاعهم الأول، وبعدين من الأيقونة، وبعدين من النص كخطة أخيرة. */
+    function topBarButton(kind) {
+      var byClass = (kind === 'plus')
+        ? ['.pos-topheader .add-order-button', '.pos-topheader .new-order-button', '.pos-topheader .order-add']
+        : ['.pos-topheader .remove-order-button', '.pos-topheader .delete-order-button', '.pos-topheader .order-remove'];
+      var i, el;
+      for (i = 0; i < byClass.length; i++) {
+        el = document.querySelector(byClass[i]);
+        if (el && shown(el)) return el;
+      }
+      var byIcon = (kind === 'plus') ? ['.pos-topheader .fa-plus', '.pos-topheader .fa-plus-circle']
+        : ['.pos-topheader .fa-minus', '.pos-topheader .fa-minus-circle'];
+      for (i = 0; i < byIcon.length; i++) {
+        el = document.querySelector(byIcon[i]);
+        if (el && shown(el)) return (el.closest('div, button, a') || el);
+      }
+      var want = (kind === 'plus') ? PLUS : MINUS;
+      var list = document.querySelectorAll('.pos-topheader button, .pos-topheader .button, .pos-topheader a, .pos-topheader div');
+      for (i = 0; i < list.length; i++) {
+        if (!shown(list[i])) continue;
+        var t = String(list[i].innerText || '').replace(/\s+/g, '');
+        for (var j = 0; j < want.length; j++) if (t === want[j]) return list[i];
+      }
+      return null;
+    }
+
+    function realPress(el) {
+      if (!el) return false;
+      var x = 0, y = 0;
+      try { var r = el.getBoundingClientRect(); x = Math.round(r.left + r.width / 2); y = Math.round(r.top + r.height / 2); } catch (e) {}
+      function mk(type, Ctor, extra) {
+        var o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, detail: 1 };
+        if (extra) { for (var k in extra) { if (extra.hasOwnProperty(k)) o[k] = extra[k]; } }
+        try { return new Ctor(type, o); } catch (e) { return null; }
+      }
+      var seq = [
+        ['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mousedown', window.MouseEvent, { buttons: 1 }],
+        ['pointerup', window.PointerEvent, { buttons: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+        ['mouseup', window.MouseEvent, { buttons: 0 }],
+        ['click', window.MouseEvent, { buttons: 0 }]
+      ];
+      for (var i = 0; i < seq.length; i++) {
+        if (!seq[i][1]) continue;
+        var ev = mk(seq[i][0], seq[i][1], seq[i][2]);
+        if (ev) { try { el.dispatchEvent(ev); } catch (e2) {} }
+      }
+      return true;
+    }
+
+    window.__posxKeepTopDbg = function () {
+      var p = topBarButton('plus'), m = topBarButton('minus');
+      return {
+        plus: p ? (p.tagName + '.' + String(p.className || '')) : null,
+        minus: m ? (m.tagName + '.' + String(m.className || '')) : null,
+        bar: Array.from(document.querySelectorAll('.pos-topheader button, .pos-topheader a')).map(function (b) {
+          return String(b.innerText || '').replace(/\s+/g, '').slice(0, 8);
+        }).slice(0, 20)
+      };
+    };
+
+    var plusKey = null, minusKey = null;
+
+    function onPlus(ev) {
+      try {
+        if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (!(ev.code === 'Insert' || ev.key === 'Insert' || ev.keyCode === 45)) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var b = topBarButton('plus');
+        if (!b) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(b);
+      } catch (e) {}
+    }
+    function onMinus(ev) {
+      try {
+        if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (!(ev.code === 'Delete' || ev.key === 'Delete' || ev.keyCode === 46)) return;
+        if (typingInField(ev) || popupOpen()) return;
+        var b = topBarButton('minus');
+        if (!b) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        realPress(b);
+      } catch (e) {}
+    }
+    function startPlus() {
+      if (plusKey) return;
+      plusKey = onPlus;
+      document.addEventListener('keydown', plusKey, true);
+    }
+    function stopPlus() {
+      if (!plusKey) return;
+      document.removeEventListener('keydown', plusKey, true);
+      plusKey = null;
+    }
+    function startMinus() {
+      if (minusKey) return;
+      minusKey = onMinus;
+      document.addEventListener('keydown', minusKey, true);
+    }
+    function stopMinus() {
+      if (!minusKey) return;
+      document.removeEventListener('keydown', minusKey, true);
+      minusKey = null;
+    }
+
+    KEEP.register({
+      name: 'keys.plus',
+      group: 'keys',
+      label: 'Insert \u2014 \u0632\u0631\u0627\u0631 \u00ab+\u00bb \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
+      install: startPlus,
+      remove: stopPlus
+    });
+    KEEP.apply('keys.plus');
+
+    KEEP.register({
+      name: 'keys.minus',
+      group: 'keys',
+      label: 'Delete \u2014 \u0632\u0631\u0627\u0631 \u00ab\u2212\u00bb (\u0627\u0644\u0631\u062c\u0648\u0639) \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
+      install: startMinus,
+      remove: stopMinus
+    });
+    KEEP.apply('keys.minus');
   })();
 
 })();
