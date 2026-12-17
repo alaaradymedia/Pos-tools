@@ -1172,7 +1172,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.153';
+    var VERSION = '1.9.154';
     var label = null, timer = null;
 
     function place() {
@@ -7591,7 +7591,7 @@ if(__pcGate())KEEP.apply('payment');
     (function gridNav() {
       var CSS_ID = '__posxKeepGridNavCss';
       var SEL = 'posx-keep-sel';
-      var selId = null, lastChosen = null, keyDown = null, onInput = null, zone = 'grid';
+      var selId = null, lastChosen = null, lastFrame = null, keyDown = null, onInput = null, zone = 'grid';
 
       function css() {
         if (document.getElementById(CSS_ID)) return;
@@ -7723,11 +7723,18 @@ if(__pcGate())KEEP.apply('payment');
           if (z === 'cart') document.body.classList.add('posx-keep-incart');
           else document.body.classList.remove('posx-keep-incart');
         } catch (e) {}
-        if (z === 'cart') { selId = null; mark(null); }   /* الإطار بيتشال أول ما يدخل السلة */
-        else if (lastChosen) {
-          var list = items();
-          for (var i = 0; i < list.length; i++) {
-            if (idOf(list[i]) === String(lastChosen)) { select(list[i]); return; }
+        if (z === 'cart') {
+          /* بنفتكر الصنف اللي كان عليه الإطار قبل ما ندخل السلة، عشان الشمال يرجّعه هو */
+          lastFrame = selId || lastFrame || lastChosen;
+          selId = null;
+          mark(null);
+        } else {
+          var want = lastFrame || lastChosen;
+          if (want) {
+            var list = items();
+            for (var i = 0; i < list.length; i++) {
+              if (idOf(list[i]) === String(want)) { select(list[i]); return; }
+            }
           }
         }
       }
@@ -7891,6 +7898,21 @@ if(__pcGate())KEEP.apply('payment');
           return true;
         } catch (e) { return false; }
       }
+      /* بعد الشمال: لو التركيز كان في خانة كمية جوه السلة، بننقله على قائمة الأصناف نفسها
+         (من غير أي إطار ومن غير أي تمرير) — عشان أرقام الكيبورد ما تتكتبش على كمية سطر. */
+      function focusGridQuiet() {
+        try {
+          var ae = document.activeElement;
+          if (!ae || ae.tagName !== 'INPUT') return;
+          if (!(ae.closest && (ae.closest('.orderline') || ae.closest('.orderlines') || ae.closest('.order-container')))) return;
+          var box = document.querySelector('.product_list') || document.querySelector('.products-widget-control') || document.querySelector('.products-widget');
+          if (!box) return;
+          if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
+          box.classList.add('posx-keep-gridfocus');
+          try { box.style.outline = 'none'; box.style.boxShadow = 'none'; } catch (e) {}
+          box.focus({ preventScroll: true });
+        } catch (e) {}
+      }
       function hasCartLines() {
         try { var o = cartOrder(); return !!(o && o.get_orderlines && o.get_orderlines().length); } catch (e) { return false; }
       }
@@ -7944,9 +7966,10 @@ if(__pcGate())KEEP.apply('payment');
             if (!inCustL && isProdSearch(tL)) return;
             if (zone !== 'cart' && !lastChosen && !inCustL) return;
             ev.preventDefault(); ev.stopImmediatePropagation();
+            /* الإطار يرجع على نفس الصنف اللي كان عليه — ومفيش أي focus على خانة البحث.
+               البحث بيتبلغ بـTab بس (طلب علاء). */
             setZone('grid');
-            /* المؤشر يرجع لخانة البحث عشان فوق/تحت يتحركوا في القائمة على طول */
-            try { var si = prodSearch(); if (si) { KEEP._noSearchFocusUntil = 0; si.focus({ preventScroll: true }); } } catch (e) {}
+            focusGridQuiet();
             return;
           }
           /* يمين في القائمة: ندخل السلة. يمين جوّه السلة: تبديل الوحدة — بننفّذها إحنا ونقفل
