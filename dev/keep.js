@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.122';
+    var VERSION = '1.9.123';
     var label = null, timer = null;
 
     function place() {
@@ -7530,13 +7530,14 @@ if(__pcGate())KEEP.apply('payment');
     (function gridNav() {
       var CSS_ID = '__posxKeepGridNavCss';
       var SEL = 'posx-keep-sel';
-      var selId = null, lastChosen = null, keyDown = null;
+      var selId = null, lastChosen = null, keyDown = null, zone = 'grid';
 
       function css() {
         if (document.getElementById(CSS_ID)) return;
         var st = document.createElement('style');
         st.id = CSS_ID;
-        st.textContent = '.' + SEL + '{outline:3px solid #2d7ff9;outline-offset:-3px;border-radius:4px;}';
+        st.textContent = '.' + SEL + '{outline:3px solid #2d7ff9;outline-offset:-3px;border-radius:4px;}' +
+          'body.posx-keep-incart .product-list-container{pointer-events:none;}';
         (document.head || document.documentElement).appendChild(st);
       }
       function cssOff() {
@@ -7624,6 +7625,21 @@ if(__pcGate())KEEP.apply('payment');
          وبعدها لو الصنف بياخد دفعات والسطر من غير دفعة، بنفتح شاشة الدفعات بتاعت التيل. */
       /* بعد الاختيار المؤشر بيروح على الكمية: بنحدد سطر السلة الجديد وبنشيل التركيز من خانة
          البحث، فأرقام الكيبورد بتروح على المخزن الرقمي بتاع التيل (زي ما بيحصل بالماوس). */
+      /* الجزء النشط: 'grid' = قائمة الأصناف، 'cart' = السلة. الجزء التاني بيتجمّد. */
+      function setZone(z) {
+        zone = z;
+        try {
+          if (z === 'cart') document.body.classList.add('posx-keep-incart');
+          else document.body.classList.remove('posx-keep-incart');
+        } catch (e) {}
+        if (z === 'cart') { selId = null; mark(null); }   /* الإطار بيتشال أول ما يدخل السلة */
+        else if (lastChosen) {
+          var list = items();
+          for (var i = 0; i < list.length; i++) {
+            if (idOf(list[i]) === String(lastChosen)) { select(list[i]); return; }
+          }
+        }
+      }
       function focusQty() {
         setTimeout(function () {
           try {
@@ -7632,6 +7648,7 @@ if(__pcGate())KEEP.apply('payment');
             var lines = order && order.get_orderlines ? order.get_orderlines() : [];
             var line = lines[lines.length - 1];
             if (line && order.select_orderline) order.select_orderline(line);
+            setZone('cart');
           } catch (e) {}
           try {
             var inp = document.querySelector('.pos-search-bar input');
@@ -7715,22 +7732,31 @@ if(__pcGate())KEEP.apply('payment');
             if (selId) { selId = null; mark(null); }
             return;
           }
-          if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter' && k !== 'ArrowLeft') return;
-          if (!onProductScreen() || popupOpen()) return;
-          /* شمال من السلة: يرجّع على آخر صنف اتختار من الشبكة */
+          if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter' && k !== 'ArrowLeft' && k !== 'ArrowRight') return;
+          /* شمال من السلة: نرجع للقائمة على آخر صنف */
           if (k === 'ArrowLeft') {
             if (inField(ev.target)) return;
-            if (!lastChosen) return;
-            var list = items();
-            for (var i = 0; i < list.length; i++) {
-              if (idOf(list[i]) === String(lastChosen)) {
-                ev.preventDefault(); ev.stopImmediatePropagation();
-                select(list[i]);
-                return;
-              }
-            }
+            if (zone !== 'cart' && !lastChosen) return;
+            ev.preventDefault(); ev.stopImmediatePropagation();
+            setZone('grid');
             return;
           }
+          /* يمين في القائمة: ندخل السلة. يمين جوّه السلة: نسيبها للتيل (تبديل الوحدة). */
+          if (k === 'ArrowRight') {
+            if (inField(ev.target)) return;
+            if (zone !== 'grid') return;
+            if (!lastChosen) return;
+            ev.preventDefault(); ev.stopImmediatePropagation();
+            setZone('cart');
+            try {
+              var pos0 = currentPos(); var o0 = pos0 && pos0.get_order ? pos0.get_order() : null;
+              var ls0 = o0 && o0.get_orderlines ? o0.get_orderlines() : [];
+              if (ls0.length && o0.select_orderline) o0.select_orderline(ls0[ls0.length - 1]);
+            } catch (e) {}
+            return;
+          }
+          if (zone === 'cart') return;   /* السلة نشطة: مفيش تنقّل في القائمة */
+          if (!onProductScreen() || popupOpen()) return;
           if (k === 'Enter') {
             /* فيه صنف محدد بالأسهم: إنتر بيختاره. مفيش: إنتر للتيل زي ما هو (باركود/بحث). */
             if (!current()) return;
@@ -7769,8 +7795,10 @@ if(__pcGate())KEEP.apply('payment');
       function stop() {
         if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
         if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
+        try { document.body.classList.remove('posx-keep-incart'); } catch (e) {}
         cssOff();
         selId = null;
+        zone = 'grid';
       }
       window.__posxKeepGridNav = function () { return { sel: selId, items: items().length, last: lastChosen }; };
       window.__posxKeepGridNavReset = function () { selId = null; mark(null); };
