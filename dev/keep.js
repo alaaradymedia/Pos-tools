@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.172';
+    var VERSION = '1.9.173';
     var label = null, timer = null;
 
     function place() {
@@ -7068,6 +7068,33 @@ if(__pcGate())KEEP.apply('payment');
       discountKey = null;
     }
 
+    /* ---- D: الخصم العالمي على شاشة البيع ----
+       مفتاح لوحده، ومابيشتغلش والمؤشر في أي خانة كتابة أو خانة كمية (typingInField بتغطي
+       الاتنين)، ولا وفيه نافذة مفتوحة، ولا على شاشة غير شاشة البيع. المفتاح ده ماكانش مربوط
+       بأي حاجة عندنا قبل كده، فمفيش تعارض مع أي اختصار تاني. */
+    var gdiscKey = null;
+    function onGlobalDiscKey(ev) {
+      try {
+        if (!plain(ev)) return;
+        if (!isLetter(ev, 'KeyD', 'd', '\u062f')) return;
+        if (typingInField(ev) || popupOpen() || !onProductScreen()) return;
+        var btn = globalDiscountControl();
+        if (!btn || !isShown(btn)) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        click(btn);
+        setTimeout(focusDiscountValue, 300);
+      } catch (e) {}
+    }
+    function startGlobalDiscKey() {
+      if (gdiscKey) return;
+      gdiscKey = onGlobalDiscKey;
+      document.addEventListener('keydown', gdiscKey, true);
+    }
+    function stopGlobalDiscKey() {
+      if (gdiscKey) { document.removeEventListener('keydown', gdiscKey, true); gdiscKey = null; }
+    }
+
     /* ---- Enter و Esc جوّه شاشة المرتجع: أمر جديد وعودة ---- */
     var refundNavKey = null;
     function onRefundNavKey(ev) {
@@ -7639,6 +7666,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopDiscountKey
     });
     KEEP.apply('keys.discount');
+
+    KEEP.register({
+      name: 'keys.globaldisc',
+      group: 'keys',
+      label: 'D \u2014 \u0627\u0644\u062e\u0635\u0645 \u0627\u0644\u0639\u0627\u0644\u0645\u064a \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0628\u064a\u0639',
+      install: startGlobalDiscKey,
+      remove: stopGlobalDiscKey
+    });
+    KEEP.apply('keys.globaldisc');
 
     KEEP.register({
       name: 'keys.refundnav',
