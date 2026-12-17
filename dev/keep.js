@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.133';
+    var VERSION = '1.9.134';
     var label = null, timer = null;
 
     function place() {
@@ -7534,7 +7534,7 @@ if(__pcGate())KEEP.apply('payment');
     (function gridNav() {
       var CSS_ID = '__posxKeepGridNavCss';
       var SEL = 'posx-keep-sel';
-      var selId = null, lastChosen = null, keyDown = null, zone = 'grid';
+      var selId = null, lastChosen = null, keyDown = null, onInput = null, zone = 'grid';
 
       function css() {
         if (document.getElementById(CSS_ID)) return;
@@ -7643,6 +7643,25 @@ if(__pcGate())KEEP.apply('payment');
             if (idOf(list[i]) === String(lastChosen)) { select(list[i]); return; }
           }
         }
+      }
+      /* أي كتابة أو باركود في خانة البحث بيرجّع المنطقة للقائمة: بنشيل تجميد الأسهم وقاعدة
+         pointer-events اللي كانت بتقفل كليكات الماوس على النتائج بعد أي إضافة. */
+      function reactivateGrid() {
+        try {
+          if (zone !== 'grid') {
+            zone = 'grid';
+            document.body.classList.remove('posx-keep-incart');
+          }
+          if (selId) { selId = null; mark(null); }
+        } catch (e) {}
+      }
+      function onSearchInput(ev) {
+        try {
+          var t = ev.target;
+          if (!t || t.tagName !== 'INPUT') return;
+          if (!(t.closest && t.closest('.pos-search-bar'))) return;
+          reactivateGrid();
+        } catch (e) {}
       }
       function handToCart(expectId, beforeCount) {
         setTimeout(function () {
@@ -7799,10 +7818,12 @@ if(__pcGate())KEEP.apply('payment');
       function start() {
         css();
         if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
+        if (!onInput) { onInput = onSearchInput; document.addEventListener('input', onInput, true); }
         if (!mo) mo = watch();
       }
       function stop() {
         if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
+        if (onInput) { document.removeEventListener('input', onInput, true); onInput = null; }
         if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
         try { document.body.classList.remove('posx-keep-incart'); } catch (e) {}
         cssOff();
