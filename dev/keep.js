@@ -46,7 +46,8 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.9.97 — القسم 23 فوق 1.9.96، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   رقم النسخة: 1.9.98 — إصلاح إشعار «باقي كام» اللي كان بيضيع لو الرجوع بعد الحفظ جه في آخر
+   عمر الواتش (الواتش القديم كان بيقفل بعد الطلب بلحظة). كل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
    ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
@@ -1157,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.97';
+    var VERSION = '1.9.98';
     var label = null, timer = null;
 
     function place() {
@@ -5779,12 +5780,21 @@ if(__pcGate())KEEP.apply('payment');
        وبعد الحفظ (hist.back) بنعيد نفس الحكاية عشان يدفع اللي بعده،
        وبنقوله فاضل كام واحد. */
     var watch = null;
+    var watchStopTimer = null;
     var sayRemaining = false;
     var wantTab = null;
+    /* عمر الواتش: أي طلب جديد بيطوّل عمره بدل ما يضيع.
+       قبل كده لو الفتح العادي لسه شغال والطلب الجديد (رجوع بعد حفظ) جه في آخر لحظاته،
+       الطلب كان بيرجع من غير ما يعمل حاجة، والواتش القديم يقف بعده بلحظة، فالرجوع يحصل
+       من غير إشعار. اتقاس على التل: F2 ثم بعد 14 ثانية بالظبط حفظ ورجوع = مفيش إشعار. */
+    function armWatchStop() {
+      if (watchStopTimer) { clearTimeout(watchStopTimer); }
+      watchStopTimer = setTimeout(function () { watchStopTimer = null; stopWatch(); }, 14000);
+    }
     function watchHistory(remaining, target) {
       if (remaining) sayRemaining = true;
       if (target) wantTab = target;
-      if (watch) return;
+      if (watch) { armWatchStop(); return; }
       var started = 0;
       var synced = false;
       var tabbed = false;
@@ -5813,8 +5823,8 @@ if(__pcGate())KEEP.apply('payment');
         } catch (e) { obs = null; }
       }
       function stop() {
-        if (watch) { clearInterval(watch); watch = null; }
         if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
+        stopWatch();
         preEnd();
       }
       watch = setInterval(function () {
@@ -5865,7 +5875,7 @@ if(__pcGate())KEEP.apply('payment');
           return;
         }
       }, 250);
-      setTimeout(stop, 14000);
+      armWatchStop();
       function land() {
         var sel = filterSelect();
         if (!sel) return;
@@ -5911,7 +5921,14 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     function stopWatch() {
+      if (watchStopTimer) { clearTimeout(watchStopTimer); watchStopTimer = null; }
       if (watch) { clearInterval(watch); watch = null; }
+      /* لو لسه مستحقين إشعار (رجوع بعد حفظ) والصفوف على الشاشة، بنقوله قبل ما نقفل،
+         عشان الإشعار ما يضيعش لو الواتش قفل في نفس لحظة الرجوع. */
+      if (sayRemaining && KEEP.isOn('hist.remaining')) {
+        var rr = draftRows();
+        if (rr.length) { sayRemaining = false; histToastShow(rr.length); }
+      }
     }
 
     /* ---- 5) P: أيقونة الدفع على صف المسودة ---- */
