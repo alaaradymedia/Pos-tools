@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.119';
+    var VERSION = '1.9.120';
     var label = null, timer = null;
 
     function place() {
@@ -7635,10 +7635,18 @@ if(__pcGate())KEEP.apply('payment');
         var tracking = String(product.tracking || '');
         if (tracking === 'lot' || tracking === 'serial') {
           var scr = productScreen();
-          if (scr && typeof scr.addProductToCurrentOrder === 'function') {
+          if (scr) {
+            /* نفس مسار التيل: بيسأل عن الدفعة الأول، ولو اتلغت بيرجع فاضي فمفيش إضافة */
             try {
-              var rr = scr.addProductToCurrentOrder(product);
-              if (rr && rr.then) rr.catch(function () {});
+              var self2 = scr;
+              var run = function () {
+                return scr._getAddProductOptions(product).then(function (opts) {
+                  if (!opts) return null;
+                  return self2._addProduct(product, opts);
+                });
+              };
+              var r2 = run();
+              if (r2 && r2.catch) r2.catch(function () {});
               return true;
             } catch (e) {}
           }
@@ -7658,7 +7666,7 @@ if(__pcGate())KEEP.apply('payment');
           (function walk(node, depth) {
             if (!node || found || depth > 60) return;
             var comp = node.component || (node.__owl__ && node.__owl__.component);
-            if (comp && typeof comp.addProductToCurrentOrder === 'function') { found = comp; return; }
+            if (comp && typeof comp._getAddProductOptions === 'function' && typeof comp._addProduct === 'function') { found = comp; return; }
             var ch = node.children || (node.__owl__ && node.__owl__.children) || {};
             Object.keys(ch).forEach(function (k) { walk(ch[k], depth + 1); });
           })(root && (root.__owl__ ? root.__owl__ : root), 0);
