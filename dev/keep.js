@@ -1160,7 +1160,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.143';
+    var VERSION = '1.9.145';
     var label = null, timer = null;
 
     function place() {
@@ -7570,7 +7570,7 @@ if(__pcGate())KEEP.apply('payment');
         var st = document.createElement('style');
         st.id = CSS_ID;
         st.textContent = '.' + SEL + '{outline:3px solid #2d7ff9;outline-offset:-3px;border-radius:4px;}' +
-          'body.posx-keep-incart .product-list-container{pointer-events:none;}';
+          '';
         (document.head || document.documentElement).appendChild(st);
       }
       function cssOff() {
@@ -7808,6 +7808,8 @@ if(__pcGate())KEEP.apply('payment');
             if (zone !== 'cart' && !lastChosen) return;
             ev.preventDefault(); ev.stopImmediatePropagation();
             setZone('grid');
+            /* المؤشر يرجع لخانة البحث عشان فوق/تحت يتحركوا في القائمة على طول */
+            try { var si = document.querySelector('.pos-search-bar input'); if (si) { KEEP._noSearchFocusUntil = 0; si.focus({ preventScroll: true }); } } catch (e) {}
             return;
           }
           /* يمين في القائمة: ندخل السلة. يمين جوّه السلة: نسيبها للتيل (تبديل الوحدة). */
@@ -7822,9 +7824,12 @@ if(__pcGate())KEEP.apply('payment');
               var ls0 = o0 && o0.get_orderlines ? o0.get_orderlines() : [];
               if (ls0.length && o0.select_orderline) o0.select_orderline(ls0[ls0.length - 1]);
             } catch (e) {}
+            try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
             return;
           }
-          if (zone === 'cart') return;   /* السلة نشطة: مفيش تنقّل في القائمة */
+          /* مفيش تجميد: الأسهم بتتحرك في الجزء اللي المؤشر فيه بس.
+             المؤشر في خانة البحث = القائمة. المؤشر في السلة = سايبينه للتل. */
+          if (!inField(ev.target)) return;
           if (!onProductScreen() || popupOpen()) return;
           if (k === 'Enter') {
             /* فيه صنف محدد بالأسهم: إنتر بيختاره. مفيش: إنتر للتيل زي ما هو (باركود/بحث). */
