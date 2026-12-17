@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.106';
+    var VERSION = '1.9.107';
     var label = null, timer = null;
 
     function place() {
@@ -8368,10 +8368,32 @@ if(__pcGate())KEEP.apply('payment');
        ولما مفتوح هو اللي بيصلّح الدفعة. عشان كده التشغيل/الإيقاف بيغيّر `allow` بس. */
     function start() { allow = true; arm(); }
     function stop() { allow = false; }
+    /* الحجب المباشر: سهم تبديل الوحدة في التيل هو ArrowRight على السطر المحدد.
+       لما المفتاح مقفول بنلغيه في مرحلة capture قبل ما يوصل للتيل، فمفيش تبديل أصلاً. */
+    var keyDown = null;
+    function onKey(ev) {
+      try {
+        if (allow) return;
+        if (!ev || ev.key !== 'ArrowRight') return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        var t = ev.target;
+        if (t && t.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName))) return;
+        var pos = currentPos();
+        var order = pos && pos.get_order ? pos.get_order() : null;
+        var line = order && order.get_selected_orderline ? order.get_selected_orderline() : null;
+        if (!line || !line.product) return;
+        var nmv = line.product.non_master_variant_ids;
+        var has = nmv && (Array.isArray(nmv) ? nmv.length : Object.keys(nmv).length);
+        if (!has) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+      } catch (e) {}
+    }
     function arm() {
       if (timer) return;
       timer = setInterval(sweep, 500);
       setTimeout(sweep, 300);
+      if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
     }
     window.__posxKeepUnit = function () { return { allow: allow, lines: (function () {
       try { var p = currentPos(); var o = p && p.get_order && p.get_order(); var ls = o && o.get_orderlines ? o.get_orderlines() : [];
