@@ -919,7 +919,7 @@
        بيتغيّر، فالأعمدة بتتحرك (المقاس: الكود والكمية والسعر بيتزحزحوا 9 بكسل بين «الكل» و«فيها
        رصيد»). الحل: نقيس عروض الأعمدة اللي التيل نفسه رسمها، ونثبّتها، ونسيب عمود الاسم ياخد
        الباقي. القياس بيحصل وعلاماتنا مخفية، عشان الرقم يبقى رقم التيل مش رقمنا. */
-    var COLS = 'posx-cols', MEAS = 'posx-measure', colsW = null, pinTimer = null, tabsRetry = null, lastCols = null, pinTries = 0;
+    var COLS = 'posx-cols', MEAS = 'posx-measure', colsW = null, pinTimer = null, tabsRetry = null, lastCols = null, pinTries = 0, rowSig = '';
     function listTable() {
       var tr = document.querySelector('tr[data-product-id]');
       return tr && tr.closest ? tr.closest('table') : null;
@@ -940,7 +940,12 @@
       if (colsW) {
         /* box-sizing ضروري: عرض الخلية في CSS بيتحسب من غير الحشو، والخلايا هنا حشوها 12 بكسل
            من كل ناحية، فالعمود كان بيطلع أعرض من المقاس بـ24 بكسل (114 بقيت 138). */
-        css += 'table.' + COLS + '{table-layout:fixed}' +
+        /* سطر تفصيل الكمية جوّه خانة «الكمية في اليد»: العمود بقى عرضه ثابت، فالسطر لازم يفضل
+           جوّه الخانة (مش يزقّها) ومش يتقصّ من بره. لو مافيش مكان ليه بنخفيه من fitQtyNotes. */
+        css += 'table.' + COLS + ' div.posx-keep-qb{max-width:100%;overflow:hidden;white-space:nowrap;' +
+               'font-size:10px;line-height:1.2;text-align:inherit}' +
+               'table.' + COLS + '>tbody>tr>td{overflow:hidden}' +
+               'table.' + COLS + '{table-layout:fixed}' +
                'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
         for (var i = 0; i < colsW.length; i++) {
           var wpx = (i === 1) ? 'auto' : (colsW[i] + 'px');   /* عمود الاسم بياخد الباقي */
@@ -971,6 +976,29 @@
       t.classList.remove(MEAS);
       return w;
     }
+    /* بصمة الصفوف الظاهرة: عددها وأول وآخر صنف. لما تتغيّر (تاب/بحث/فلتر) بنعيد القياس بدل ما
+       نجمّد رقم واحد لبقية عمر الصفحة — ده كان بيخلّي العروض غلط لو أول قياس خد والقائمة لسه بترسم. */
+    function visibleSig(t) {
+      try {
+        var rows = t.querySelectorAll('tr[data-product-id]');
+        if (!rows.length) return '';
+        var a = rows[0].getAttribute('data-product-id') || '';
+        var b = rows[rows.length - 1].getAttribute('data-product-id') || '';
+        return rows.length + '|' + a + '|' + b;
+      } catch (e) { return ''; }
+    }
+    /* سطر تفصيل الكمية جوّه خانة الرصيد: لو مش لاقي مكانه جوّه عرض العمود بنخفيه، عشان مايزقّش
+       العمود ومايتقصّش نصّه. */
+    function fitQtyNotes() {
+      try {
+        var qbs = document.querySelectorAll('table.' + COLS + ' div.posx-keep-qb');
+        for (var i = 0; i < qbs.length; i++) {
+          var q = qbs[i], cell = q.parentNode;
+          q.style.display = '';
+          if (cell && q.scrollWidth > cell.clientWidth + 1) q.style.display = 'none';
+        }
+      } catch (e) {}
+    }
     function sameCols(a, b) {
       if (!a || !b || a.length !== b.length) return false;
       for (var i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.6) return false;
@@ -990,7 +1018,24 @@
       var t = listTable();
       if (!t) return false;
       colsCss();
-      if (colsW) { t.classList.add(COLS); return true; }
+      /* البصمة والقرار الاتنين على القائمة الكاملة بس: «الكل» من غير بحث. القائمة المفلترة
+         أوسع اسم فيها أقصر، فقياسها كان بيرجّع عروض أضيق من الأصل — وده بالظبط اللي بنمنعه. */
+      var si = document.querySelector('.products-widget-control .pos-search-bar input');
+      var fullList = (mode() === 'all') && !(si && String(si.value || '').trim());
+      var sig = fullList ? visibleSig(t) : '';
+      var changed = !!(sig && rowSig && sig !== rowSig);
+      if (sig && sig !== rowSig) rowSig = sig;
+      if (changed) {
+        /* الصفوف الظاهرة اتغيّرت: العروض اللي اتقاست قبل كده مش بالضرورة عروض التل الجديدة.
+           بنعيد القياس لما القائمة تستقر. */
+        colsW = null; lastCols = null; pinTries = 0;
+        t.classList.remove(COLS);
+        if (!measure) {
+          setTimeout(function () { try { pinColumns(true); } catch (e) {} }, 450);
+          return false;
+        }
+      }
+      if (colsW) { t.classList.add(COLS); fitQtyNotes(); return true; }
       if (!measure) {
         if (!pinTries && mode() === 'all') { pinTries = 1; setTimeout(function () { pinTries = 0; try { pinColumns(true); } catch (e) {} }, 700); }
         return false;
@@ -999,11 +1044,12 @@
       /* العروض بتتقاس على «الكل» بس - ده رسم التيل الرئيسي. التانيتين بيعرضوا قوائم مختلفة،
          فأوسع اسم بيتغيّر والعروض تتحرك، وده بالظبط اللي بنمنعه. */
       if (mode() !== 'all') return false;
+      if (si && String(si.value || '').trim()) return false;   /* قائمة مفلترة: مش رسم التل الكامل */
       var w = measureCols(t);
       if (!w) return false;
       if (imagesReady(t) && sameCols(w, lastCols)) {
         colsW = w; pinTries = 0; lastCols = null;
-        colsCss(); t.classList.add(COLS);
+        colsCss(); t.classList.add(COLS); fitQtyNotes();
         return true;
       }
       lastCols = w; pinTries++;
@@ -1492,7 +1538,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.180';
+    var VERSION = '1.9.181';
     var label = null, timer = null;
 
     function place() {
