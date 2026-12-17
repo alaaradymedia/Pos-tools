@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.114';
+    var VERSION = '1.9.115';
     var label = null, timer = null;
 
     function place() {
@@ -7737,6 +7737,127 @@ if(__pcGate())KEEP.apply('payment');
         remove: stop
       });
       KEEP.apply('nav.grid');
+    })();
+
+    /* =====================================================================================
+     شاشة الدفعات: أول دفعة متحددة، وفوق/تحت بيتنقّلوا، وإنتر بيختار المتحدد ويأكد.
+     الشاشة بتاعت التيل (بوباب «يتطلب الرقم التسلسلي/رقم الدفعة»)، وإحنا بس بنحرّك التحديد.
+     ===================================================================================== */
+    (function lotPick() {
+      var CSS_ID = '__posxKeepLotPickCss';
+      var SEL = 'posx-keep-lot-sel';
+      var idx = -1, keyDown = null, mo = null;
+
+      function css() {
+        if (document.getElementById(CSS_ID)) return;
+        var st = document.createElement('style');
+        st.id = CSS_ID;
+        st.textContent = '.' + SEL + '{outline:3px solid #2d7ff9;outline-offset:-2px;}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      function cssOff() {
+        var st = document.getElementById(CSS_ID);
+        if (st && st.parentNode) st.parentNode.removeChild(st);
+        clearMark();
+      }
+      function clearMark() {
+        var old = document.querySelectorAll('.' + SEL);
+        for (var i = 0; i < old.length; i++) old[i].classList.remove(SEL);
+      }
+      function popup() {
+        var list = document.querySelectorAll('.popup, .modal, .o_dialog');
+        for (var i = 0; i < list.length; i++) {
+          var p = list[i];
+          try {
+            if (p.classList.contains('oe_hidden')) continue;
+            var st = getComputedStyle(p);
+            if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+            if (p.querySelector('#product_lots') && p.getBoundingClientRect().height > 10) return p;
+          } catch (e) {}
+        }
+        return null;
+      }
+      function rows() {
+        var pop = popup();
+        if (!pop) return [];
+        var box = pop.querySelector('#product_lots');
+        if (!box) return [];
+        var all = [].slice.call(box.querySelectorAll('.product_lot_lines > div, .product_lot_lines > tr'));
+        return all.filter(function (el) {
+          if (el.classList.contains('product_lot_line_titles')) return false;
+          var r = el.getBoundingClientRect();
+          return r.height > 4;
+        });
+      }
+      function mark(i) {
+        clearMark();
+        var list = rows();
+        if (!list.length) { idx = -1; return; }
+        if (i < 0) i = 0;
+        if (i > list.length - 1) i = list.length - 1;
+        idx = i;
+        try { list[i].classList.add(SEL); list[i].scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      }
+      function press(el) {
+        try {
+          el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        } catch (e) {}
+      }
+      function confirm() {
+        var pop = popup();
+        if (!pop) return false;
+        var list = rows();
+        if (list.length && idx >= 0) press(list[idx]);
+        var ok = [].slice.call(pop.querySelectorAll('.button.confirm, button.confirm')).filter(function (b) { return /موافق|OK|Confirm/i.test(b.innerText || ''); })[0]
+              || pop.querySelector('.button.confirm');
+        if (ok) { press(ok); return true; }
+        return false;
+      }
+      function onKey(ev) {
+        try {
+          if (!ev) return;
+          if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+          if (!popup()) return;
+          var k = ev.key;
+          if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter') return;
+          if (ev.target && ev.target.tagName === 'INPUT' && k !== 'Enter') {
+            /* المؤشر في خانة الكتابة جوه البوباب: بنسيب الأسهم تتنقّل برضه */
+          }
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          if (k === 'Enter') { confirm(); return; }
+          mark(idx < 0 ? 0 : idx + (k === 'ArrowDown' ? 1 : -1));
+        } catch (e) {}
+      }
+      function arm() {
+        css();
+        if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
+        if (!mo) {
+          mo = new MutationObserver(function () {
+            if (!popup()) { idx = -1; return; }
+            if (idx < 0) { if (rows().length) mark(0); }
+          });
+          try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+        }
+        if (popup() && idx < 0 && rows().length) mark(0);
+      }
+      function start() { arm(); }
+      function stop() {
+        if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
+        if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
+        cssOff();
+        idx = -1;
+      }
+      window.__posxKeepLotPick = function () { return { open: !!popup(), rows: rows().length, idx: idx }; };
+
+      KEEP.register({
+        name: 'lot.pick',
+        group: 'nav',
+        label: '\u0634\u0627\u0634\u0629 \u0627\u0644\u062f\u0641\u0639\u0627\u062a: \u0623\u0648\u0644 \u062f\u0641\u0639\u0629 \u0645\u062a\u062d\u062f\u062f\u0629\u060c \u0648\u0641\u0648\u0642/\u062a\u062d\u062a \u062a\u0646\u0642\u0644\u060c \u0648 Enter \u064a\u062e\u062a\u0627\u0631',
+        install: start,
+        remove: stop
+      });
+      KEEP.apply('lot.pick');
     })();
   })();
 
