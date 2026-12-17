@@ -1172,7 +1172,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.152';
+    var VERSION = '1.9.153';
     var label = null, timer = null;
 
     function place() {
@@ -8872,6 +8872,61 @@ if(__pcGate())KEEP.apply('payment');
       };
     };
 
+    /* خانة الكمية جوه السلة مش زي خانة البحث: Backspace فيها بيحذف السطر، مش بيصفّر الكمية. */
+    function inCartField(el) {
+      try {
+        return !!(el && el.tagName === 'INPUT' && el.closest &&
+          (el.closest('.orderline') || el.closest('.orderlines') || el.closest('.order-container')));
+      } catch (e) { return false; }
+    }
+    function cartOrder() {
+      try { var p = KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; }
+    }
+    /* صورة لكميات باقي السطور قبل الحذف: أي تغيير فيها بعد الضغطة بيترجع زي ما كان. */
+    function snapQuantities(except) {
+      try {
+        var o = cartOrder();
+        if (!o || !o.get_orderlines) return null;
+        var ls = o.get_orderlines(), out = [];
+        for (var i = 0; i < ls.length; i++) if (ls[i] !== except) out.push({ line: ls[i], q: ls[i].quantity });
+        return out;
+      } catch (e) { return null; }
+    }
+    function restoreQuantities(snap) {
+      if (!snap) return;
+      try {
+        var o = cartOrder();
+        if (!o || !o.get_orderlines) return;
+        var live = o.get_orderlines();
+        for (var i = 0; i < snap.length; i++) {
+          var rec = snap[i];
+          if (live.indexOf(rec.line) < 0) continue;
+          if (rec.line.quantity !== rec.q) { try { rec.line.set_quantity(rec.q); } catch (e) {} }
+        }
+      } catch (e) {}
+    }
+
+    /* نسخة محلية: حماية كميات الطلبات التانية من نفس الضغطة. */
+    function basketSnapOthers(cur) {
+      try {
+        var p = KEEP.pos();
+        if (!p || !p.orders || !p.orders.length) return null;
+        var out = [];
+        p.orders.forEach(function (o) {
+          if (!o || o === cur || !o.get_orderlines) return;
+          o.get_orderlines().forEach(function (l) { out.push({ line: l, q: l.quantity }); });
+        });
+        return out;
+      } catch (e) { return null; }
+    }
+    function basketRestoreZeroed(snap) {
+      if (!snap) return;
+      for (var i = 0; i < snap.length; i++) {
+        var rec = snap[i];
+        try { if (rec.q > 0 && rec.line && rec.line.quantity === 0) rec.line.set_quantity(rec.q); } catch (e) {}
+      }
+    }
+
     var keyDown = null;
     function onKey(ev) {
       try {
@@ -8879,14 +8934,30 @@ if(__pcGate())KEEP.apply('payment');
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (ev.key !== 'Backspace' && ev.keyCode !== 8) return;
         if (!onProductScreen()) return;
-        if (typingInField(ev) || popupOpen()) return;
+        var inCartQty = inCartField(ev.target);
+        if (popupOpen()) return;
+        if (inCartQty) {
+          /* Backspace جوه خانة الكمية مابيلمسش نص الخانة — بيمسح السطر المتحدد بس */
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        } else if (typingInField(ev)) return;
         var line = selectedLine();
         if (!line) return;
         var btn = deleteButton(line);
         if (!btn) return;
+        var o0 = cartOrder();
+        var sel0 = o0 && o0.get_selected_orderline ? o0.get_selected_orderline() : null;
+        var snap = snapQuantities(sel0);
+        /* نفس الحماية للطلبات التانية: مفيش سطر في طلب تاني بيتصفّر من ضغطة عندنا. */
+        var snapOthers = basketSnapOthers(o0);
         ev.preventDefault();
         ev.stopImmediatePropagation();
         realPress(btn);
+        /* ضغطة واحدة = سطر واحد. أي كمية اتغيّرت في سطر تاني بترجع زي ما كانت. */
+        setTimeout(function () { restoreQuantities(snap); }, 200);
+        setTimeout(function () { restoreQuantities(snap); }, 700);
+        setTimeout(function () { basketRestoreZeroed(snapOthers); }, 250);
+        setTimeout(function () { basketRestoreZeroed(snapOthers); }, 900);
       } catch (e) {}
     }
 
@@ -9037,6 +9108,38 @@ if(__pcGate())KEEP.apply('payment');
 
     var plusKey = null, minusKey = null;
 
+    /* خانة كمية جوه سلة: Delete/Backspace فيها مابيوصلوش للخانة خالص — بيمسحوا صفحة السلة،
+       ومابيصفّروش سطر في طلب تاني. */
+    function inOrderField(el) {
+      try {
+        return !!(el && el.tagName === 'INPUT' && el.closest &&
+          (el.closest('.orderline') || el.closest('.orderlines') || el.closest('.order-container')));
+      } catch (e) { return false; }
+    }
+    function currentOrder() {
+      try { var p = KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; }
+    }
+    /* صورة لكميات الطلبات التانية قبل أي حذف: أي سطر بيتصفّر بالغلط بيرجع زي ما كان. */
+    function snapOtherOrders(cur) {
+      try {
+        var p = KEEP.pos();
+        if (!p || !p.orders || !p.orders.length) return null;
+        var out = [];
+        p.orders.forEach(function (o) {
+          if (!o || o === cur || !o.get_orderlines) return;
+          o.get_orderlines().forEach(function (l) { out.push({ line: l, q: l.quantity }); });
+        });
+        return out;
+      } catch (e) { return null; }
+    }
+    function restoreZeroed(snap) {
+      if (!snap) return;
+      for (var i = 0; i < snap.length; i++) {
+        var rec = snap[i];
+        try { if (rec.q > 0 && rec.line && rec.line.quantity === 0) rec.line.set_quantity(rec.q); } catch (e) {}
+      }
+    }
+
     /* خطة احتياطية لو الزرار مش في الصفحة: بننادي نفس دالة التيل اللي الزرار بيناديها. */
     function orderButtonComp() {
       try {
@@ -9078,14 +9181,22 @@ if(__pcGate())KEEP.apply('payment');
         if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (!(ev.code === 'Delete' || ev.key === 'Delete' || ev.keyCode === 46)) return;
         if (popupOpen()) return;
-        /* في خانة فيها نص: Delete بيمسح حرف زي ما هو (مش هنمسحله طلب وهو بيكتب).
-           خانة فاضية أو أي مكان تاني في الشاشة: بيمسح صفحة السلة. */
-        if (typingInField(ev) && String((ev.target && ev.target.value) || '').length) return;
+        /* خانة كمية جوه السلة: بنقفل المفتاح فوراً — Delete ما بيلمسش أي كمية، لا في الطلب
+           الحالي ولا في أي طلب تاني. */
+        if (inOrderField(ev.target)) {
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        } else if (typingInField(ev) && String((ev.target && ev.target.value) || '').length) {
+          return;   /* خانة بحث فيها نص: Delete بيمسح حرف زي ما هو */
+        }
+        var snapOthers = snapOtherOrders(currentOrder());
         var b = topBarButton('minus');
         if (b) {
           ev.preventDefault();
           ev.stopImmediatePropagation();
           realPress(b);
+          setTimeout(function () { restoreZeroed(snapOthers); }, 250);
+          setTimeout(function () { restoreZeroed(snapOthers); }, 900);
           return;
         }
         var c = orderButtonComp();
@@ -9094,6 +9205,8 @@ if(__pcGate())KEEP.apply('payment');
           ev.stopImmediatePropagation();
           c._onDeleteOrder();
         }
+        setTimeout(function () { restoreZeroed(snapOthers); }, 250);
+        setTimeout(function () { restoreZeroed(snapOthers); }, 900);
       } catch (e) {}
     }
     function startPlus() {
