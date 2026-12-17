@@ -1584,7 +1584,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.176';
+    var VERSION = '1.9.177';
     var label = null, timer = null;
 
     function place() {
@@ -7204,6 +7204,76 @@ if(__pcGate())KEEP.apply('payment');
       if (gdiscKey) { document.removeEventListener('keydown', gdiscKey, true); gdiscKey = null; }
     }
 
+    /* ---- شاشة العميل (زرار «العميل»، حرفه Y) ----
+       أول ما الشاشة تفتح المؤشر بيروح على خانة بحث العميل وبيبقى في آخر النص، وEsc = دوسة على
+       زرار «تخطي» اللي فيها (الرجوع لنقطة البيع). التركيز بيحصل مرة واحدة عند الفتح: لو الكاشير
+       نقل المؤشر بنفسه، مابنخطفهوش تاني. */
+    var custKey = null, custTimer = null, custWasOpen = false;
+
+    function custScreen() {
+      var s = document.querySelector('.partnerlist-screen');
+      if (!s) return null;
+      return isShown(s) ? s : null;
+    }
+    function custSearchBox(s) {
+      var root = s || custScreen();
+      if (!root) return null;
+      var box = root.querySelector('.pos-search-bar input') || root.querySelector('.searchbox-client input');
+      return box && isShown(box) ? box : null;
+    }
+    function custSkipButton(s) {
+      var root = s || custScreen();
+      if (!root) return null;
+      var list = root.querySelectorAll('.button.back');
+      for (var i = 0; i < list.length; i++) {
+        if (!isShown(list[i])) continue;
+        if ((list[i].textContent || '').indexOf('Sync') >= 0) continue;
+        return list[i];
+      }
+      return null;
+    }
+    function custTick() {
+      try {
+        var s = custScreen();
+        if (!s) { custWasOpen = false; return; }
+        if (custWasOpen) return;
+        var box = custSearchBox(s);
+        if (!box) return;
+        custWasOpen = true;
+        setTimeout(function () {
+          try {
+            box.focus({ preventScroll: true });
+            var v = box.value || '';
+            box.setSelectionRange(v.length, v.length);
+          } catch (e) {}
+        }, 60);
+      } catch (e) {}
+    }
+    function onCustKey(ev) {
+      try {
+        if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+        if (popupOpen()) return;
+        var s = custScreen();
+        if (!s) return;
+        var btn = custSkipButton(s);
+        if (!btn) return;
+        ev.preventDefault();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        realPress(btn);
+      } catch (e) {}
+    }
+    function startCustScreen() {
+      if (!custKey) { custKey = onCustKey; document.addEventListener('keydown', custKey, true); }
+      if (!custTimer) custTimer = setInterval(custTick, 300);
+      try { custTick(); } catch (e) {}
+    }
+    function stopCustScreen() {
+      if (custKey) { document.removeEventListener('keydown', custKey, true); custKey = null; }
+      if (custTimer) { clearInterval(custTimer); custTimer = null; }
+      custWasOpen = false;
+    }
+
     /* ---- Enter و Esc جوّه شاشة المرتجع: أمر جديد وعودة ---- */
     var refundNavKey = null;
     function onRefundNavKey(ev) {
@@ -7775,6 +7845,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopDiscountKey
     });
     KEEP.apply('keys.discount');
+
+    KEEP.register({
+      name: 'keys.custscreen',
+      group: 'keys',
+      label: '\u0634\u0627\u0634\u0629 \u0627\u0644\u0639\u0645\u064a\u0644: \u0627\u0644\u0645\u0624\u0634\u0631 \u0641\u064a \u0627\u0644\u0628\u062d\u062b \u0648 Esc = \u062a\u062e\u0637\u064a',
+      install: startCustScreen,
+      remove: stopCustScreen
+    });
+    KEEP.apply('keys.custscreen');
 
     KEEP.register({
       name: 'keys.globaldisc',
