@@ -1172,7 +1172,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.150';
+    var VERSION = '1.9.151';
     var label = null, timer = null;
 
     function place() {
@@ -7832,6 +7832,80 @@ if(__pcGate())KEEP.apply('payment');
           return found;
         } catch (e) { return null; }
       }
+      /* ---- السلة: فوق/تحت سطر واحد لكل ضغطة، ومن غير أي تمرير من المتصفح. ---- */
+      function cartScroller() {
+        try {
+          var cands = ['.order-container .orderlines', '.orderlines', '.order-container'];
+          var first = null;
+          for (var i = 0; i < cands.length; i++) {
+            var el = document.querySelector(cands[i]);
+            if (!el) continue;
+            if (!first) first = el;
+            var st = getComputedStyle(el);
+            if (el.scrollHeight - el.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) return el;
+          }
+          return first;
+        } catch (e) { return null; }
+      }
+      function cartRows() {
+        try {
+          var all = [].slice.call(document.querySelectorAll('.order-container .orderline, .orderlines .orderline, .orderline'));
+          return all.filter(function (el) {
+            var r = el.getBoundingClientRect();
+            return r.height > 6 && r.width > 6;
+          });
+        } catch (e) { return []; }
+      }
+      /* تمرير السلة بس لما السطر يطلع بره الشاشة، بحركة واحدة، من غير توسيط ومن غير أنيميشن */
+      function revealCartLine(i) {
+        try {
+          var row = cartRows()[i];
+          var sc = cartScroller();
+          if (!row || !sc) return;
+          var r = row.getBoundingClientRect(), b = sc.getBoundingClientRect();
+          var keep = sc.scrollTop;
+          if (r.top < b.top) sc.scrollTop = keep + (r.top - b.top) - 6;
+          else if (r.bottom > b.bottom) sc.scrollTop = keep + (r.bottom - b.bottom) + 6;
+        } catch (e) {}
+      }
+      function cartOrder() {
+        try {
+          var p0 = currentPos();
+          return p0 && p0.get_order ? p0.get_order() : null;
+        } catch (e) { return null; }
+      }
+      function moveCart(dir) {
+        try {
+          var o = cartOrder();
+          if (!o || !o.get_orderlines) return false;
+          var ls = o.get_orderlines();
+          if (!ls.length) return false;
+          var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+          var i = sel ? ls.indexOf(sel) : -1;
+          var next;
+          if (i < 0) next = dir > 0 ? 0 : ls.length - 1;
+          else { next = i + dir; if (next < 0) next = 0; if (next > ls.length - 1) next = ls.length - 1; }
+          if (i !== next && o.select_orderline) o.select_orderline(ls[next]);
+          if (window.requestAnimationFrame) requestAnimationFrame(function () { revealCartLine(next); });
+          else revealCartLine(next);
+          return true;
+        } catch (e) { return false; }
+      }
+      function hasCartLines() {
+        try { var o = cartOrder(); return !!(o && o.get_orderlines && o.get_orderlines().length); } catch (e) { return false; }
+      }
+      function enterCart() {
+        setZone('cart');
+        try {
+          var o = cartOrder();
+          var ls = o && o.get_orderlines ? o.get_orderlines() : [];
+          var sel = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
+          if (ls.length && !sel && o.select_orderline) o.select_orderline(ls[ls.length - 1]);
+        } catch (e) {}
+        try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
+        return true;
+      }
+
       function onKey(ev) {
         try {
           if (!ev) return;
@@ -7844,11 +7918,21 @@ if(__pcGate())KEEP.apply('payment');
           }
           var k = ev.key;
           /* الكتابة في خانة البحث بتلغي التحديد القديم، عشان إنتر بعد الكتابة يروح للتيل */
-          if (inField(ev.target) && k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'ArrowLeft' && k !== 'Enter') {
+          if (inField(ev.target) && k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'ArrowLeft' && k !== 'Enter' && k !== 'ArrowRight') {
             if (selId) { selId = null; mark(null); }
             return;
           }
           if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter' && k !== 'ArrowLeft' && k !== 'ArrowRight') return;
+          /* السلة: فوق/تحت بيحركوا السطر المحدد سطر واحد بس. بنمنع تمرير المتصفح الطبيعي
+             (preventDefault) عشان مايبقاش فيه حركتين مع كل ضغطة — دي اللي كانت بترتعش. */
+          if (zone === 'cart' && (k === 'ArrowDown' || k === 'ArrowUp') && !popupOpen() && onProductScreen()) {
+            if (isCustSearch(ev.target) && String(ev.target.value || '').length) return;
+            if (moveCart(k === 'ArrowDown' ? 1 : -1)) {
+              ev.preventDefault();
+              if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            }
+            return;
+          }
           /* شمال من السلة: نرجع للقائمة على آخر صنف — حتى لو المؤشر وقع في خانة «البحث عن عميل»
              جوه السلة. بنسيب شمال للتل بس لما المؤشر في خانة بحث الأصناف نفسها (مؤشر النص). */
           if (k === 'ArrowLeft') {
@@ -7871,12 +7955,18 @@ if(__pcGate())KEEP.apply('payment');
             var tR = ev.target;
             var inCustR = isCustSearch(tR);
             if (inCustR && String(tR.value || '').length) return;
-            if (!inCustR && isProdSearch(tR)) return;
             /* from the customer search field: right goes into the cart, never stays there */
             if (inCustR) {
               ev.preventDefault(); ev.stopImmediatePropagation();
-              setZone('cart');
-              try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
+              enterCart();
+              return;
+            }
+            /* from the product search field: right enters the cart too. It used to be swallowed
+               here, so after left took him back to the list he could not get in again. */
+            if (isProdSearch(tR)) {
+              if (!hasCartLines()) return;
+              ev.preventDefault(); ev.stopImmediatePropagation();
+              enterCart();
               return;
             }
             if (zone === 'cart') {
@@ -7891,13 +7981,7 @@ if(__pcGate())KEEP.apply('payment');
             if (zone !== 'grid') return;
             if (!lastChosen) return;
             ev.preventDefault(); ev.stopImmediatePropagation();
-            setZone('cart');
-            try {
-              var pos0 = currentPos(); var o0 = pos0 && pos0.get_order ? pos0.get_order() : null;
-              var ls0 = o0 && o0.get_orderlines ? o0.get_orderlines() : [];
-              if (ls0.length && o0.select_orderline) o0.select_orderline(ls0[ls0.length - 1]);
-            } catch (e) {}
-            try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
+            enterCart();
             return;
           }
           /* مفيش تجميد: الأسهم بتتحرك في الجزء اللي المؤشر فيه بس.
