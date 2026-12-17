@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.110';
+    var VERSION = '1.9.111';
     var label = null, timer = null;
 
     function place() {
@@ -7709,7 +7709,8 @@ if(__pcGate())KEEP.apply('payment');
         cssOff();
         selId = null;
       }
-      window.__posxKeepGridNav = function () { return { sel: selId, items: items().length }; };
+      window.__posxKeepGridNav = function () { return { sel: selId, items: items().length, last: lastChosen }; };
+      window.__posxKeepGridNavReset = function () { selId = null; mark(null); };
 
       KEEP.register({
         name: 'nav.grid',
