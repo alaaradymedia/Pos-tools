@@ -1588,7 +1588,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.179';
+    var VERSION = '1.9.180';
     var label = null, timer = null;
 
     function place() {
@@ -7253,18 +7253,69 @@ if(__pcGate())KEEP.apply('payment');
         }, 60);
       } catch (e) {}
     }
+    /* صفوف العملاء الظاهرة على الشاشة، والصف المحدد هو اللي التل عامل عليه highlight. */
+    function custRows(s) {
+      var root = s || custScreen();
+      if (!root) return [];
+      var all = root.querySelectorAll('table.partner-list tbody tr.partner-line, .partner-list tr.partner-line');
+      var out = [];
+      for (var i = 0; i < all.length; i++) {
+        var r = all[i].getBoundingClientRect();
+        if (r.height > 4 && r.width > 4) out.push(all[i]);
+      }
+      return out;
+    }
+    function custIndex(rows) {
+      for (var i = 0; i < rows.length; i++) {
+        if (/(^|\s)highlight(\s|$)/.test(String(rows[i].className || ''))) return i;
+      }
+      return -1;
+    }
+    function custMark(rows, i) {
+      for (var k = 0; k < rows.length; k++) rows[k].classList.remove('highlight');
+      var el = rows[i];
+      if (!el) return;
+      el.classList.add('highlight');
+      try { el.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }
+
     function onCustKey(ev) {
       try {
         if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-        if (ev.key !== 'Escape' && ev.key !== 'Esc') return;
+        var k = ev.key || '';
+        if (k !== 'Escape' && k !== 'Esc' && k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'Enter') return;
         if (popupOpen()) return;
         var s = custScreen();
         if (!s) return;
-        var btn = custSkipButton(s);
-        if (!btn) return;
-        ev.preventDefault();
-        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-        realPress(btn);
+        if (k === 'Escape' || k === 'Esc') {
+          var btn = custSkipButton(s);
+          if (!btn) return;
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          realPress(btn);
+          return;
+        }
+        /* فوق/تحت بين أسماء العملاء، وEnter يختار اللي واقف عليه. الأسهم بتتقفل هنا عشان
+           ماتحركش المؤشر جوّه خانة البحث. */
+        var rows = custRows(s);
+        if (!rows.length) return;
+        var n = rows.length;
+        if (k === 'ArrowUp' || k === 'ArrowDown') {
+          var at = custIndex(rows);
+          var next = at < 0 ? (k === 'ArrowDown' ? 0 : n - 1)
+                            : (k === 'ArrowDown' ? (at + 1) % n : (at - 1 + n) % n);
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          custMark(rows, next);
+          return;
+        }
+        if (k === 'Enter') {
+          var i2 = custIndex(rows);
+          if (i2 < 0) return;               /* مفيش اسم متحدد: Enter للتل زي ما هو */
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          realPress(rows[i2]);
+        }
       } catch (e) {}
     }
     function startCustScreen() {
@@ -7853,7 +7904,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.custscreen',
       group: 'keys',
-      label: '\u0634\u0627\u0634\u0629 \u0627\u0644\u0639\u0645\u064a\u0644: \u0627\u0644\u0645\u0624\u0634\u0631 \u0641\u064a \u0627\u0644\u0628\u062d\u062b \u0648 Esc = \u062a\u062e\u0637\u064a',
+      label: '\u0634\u0627\u0634\u0629 \u0627\u0644\u0639\u0645\u064a\u0644: \u0627\u0644\u0645\u0624\u0634\u0631 \u0641\u064a \u0627\u0644\u0628\u062d\u062b\u060c \u0623\u0633\u0647\u0645 \u0644\u0644\u0623\u0633\u0645\u0627\u0621\u060c Enter \u064a\u062e\u062a\u0627\u0631\u060c \u0648 Esc = \u062a\u062e\u0637\u064a',
       install: startCustScreen,
       remove: stopCustScreen
     });
