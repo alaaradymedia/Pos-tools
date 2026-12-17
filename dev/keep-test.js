@@ -46,7 +46,7 @@
      24. الدوسة بالماوس على «دفع» بتسجّل عدد المسودات زي P، فبعد الإيصال وEnter على «أمر جديد» بيرجع للمسودة.
      25. الرجوع للمسودة بعد «أمر جديد»: مانسيبش الشاشة قبل ما البيانات تتحمّل، ولو التيل ألغى فتح الشاشة بندوس الزرار نفسه.
 
-   رقم النسخة: 1.9.91 — القسم 25 فوق 1.9.89، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
+   رقم النسخة: 1.9.92 — القسم 25 فوق 1.9.91، وكل مفتاح فيه لوحده. المفاتيح اللي اتجرّبت بتشتغل من
    أول كليك، واللي لسه ما اتجرّبتش (hist.draft و hist.pay و hist.back و hist.all) بتتحمّل
    مقفولة من أول كليك لحد ما تتفتح من اللوحة بنفسها، عشان مايقدروش يعملوا حاجة على التيل قبل
    ما نشوفهم شغالين. مفيش مفتاح رئيسي: الـbookmark هو التشغيل، وتحديث الصفحة هو الإطفاء الحقيقي.
@@ -1157,7 +1157,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.91';
+    var VERSION = '1.9.92';
     var label = null, timer = null;
 
     function place() {
@@ -7913,11 +7913,26 @@ if(__pcGate())KEEP.apply('payment');
       return false;
     }
 
-    /* زرار الشريط: بنقراه من نصه. الشريط بيحط الزرارين دول جنب «الطلبات». */
+    /* زرار الشريط. على التل الزرارين دول divs بأيقونة جوّاهم (fa-plus / fa-minus) ومالهمش نص،
+       فبنقراهم من الكلاس بتاعهم الأول، وبعدين من الأيقونة، وبعدين من النص كخطة أخيرة. */
     function topBarButton(kind) {
+      var byClass = (kind === 'plus')
+        ? ['.pos-topheader .add-order-button', '.pos-topheader .new-order-button', '.pos-topheader .order-add']
+        : ['.pos-topheader .remove-order-button', '.pos-topheader .delete-order-button', '.pos-topheader .order-remove'];
+      var i, el;
+      for (i = 0; i < byClass.length; i++) {
+        el = document.querySelector(byClass[i]);
+        if (el && shown(el)) return el;
+      }
+      var byIcon = (kind === 'plus') ? ['.pos-topheader .fa-plus', '.pos-topheader .fa-plus-circle']
+        : ['.pos-topheader .fa-minus', '.pos-topheader .fa-minus-circle'];
+      for (i = 0; i < byIcon.length; i++) {
+        el = document.querySelector(byIcon[i]);
+        if (el && shown(el)) return (el.closest('div, button, a') || el);
+      }
       var want = (kind === 'plus') ? PLUS : MINUS;
-      var list = document.querySelectorAll('.pos-topheader button, .pos-topheader .button, .pos-topheader a, .pos-topheader span[role=button]');
-      for (var i = 0; i < list.length; i++) {
+      var list = document.querySelectorAll('.pos-topheader button, .pos-topheader .button, .pos-topheader a, .pos-topheader div');
+      for (i = 0; i < list.length; i++) {
         if (!shown(list[i])) continue;
         var t = String(list[i].innerText || '').replace(/\s+/g, '');
         for (var j = 0; j < want.length; j++) if (t === want[j]) return list[i];
