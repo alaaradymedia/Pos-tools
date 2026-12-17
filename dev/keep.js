@@ -1492,7 +1492,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.177';
+    var VERSION = '1.9.178';
     var label = null, timer = null;
 
     function place() {
@@ -7951,6 +7951,16 @@ if(__pcGate())KEEP.apply('payment');
       return null;
     }
     function prodSearch() { return searchInput(); }
+    /* زرار أمين الصندوق في الهيدر: القالب عنده <div class="oe_status" t-on-click="selectCashier">
+       وجواه <span class="username">. التل نفسه بيدوس <span class="username"> في اختصار تبديل
+       المستخدم، فبنضغط نفس الحاجة (دوسة ماوس كاملة) عشان نافذة «تغيير أمين الصندوق» تفتح. */
+    function cashierButton() {
+      try {
+        var u = document.querySelector('span.username');
+        if (!u) return null;
+        return (u.closest && u.closest('.oe_status')) || u;
+      } catch (e) { return null; }
+    }
     function isProdSearch(el) {
       try {
         return !!(el && el.closest && el.closest('.pos-search-bar') && !el.closest('.customer-search-box-container'));
@@ -8704,8 +8714,25 @@ if(__pcGate())KEEP.apply('payment');
           if (zone !== 'grid') return;
           if (!onProductScreen() || popupOpen()) return;
           if (k === 'Enter') {
-            /* فيه صنف محدد بالأسهم: إنتر بيختاره. مفيش: إنتر للتيل زي ما هو (باركود/بحث). */
-            if (!current()) return;
+            /* فيه صنف محدد بالأسهم: إنتر بيختاره. */
+            if (!current()) {
+              /* مفيش صنف متحدد: إنتر بيفتح نافذة أمين الصندوق (طلب علاء، 17 ديسمبر)، بس في
+                 الحالة الساكنة: خانة البحث فاضية، ومفيش قراءة باركود لسه (قارئ الباركود بينهي
+                 كل قراءة بـEnter)، ومفيش نافذة مفتوحة (اتأكد فوق)، وانت على شاشة البيع.
+                 غير كده إنتر بيفضل للتيل زي ما هو. */
+              var sBox = prodSearch();
+              if (sBox && String(sBox.value || '').length) return;
+              if (Date.now() - (KEEP._lastScanAt || 0) < 700) return;
+              var cBtn = cashierButton();
+              if (!cBtn) return;
+              if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); return; }
+              ev.preventDefault();
+              ev.stopImmediatePropagation();
+              enterUpAt = Date.now();   /* الـkeyup بتاع نفس الدوسة مايوصلش لنافذة التل */
+              realPress(cBtn);
+              logEv('enter-opens-cashier');
+              return;
+            }
             /* دوسة واحدة = اختيار واحد: تكرار الإنتر (دوسة طويلة) كان بيفتح بوباب الدفعة
                تاني قبل ما الأول يترسم، فالأول يتقفل ويبان كأنه اختفى. */
             if (ev.repeat) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); logEv('enter-repeat-ignored'); return; }
@@ -9146,6 +9173,7 @@ if(__pcGate())KEEP.apply('payment');
           var snap = burst.snap, txt = burst.t;
           restore(snap);
           if (toSearch(txt)) {
+            KEEP._lastScanAt = Date.now();   /* إنتر اللي بعد قراءة الباركود مايفتحش نافذة أمين الصندوق */
             setTimeout(function () { restore(snap); }, 220);
             burst = null;
           }
