@@ -1156,7 +1156,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.80';
+    var VERSION = '1.9.81';
     var label = null, timer = null;
 
     function place() {
@@ -5742,10 +5742,11 @@ if(__pcGate())KEEP.apply('payment');
            change (عشان الشاشة تعيد الرسم بالمسودة)، وبعد كده بنغيّر القيمة بس من غير حدث
            عشان ما نعملش رفة من إعادة رسم ورا بعضها. */
         var want = wantTab || 'draft';
+        /* التثبيت لازم يغلب أي رسمة بترجّع التاب للافتراضي: بنعيد التطبيق كل ما القيمة
+           تختلف، من غير سقف، طول ما الشاشة مفتوحة. */
         if (sel.value !== want) {
           stable = 0;
-          if (dispatches < 2) { dispatches++; setFilter(sel, want); }
-          else { try { sel.value = want; } catch (e) {} }
+          setFilter(sel, want);
         } else {
           stable++;
         }
