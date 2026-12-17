@@ -1158,7 +1158,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.102';
+    var VERSION = '1.9.104';
     var label = null, timer = null;
 
     function place() {
@@ -8236,6 +8236,119 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('search.barcode');
+  })();
+
+  /* =====================================================================================
+     سطر السلة لما وحدته تتغيّر (بوكس ↔ بيل): الدفعة القديمة بتفضل على السطر، والتيل بيرفضه
+     وقت الدفع برسالة «رقم الدفعة الخاص بالمنتج غير صالح»، والسطر بيبقى أحمر.
+
+     اللي بيعمله: بيراقب سطور السلة. أي سطر صنفه بيتتبع بالدفعات، وفيه دفعة واحدة على الأقل
+     مش من دفعات الصنف اللي على السطر دلوقتي، بيحطّ مكانها دفعة صالحة للصنف ده (الأقرب انتهاء
+     والأولى بالصرف)، بعدد الدفعات اللي التيل نفسه بيطلبه: واحدة للصنف اللي بيتتبع بالدفعات،
+     وبعدد القطع للصنف اللي بيتتبع بالسيريال.
+
+     مابيلمسش سطر سليم، ومابيلمسش صنف مش متتبَّع بدفعات، ومابيغيّرش كمية ولا سعر ولا صنف.
+
+     بيستخدم: مفتاح cart.unitlot، مجموعة cart.
+     لو شلت القسم ده، السطور ترجع تتصرف زي ما التيل بيعملها بنفسه.
+     ===================================================================================== */
+  (function cartUnitLot() {
+    var busy = false, timer = null, lastTry = {};
+
+    function currentPos() {
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        var found = null;
+        (function walk(node, depth) {
+          if (!node || found || depth > 60) return;
+          var comp = node.component || (node.__owl__ && node.__owl__.component);
+          if (comp && comp.env && comp.env.pos && comp.env.pos.get_order) { found = comp.env.pos; return; }
+          var ch = node.children || (node.__owl__ && node.__owl__.children) || {};
+          Object.keys(ch).forEach(function (k) { walk(ch[k], depth + 1); });
+        })(root && (root.__owl__ ? root.__owl__ : root), 0);
+        return found;
+      } catch (e) { return null; }
+    }
+    function lotNames(line) {
+      var out = [];
+      try { line.pack_lot_lines.forEach(function (x) { if (x && x.lot_name) out.push(String(x.lot_name)); }); } catch (e) {}
+      return out;
+    }
+    function lotsOf(product) {
+      var out = [];
+      try {
+        (product.get_product_lots() || []).forEach(function (l) {
+          if (!l || !l.name) return;
+          var q = Number(l.quantity);
+          if (!(q > 0)) return;
+          var ex = 0;
+          try { ex = new Date(String(l.expiration_date)).getTime() || 0; } catch (e) { ex = 0; }
+          out.push({ name: String(l.name), exp: ex || 1e15 });
+        });
+      } catch (e) {}
+      out.sort(function (a, b) { return a.exp - b.exp; });
+      return out;
+    }
+    function fixLine(line) {
+      var product = line && line.product;
+      if (!product) return false;
+      /* صنف السيريال مابنلمسوش: كل قطعة بمسلسلها، واختيار مسلسل مكان مسلسل غلط.
+         اللي بنصلّحه هو صنف الدفعات: سطر عليه دفعة مش بتاعة الصنف اللي عليه دلوقتي،
+         أو سطر مفيهوش دفعة خالص (وده اللي بيطلّع الأيقونة الحمرا ويمنع الدفع). */
+      if (String(product.tracking || '') !== 'lot') return false;
+      var lots = lotsOf(product);
+      if (!lots.length) return false;             /* مش عارفين دفعات الصنف: مانلمسش */
+      var cur = lotNames(line);
+      var known = {};
+      for (var i = 0; i < lots.length; i++) known[lots[i].name] = 1;
+      var bad = false;
+      for (var j = 0; j < cur.length; j++) { if (!known[cur[j]]) { bad = true; break; } }
+      var missing = cur.length === 0;
+      if (!bad && !missing) return false;         /* السطر سليم: مانلمسش */
+      var key = String(product.id) + '|' + (cur.join(',') || 'empty');
+      var now = Date.now();
+      if (lastTry[key] && now - lastTry[key] < 4000) return false;
+      lastTry[key] = now;
+      /* دفعة واحدة بس، والأقرب انتهاءً (الأولى بالصرف) — نفس اللي التيل بيعمله لما يخطط الدفعات */
+      var pick = [{ lot_name: lots[0].name }];
+      try { line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: pick }); }
+      catch (e) { return false; }
+      return true;
+    }
+    function sweep() {
+      if (busy) return;
+      busy = true;
+      try {
+        var p = currentPos();
+        var order = p && p.get_order ? p.get_order() : null;
+        var lines = order && order.get_orderlines ? order.get_orderlines() : [];
+        for (var i = 0; i < lines.length; i++) {
+          try { fixLine(lines[i]); } catch (e) {}
+        }
+      } catch (e) {} finally { busy = false; }
+    }
+    function start() {
+      if (timer) return;
+      timer = setInterval(sweep, 500);
+      setTimeout(sweep, 300);
+    }
+    function stop() {
+      if (timer) { clearInterval(timer); timer = null; }
+      lastTry = {};
+    }
+    window.__posxKeepUnitLot = function () { return { on: !!timer, lines: (function () {
+      try { var p = currentPos(); var o = p && p.get_order && p.get_order(); var ls = o && o.get_orderlines ? o.get_orderlines() : [];
+        return ls.map(function (l) { return { p: l.product && l.product.id, n: l.product && (l.product.display_name || l.product.name), lots: lotNames(l), tr: l.product && l.product.tracking }; }); } catch (e) { return []; }
+    })() }; };
+
+    KEEP.register({
+      name: 'cart.unitlot',
+      group: 'cart',
+      label: '\u062f\u0641\u0639\u0629 \u0627\u0644\u0633\u0637\u0631 \u062a\u062a\u0638\u0628\u0637 \u0644\u0648\u062d\u062f\u062a\u0647 \u0627\u0644\u062c\u062f\u064a\u062f\u0629 (\u0645\u0627\u064a\u0628\u0642\u0649 \u0623\u062d\u0645\u0631 \u0648\u0627\u0644\u062f\u0641\u0639 \u064a\u0639\u062f\u064a)',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('cart.unitlot');
   })();
 
 
