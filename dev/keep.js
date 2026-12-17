@@ -1172,7 +1172,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.151';
+    var VERSION = '1.9.152';
     var label = null, timer = null;
 
     function place() {
@@ -8972,16 +8972,20 @@ if(__pcGate())KEEP.apply('payment');
     /* زرار الشريط. على التل الزرارين دول divs بأيقونة جوّاهم (fa-plus / fa-minus) ومالهمش نص،
        فبنقراهم من الكلاس بتاعهم الأول، وبعدين من الأيقونة، وبعدين من النص كخطة أخيرة. */
     function topBarButton(kind) {
+      /* الزرارين بتوع «سلة جديدة» و«حذف السلة» مش لازم يكونوا جوه .pos-topheader في كل
+         الثيمات، فبندور عليهم في الصفحة كلها الأول. */
       var byClass = (kind === 'plus')
-        ? ['.pos-topheader .add-order-button', '.pos-topheader .new-order-button', '.pos-topheader .order-add']
-        : ['.pos-topheader .remove-order-button', '.pos-topheader .delete-order-button', '.pos-topheader .order-remove'];
+        ? ['.add-order-button', '.new-order-button', '.order-add',
+           '.pos-topheader .add-order-button', '.pos-topheader .new-order-button', '.pos-topheader .order-add']
+        : ['.remove-order-button', '.delete-order-button', '.order-remove',
+           '.pos-topheader .remove-order-button', '.pos-topheader .delete-order-button', '.pos-topheader .order-remove'];
       var i, el;
       for (i = 0; i < byClass.length; i++) {
         el = document.querySelector(byClass[i]);
         if (el && shown(el)) return el;
       }
-      var byIcon = (kind === 'plus') ? ['.pos-topheader .fa-plus', '.pos-topheader .fa-plus-circle']
-        : ['.pos-topheader .fa-minus', '.pos-topheader .fa-minus-circle'];
+      var byIcon = (kind === 'plus') ? ['.pos-topheader .fa-plus', '.pos-topheader .fa-plus-circle', '.fa-plus', '.fa-plus-circle']
+        : ['.pos-topheader .fa-minus', '.pos-topheader .fa-minus-circle', '.fa-minus', '.fa-minus-circle'];
       for (i = 0; i < byIcon.length; i++) {
         el = document.querySelector(byIcon[i]);
         if (el && shown(el)) return (el.closest('div, button, a') || el);
@@ -9033,28 +9037,63 @@ if(__pcGate())KEEP.apply('payment');
 
     var plusKey = null, minusKey = null;
 
+    /* خطة احتياطية لو الزرار مش في الصفحة: بننادي نفس دالة التيل اللي الزرار بيناديها. */
+    function orderButtonComp() {
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        var found = null;
+        (function walk(node, depth) {
+          if (!node || found || depth > 60) return;
+          var comp = node.component || (node.__owl__ && node.__owl__.component);
+          if (comp && (typeof comp._onCreateNewOrder === 'function' || typeof comp._onDeleteOrder === 'function')) { found = comp; return; }
+          var ch = node.children || (node.__owl__ && node.__owl__.children) || {};
+          Object.keys(ch).forEach(function (k) { walk(ch[k], depth + 1); });
+        })(root && (root.__owl__ ? root.__owl__ : root), 0);
+        return found;
+      } catch (e) { return null; }
+    }
     function onPlus(ev) {
       try {
         if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (!(ev.code === 'Insert' || ev.key === 'Insert' || ev.keyCode === 45)) return;
-        if (typingInField(ev) || popupOpen()) return;
+        if (popupOpen()) return;
+        /* Insert ما بيكتبش حاجة في أي خانة، فبيشتغل من أي مكان حتى لو المؤشر في خانة بحث. */
         var b = topBarButton('plus');
-        if (!b) return;
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        realPress(b);
+        if (b) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          realPress(b);
+          return;
+        }
+        var c = orderButtonComp();
+        if (c && typeof c._onCreateNewOrder === 'function') {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          c._onCreateNewOrder();
+        }
       } catch (e) {}
     }
     function onMinus(ev) {
       try {
         if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
         if (!(ev.code === 'Delete' || ev.key === 'Delete' || ev.keyCode === 46)) return;
-        if (typingInField(ev) || popupOpen()) return;
+        if (popupOpen()) return;
+        /* في خانة فيها نص: Delete بيمسح حرف زي ما هو (مش هنمسحله طلب وهو بيكتب).
+           خانة فاضية أو أي مكان تاني في الشاشة: بيمسح صفحة السلة. */
+        if (typingInField(ev) && String((ev.target && ev.target.value) || '').length) return;
         var b = topBarButton('minus');
-        if (!b) return;
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        realPress(b);
+        if (b) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          realPress(b);
+          return;
+        }
+        var c = orderButtonComp();
+        if (c && typeof c._onDeleteOrder === 'function') {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          c._onDeleteOrder();
+        }
       } catch (e) {}
     }
     function startPlus() {
