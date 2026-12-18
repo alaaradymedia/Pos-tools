@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.268';
+    var VERSION = '1.9.269';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -9297,11 +9297,13 @@ if(__pcGate())KEEP.apply('payment');
           else document.body.classList.remove('posx-keep-incart');
         } catch (e) {}
         if (z === 'cart') {
+          frameWanted = true;
           /* بنفتكر الصنف اللي كان عليه الإطار قبل ما ندخل السلة، عشان الشمال يرجّعه هو */
           lastFrame = selId || lastFrame || lastChosen;
           selId = null;
           mark(null);
         } else {
+          frameWanted = false;
           try { cartFrameOff(); } catch (e) {}
           var want = lastFrame || lastChosen;
           if (want) {
@@ -9528,6 +9530,49 @@ if(__pcGate())KEEP.apply('payment');
           for (var k = 0; k < rows.length; k++) { try { rows[k].style.outline = ''; } catch (e) {} }
         } catch (e) {}
       }
+      /* الإطار لازم يظهر في نفس لحظة ما السطر يتحدد — مع الملء الأزرق بالظبط، مش بعد أول
+         ضغطة زرار. بنقارن السطر المحدد في الطلب بآخر سطر شفناه: أول ما التل يغيّره (صنف
+         اتدفع واتاختار له دفعة، أو الكاشير نقر سطر) الإطار يترسم على طول. كل ده في فحص
+         محلي سريع كل ١٢٠ مللي — مفيش أي نداء للسيرفر ومفيش أي حاجة بتتبعت للتل. */
+      var frameFeatureOn = false, frameWanted = false, frameCid = null, framePoll = null;
+      function frameSelCid(o) {
+        try {
+          var sel = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
+          if (!sel) return '';
+          return String(sel.cid || sel.id || '');
+        } catch (e) { return ''; }
+      }
+      function frameSync() {
+        try {
+          if (!frameFeatureOn) return;
+          var o = cartOrder();
+          var ls = o && o.get_orderlines ? o.get_orderlines() : [];
+          var cid = frameSelCid(o);
+          if (!ls.length || !cid) {
+            if (frameWanted) { frameWanted = false; cartFrameOff(); }
+            frameCid = cid;
+            return;
+          }
+          /* السطر المحدد اتغيّر من التل نفسه: الإطار يظهر في نفس اللحظة، مش بعد ضغطة */
+          if (cid !== frameCid) frameWanted = true;
+          frameCid = cid;
+          if (!frameWanted) return;
+          cartFrame();
+        } catch (e) {}
+      }
+      function frameStart() {
+        if (framePoll) return;
+        framePoll = setInterval(function () { try { frameSync(); } catch (e) {} }, 120);
+      }
+      function frameStop() {
+        if (framePoll) { clearInterval(framePoll); framePoll = null; }
+        frameWanted = false; frameCid = null;
+        try { cartFrameOff(); } catch (e) {}
+      }
+      function frameFeatureSet(v) {
+        frameFeatureOn = !!v;
+        if (frameFeatureOn) frameStart(); else frameStop();
+      }
       function moveCart(dir) {
         try {
           var o = cartOrder();
@@ -9539,6 +9584,7 @@ if(__pcGate())KEEP.apply('payment');
           if (i < 0) next = dir > 0 ? 0 : ls.length - 1;
           else { next = i + dir; if (next < 0) next = 0; if (next > ls.length - 1) next = ls.length - 1; }
           if (i !== next && o.select_orderline) o.select_orderline(ls[next]);
+          frameWanted = true;
           if (window.requestAnimationFrame) requestAnimationFrame(function () { revealCartLine(next); cartFrame(); });
           else { revealCartLine(next); cartFrame(); }
           return true;
@@ -9854,6 +9900,7 @@ if(__pcGate())KEEP.apply('payment');
       /* لو القائمة اتغيّرت (بحث/تاب) المحدد القديم بيختفي: ننساه */
       function watch() {
         var mo = new MutationObserver(function () {
+          try { frameSync(); } catch (e) {}
           if (!selId) return;
           /* الجدول بيتعاد رسمه بعد البحث أو التحديث، والعنصر بيتغيّر: التحديد بيتمسح.
              بنلاقي عنصر الصنف نفسه ونعيد عليه التحديد، وبنشيله بس لو الصنف اختفى فعلاً. */
@@ -9932,6 +9979,7 @@ if(__pcGate())KEEP.apply('payment');
         }
         if (!onInput) { onInput = onSearchInput; document.addEventListener('input', onInput, true); }
         if (!mo) mo = watch();
+        if (frameFeatureOn) frameStart();
       }
       function stop() {
         if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
@@ -9945,6 +9993,7 @@ if(__pcGate())KEEP.apply('payment');
         if (onInput) { document.removeEventListener('input', onInput, true); onInput = null; }
         if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
         try { document.body.classList.remove('posx-keep-incart'); } catch (e) {}
+        if (framePoll) { clearInterval(framePoll); framePoll = null; }
         cssOff();
         selId = null;
         zone = 'grid';
@@ -9988,6 +10037,16 @@ if(__pcGate())KEEP.apply('payment');
         remove: stop
       });
       KEEP.apply('nav.grid');
+
+      /* مفتاح لوحده للإطار: يظهر في نفس لحظة اختيار السطر (مع الملء الأزرق) وبيتحرك مع السهم */
+      KEEP.register({
+        name: 'nav.cartframe',
+        group: 'nav',
+        label: 'إطار السطر المختار في السلة: يظهر مع الاختيار فورًا ويتحرك مع السهم',
+        install: function () { frameFeatureSet(true); },
+        remove: function () { frameFeatureSet(false); }
+      });
+      KEEP.apply('nav.cartframe');
     })();
 
     /* =====================================================================================
