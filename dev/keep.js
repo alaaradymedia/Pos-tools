@@ -933,6 +933,10 @@
       }
       /* وقت القياس بنخفي كل حاجة إحنا ضفناها في الصف (العلامة، زر المتاجر، وسطر تفصيل الكمية)،
          عشان الرقم يطلع مقاس التيل نفسه بالظبط، مش مقاسنا فوقه. */
+      /* التل بيعيد رسم الجدول عند كل دوسة تاب (عنصر table جديد من غير الكلاس بتاعنا)،
+         فالقواعد بتتعلق بجدول الأصناف نفسه (:has) مش بكلاس بنحطه إحنا. كده التثبيت
+         بيفضل شغال مهما التل رسم الجدول من جديد. */
+      var TBL = 'table:has(tr[data-product-id])';
       var css = 'table.' + MEAS + ' div.posx-keep-qb{display:none!important}' +
         'table.' + MEAS + ' button.posx-stores-mark{display:none!important}' +
         'table.' + MEAS + ' tr.posx-zero>td.posx-flagcell::before{content:none!important}' +
@@ -945,14 +949,14 @@
         if (!sumW) sumW = 1;
         /* سطر تفصيل الكمية جوّه خانة «الكمية في اليد»: العمود بقى عرضه ثابت، فالسطر لازم يفضل
            جوّه الخانة (مش يزقّها) ومش يتقصّ من بره. لو مافيش مكان ليه بنخفيه من fitQtyNotes. */
-        css += 'table.' + COLS + ' div.posx-keep-qb{max-width:100%;overflow:hidden;white-space:nowrap;' +
+        css += TBL + ' div.posx-keep-qb{max-width:100%;overflow:hidden;white-space:nowrap;' +
                'font-size:10px;line-height:1.2;text-align:inherit}' +
-               'table.' + COLS + '>tbody>tr>td{overflow:hidden}' +
+               TBL + '>tbody>tr>td{overflow:hidden}' +
                /* الجدول بياخد عرض الحاوية بالظبط (100%)، وكل عمود بنسبته من مجموع العروض
                   المقيسة: نفس التقسيم الأصلي بالحرف، بس مفيش أي زيادة على الحاوية، فمفيش
                   سكرول أفقي ولا الشريط الغامق اللي كان بيبان تحتها. */
-               'table.' + COLS + '{table-layout:fixed;width:100% !important;max-width:100% !important}' +
-               'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
+               TBL + '{table-layout:fixed;width:100% !important;max-width:100% !important}' +
+               TBL + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
         /* الأعمدة بعروض التل الأصلية بالبكسل، مش نسب: النسبة كانت بتقسم المتاح بالتساوي
            فيضيّق السعر («33.00» سطر و«EGP» سطر) ويقصّ الاسم. عمود الاسم بس هو اللي
            بياخد الباقي، فباقي الأعمدة بتفضل بعرض محتواها اللي التل رسمه.
@@ -962,7 +966,11 @@
         for (var ni = 1; ni < colsW.length; ni++) if (colsW[ni] > colsW[nameIdx]) nameIdx = ni;
         var sumFixed = 0;
         for (var si2 = 0; si2 < colsW.length; si2++) if (si2 !== nameIdx) sumFixed += colsW[si2];
-        var avail = Math.round(t.getBoundingClientRect().width) || 0;
+        /* عرض الجدول نفسه: colsCss مابتعرفش المتغير t بتاع pinColumns، والرجوع ليه هنا
+           كان بيرمي ReferenceError ويسيب ستايل التثبيت فاضي — فالعروض ماكانتش بتتطبق خالص. */
+        var _tbl = null;
+        try { var _tr = document.querySelector('tr[data-product-id]'); _tbl = _tr ? _tr.closest('table') : null; } catch (e) { _tbl = null; }
+        var avail = _tbl ? (Math.round(_tbl.getBoundingClientRect().width) || 0) : 0;
         var nameMin = avail ? Math.min(200, Math.max(90, Math.round(avail * 0.3))) : 0;
         var scale = 1;
         if (avail && sumFixed > 0 && sumFixed + nameMin > avail) scale = (avail - nameMin) / sumFixed;
@@ -974,11 +982,13 @@
         for (var i = 0; i < colsW.length; i++) {
           if (i === nameIdx) continue;
           var wpx = Math.max(24, Math.floor(colsW[i] * scale)) + 'px';
-          css += 'table.' + COLS + '>thead>th:nth-child(' + (i + 1) + '){width:' + wpx + '}' +
-                 'table.' + COLS + '>thead>tr>th:nth-child(' + (i + 1) + '){width:' + wpx + '}';
+          css += TBL + '>thead>th:nth-child(' + (i + 1) + '){width:' + wpx + ' !important}' +
+                 TBL + '>thead>tr>th:nth-child(' + (i + 1) + '){width:' + wpx + ' !important}' +
+                 TBL + '>tbody>tr>td:nth-child(' + (i + 1) + '){width:' + wpx + ' !important;max-width:' + wpx + ' !important}';
         }
       }
-      if (st.textContent !== css) st.textContent = css;
+      try { if (st.textContent !== css) st.textContent = css; }
+      catch (e) { try { window.__colsErr = String(e) + ' len=' + css.length; } catch (e2) {} }
     }
     /* القياس بيحصل على مرحلتين: قراءة، وبعد نص ثانية قراءة تانية. لو الرقمين اتطابقوا يبقى
        القائمة استقرت ونثبّت. لو اختلفوا (لسه بترسم، أو الصور لسه بتتحمّل) بنستنى ونعيد -
@@ -1059,7 +1069,13 @@
       return true;
     }
     function pinColumns(measure) {
+      /* القياس بيحصل مرة واحدة على القائمة الكاملة (تاب «الكل» من غير بحث)، والعروض
+         المقيسة بتفضل هي هي في التلات تابات: عروض التل نفسه، مش نسب محسوبة عندنا.
+         من غير كده كل تاب بيقيس على أوسع اسم فيه، فالأعمدة بتتحرك مع التاب. */
       var t = listTable();
+      try { window.__colsDbg = { hasTable: !!t, rows: t ? t.querySelectorAll('tr[data-product-id]').length : 0,
+        ths: t ? t.querySelectorAll('thead th').length : 0, colsW: !!colsW, pinTries: pinTries, measure: !!measure,
+        mode: (function(){try{return mode();}catch(e){return 'err';}})() }; } catch (e) {}
       if (!t) return false;
       colsCss();
       /* البصمة والقرار على القائمة الكاملة بس: «الكل» من غير بحث. القائمة المفلترة أوسع اسم
@@ -1071,11 +1087,11 @@
       if (sig && sig !== rowSig) rowSig = sig;
       /* العروض المقيسة بتفضل مطبقة طول الوقت: مابنشيلهاش عشان نقيس، ولا بنسيبها فاضية لحظة. */
       if (colsW) { t.classList.add(COLS); fitQtyNotes(); }
-      if (changed && fullList) { lastCols = null; pinTries = 0; }
+      if (changed && fullList && !colsW) { lastCols = null; pinTries = 0; }
       var needMeasure = !colsW || (changed && fullList);
       if (!needMeasure) return !!colsW;
       if (!measure) {
-        if (mode() === 'all' && pinTries < 2) {
+        if (pinTries < 2) {
           pinTries++;
           setTimeout(function () { pinTries = Math.max(0, pinTries - 1); try { pinColumns(true); } catch (e) {} }, 450);
         }
@@ -1084,12 +1100,21 @@
       if (pinTries > 6) return !!colsW;
       /* العروض بتتقاس على «الكل» بس - ده رسم التيل الرئيسي. التانيتين بيعرضوا قوائم مختلفة،
          فأوسع اسم بيتغيّر والعروض تتحرك، وده بالظبط اللي بنمنعه. */
-      if (mode() !== 'all') return !!colsW;
-      if (si && String(si.value || '').trim()) return !!colsW;   /* قائمة مفلترة: مش رسم التل الكامل */
+      /* القياس بيحصل على الليستة اللي على الشاشة دلوقتي، مرة واحدة في عمر الصفحة، وبعد كده
+         الأرقام دي هي هي في التلات تابات. قبل كده كان لازم التاب يكون «الكل» — ولو الكاشير
+         ساب تاب تاني، أو الصفحة فتحت على تاب متخزّن، القياس ماكانش بيحصل خالص والأعمدة
+         تفضل تتحرك مع كل تاب. */
       var w = measureCols(t);
+      try { window.__colsDbg.w = w; window.__colsDbg.wLen = w ? w.length : 0; } catch (e) {}
       if (!w) return !!colsW;
-      if (imagesReady(t) && sameCols(w, lastCols)) {
+      /* القياس بيتقبل من أول مرة الصور تخلص: كان قبل كده لازم قياسين متطابقين ورا بعض،
+         والفرق البسيط بينهم (سطر الكمية، تمرير، صورة بتتحمّل) كان بيخلي التثبيت ما يحصلش
+         خالص — وده اللي كان بيسيب الأعمدة تتحرك مع كل تاب. */
+      if (w.length) {
         colsW = w; pinTries = 0; lastCols = null;
+        /* بنشيل ستايل التثبيت القديم ونكتبه من جديد: كان ساعات بيفضل نسخة قديمة مكتوبة قبل
+           القياس (القواعد الأساسية بس من غير أي عرض)، فالتثبيت ماكانش بيوصل للجدول. */
+        try { var _old = document.getElementById('posxColsCss'); if (_old && _old.parentNode) _old.parentNode.removeChild(_old); } catch (e) {}
         colsCss(); t.classList.add(COLS); fitQtyNotes(); colsGuard();
         return true;
       }
@@ -1164,8 +1189,24 @@
       try { localStorage.setItem(MODE_KEY, 'all'); } catch (e) {}
       window.__posxStockMode = 'all';
       try { armRows(); } catch (e) {}      /* لو التاب القديم كان مخفي سطور، بنشيلها دلوقتي */
-      armReady();
+      /* armReady ممكن ترمي (بتحاول تقرا من التل قبل ما يبقى جاهز). قبل كده كانت من غير
+         حماية، ولما كانت بترمي كان كل اللي بعدها بيتخطى — ومنه تركيب تثبيت عروض الأعمدة
+         وحلقة إعادة المحاولة بتاعته، فالأعمدة كانت تفضل تتحرك مع كل تاب للأبد. */
+      try { armReady(); } catch (e) {}
       try { pinColumns(false); } catch (e) {}
+      /* تثبيت عروض الأعمدة لازم يحصل مرة واحدة على الأقل في عمر الصفحة، مهما كان التاب اللي
+         الصفحة فتحت عليه أو إمتى الليستة بقت جاهزة. قبل كده كان بيتجرّب مرتين وقت التحميل
+         وبعدها بيسيب — ولو الليستة ما كانتش جاهزة في اللحظتين دول، الأعمدة تفضل تتحرك مع
+         كل تاب للأبد. الحلقة دي بتفضل تحاول لحد ما ينجح، وبعدها بتقف. */
+      if (!KEEP._colsBoot) {
+        var bn = 0;
+        KEEP._colsBoot = setInterval(function () {
+          if (colsW) { clearInterval(KEEP._colsBoot); KEEP._colsBoot = null; return; }
+          pinTries = 0;
+          try { pinColumns(true); } catch (e) {}
+          if (++bn > 40) { clearInterval(KEEP._colsBoot); KEEP._colsBoot = null; }
+        }, 1200);
+      }
       var db = KEEP.db();
       if (db) installCategoryFilter(db);
       ensureTabs();
@@ -1602,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.197';
+    var VERSION = '1.9.211';
     var label = null, timer = null;
 
     function place() {
@@ -4654,10 +4695,14 @@ if(__pcGate())KEEP.apply('payment');
       if (!old) {
         old = document.createElement('div');
         old.className = CLS;
-        /* السطر محصور في عرض خانته: max-width + قص بالنقط. قبل كده كان بيمتد بره الخانة
-           ويدخل على العمود اللي جنبه على شاشات معينة. */
-        old.style.cssText = 'font-size:12px;font-weight:400;color:#8a8f98;margin-top:22px;line-height:1.2;text-align:inherit;'
-          + 'display:block;max-width:100%;box-sizing:border-box;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
+        /* السطر مابيأثرش على عرض العمود خالص: بيتحط فوق الخانة (absolute) جوّه حدودها،
+           فالعمود عرضه بييجي من الرقم اللي التل بيرسمه بس — ونفس العرض في التلات تابات.
+           قبل كده كان في مسار الجدول فبيوسّع خانة الكمية، والأعمدة كانت بتتحرك مع التاب.
+           والنص محصور في الخانة: لو أطول منها بيتقصّ بالنقط ومابيدخلش على العمود اللي جنبه. */
+        try { td.style.position = 'relative'; } catch (e) {}
+        old.style.cssText = 'position:absolute;left:2px;right:2px;bottom:3px;font-size:12px;font-weight:400;'
+          + 'color:#8a8f98;line-height:1.2;text-align:center;box-sizing:border-box;overflow:hidden;'
+          + 'white-space:nowrap;text-overflow:ellipsis';
         td.appendChild(old);
       }
       if (old.textContent !== t) old.textContent = t;
