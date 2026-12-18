@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.266';
+    var VERSION = '1.9.267';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -9282,6 +9282,7 @@ if(__pcGate())KEEP.apply('payment');
           selId = null;
           mark(null);
         } else {
+          try { cartFrameOff(); } catch (e) {}
           var want = lastFrame || lastChosen;
           if (want) {
             var list = items();
