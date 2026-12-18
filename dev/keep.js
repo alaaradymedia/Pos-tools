@@ -1588,7 +1588,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.181';
+    var VERSION = '1.9.182';
     var label = null, timer = null;
 
     function place() {
@@ -7506,6 +7506,38 @@ if(__pcGate())KEEP.apply('payment');
       return out;
     }
 
+    /* تمرير محدود بمنطقة العنصر نفسه (قائمة الأصناف أو السلة)، وممنوع أي حاوية مشتركة.
+       scrollIntoView كان بيتمرر كل الحاويات اللي فوق العنصر لحد الصفحة — يعني الحاوية الكبيرة
+       اللي فيها القائمة والسلة مع بعض، فالاتنين كانوا بيتحركوا مع بعض (شكوى علاء، 18 ديسمبر). */
+    function boundedReveal(el) {
+      try {
+        if (!el || !el.getBoundingClientRect) return;
+        var inList = el.closest ? el.closest('.products-widget') : null;
+        var inCart = el.closest ? el.closest('.order-container') : null;
+        var guard = inList || inCart;
+        if (!guard) return;                       /* بره المنطقتين: مفيش أي تمرير */
+        var node = el.parentNode;
+        while (node && node.nodeType === 1 && node !== document.body) {
+          if (!guard.contains(node)) break;       /* طلعنا بره المنطقة: نقف */
+          if (!inCart && node.querySelector && node.querySelector('.orderline')) break;
+          var st = getComputedStyle(node);
+          if (node.scrollHeight - node.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) {
+            var r = el.getBoundingClientRect(), b = node.getBoundingClientRect();
+            if (r.top < b.top || r.bottom > b.bottom) {
+              var delta = (r.top + r.height / 2) - (b.top + node.clientHeight / 2);
+              var target = node.scrollTop + delta;
+              var max = node.scrollHeight - node.clientHeight;
+              if (target < 0) target = 0;
+              if (target > max) target = max;
+              node.scrollTop = target;
+            }
+            return;
+          }
+          node = node.parentNode;
+        }
+      } catch (e) {}
+    }
+
     /* دوسة ماوس بالظبط: نفس التسلسل اللي المتصفح بيبعته لما بندوس بالماوس:
        pointerdown → mousedown → focus → pointerup → mouseup → click، كلها على العنصر
        نفسه وبإحداثياته الحقيقية، مش click مجرد. */
@@ -7517,7 +7549,7 @@ if(__pcGate())KEEP.apply('payment');
         x = Math.round(r.left + r.width / 2);
         y = Math.round(r.top + r.height / 2);
       } catch (e) {}
-      try { if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); } catch (e) {}
+      boundedReveal(el);
       function make(type, Ctor, extra) {
         var o = {
           bubbles: true, cancelable: true, composed: true, view: window,
@@ -8899,11 +8931,18 @@ if(__pcGate())KEEP.apply('payment');
         return false;
       };
       /* حاوية تمرير القائمة الحقيقية (نفس اللي بنمرّرها وقت التنقل) */
+      /* حاوية تمرير قائمة الأصناف بس: بنقف عند .products-widget وبترفض أي حاوية فيها سطور
+         السلة — نفس قواعد scrollRowIntoView. قبل كده كانت بتطلع لفوق من غير حد، ولو حاوية
+         الأصناف مش بتتمرر في اللحظة دي كانت بترجع حاوية مشتركة بين القائمة والسلة، فتبديل
+         التاب كان بيحرّك الاتنين مع بعض. */
       KEEP.listScroller = function () {
         try {
           var list = items();
           var node = list[0] && list[0].parentNode;
+          var widget = document.querySelector('.products-widget');
           while (node && node.nodeType === 1 && node !== document.body) {
+            if (widget && !widget.contains(node)) break;
+            if (node.querySelector && node.querySelector('.orderline')) break;
             var st = getComputedStyle(node);
             if (node.scrollHeight - node.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) return node;
             node = node.parentNode;
