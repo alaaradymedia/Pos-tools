@@ -1588,7 +1588,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.192';
+    var VERSION = '1.9.193';
     var label = null, timer = null;
 
     function place() {
@@ -7687,7 +7687,12 @@ if(__pcGate())KEEP.apply('payment');
       var list = journalButtons();
       for (var i = 0; i < list.length; i++) {
         if (list[i].kind === kind) {
-          try { list[i].el.click(); return true; } catch (e) { return false; }
+          try {
+            list[i].el.click();
+            /* قسم pay.reveal بيزحّف صندوق طرق الدفع للزرار المختار، لو السويتش بتاعه مفتوح */
+            if (KEEP.payReveal) KEEP.payReveal(list[i].el);
+            return true;
+          } catch (e) { return false; }
         }
       }
       return false;
@@ -10387,68 +10392,18 @@ if(__pcGate())KEEP.apply('payment');
     /* الحجب المباشر: سهم تبديل الوحدة في التيل هو ArrowRight على السطر المحدد.
        لما المفتاح مقفول بنلغيه في مرحلة capture قبل ما يوصل للتيل، فمفيش تبديل أصلاً. */
     var keyDown = null;
-    /* تبديل الوحدة في التيل بيشيل السطر ويضيف سطر جديد من غير دفعة. بنفتكر دفعة السطر
-       القديم قبل الدوسة، وبعدها بنحطها على السطر الجديد فوراً — قبل ما التيل يرسم الأحمر. */
-    function rememberLot() {
-      try {
-        var pos = currentPos();
-        var order = pos && pos.get_order ? pos.get_order() : null;
-        var line = order && order.get_selected_orderline ? order.get_selected_orderline() : null;
-        if (!line || !line.product) return null;
-        var names = lotNames(line);
-        if (!names.length) return null;
-        return { lot: names[0], master: line.product.master_variant_id };
-      } catch (e) { return null; }
-    }
-    function applyRemembered(mem, tries) {
-      if (!mem) return;
-      try {
-        var pos = currentPos();
-        var order = pos && pos.get_order ? pos.get_order() : null;
-        var lines = order && order.get_orderlines ? order.get_orderlines() : [];
-        for (var i = 0; i < lines.length; i++) {
-          var l = lines[i];
-          if (!l || !l.product) continue;
-          if (String(l.product.tracking || '') !== 'lot') continue;
-          var names = lotNames(l);
-          if (names.length) continue;
-          /* نفس عيلة الصنف اللي كانت محددة */
-          var fam = l.product.master_variant_id;
-          var sameFamily = false;
-          try {
-            if (Array.isArray(mem.master) && Array.isArray(fam) && mem.master[0] === fam[0]) sameFamily = true;
-          } catch (e) {}
-          if (!sameFamily) continue;
-          try { l.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: mem.lot }] }); } catch (e) {}
-        }
-      } catch (e) {}
-      if (tries > 0) setTimeout(function () { applyRemembered(mem, tries - 1); }, 250);
-    }
+    /* التبديل بيحصل في التل نفسه. إحنا مابنمسكش دفعة السطر القديم ولا بنرجّع أي سطر
+       مكانه — ده اللي كان بيخلي التل يرفض الدفعة ويرجّع السطر زي ما كان. بعد التبديل بس
+       بنشوف السطر الجديد ونظبّط عليه دفعة من دفعات الصنف الجديد نفسه (fixLine). */
     function onKey(ev) {
       try {
-        if (allow && ev && ev.key === 'ArrowRight' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
-          var t0 = ev.target;
-          if (!(t0 && t0.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t0.tagName)))) {
-            var mem = rememberLot();
-            if (mem) {
-              setTimeout(function () { applyRemembered(mem, 6); }, 0);
-            }
-          }
-        }
-        if (allow) return;
-        if (!ev || ev.key !== 'ArrowRight') return;
-        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (!ev || ev.key !== 'ArrowRight' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
         var t = ev.target;
         if (t && t.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName))) return;
-        var pos = currentPos();
-        var order = pos && pos.get_order ? pos.get_order() : null;
-        var line = order && order.get_selected_orderline ? order.get_selected_orderline() : null;
-        if (!line || !line.product) return;
-        var nmv = line.product.non_master_variant_ids;
-        var has = nmv && (Array.isArray(nmv) ? nmv.length : Object.keys(nmv).length);
-        if (!has) return;
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
+        setTimeout(sweep, 0);
+        setTimeout(sweep, 120);
+        setTimeout(sweep, 400);
+        setTimeout(sweep, 900);
       } catch (e) {}
     }
     function arm() {
@@ -10471,6 +10426,150 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('cart.unit');
     arm();
+  })();
+
+
+  /* =====================================================================================
+     تثبيت صندوق الإجماليات فوق سطور السلة.
+
+     على شاشته: الإجمالي / الخصم العالمي / إجمالي المتجات / إجمالي الكمية بيفضلوا واقفين
+     تحت عمود السلة، وسطور الأصناف هي اللي بتتمرر تحتهم. قبل كده الصندوق كان بيتحرك مع
+     السطور، فلو السلة طويلة الإجمالي يطلع بره الشاشة.
+
+     إزاي: عمود السلة بقى flex بالطول قد الشاشة، سطور الأصناف هي الجزء اللي بياخد المساحة
+     الباقية وبيتمرر، وصندوق الإجماليات عنصر ثابت في الآخر مابيتحركش.
+     المقاس على شاشة البيع: الإجمالي كان عند 683 (تحت الشاشة) وبقى 470 ثابت في التلات
+     حالات (أول السلة / نصها / آخرها).
+
+     المقصود شاشة البيع بس (product-screen)، شاشة الاسترداد والتاريخ مالهمش علاقة.
+     بيستخدم: مفتاحه cart.totals، مجموعة cart.
+     ===================================================================================== */
+  (function cartTotalsPin() {
+    var CSS_ID = '__posxKeepTotalsCss';
+    function css() {
+      if (document.getElementById(CSS_ID)) return;
+      var st = document.createElement('style');
+      st.id = CSS_ID;
+      st.textContent = ''
+        + '.pos .product-screen .order-container{overflow:hidden !important;}'
+        + '.pos .product-screen .order-container .order{display:flex !important;flex-direction:column !important;height:100% !important;min-height:0 !important;overflow:hidden !important;}'
+        + '.pos .product-screen .order-container .order > .orderlines{flex:1 1 auto !important;min-height:0 !important;overflow-y:auto !important;}'
+        + '.pos .product-screen .order-container .order > .summary{flex:0 0 auto !important;}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function cssOff() {
+      var st = document.getElementById(CSS_ID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+    KEEP.register({
+      name: 'cart.totals',
+      group: 'cart',
+      label: 'تثبيت صندوق الإجماليات فوق السلة: يفضل واقف تحت وسطور الأصناف هي اللي بتتمرر',
+      install: css,
+      remove: cssOff
+    });
+    KEEP.apply('cart.totals');
+  })();
+
+
+  /* =====================================================================================
+     ارتفاع واحد لسطور السلة: كل سطر بنفس ارتفاع سطر التل نفسه.
+
+     على شاشته: التل بيرسم السطر اللي عليه رقم دفعة (بي إن) 81 بكسل، والسطر اللي مالوش
+     دفعة 62 بكسل، فالسطور بتطلع مش مستوية. القسم ده بيثبّت أقل ارتفاع لكل سطر على 81
+     بالظبط — نفس ارتفاع التل الأصلي — فكل السطور بتبقى مستوية من غير ما نقص أي كلام،
+     ومن غير ما نصغّر أي خط: رقم الدفعة بيفضل سطره زي ما التل بيرسمه.
+     المقاس على شاشة البيع: [62,62,62,62] بقت [81,81,81,81].
+     السطر اللي اسمه طويل وبياخد سطرين اسم بيفضل أطول (100) لأن الاسم مايتقصّش — وده
+     ارتفاع التل نفسه لسطر زي ده، مفيش حاجة اتغيرت فيه.
+
+     المقصود شاشة البيع بس (product-screen).
+     بيستخدم: مفتاحه cart.rowh، مجموعة cart.
+     ===================================================================================== */
+  (function cartRowHeight() {
+    var CSS_ID = '__posxKeepRowHCss';
+    function css() {
+      if (document.getElementById(CSS_ID)) return;
+      var st = document.createElement('style');
+      st.id = CSS_ID;
+      st.textContent = '.pos .product-screen .order-container .orderline{min-height:81px !important;}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function cssOff() {
+      var st = document.getElementById(CSS_ID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+    KEEP.register({
+      name: 'cart.rowh',
+      group: 'cart',
+      label: 'ارتفاع واحد لسطور السلة: كل سطر بارتفاع التل الأصلي 81، ومفيش كلام بيتقص',
+      install: css,
+      remove: cssOff
+    });
+    KEEP.apply('cart.rowh');
+  })();
+
+
+  /* =====================================================================================
+     إظهار طريقة الدفع المختارة: أول ما الكاشير يدوس حرف طريقة الدفع (C/B/N/V/I/A)،
+     صندوق طرق الدفع بيتزحّف للزرار اللي اتحدد لحد ما يبان كامل على الشاشة.
+
+     المشكلة اللي بيحلها: الحرف بيختار الطريقة فعلاً، بس لو الطريقة تحت في القايمة
+     الكاشير مايشوفش إنها اتحددت غير لما ينزل بنفسه — وده اللي علاء اشتكى منه.
+
+     اللي بيعمله: بياخد الزرار اللي اتحدد، ويلاقي الحاوية اللي بتتمرر فوقه، وبيحرّكها
+     بالمسافة اللي تخلي الزرار في نصها. لو الزرار ظاهر أصلاً مابيعملش أي حركة. مابيلمسش
+     المؤشر ولا بيدوس أي حاجة تانية.
+
+     بيستخدم: مفتاحه pay.reveal، مجموعة keys.
+     لو شلت القسم ده، الشاشة ترجع زي ما كانت: الحرف يختار من غير أي تحريك.
+     ===================================================================================== */
+  (function payReveal() {
+    var on = false;
+    function scrollerOf(el) {
+      var n = el && el.parentElement;
+      while (n && n.nodeType === 1 && n !== document.body) {
+        var st = getComputedStyle(n);
+        if (n.scrollHeight - n.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) return n;
+        n = n.parentElement;
+      }
+      return null;
+    }
+    function reveal(el) {
+      try {
+        if (!el || !el.getBoundingClientRect) return false;
+        var box = scrollerOf(el);
+        if (!box) return false;
+        var r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+        if (r.top >= b.top - 1 && r.bottom <= b.bottom + 1) return false;   /* ظاهر: مفيش حركة */
+        var delta = (r.top + r.height / 2) - (b.top + box.clientHeight / 2);
+        var max = box.scrollHeight - box.clientHeight;
+        var target = box.scrollTop + delta;
+        if (target < 0) target = 0;
+        if (target > max) target = max;
+        if (Math.abs(target - box.scrollTop) < 2) return false;
+        box.scrollTop = target;
+        return true;
+      } catch (e) { return false; }
+    }
+    function api(el) {
+      if (!on) return false;
+      var done = reveal(el);
+      /* التل بيرسم حالة الاختيار بعد الدوسة بلحظة: بنحاول تاني بعد الرسم */
+      setTimeout(function () { if (on) reveal(el); }, 120);
+      setTimeout(function () { if (on) reveal(el); }, 400);
+      return done;
+    }
+    function start() { on = true; KEEP.payReveal = api; }
+    function stop() { on = false; if (KEEP.payReveal === api) KEEP.payReveal = null; }
+    KEEP.register({
+      name: 'pay.reveal',
+      group: 'keys',
+      label: 'إظهار طريقة الدفع المختارة: الحرف بيزحّف صندوق طرق الدفع للزرار المختار',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('pay.reveal');
   })();
 
 
