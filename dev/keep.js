@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.236';
+    var VERSION = '1.9.237';
     var label = null, timer = null;
 
     function place() {
@@ -10388,14 +10388,10 @@ if(__pcGate())KEEP.apply('payment');
        للدوسة، والزرار لازم يكون ظاهر وشغال.
        لسه محتاج تجربة على التل بالخطوات اللي طلبها علاء (فاتورة فيها ٥ أصناف، + لصفحة جديدة،
        Delete، والتأكد إن اللي وراها زي ما هي) قبل ما يتنشر. */
-    KEEP.register({
-      name: 'keys.minus',
-      group: 'keys',
-      label: 'Delete — زرار «−» في الشريط العلوي: يشيل صفحة السلة اللي واقف عليها بس',
-      install: startMinus,
-      remove: stopMinus
-    });
-    KEEP.apply('keys.minus');
+    /* Delete مقفول لحد ما شاشة الاسترداد تجهز، وينزلوا في نسخة واحدة.
+       الدوال جاهزة (startMinus/stopMinus) ومفيش تسجيل ولا تفعيل — يعني مفيش أي مستمع
+       كيبورد لـDelete خالص في النسخة دي. */
+    void startMinus; void stopMinus;
   })();
 
 
