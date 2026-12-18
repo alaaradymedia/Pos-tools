@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.263';
+    var VERSION = '1.9.266';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7606,6 +7606,14 @@ if(__pcGate())KEEP.apply('payment');
       if (popupOpen()) return;
       if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
         var d = ev.key === 'ArrowDown' ? 1 : -1;
+        /* مفيش فاتورة ظاهرة في الصفحة وفي نتايج من الفهرس: الأسهم جوّه صندوق النتايج */
+        if (rxHits.length && !refundRows().length) {
+          if (rxMoveHit(d)) {
+            ev.preventDefault();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          }
+          return;
+        }
         var ok = refundInItems ? moveRefundLine(d) : moveRefund(d);
         if (ok) {
           ev.preventDefault();
@@ -7648,6 +7656,11 @@ if(__pcGate())KEEP.apply('payment');
          البحث بتاعتها، فلو استنينا المؤشر يطلع منها المفتاح ده كان مش هيشتغل أصلاً. البحث في
          الشاشة دي شغال وهو بيكتب، مش محتاج Enter. */
       if (ev.key === 'Enter') {
+        if (rxHits.length && !refundRows().length && rxOpenCurrent()) {
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          return;
+        }
         /* لو الخانة فيها كلام، Enter مش بيعمل أمر جديد: الكاشير بيكتب بحث، والقائمة
            بتتفلتر لوحدها. الأمر الجديد يفضل على الخانة الفاضية زي ما هو. */
         try {
@@ -7686,6 +7699,206 @@ if(__pcGate())KEEP.apply('payment');
       refundIdx = -1;
       refundInItems = false;
       refundWasOpen = false;
+    }
+
+    /* ---- فهرس الفواتير المدفوعة: بيتحمّل مرة واحدة لما الشاشة تفتح ----
+       التل بيجيب الفواتير صفحة صفحة (٨٠ في الصفحة). عشان البحث بالصنف يبقى فوري على كل
+       الفواتير من غير أي نداء وهو بيكتب، بنبني فهرس مرة واحدة عند فتح الشاشة:
+         - ids الفواتير المدفوعة كلها (نداء واحد)
+         - اسم كل صنف على كل فاتورة (نداء واحد)
+         - اسم الإيصال والتاريخ والإجمالي (نداء واحد)
+       بعد كده الكتابة بتفلتر في الفهرس في نفس اللحظة، وأي فاتورة مختارة بتتجاب لوحدها. */
+    var rxIndex = null;
+    var rxHits = [];
+    var rxHitIdx = -1;
+    var rxScreenOpen = false;
+
+    function refundIndexBuild() {
+      if (rxIndex && (rxIndex.building || rxIndex.ready)) return;
+      var ts = refundTicketComp();
+      if (!ts || typeof ts.rpc !== 'function') return;
+      var pos = ts.env.pos;
+      var ctx = ts.env.session && ts.env.session.user_context;
+      var cfg = pos && pos.config ? pos.config.id : null;
+      rxIndex = { building: true, ready: false, text: {}, meta: {}, ids: [], at: Date.now() };
+      Promise.resolve()
+        .then(function () {
+          return ts.rpc({ model: 'pos.order', method: 'search_paid_order_ids',
+            kwargs: { config_id: cfg, domain: [], limit: 5000, offset: 0 }, context: ctx });
+        })
+        .then(function (r) {
+          var ids = (r && r.ids) || [];
+          rxIndex.ids = ids;
+          if (!ids.length) return null;
+          return ts.rpc({ model: 'pos.order.line', method: 'search_read',
+            args: [[['order_id', 'in', ids]], ['order_id', 'product_id']], context: ctx })
+            .then(function (lines) {
+              for (var i = 0; i < lines.length; i++) {
+                var l = lines[i];
+                if (!l || !l.order_id) continue;
+                var oid = l.order_id[0];
+                var pn = l.product_id ? String(l.product_id[1] || '') : '';
+                if (!pn) continue;
+                rxIndex.text[oid] = (rxIndex.text[oid] ? rxIndex.text[oid] + ' ' : '') + pn.toLowerCase();
+              }
+            });
+        })
+        .then(function () {
+          if (!rxIndex.ids.length) return null;
+          return ts.rpc({ model: 'pos.order', method: 'search_read',
+            args: [[['id', 'in', rxIndex.ids]], ['id', 'name', 'date_order', 'amount_total']], context: ctx })
+            .then(function (rows) {
+              for (var i = 0; i < rows.length; i++) {
+                var o = rows[i];
+                if (!o) continue;
+                rxIndex.meta[o.id] = { name: String(o.name || ''), date: String(o.date_order || ''), total: o.amount_total };
+                var nm = String(o.name || '').toLowerCase();
+                rxIndex.text[o.id] = nm + ' ' + (rxIndex.text[o.id] || '');
+              }
+            });
+        })
+        .then(function () {
+          rxIndex.building = false;
+          rxIndex.ready = true;
+          try {
+            document.documentElement.setAttribute('data-posx-refund-index',
+              'ready:' + rxIndex.ids.length + ':' + Object.keys(rxIndex.text).length);
+          } catch (e) {}
+          /* لو الكاشير بدأ يكتب وإحنا لسه بنحمّل، بنعيد الفلترة على الفهرس الجديد */
+          try { if (rsTerm) refundApply(rsTerm, true); } catch (e) {}
+        })
+        .catch(function (err) {
+          rxIndex.building = false;
+          try {
+            document.documentElement.setAttribute('data-posx-refund-index',
+              'err:' + String(err && err.message || err).slice(0, 50));
+          } catch (e) {}
+        });
+    }
+
+    function refundIndexMatches(term) {
+      if (!rxIndex || !rxIndex.ready || !term) return null;
+      var t = String(term).toLowerCase();
+      var out = [];
+      for (var i = 0; i < rxIndex.ids.length; i++) {
+        var id = rxIndex.ids[i];
+        var hay = rxIndex.text[id];
+        if (hay && hay.indexOf(t) >= 0) out.push(id);
+      }
+      return out;
+    }
+
+    /* ---- صندوق النتايج: الفواتير اللي فيها الكلمة وموجودة في الفهرس بس مش في الصفحة ---- */
+    function rxPanel() {
+      var scr = refundScreenEl();
+      if (!scr) return null;
+      var el = scr.querySelector('.posx-refund-hits');
+      if (el) return el;
+      var bar = scr.querySelector('.pos-search-bar');
+      if (!bar || !bar.parentNode) return null;
+      el = document.createElement('div');
+      el.className = 'posx-refund-hits';
+      el.style.cssText = 'position:relative;margin:6px 8px;background:#fff;border:1px solid #2b7cd3;' +
+        'border-radius:6px;max-height:210px;overflow:auto;z-index:5;font-size:14px;';
+      bar.parentNode.insertBefore(el, bar.nextSibling);
+      return el;
+    }
+    function rxHidePanel() {
+      var scr = refundScreenEl();
+      if (!scr) return;
+      var el = scr.querySelector('.posx-refund-hits');
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+      rxHits = [];
+      rxHitIdx = -1;
+    }
+    function rxFormatDate(s) {
+      try { return String(s || '').replace('T', ' ').slice(0, 16); } catch (e) { return ''; }
+    }
+    function rxShowPanel(matches, term) {
+      var el = rxPanel();
+      if (!el) return;
+      if (!matches || !matches.length) { rxHidePanel(); return; }
+      rxHits = matches.slice(0, 12);
+      if (rxHitIdx < 0 || rxHitIdx >= rxHits.length) rxHitIdx = 0;
+      var html = '<div style="padding:4px 8px;background:#2b7cd3;color:#fff;">' +
+        rxHits.length + ' / ' + matches.length + ' \u0641\u0627\u062a\u0648\u0631\u0629 \u0641\u064a\u0647\u0627 \u00ab' +
+        String(term).replace(/[<>&]/g, '') + '\u00bb</div>';
+      for (var i = 0; i < rxHits.length; i++) {
+        var id = rxHits[i];
+        var m = (rxIndex.meta && rxIndex.meta[id]) || {};
+        var bg = (i === rxHitIdx) ? 'background:#e8f1fb;' : '';
+        html += '<div class="posx-refund-hit" data-oid="' + id + '" style="padding:4px 8px;cursor:pointer;' + bg + '">' +
+          String(m.name || id) + ' \u2014 ' + rxFormatDate(m.date) + ' \u2014 ' + (m.total == null ? '' : m.total) + '</div>';
+      }
+      el.innerHTML = html;
+      var items = el.querySelectorAll('.posx-refund-hit');
+      for (var k = 0; k < items.length; k++) {
+        items[k].addEventListener('click', function (ev) {
+          var oid = ev.currentTarget.getAttribute('data-oid');
+          refundOpenById(parseInt(oid, 10));
+        });
+      }
+    }
+    function rxMoveHit(delta) {
+      try { document.documentElement.setAttribute('data-posx-rxhits', 'move:' + rxHits.length + ':' + rxHitIdx + ':' + delta); } catch (e) {}
+      if (!rxHits.length) return false;
+      rxHitIdx += delta;
+      if (rxHitIdx < 0) rxHitIdx = 0;
+      if (rxHitIdx > rxHits.length - 1) rxHitIdx = rxHits.length - 1;
+      var el = refundScreenEl() ? refundScreenEl().querySelector('.posx-refund-hits') : null;
+      if (el) {
+        var items = el.querySelectorAll('.posx-refund-hit');
+        for (var i = 0; i < items.length; i++) {
+          items[i].style.background = (i === rxHitIdx) ? '#e8f1fb' : '';
+        }
+        try { items[rxHitIdx].scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      }
+      return true;
+    }
+    function rxOpenCurrent() {
+      if (!rxHits.length || rxHitIdx < 0) return false;
+      return refundOpenById(rxHits[rxHitIdx]);
+    }
+
+    /* فتح فاتورة واحدة من الفهرس: بتتجاب لوحدها (نداء واحد صغير) وتتحط في كاش الشاشة،
+       وبعدها بنحددها زي ما التل بيعمل لما تدوس على الصف. */
+    function refundOpenById(id) {
+      var ts = refundTicketComp();
+      if (!ts || !id) return false;
+      var st = ts._state && ts._state.syncedOrders;
+      if (!st) return false;
+      var ctx = ts.env.session && ts.env.session.user_context;
+      var pos = ts.env.pos;
+      var show = function (order) {
+        try {
+          ts._state.ui.selectedSyncedOrderId = id;
+          var ls = order && order.get_orderlines ? order.get_orderlines() : [];
+          if (ls[0] && ts._state.ui.selectedOrderlineIds) ts._state.ui.selectedOrderlineIds[id] = ls[0].id;
+        } catch (e) {}
+        refundInItems = false;
+        refundIdx = -1;
+        rxHidePanel();
+        return true;
+      };
+      if (st.cache && st.cache[id]) return show(st.cache[id]);
+      var Order = (st.toShow && st.toShow[0]) ? st.toShow[0].constructor : null;
+      if (!Order || typeof Order.create !== 'function') return false;
+      Promise.resolve()
+        .then(function () {
+          return ts.rpc({ model: 'pos.order', method: 'export_for_ui', args: [[id]], context: ctx });
+        })
+        .then(function (json) {
+          var arr = json || [];
+          if (!arr.length) return null;
+          return Promise.resolve(pos._loadMissingProducts ? pos._loadMissingProducts(arr) : null)
+            .then(function () { return pos._loadMissingPartners ? pos._loadMissingPartners(arr) : null; })
+            .then(function () {
+              arr.forEach(function (o) { st.cache[o.id] = Order.create({}, { pos: pos, json: o }); });
+              show(st.cache[id]);
+            });
+        })
+        .catch(function () {});
+      return true;
     }
 
     /* ---- البحث في شاشة المرتجع: بالصنف، والقائمة بتتفلتر وهو بيكتب ----
@@ -7836,16 +8049,36 @@ if(__pcGate())KEEP.apply('payment');
       term = String(term == null ? '' : term).replace(/^\s+|\s+$/g, '');
       if (term === rsTerm && !now) return;
       rsTerm = term;
-      /* الفلترة المحلية على طول، من غير أي انتظار */
+      /* الفلترة المحلية على طول، من غير أي انتظار: هي النتيجة اللي بتظهر على الشاشة. */
       try { refundLocalFilter(term); } catch (e) {}
       if (rsTimer) { clearTimeout(rsTimer); rsTimer = null; }
-      if (refundIsArabic(term)) {
-        try {
-          document.documentElement.setAttribute('data-posx-refund-search',
-            'local:' + term + ':' + refundRows().length);
-        } catch (e) {}
-        return;
-      }
+      /* بحث التل على السيرفر بيتنادى في حالة واحدة بس: الكلمة موجودة ومفيش ولا فاتورة
+         محمّلة فيها. غير كده مفيش أي نداء، فمفيش «جاري التحميل» ولا انتظار وهو بيكتب. */
+      var localHits = 0;
+      try { localHits = refundRows().length; } catch (e) {}
+      /* مفيش أي نداء للسيرفر وهو بيكتب: الفلترة على الصفحة المحمّلة، والفهرس اللي اتحمّل
+         مرة واحدة وقت فتح الشاشة بيقول الفواتير التانية اللي فيها نفس الكلمة. */
+      try {
+        var matches = refundIndexMatches(term);
+        if (term && matches && matches.length) {
+          var shown = {};
+          try {
+            var rowsNow = refundRows();
+            for (var i = 0; i < rowsNow.length; i++) {
+              var oo = refundOrderForRow(rowsNow[i]);
+              if (oo) shown[(oo.backendId === undefined || oo.backendId === null) ? oo.id : oo.backendId] = 1;
+            }
+          } catch (e) {}
+          var rest = [];
+          for (var k = 0; k < matches.length; k++) if (!shown[matches[k]]) rest.push(matches[k]);
+          if (rest.length) rxShowPanel(rest, term); else rxHidePanel();
+        } else {
+          rxHidePanel();
+        }
+        document.documentElement.setAttribute('data-posx-refund-search',
+          (term ? 'local:' : 'cleared:') + term + ':' + localHits + ':' + (matches ? matches.length : -1));
+      } catch (e) {}
+      return;
       rsTimer = setTimeout(function () {
         rsTimer = null;
         if (!refundScreenEl()) return;
@@ -7879,6 +8112,9 @@ if(__pcGate())KEEP.apply('payment');
     /* الخانة اتفضّت (أو الشاشة اتقفلت وفتحت تاني): نرجّع القائمة كلها */
     function refundSearchTick() {
       try {
+        var openNow = !!refundScreenEl();
+        if (openNow && !rxScreenOpen) { rxScreenOpen = true; refundIndexBuild(); }
+        if (!openNow && rxScreenOpen) { rxScreenOpen = false; rxIndex = null; rxHidePanel(); }
         if (!refundScreenEl()) { if (rsTerm) rsTerm = ''; return; }
         var inp = refundSearchInput();
         if (!inp) return;
@@ -9245,6 +9481,32 @@ if(__pcGate())KEEP.apply('payment');
         var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
         return sel ? ls.indexOf(sel) : -1;
       }
+      /* إطار السطر المحدد في السلة: نفس إطار سلة شاشة المرتجع بالظبط (خط أزرق ٢ بكسل)،
+         بيتحرك مع الأسهم وبيتشال أول ما نخرج من السلة. قائمة الأصناف مالهاش أي علاقة. */
+      function cartFrame() {
+        try {
+          var o = cartOrder();
+          if (!o || !o.get_orderlines) return;
+          var ls = o.get_orderlines();
+          var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+          var si = -1;
+          if (sel) {
+            for (var i = 0; i < ls.length; i++) {
+              if (ls[i] === sel || (sel.cid && ls[i].cid === sel.cid)) { si = i; break; }
+            }
+          }
+          var rows = cartRows();
+          for (var k = 0; k < rows.length; k++) {
+            try { rows[k].style.outline = (k === si) ? '2px solid #2b7cd3' : ''; } catch (e) {}
+          }
+        } catch (e) {}
+      }
+      function cartFrameOff() {
+        try {
+          var rows = cartRows();
+          for (var k = 0; k < rows.length; k++) { try { rows[k].style.outline = ''; } catch (e) {} }
+        } catch (e) {}
+      }
       function moveCart(dir) {
         try {
           var o = cartOrder();
@@ -9256,8 +9518,8 @@ if(__pcGate())KEEP.apply('payment');
           if (i < 0) next = dir > 0 ? 0 : ls.length - 1;
           else { next = i + dir; if (next < 0) next = 0; if (next > ls.length - 1) next = ls.length - 1; }
           if (i !== next && o.select_orderline) o.select_orderline(ls[next]);
-          if (window.requestAnimationFrame) requestAnimationFrame(function () { revealCartLine(next); });
-          else revealCartLine(next);
+          if (window.requestAnimationFrame) requestAnimationFrame(function () { revealCartLine(next); cartFrame(); });
+          else { revealCartLine(next); cartFrame(); }
           return true;
         } catch (e) { return false; }
       }
@@ -9288,6 +9550,7 @@ if(__pcGate())KEEP.apply('payment');
           if (ls.length && !sel && o.select_orderline) o.select_orderline(ls[ls.length - 1]);
         } catch (e) {}
         try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
+        try { cartFrame(); } catch (e) {}
         return true;
       }
 
@@ -9516,6 +9779,7 @@ if(__pcGate())KEEP.apply('payment');
               /* التبديل بيتعمل في التل نفسه (دالته الداخلية مش مضمون إنها موجودة في كل
                  لحظة). اللي بنعمله إحنا حاجتين: بنفتكر مكان السطر، وبنرجّعه لمكانه في نفس
                  الإطار قبل ما المتصفح يرسم. مفيش منع للسهم، فمفيش ضغطة بتضيع. */
+              try { cartFrameOff(); } catch (e) {}
               try {
                 var oR = cartOrder();
                 var selR = oR && oR.get_selected_orderline ? oR.get_selected_orderline() : null;
