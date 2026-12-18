@@ -1588,7 +1588,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.183';
+    var VERSION = '1.9.184';
     var label = null, timer = null;
 
     function place() {
@@ -8483,6 +8483,13 @@ if(__pcGate())KEEP.apply('payment');
               var max = node.scrollHeight - node.clientHeight;
               if (target < 0) target = 0;
               if (target > max) target = max;
+              /* القائمة بتزحف مع التحديد بدل ما تنط: تمرير ناعم لمسافة صغيرة.
+                 لو الفرق أقل من 2 بكسل مابنعملش حاجة (مفيش رجفة)، ولو المتصفح
+                 ماعندهوش تمرير ناعم بنرجع للطريقة القديمة. */
+              if (Math.abs(target - node.scrollTop) < 2) return;
+              if (node.scrollTo) {
+                try { node.scrollTo({ top: target, behavior: 'smooth' }); return; } catch (e) {}
+              }
               node.scrollTop = target;
               return;
             }
@@ -8654,13 +8661,22 @@ if(__pcGate())KEEP.apply('payment');
       /* تمرير السلة بس لما السطر يطلع بره الشاشة، بحركة واحدة، من غير توسيط ومن غير أنيميشن */
       function revealCartLine(i) {
         try {
-          var row = cartRows()[i];
+          var rows = cartRows();
+          var row = rows[i];
           var sc = cartScroller();
           if (!row || !sc) return;
+          var max = Math.max(0, sc.scrollHeight - sc.clientHeight);
+          /* أول سطر = أول السلة بالظبط، وآخر سطر = آخر السلة بالظبط.
+             قبل كده كنا بنسيب 6 بكسل هامش، فكان بيفضل فراغ صغير في الآخر. */
+          if (i <= 0) { sc.scrollTop = 0; return; }
+          if (i >= rows.length - 1) { sc.scrollTop = max; return; }
           var r = row.getBoundingClientRect(), b = sc.getBoundingClientRect();
           var keep = sc.scrollTop;
-          if (r.top < b.top) sc.scrollTop = keep + (r.top - b.top) - 6;
-          else if (r.bottom > b.bottom) sc.scrollTop = keep + (r.bottom - b.bottom) + 6;
+          var want = keep;
+          if (r.top < b.top) want = keep + (r.top - b.top);
+          else if (r.bottom > b.bottom) want = keep + (r.bottom - b.bottom);
+          else return;
+          sc.scrollTop = Math.max(0, Math.min(max, want));
         } catch (e) {}
       }
       function cartOrder() {
