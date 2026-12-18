@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.211';
+    var VERSION = '1.9.236';
     var label = null, timer = null;
 
     function place() {
@@ -8862,6 +8862,35 @@ if(__pcGate())KEEP.apply('payment');
           logEv('unit-switch-lot-fixed');
         } catch (e) {}
       }
+      /* نفس الإطار: التل بيشيل السطر ويضيفه آخر السلة. بنراقب قائمة السلة، وأول ما السطر
+         الجديد يظهر في الآخر بنرجّعه لمكانه في نفس الإطار — قبل ما المتصفح يرسم. كده العين
+         مابتشوفش أي حركة، وشكل السلة ما بيتغيّرش. */
+      function restoreSameFrame(idx) {
+        try {
+          var ul = document.querySelector('.product-screen .order-container .orderlines');
+          if (!ul) return null;
+          var done = false, mo = null;
+          var stop = function () { done = true; try { mo.disconnect(); } catch (e) {} };
+          mo = new MutationObserver(function () {
+            if (done) return;
+            try {
+              var lis = [].slice.call(ul.children).filter(function (c) {
+                return c && c.classList && c.classList.contains('orderline');
+              });
+              if (lis.length <= idx + 1) return;
+              var last = lis[lis.length - 1], target = lis[idx];
+              if (last === target) { stop(); return; }
+              /* نقفل المراقب قبل ما نحرّك: الحركة نفسها بتعمل mutation، ولو المراقب فضل
+                 شغال بيعيد المحاولة على نفسه في حلقة مالهاش آخر — وده بيعلّق الصفحة. */
+              stop();
+              ul.insertBefore(last, target);
+            } catch (e) {}
+          });
+          mo.observe(ul, { childList: true });
+          setTimeout(stop, 1500);
+          return mo;
+        } catch (e) { return null; }
+      }
       function switchUnitNow() {
         try {
           if (switchBusy) { logEv('unit-switch-busy'); return true; }
@@ -8877,6 +8906,7 @@ if(__pcGate())KEEP.apply('payment');
           var scr = productScreen();
           if (!scr || !scr._switchSelectedLineVariant) return false;
           switchBusy = true;
+          var frameFix = restoreSameFrame(idx);
           try { scr._switchSelectedLineVariant(); } catch (e) { switchBusy = false; return false; }
           var t0 = Date.now(), seenAt = 0;
           var iv = setInterval(function () {
@@ -8915,6 +8945,28 @@ if(__pcGate())KEEP.apply('payment');
             return;
           }
           var k = ev.key;
+          /* سهم يمين على سطر سلة = تبديل وحدة في التل. بنفتكر مكان السطر ونرجّعه في نفس
+             الإطار مهما كان مصدر التبديل (كودنا أو التل) — قبل كده كان التجهيز ده مربوط
+             بمنطقة «السلة» الداخلية، ولو الكاشير داس على السطر بالماوس ماكانتش بتتظبط. */
+          if (k === 'ArrowRight') {
+            try {
+              var _t = ev.target;
+              var _emptyField = !!(_t && _t.tagName === 'INPUT' && !String(_t.value || '').trim());
+              if (window.__posxKeepSwitchUnit && onProductScreen() && !popupOpen() && (!typingInField(ev) || _emptyField)) {
+                if (window.__posxKeepSwitchUnit()) {
+                  ev.preventDefault();
+                  if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+                  return;
+                }
+              }
+            } catch (e) {}
+            try {
+              var oA = cartOrder();
+              var selA = oA && oA.get_selected_orderline ? oA.get_selected_orderline() : null;
+              var idxA = (oA && selA && oA.get_orderlines) ? oA.get_orderlines().indexOf(selA) : -1;
+              if (idxA >= 0) restoreSameFrame(idxA);
+            } catch (e) {}
+          }
           /* نافذة الخصم مفتوحة: مفاتيحنا بتتقفل قبل المتصفح وقبل التل، فمفيش سطر في القائمة ولا
              في السلة بيتحرك وراها. مقصور على نافذة الخصم بس — مش ملكية كيبورد لكل النوافذ.
              مفاتيح النافذة نفسها (يمين/شمال وEnter وEsc) بتاخدها معالجة الخصم قبلنا لأنها
@@ -8991,9 +9043,15 @@ if(__pcGate())KEEP.apply('payment');
               return;
             }
             if (zone === 'cart') {
-              /* لو قدرنا نعمل التبديل إحنا، بنقفل المفتاح. لو لأ (التل مش لاقي دالة
-                 التبديل في اللحظة دي)، بنسيب السهم للتل نفسه بدل ما نبلعه وخلاص. */
-              if (switchUnitNow()) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+              /* التبديل بيتعمل في التل نفسه (دالته الداخلية مش مضمون إنها موجودة في كل
+                 لحظة). اللي بنعمله إحنا حاجتين: بنفتكر مكان السطر، وبنرجّعه لمكانه في نفس
+                 الإطار قبل ما المتصفح يرسم. مفيش منع للسهم، فمفيش ضغطة بتضيع. */
+              try {
+                var oR = cartOrder();
+                var selR = oR && oR.get_selected_orderline ? oR.get_selected_orderline() : null;
+                var idxR = (oR && selR) ? oR.get_orderlines().indexOf(selR) : -1;
+                if (idxR >= 0) restoreSameFrame(idxR);
+              } catch (e) {}
               try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
               return;
             }
@@ -10323,11 +10381,21 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('keys.plus');
 
-    /* Delete متوقف خالص ومش مسجّل في اللوحة: على التل لسه بيصفّر كمية آخر سطر في الفاتورة اللي
-       قبلها. المفتاح بيتشال من اللوحة كلها لحد ما السبب يبان بالأدلة - مش بنسيب مفتاح يقدر
-       يتفتح ويصفّر كمية. الدوال (startMinus/stopMinus) موجودة هنا عشان لما نرجع نبنيه على سبب
-       معروف. ملاحظة: مفيش KEEP.apply ولا KEEP.register - يعني مفيش أي مستمع كيبورد لـDelete. */
-    void startMinus; void stopMinus;
+    /* Delete = زرار «−» بتاع الشريط العلوي، وبيتشغّل من اللوحة زي أي مفتاح تاني.
+       شغله: صفحة السلة اللي واقف عليها بس. مابيلمسش أي طلب تاني، ولا أي سطر، ولا أي كمية:
+       بنعمل نفس دوسة الماوس على الزرار بتاع التل، والتل هو اللي بيقرر.
+       الشروط اللي بتمنع أي أثر على طلب تاني: شاشة البيع بس، مفيش نافذة مفتوحة، مفيش تكرار
+       للدوسة، والزرار لازم يكون ظاهر وشغال.
+       لسه محتاج تجربة على التل بالخطوات اللي طلبها علاء (فاتورة فيها ٥ أصناف، + لصفحة جديدة،
+       Delete، والتأكد إن اللي وراها زي ما هي) قبل ما يتنشر. */
+    KEEP.register({
+      name: 'keys.minus',
+      group: 'keys',
+      label: 'Delete — زرار «−» في الشريط العلوي: يشيل صفحة السلة اللي واقف عليها بس',
+      install: startMinus,
+      remove: stopMinus
+    });
+    KEEP.apply('keys.minus');
   })();
 
 
@@ -10491,6 +10559,293 @@ if(__pcGate())KEEP.apply('payment');
       try { var p = currentPos(); var o = p && p.get_order && p.get_order(); var ls = o && o.get_orderlines ? o.get_orderlines() : [];
         return ls.map(function (l) { return { p: l.product && l.product.id, n: l.product && (l.product.display_name || l.product.name), lots: lotNames(l), tr: l.product && l.product.tracking }; }); } catch (e) { return []; }
     })() }; };
+
+    /* تبديل الوحدة في مكانه: مابنخليش التل يشيل السطر ويضيف واحد جديد (وده اللي بيعمل
+       القفزة). بنغيّر صنف السطر نفسه على نفس الكائن، في نفس مكانه في السلة، وبنظبّط
+       السعر والدفعة. اللي بيتغيّر على الشاشة: اسم الوحدة وسعرها ورقم الدفعة. السطر
+       نفسه مايتحركش ولا يتشالش ولا يرجع. */
+    function switchUnitInPlace() {
+      try {
+        var pos = currentPos() || window.posmodel;
+        var order = pos && pos.get_order ? pos.get_order() : null;
+        if (!order || !pos.db || !pos.db.product_by_id) { window.__posxWhy = 'no-order'; return false; }
+        var line = order.get_selected_orderline ? order.get_selected_orderline() : null;
+        if (!line || !line.product) { window.__posxWhy = 'no-line'; return false; }
+        /* مكان السطر قبل أي حاجة: لازم يفضل هو هو بعد التبديل */
+        var arr0 = order.orderlines || (order.get_orderlines ? order.get_orderlines() : null);
+        var idx0 = arr0 ? arr0.indexOf(line) : -1;
+        var db = pos.db.product_by_id;
+        var cur = line.product;
+        var master = (cur.master_variant_id && cur.master_variant_id[0]) ? cur.master_variant_id[0] : cur.id;
+        var mp = db[master];
+        if (!mp) { window.__posxWhy = 'no-master'; return false; }
+        var vs = [];
+        try { (mp.non_master_variant_ids || []).forEach(function (id) { vs.push(id); }); } catch (e) { return false; }
+        if (!vs.length) { window.__posxWhy = 'no-variants'; return false; }
+        var all = [master].concat(vs);
+        var at = all.indexOf(cur.id);
+        if (at < 0) at = 0;
+        var next = db[all[(at + 1) % all.length]];
+        if (!next) { window.__posxWhy = 'no-next'; return false; }
+        /* السعر: من قائمة أسعار الطلب، زي ما التل بيعمل */
+        var price = null;
+        try { price = next.get_price(order.pricelist, line.get_quantity()); } catch (e) { price = null; }
+        line.product = next;
+        if (price != null) { try { line.set_unit_price(price); } catch (e) {} }
+        /* الدفعة: لو الصنف الجديد بيتتبع بالدفعات، بنسيب الدفعة لو موجودة في دفعاته، وإلا
+           بنحط أول دفعة من دفعاته (الأقرب انتهاءً). */
+        try {
+          if (String(next.tracking || '') === 'lot') {
+            var lots = lotsOf(next);
+            var names = lots.map(function (l) { return l.name; });
+            var curNames = lotNames(line);
+            var okLot = curNames.length && names.indexOf(curNames[0]) >= 0;
+            if (!okLot) {
+              var pick = names.length ? [{ lot_name: names[0] }] : [];
+              line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: pick });
+            }
+          } else {
+            try { line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [] }); } catch (e) {}
+          }
+        } catch (e) {}
+        try { order.recalculate(); } catch (e) {}
+        /* لو التل رتّب السطور تاني (أو شال وأضاف)، بنرجّع السطر لمكانه الأصلي في الموديل
+           قبل أي إعادة رسم — عشان الشاشة والموديل يفضلوا متطابقين ومايحصلش نطّ. */
+        try {
+          if (arr0 && idx0 >= 0 && arr0.indexOf(line) !== idx0) {
+            var at = arr0.indexOf(line);
+            if (at >= 0) arr0.splice(at, 1);
+            arr0.splice(idx0, 0, line);
+          }
+        } catch (e) {}
+        try { line.trigger('change', line); } catch (e) {}
+        try { order.trigger('change', order); } catch (e) {}
+        /* التل عنده مستمع للسهم على window (بيشتغل قبلنا)، فبعد ما بنغيّر الصنف في مكانه
+           بيلاقي التبديل بتاعه هو كمان ويشيل السطر ويضيفه في الآخر في الموديل. بنرجّع ترتيب
+           الموديل لمكانه الأصلي بعد ما يخلص، والشاشة أصلًا ما اتحركتش. */
+        /* بنراقب ترتيب الموديل لحد 3 ثواني: التل بيعمل تبديله هو كمان (مستمع السهم بتاعه
+           على window بيشتغل قبلنا)، وبيشيل السطر ويضيفه في الآخر. كل ما نلاقيه اتحرك بنرجّعه
+           لمكانه الأصلي. الشاشة نفسها ما بتتحركش لأننا بنغيّر الصنف في مكانه. */
+        var tries2 = 0;
+        var fixTimer = setInterval(function () {
+          try {
+            tries2++;
+            var arr = order.orderlines || (order.get_orderlines ? order.get_orderlines() : null);
+            if (arr && idx0 >= 0) {
+              var at = arr.indexOf(line);
+              if (at < 0) {
+                for (var i2 = 0; i2 < arr.length; i2++) {
+                  if (arr[i2] && arr[i2].product && arr[i2].product.id === next.id) { at = i2; break; }
+                }
+              }
+              if (at >= 0 && at !== idx0) {
+                var moved = arr.splice(at, 1)[0];
+                arr.splice(idx0, 0, moved);
+                try { order.trigger('change', order); } catch (e) {}
+              }
+            }
+          } catch (e) {}
+          if (tries2 > 30) clearInterval(fixTimer);
+        }, 100);
+        window.__posxWhy = (line.product && line.product.id === next.id) ? 'ok' : ('stuck:' + (line.product ? line.product.id : 'null') + '/' + next.id);
+        return line.product && line.product.id === next.id;
+      } catch (e) { return false; }
+    }
+    window.__posxKeepSwitchUnit = switchUnitInPlace;
+
+    /* ===== التقاط دالة التبديل بتاعة التل نفسها =====
+       التل بيربط مستمع السهم بتاعه على window قبلنا، فمستمعنا بيشتغل بعده دايمًا. الحل إننا
+       نستبدل الدالة اللي مستمعهم بيناديها (`_switchSelectedLineVariant`) بنسخة بتغيّر وحدة
+       السطر نفسه في مكانه بدل ما تشيله وتضيفه في الآخر. كده مهما كان ترتيب المستمعين،
+       الطلب ما بيتغيّرش ترتيبه. */
+    var origSwitch = null, patchedProto = null, patchedFn = null;
+    function screenComp() {
+      try {
+        var el = document.querySelector('.product-screen');
+        var n = el;
+        while (n) {
+          if (n.__owl__ && n.__owl__.component) return n.__owl__.component;
+          n = n.parentElement;
+        }
+      } catch (e) {}
+      return null;
+    }
+    function patchSwitch() {
+      try {
+        /* التل بيربط سهم اليمين على window من شاشة البيع نفسها، وبيتادي دالة على الشاشة
+           اسمها `_switchSelectedLineVariant` (شوفناه في assets بتاع التل). بنستبدل الدالة
+           دي على الشاشة، فأي دوسة سهم بتيجي من التل بتتنفّذ عندنا في المكان. */
+        var comp = screenComp();
+        if (!comp) return false;
+        var proto = Object.getPrototypeOf(comp), guard = 0;
+        while (proto && guard++ < 8) {
+          if (Object.prototype.hasOwnProperty.call(proto, '_switchSelectedLineVariant')) {
+            if (patchedProto === proto && proto._switchSelectedLineVariant === patchedFn) return true;
+            origSwitch = proto._switchSelectedLineVariant;
+            patchedProto = proto;
+            patchedFn = function () {
+              if (allow) {
+                try { if (switchUnitInPlace()) return; } catch (e) {}
+              }
+              return origSwitch.apply(this, arguments);
+            };
+            proto._switchSelectedLineVariant = patchedFn;
+            return true;
+          }
+          proto = Object.getPrototypeOf(proto);
+        }
+        return false;
+      } catch (e) { return false; }
+    }
+    function unpatchSwitch() {
+      try {
+        if (patchedProto && patchedFn && patchedProto._switchSelectedLineVariant === patchedFn) {
+          patchedProto._switchSelectedLineVariant = origSwitch;
+        }
+      } catch (e) {}
+      patchedProto = null; patchedFn = null;
+    }
+    window.__posxKeepPatchSwitch = patchSwitch;
+    patchSwitch();
+    setInterval(function () { try { if (allow) patchSwitch(); } catch (e) {} }, 2000);
+
+    /* ===== شبكة أمان على الطلب نفسه =====
+       مستمع السهم بتاع التل بيشيل السطر ويضيف سطر جديد. بنمسك الدالتين دول على كائن الطلب
+       وقت التبديل بس: لو التل حاول يشيل السطر اللي بنبدّله، بنغيّر وحدته في مكانه ونرجّع
+       من غير حذف، وأي إضافة جاية من نفس التبديل بنبلعها. بره وقت التبديل مفيش أي تدخّل. */
+    var guardOrder = null, guardUntil = 0, guardDid = false, guardLine = null;
+    function guardOn() { return guardOrder && Date.now() < guardUntil; }
+    function installGuard(order) {
+      try {
+        if (!order || order.__posxKeepGuard) return;
+        order.__posxKeepGuard = true;
+        /* دالة التل بتبدّل الوحدة كده: بتشيل السطر (remove_orderline) وبعدين بتضيف سطر جديد
+           (add_product) بنفس الصنف الجديد. بنمسك الدالتين وقت التبديل بس:
+           - الشيل: بنغيّر وحدة السطر في مكانه ونرجّع من غير حذف.
+           - الإضافة اللي بعديه: بنبلعها ونرجّع السطر اللي عدّلناه. */
+        var r0 = order.remove_orderline, a0 = order.add_product;
+        order.remove_orderline = function (line) {
+          try {
+            window.__posxKeepHits = (window.__posxKeepHits || 0) + 1;
+            window.__posxLastRemove = line && line.product ? line.product.display_name.slice(0, 12) : 'none';
+            window.__posxGuardLineName = guardLine && guardLine.product ? guardLine.product.display_name.slice(0, 12) : 'none';
+            window.__posxSame = (line === guardLine);
+            /* بنقارن بالسطر اللي اتحدد وقت دوسة السهم — التل بيلغي التحديد قبل ما يشيل،
+               فالمقارنة بالتحديد الحالي كانت بتفشل. */
+            /* التل بيشيل كائن سطر مختلف عن اللي اتحدد (نفس الصنف بالظبط، كائن تاني)،
+               فالمقارنة بالهوية مش بتنفع — بنقارن بالصنف. */
+            if (guardOn() && line && line.product && guardLine && guardLine.product && line.product.id === guardLine.product.id) {
+              if (switchUnitInPlace()) { guardDid = true; window.__posxKeepOk = (window.__posxKeepOk || 0) + 1; return; }
+            }
+          } catch (e) {}
+          return r0.apply(this, arguments);
+        };
+        order.add_product = function (product, opts) {
+          try {
+            if (guardOn() && guardDid) {
+              var sel = order.get_selected_orderline ? order.get_selected_orderline() : null;
+              if (sel && product && sel.product && sel.product.id === product.id) {
+                guardDid = false;
+                return sel;
+              }
+            }
+          } catch (e) {}
+          return a0.apply(this, arguments);
+        };
+      } catch (e) {}
+    }
+    function armGuard() {
+      try {
+        var pos = currentPos() || window.posmodel;
+        var order = pos && pos.get_order ? pos.get_order() : null;
+        if (!order) return;
+        installGuard(order);
+        guardLine = order.get_selected_orderline ? order.get_selected_orderline() : null;
+        guardOrder = order;
+        guardUntil = Date.now() + 20000;
+      } catch (e) {}
+    }
+    window.__posxKeepArmGuard = armGuard;
+    window.__posxKeepDbg = function () { return {allow: !!allow, on: guardOn(), hasLine: !!guardLine, until: guardUntil - Date.now()}; };
+
+    /* مستمع على window في مرحلة الالتقاط: ده أول مكان بيوصل له الحدث قبل أي مستمع على
+       document — بما فيهم مستمع السهم بتاع التل نفسه. لما نعمل التبديل في مكانه بنقفل
+       الحدث هنا، فالتل مايشوفهوش خالص ومايشيلش السطر ولا يضيفه في الآخر. */
+    var unitCap = null;
+    function onUnitCapture(ev) {
+      try {
+        /* التل بيستدعي دالة التبديل بتاعته بشكل غير متزامن، فمستمعنا بيوصل قبل التنفيذ
+           الفعلي. هنا بنسلّح الحماية بس، من غير ما نلمس الحدث. */
+        if (!allow || !ev || ev.key !== 'ArrowRight') return;
+        var t0 = ev.target;
+        if (t0 && t0.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t0.tagName)) && String(t0.value || '').trim()) return;
+        if (!document.querySelector('.product-screen')) return;
+        armGuard();
+        return;
+        if (false) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        var t = ev.target;
+        if (t && t.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName))) {
+          if (String(t.value || '').trim()) return;      /* فيه كتابة في الخانة: سيبها للمتصفح */
+        }
+        var ps = document.querySelector('.product-screen');
+        if (!ps || ps.getBoundingClientRect().width < 10) return;
+        var pops = document.querySelectorAll('.popup');
+        for (var i = 0; i < pops.length; i++) {
+          var pr = pops[i].getBoundingClientRect();
+          if (pr.width > 4 && pr.height > 4) return;      /* نافذة مفتوحة: مش شغلنا */
+        }
+        /* بنجهّز الرجوع قبل أي حاجة: لو التل مستمع السهم بتاعه اتسجل قبلنا على window
+           (وده اللي بيحصل فعلًا) فهو بيشيل السطر ويضيفه في الآخر، وبنرجّع ترتيب الموديل
+           لمكانه الأصلي بعد ما يخلص. الشاشة مش بتتحرك لأن الرسم مش بيحصل في اللحظة دي. */
+        try {
+          var pos2 = currentPos();
+          var o2 = pos2 && pos2.get_order ? pos2.get_order() : null;
+          var l2 = o2 && o2.get_selected_orderline ? o2.get_selected_orderline() : null;
+          var arr2 = o2 ? o2.orderlines : null;
+          if (l2 && arr2) {
+            var idx2 = arr2.indexOf(l2);
+            var pid2 = l2.product && l2.product.id;
+            if (idx2 >= 0) {
+              var n2 = 0;
+              var t2 = setInterval(function () {
+                try {
+                  n2++;
+                  var a = o2.orderlines || (o2.get_orderlines ? o2.get_orderlines() : null);
+                  if (a) {
+                    var at2 = a.indexOf(l2);
+                    if (at2 < 0 && pid2 != null) {
+                      for (var j2 = 0; j2 < a.length; j2++) {
+                        if (a[j2] && a[j2].product && a[j2].product.id !== pid2) continue;
+                        var nm2 = a[j2].product.display_name;
+                        if (nm2 === l2.product.display_name) { at2 = j2; break; }
+                      }
+                    }
+                    if (at2 >= 0 && at2 !== idx2) {
+                      var mv2 = a.splice(at2, 1)[0];
+                      a.splice(idx2, 0, mv2);
+                      try { o2.trigger('change', o2); } catch (e) {}
+                    }
+                  }
+                } catch (e) {}
+                if (n2 > 40) clearInterval(t2);
+              }, 100);
+            }
+          }
+        } catch (e) {}
+        armGuard();
+        if (switchUnitInPlace()) {
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        }
+      } catch (e) {}
+    }
+    function armCapture() {
+      if (unitCap) return;
+      unitCap = onUnitCapture;
+      window.addEventListener('keydown', unitCap, true);
+    }
+    armCapture();
 
     KEEP.register({
       name: 'cart.unit',
