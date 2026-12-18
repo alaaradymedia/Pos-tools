@@ -1588,7 +1588,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.182';
+    var VERSION = '1.9.183';
     var label = null, timer = null;
 
     function place() {
@@ -6021,8 +6021,12 @@ if(__pcGate())KEEP.apply('payment');
 
     function shown(el) {
       if (!el) return false;
+      if (el.isConnected === false) return false;
+      if (el.classList && el.classList.contains('oe_hidden')) return false;
+      var cs = getComputedStyle(el);
+      if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
       var r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+      return r.width > 2 && r.height > 2;
     }
 
     function text(el) {
@@ -6899,6 +6903,9 @@ if(__pcGate())KEEP.apply('payment');
       if (el.classList && el.classList.contains('oe_hidden')) return false;
       try {
         if (el.getClientRects && el.getClientRects().length === 0) return false;
+        if (el.isConnected === false) return false;
+        var __rr = el.getBoundingClientRect();
+        if (!(__rr.width > 2 && __rr.height > 2)) return false;
         var cs = window.getComputedStyle(el);
         if (!cs) return true;
         if (cs.display === 'none' || cs.visibility === 'hidden') return false;
@@ -7472,6 +7479,9 @@ if(__pcGate())KEEP.apply('payment');
       try {
         if (el.classList && el.classList.contains('oe_hidden')) return false;
         if (el.getClientRects && el.getClientRects().length === 0) return false;
+        if (el.isConnected === false) return false;
+        var __rr = el.getBoundingClientRect();
+        if (!(__rr.width > 2 && __rr.height > 2)) return false;
         var cs = window.getComputedStyle(el);
         if (!cs) return true;
         if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
@@ -7993,6 +8003,9 @@ if(__pcGate())KEEP.apply('payment');
       if (el.classList && el.classList.contains('oe_hidden')) return false;
       try {
         if (el.getClientRects && el.getClientRects().length === 0) return false;
+        if (el.isConnected === false) return false;
+        var __rr = el.getBoundingClientRect();
+        if (!(__rr.width > 2 && __rr.height > 2)) return false;
         var cs = window.getComputedStyle(el);
         if (!cs) return true;
         if (cs.display === 'none' || cs.visibility === 'hidden') return false;
@@ -8372,7 +8385,23 @@ if(__pcGate())KEEP.apply('payment');
             var ch = n.children || {};
             Object.keys(ch).forEach(function (k) { walk(ch[k], d + 1); });
           })(root && (root.__owl__ ? root.__owl__ : root), 0);
-          return (found && found.popups) ? found.popups.length : 0;
+          if (!(found && found.popups)) return 0;
+          /* بوباب محسوب مفتوح بس لو عنصره موجود في الصفحة وله حجم ظاهر فعلاً.
+             الستاك بيسيب مدخلات قديمة/مخفية، وكانت بتقفل كل مفاتيحنا من غير سبب. */
+          var live = 0;
+          for (var i = 0; i < found.popups.length; i++) {
+            var p = found.popups[i];
+            var el = null;
+            try { el = p && ((p.__owl__ && p.__owl__.bdom && p.__owl__.bdom.el) || p.el || null); } catch (e) { el = null; }
+            if (!el) continue;
+            if (el.isConnected === false) continue;
+            var cs = getComputedStyle(el);
+            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+            var rr = el.getBoundingClientRect();
+            if (!(rr.width > 2 && rr.height > 2)) continue;
+            live++;
+          }
+          return live;
         } catch (e) { return 0; }
       }
       /* بوباب مفتوح فعلاً: التيل بيسيب بوباب «طرق البحث» في الصفحة مخفي (visibility:hidden)،
@@ -8817,6 +8846,10 @@ if(__pcGate())KEEP.apply('payment');
              بيوصل لا للمتصفح ولا للتل من هنا. */
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          /* الـkeyup بتاع نفس الدوسة بيتقفل برضه: وحدة اختصارات التل بتتعامل مع
+             ARROWUP/ARROWDOWN وبتدوّر على سطر السلة اللي قبل/بعد. لو سبنا الـkeyup
+             يعدّي، تحديد السلة بيمشي مع الكاشير وهو لسه في قائمة الأصناف. */
+          swallowArrowUp(k);
           if (ev.repeat) return;
           /* فوق في خانة البحث ومفيش صنف محدد: مفيش حركة (زي ما كانت) — بس السهم مقفول برضه */
           if (inField(ev.target) && k === 'ArrowUp' && !current()) { logEv('arrow-up-in-field-blocked'); return; }
@@ -9501,6 +9534,9 @@ if(__pcGate())KEEP.apply('payment');
       try {
         if (el.classList && el.classList.contains('oe_hidden')) return false;
         if (el.getClientRects && el.getClientRects().length === 0) return false;
+        if (el.isConnected === false) return false;
+        var __rr = el.getBoundingClientRect();
+        if (!(__rr.width > 2 && __rr.height > 2)) return false;
         var cs = window.getComputedStyle(el);
         if (!cs) return true;
         if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
@@ -9670,6 +9706,9 @@ if(__pcGate())KEEP.apply('payment');
       try {
         if (el.classList && el.classList.contains('oe_hidden')) return false;
         if (el.getClientRects && el.getClientRects().length === 0) return false;
+        if (el.isConnected === false) return false;
+        var __rr = el.getBoundingClientRect();
+        if (!(__rr.width > 2 && __rr.height > 2)) return false;
         var cs = window.getComputedStyle(el);
         if (!cs) return true;
         if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
@@ -9890,6 +9929,9 @@ if(__pcGate())KEEP.apply('payment');
       try {
         if (el.classList && el.classList.contains('oe_hidden')) return false;
         if (el.getClientRects && el.getClientRects().length === 0) return false;
+        if (el.isConnected === false) return false;
+        var __rr = el.getBoundingClientRect();
+        if (!(__rr.width > 2 && __rr.height > 2)) return false;
         var cs = window.getComputedStyle(el);
         if (!cs) return true;
         if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
