@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.290';
+    var VERSION = '1.9.291';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -12314,6 +12314,277 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('frame.no_till_blue');
+  })();
+
+  /* =====================================================================================
+     بحث العملاء: الاسم زي ما هو مكتوب، بالأرقام اللي جواه، والنتيجة اللي هو بيدوّر عليها
+     تطلع الأول.
+
+     بحث التل نفسه (pos.db.search_partner) بيلف على كل العملاء بترتيب معكوس وبوقف عند 100
+     نتيجة، فالعميل اللي اسمه «11 تامين صحي» بيتحط ورا مئات الأرقام اللي فيها 11 ومش بيوصل
+     للشاشة أصلاً. القسم ده بيحط بحثنا مكانه: بيجمّع كل اللي فيه «11» في الاسم أو التليفون،
+     وبيرتّب: الاسم اللي بيبدأ بالكلام الأول، بعده الاسم اللي فيه الكلمة، بعده الاسم اللي فيه
+     الأرقام في النص، وفي الآخر التليفون. وبيعيد ترتيب الصفوف اللي التل رسمها بنفس الترتيب،
+     فالصفوف بتظهر في القائمة نفسها — مفيش صندوق نتايج تاني.
+     والأسهم: تحت/فوق بيمشوا على عميل واحد واحد بإطارنا، وإنتر بيختار اللي واقف عليه.
+     المفتاح: partner.search.
+     ===================================================================================== */
+  (function partnerSearch() {
+    var on = false, obs = null, timer = null, keyFn = null, inputFn = null, origSearch = null, origDb = null;
+    var CSS_ID = 'posx-partner-css';
+    var FRAME_BLUE = '#d3e7f3', FRAME_LINE = '#2b7cd3';
+
+    function screenEl() {
+      try {
+        var s = document.querySelector('.partnerlist-screen');
+        if (!s) return null;
+        var r = s.getBoundingClientRect();
+        return r.height > 10 ? s : null;
+      } catch (e) { return null; }
+    }
+    function searchInput() {
+      var s = screenEl();
+      if (!s) return null;
+      var ins = s.querySelectorAll('input');
+      for (var i = 0; i < ins.length; i++) {
+        var ph = String(ins[i].placeholder || '');
+        if (ph.indexOf('\u0627\u0644\u0639\u0645\u0644\u0627\u0621') > -1) return ins[i];
+      }
+      return null;
+    }
+    function rows() {
+      var s = screenEl();
+      if (!s) return [];
+      var all = s.querySelectorAll('.partner-list tr.partner-line');
+      var out = [];
+      for (var i = 0; i < all.length; i++) {
+        try { if (all[i].getBoundingClientRect().height > 4) out.push(all[i]); } catch (e) {}
+      }
+      return out;
+    }
+    function unaccent(x) {
+      try { if (window.utils && window.utils.unaccent) return window.utils.unaccent(x); } catch (e) {}
+      return String(x || '');
+    }
+    /* الترتيب: 0 الاسم بيبدأ بالكلام، 1 الاسم فيه الكلمة من أولها، 2 الاسم فيه الأرقام في
+       نصه، 3 التليفون/الكود. أقل رقم = أعلى. */
+    function rankOf(pt, q) {
+      try {
+        var name = unaccent(String(pt.name || '').toLowerCase());
+        if (!name) return -1;
+        if (name.indexOf(q) === 0) return 0;
+        if (name.indexOf(' ' + q) > -1) return 1;
+        if (name.indexOf(q) > -1) return 2;
+        var ph = unaccent([pt.phone, pt.mobile, pt.ref, pt.vat].filter(Boolean).join(' ').toLowerCase());
+        if (ph.indexOf(q) > -1) return 3;
+      } catch (e) {}
+      return -1;
+    }
+    function ranked(query) {
+      var pos = KEEP.pos && KEEP.pos();
+      var db = pos && pos.db;
+      if (!db) return [];
+      var q = unaccent(String(query || '').trim().toLowerCase());
+      if (!q) return [];
+      var lim = Number(db.limit || 100) || 100;
+      var byId = db.partner_by_id || {}, out = [];
+      for (var k in byId) {
+        var pt = byId[k];
+        if (!pt || !pt.name) continue;
+        var r = rankOf(pt, q);
+        if (r < 0) continue;
+        out.push({ r: r, pt: pt, n: unaccent(String(pt.name).toLowerCase()) });
+      }
+      out.sort(function (a, b) { return a.r - b.r || a.n.localeCompare(b.n); });
+      return out.slice(0, lim).map(function (x) { return x.pt; });
+    }
+    /* بحثنا مكان بحث التل: نفس التوقيع، نفس اللي التل بينادي عليه. */
+    function patchDb() {
+      try {
+        var pos = KEEP.pos && KEEP.pos();
+        var db = pos && pos.db;
+        if (!db || db.__posxPartnerPatched) return;
+        origDb = db;
+        origSearch = db.search_partner;
+        db.search_partner = function (query) {
+          try {
+            var q = String(query || '').trim();
+            if (!q) return origSearch.apply(db, arguments);
+            var res = ranked(q);
+            if (!res.length) return origSearch.apply(db, arguments);
+            return res;
+          } catch (e) {
+            try { return origSearch.apply(db, arguments); } catch (e2) { return []; }
+          }
+        };
+        db.__posxPartnerPatched = true;
+      } catch (e) {}
+    }
+    function unpatchDb() {
+      try {
+        if (origDb && origSearch && origDb.__posxPartnerPatched) {
+          origDb.search_partner = origSearch;
+          origDb.__posxPartnerPatched = false;
+        }
+      } catch (e) {}
+      origDb = null; origSearch = null;
+    }
+    function css() {
+      try {
+        if (document.getElementById(CSS_ID)) return;
+        var st = document.createElement('style');
+        st.id = CSS_ID;
+        st.textContent =
+          '.partnerlist-screen .partner-list tr.partner-line[data-posx-frame="1"]{' +
+          'background:' + FRAME_BLUE + ' !important;background-color:' + FRAME_BLUE + ' !important;' +
+          'background-image:none !important;outline:2px solid ' + FRAME_LINE + ' !important;' +
+          'outline-offset:-2px !important;}' +
+          '.partnerlist-screen .partner-list tr.partner-line:not([data-posx-frame="1"]){' +
+          'background:#fff !important;background-color:#fff !important;' +
+          'background-image:none !important;box-shadow:none !important;}';
+        (document.head || document.documentElement).appendChild(st);
+      } catch (e) {}
+    }
+    /* الصفوف اللي التل رسمها بتترتّب بنفس ترتيب بحثنا، فالمطلوب يطلع فوق. */
+    function reorder() {
+      try {
+        var inp = searchInput();
+        if (!inp) return;
+        var q = String(inp.value || '').trim();
+        var rs = rows();
+        if (!rs.length) return;
+        if (!q) return;
+        var res = ranked(q);
+        if (!res.length) return;
+        var byId = {};
+        for (var i = 0; i < rs.length; i++) byId[String(rs[i].getAttribute('data-id'))] = rs[i];
+        var want = [], used = {};
+        for (var j = 0; j < res.length; j++) {
+          var row = byId[String(res[j].id)];
+          if (row && !used[String(res[j].id)]) { used[String(res[j].id)] = 1; want.push(row); }
+        }
+        if (!want.length) return;
+        var parent = rs[0].parentNode;
+        if (!parent) return;
+        var cur = [];
+        for (var k = 0; k < parent.children.length; k++) cur.push(parent.children[k]);
+        var same = want.length === cur.length;
+        if (same) {
+          for (var m = 0; m < want.length; m++) if (cur[m] !== want[m]) { same = false; break; }
+        }
+        if (same) return;
+        for (var n = 0; n < want.length; n++) parent.appendChild(want[n]);
+      } catch (e) {}
+    }
+    /* الإطار: الصف اللي واقف عليه في القائمة. */
+    var idx = -1;
+    function paint(at) {
+      var rs = rows();
+      for (var i = 0; i < rs.length; i++) {
+        try {
+          if (i === at) {
+            if (rs[i].getAttribute('data-posx-frame') !== '1') rs[i].setAttribute('data-posx-frame', '1');
+          } else if (rs[i].getAttribute('data-posx-frame')) {
+            rs[i].removeAttribute('data-posx-frame');
+          }
+        } catch (e) {}
+      }
+      idx = at;
+      if (at >= 0 && rs[at]) reveal(rs[at]);
+    }
+    function reveal(el) {
+      try {
+        var sc = null, node = el.parentNode;
+        while (node && node !== document.body) {
+          var st = getComputedStyle(node);
+          if (node.scrollHeight - node.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) { sc = node; break; }
+          node = node.parentNode;
+        }
+        if (!sc) return;
+        var r = el.getBoundingClientRect(), b = sc.getBoundingClientRect();
+        if (r.top < b.top) sc.scrollTop = sc.scrollTop + (r.top - b.top);
+        else if (r.bottom > b.bottom) sc.scrollTop = sc.scrollTop + (r.bottom - b.bottom);
+      } catch (e) {}
+    }
+    function clickRow(row) {
+      try {
+        var target = row.querySelector('td div') || row;
+        target.click();
+      } catch (e) {}
+    }
+    function onKey(ev) {
+      if (!on || !screenEl()) return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp' && ev.key !== 'Enter') return;
+      var rs = rows();
+      if (!rs.length) return;
+      if (ev.key === 'Enter') {
+        if (idx >= 0 && rs[idx]) {
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          clickRow(rs[idx]);
+        }
+        return;
+      }
+      var next = idx < 0 ? 0 : idx + (ev.key === 'ArrowDown' ? 1 : -1);
+      if (next < 0) next = 0;
+      if (next > rs.length - 1) next = rs.length - 1;
+      paint(next);
+      ev.preventDefault();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+    }
+    function tick() {
+      if (!on) return;
+      if (!screenEl()) { if (idx !== -1) idx = -1; return; }
+      css();
+      patchDb();
+      reorder();
+    }
+    function start() {
+      on = true;
+      css();
+      patchDb();
+      if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
+      if (!inputFn) {
+        inputFn = function (ev) {
+          try {
+            var t = ev.target;
+            if (!t || t.tagName !== 'INPUT') return;
+            if (!screenEl()) return;
+            if (idx !== -1) paint(-1);
+          } catch (e) {}
+        };
+        document.addEventListener('input', inputFn, true);
+      }
+      if (!obs && window.MutationObserver) {
+        obs = new MutationObserver(function () { try { tick(); } catch (e) {} });
+        try { obs.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+      }
+      if (!timer) timer = setInterval(function () { try { tick(); } catch (e) {} }, 300);
+    }
+    function stop() {
+      on = false;
+      if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
+      if (inputFn) { try { document.removeEventListener('input', inputFn, true); } catch (e) {} inputFn = null; }
+      if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
+      if (timer) { clearInterval(timer); timer = null; }
+      unpatchDb();
+      try { var st = document.getElementById(CSS_ID); if (st && st.parentNode) st.parentNode.removeChild(st); } catch (e) {}
+      try {
+        var rs = document.querySelectorAll('.partner-list tr.partner-line[data-posx-frame]');
+        for (var i = 0; i < rs.length; i++) rs[i].removeAttribute('data-posx-frame');
+      } catch (e) {}
+      idx = -1;
+    }
+
+    KEEP.register({
+      name: 'partner.search',
+      group: 'search',
+      label: '\u0628\u062d\u062b \u0627\u0644\u0639\u0645\u0644\u0627\u0621: \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0644\u064a \u062c\u0648\u0647 \u0627\u0644\u0627\u0633\u0645 \u0628\u062a\u062a\u0644\u0627\u0642\u0649\u060c \u0648\u0627\u0644\u0646\u062a\u064a\u062c\u0629 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629 \u062a\u0637\u0644\u0639 \u0627\u0644\u0623\u0648\u0644\u060c \u0648\u062a\u062d\u062a/\u0641\u0648\u0642 \u0628\u064a\u0645\u0634\u0648\u0627 \u0639\u0644\u0649 \u0627\u0644\u0623\u0633\u0645\u0627\u0621 \u0648\u0625\u0646\u062a\u0631 \u0628\u064a\u062e\u062a\u0627\u0631',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('partner.search');
   })();
 
 
