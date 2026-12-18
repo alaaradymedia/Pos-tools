@@ -1588,7 +1588,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.189';
+    var VERSION = '1.9.191';
     var label = null, timer = null;
 
     function place() {
@@ -10473,5 +10473,71 @@ if(__pcGate())KEEP.apply('payment');
     arm();
   })();
 
+
+
+    /* =====================================================================================
+       ارتفاع موحّد لسطور السلة: كل السطور بنفس ارتفاع الأقصر.
+       السبب: السطر اللي عليه رقم دفعة بياخد سطر نص زيادة (info-list تاني) فيبقى أطول
+       من السطر اللي مالوش دفعة. بنثبت الارتفاع على الأقصر، وبنخلي سطر الدفعة جنب
+       سطر الكمية على نفس السطر بدل ما ياخد سطر لوحده، فمفيش معلومة بتضيع.
+       ===================================================================================== */
+    (function cartRowHeight() {
+      var CSS_ID = '__posxKeepRowHCss';
+      var H = 62;
+      function css() {
+        if (document.getElementById(CSS_ID)) return;
+        var st = document.createElement('style');
+        st.id = CSS_ID;
+        st.textContent = ''
+          + '.pos .orderline{height:' + H + 'px !important;max-height:' + H + 'px !important;overflow:hidden !important;}'
+          + '.pos .orderline .info-list{display:inline-block !important;height:auto !important;'
+          + 'max-width:47%;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
+          + 'margin-left:6px;}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      function cssOff() {
+        var st = document.getElementById(CSS_ID);
+        if (st && st.parentNode) st.parentNode.removeChild(st);
+      }
+      KEEP.register({
+        name: 'cart.rowh',
+        group: 'cart',
+        label: '\u0627\u0631\u062a\u0641\u0627\u0639 \u0645\u0648\u062d\u062f \u0644\u0633\u0637\u0648\u0631 \u0627\u0644\u0633\u0644\u0629',
+        install: css,
+        remove: cssOff
+      });
+      KEEP.apply('cart.rowh');
+    })();
+
+
+    /* =====================================================================================
+       تثبيت صندوق الإجماليات: الإجمالي / الخصم العالمي / إجمالي المتجات / إجمالي الكمية
+       بيفضل ثابت تحت، وسطور الأصناف هي اللي بتتمرر تحته (sticky bottom على صندوق التل نفسه).
+       ===================================================================================== */
+    (function cartTotalsPin() {
+      var CSS_ID = '__posxKeepTotalsCss';
+      function css() {
+        if (document.getElementById(CSS_ID)) return;
+        var st = document.createElement('style');
+        st.id = CSS_ID;
+        st.textContent = ''
+          + '.pos .order-container .order > .summary.sh_summary{position:sticky !important;bottom:0 !important;'
+          + 'z-index:5;background:rgb(245,245,245) !important;margin-bottom:0 !important;}'
+          + '.pos .order-container .order > .summary:not(.sh_summary){display:none !important;}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      function cssOff() {
+        var st = document.getElementById(CSS_ID);
+        if (st && st.parentNode) st.parentNode.removeChild(st);
+      }
+      KEEP.register({
+        name: 'cart.totalspin',
+        group: 'cart',
+        label: '\u062a\u062b\u0628\u064a\u062a \u0635\u0646\u062f\u0648\u0642 \u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a\u0627\u062a \u0641\u0648\u0642 \u0627\u0644\u0633\u0644\u0629',
+        install: css,
+        remove: cssOff
+      });
+      KEEP.apply('cart.totalspin');
+    })();
 
 })();
