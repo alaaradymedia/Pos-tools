@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.282';
+    var VERSION = '1.9.284';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7526,6 +7526,9 @@ if(__pcGate())KEEP.apply('payment');
       /* فتحت فاتورة تانية وهو لسه في القائمة: مفيش إطار على سطر السلة، ومفيش سطر متلوّن،
          لحد ما يدوس «يمين» بنفسه — زي شاشة البيع. */
       try { refundOutlineLine(-1); } catch (e) {}
+      /* السطور بترسم بعد لحظة من فتح الفاتورة، فبنعيد الترميم بعد الرسم كمان */
+      setTimeout(function () { try { if (!refundInItems) refundOutlineLine(-1); } catch (e) {} }, 150);
+      setTimeout(function () { try { if (!refundInItems) refundOutlineLine(-1); } catch (e) {} }, 500);
       /* التل بيعيد رسم الجدول لما الاختيار يتغيّر، والتعليم بيتشال مع الرسم. بنرجّعه
          على نفس الصف بعد الرسم. */
       setTimeout(function () {
@@ -8241,6 +8244,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* الخانة اتفضّت (أو الشاشة اتقفلت وفتحت تاني): نرجّع القائمة كلها */
     function refundSearchTick() {
+      try { refundFrameTick(); } catch (e) {}
       try {
         var openNow = !!refundScreenEl();
         /* مفيش أي بناء للفهرس وقت فتح الشاشة: الفتح لازم يبقى زي الأصل بالظبط، من غير أي
@@ -9650,12 +9654,17 @@ if(__pcGate())KEEP.apply('payment');
           if (document.getElementById('posx-frame-css')) return;
           var st = document.createElement('style');
           st.id = 'posx-frame-css';
+          /* الأولوية هنا أعلى من قاعدة التل (اللي بتلوّن السطر المختار بأزرق)، عشان اللون
+             اللي يبان على الشاشة هو بتاعنا في كل الحالات. */
           st.textContent =
-            '.orderline[data-posx-frame="1"]{background-color:' + FRAME_BLUE + ' !important;' +
-            'transition:none !important;' +
+            '.order-container .orderline[data-posx-frame="1"],.orderlines .orderline[data-posx-frame="1"]{' +
+            'background:' + FRAME_BLUE + ' !important;background-color:' + FRAME_BLUE + ' !important;' +
+            'background-image:none !important;transition:none !important;' +
             'outline:2px solid #2b7cd3 !important;outline-offset:-2px !important;}' +
-            '.orderline[data-posx-gray="1"]:not([data-posx-frame="1"]){background-color:' + FRAME_GRAY + ' !important;' +
-            'transition:none !important;}';
+            '.order-container .orderline[data-posx-gray="1"]:not([data-posx-frame="1"]),' +
+            '.orderlines .orderline[data-posx-gray="1"]:not([data-posx-frame="1"]){' +
+            'background:' + FRAME_GRAY + ' !important;background-color:' + FRAME_GRAY + ' !important;' +
+            'background-image:none !important;transition:none !important;}';
           (document.head || document.documentElement).appendChild(st);
         } catch (e) {}
       }
@@ -9677,9 +9686,13 @@ if(__pcGate())KEEP.apply('payment');
           }
         } catch (e) {}
       }
+      /* سويتش لوحده: لون واحد بس على سطر الإطار. لما يتقفل، السلة بترجع لألوان التل الأصلية
+         (اللي بيسيب الأزرق على سطر حتى بعد ما الإطار يتشال). */
+      var frameOnlyBlue = false;
       function cartFrameOff() {
         try {
           var rows = cartRows();
+          if (frameOnlyBlue) { framePaint(rows, -1); return; }
           for (var k = 0; k < rows.length; k++) {
             try {
               rows[k].style.outline = ''; rows[k].style.backgroundColor = '';
@@ -9688,6 +9701,10 @@ if(__pcGate())KEEP.apply('payment');
             } catch (e) {}
           }
         } catch (e) {}
+      }
+      function frameOnlyBlueSet(v) {
+        frameOnlyBlue = !!v;
+        try { if (frameOnlyBlue) framePaint(cartRows(), -1); else cartFrameOff(); } catch (e) {}
       }
       /* الإطار لازم يظهر في نفس لحظة ما السطر يتحدد — مع الملء الأزرق بالظبط، مش بعد أول
          ضغطة زرار. بنقارن السطر المحدد في الطلب بآخر سطر شفناه: أول ما التل يغيّره (صنف
@@ -10213,6 +10230,17 @@ if(__pcGate())KEEP.apply('payment');
         remove: function () { frameFeatureSet(false); }
       });
       KEEP.apply('nav.cartframe');
+
+      /* مفتاح تاني: لون واحد بس. قبل كده التل كان بيسيب الأزرق بتاعه على سطر قديم، فالسلة
+         كانت بتبان متحددة وهو لسه ما دخلش. دلوقتي السلة كلها رمادي لحد ما الإطار يظهر. */
+      KEEP.register({
+        name: 'nav.cartblue',
+        group: 'nav',
+        label: 'سطر السلة الملوّن: لون واحد بس على سطر الإطار، والسلة بدون أي تحديد قبل يمين',
+        install: function () { frameOnlyBlueSet(true); },
+        remove: function () { frameOnlyBlueSet(false); }
+      });
+      KEEP.apply('nav.cartblue');
     })();
 
     /* =====================================================================================
