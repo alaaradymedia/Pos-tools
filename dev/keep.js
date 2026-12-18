@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.284';
+    var VERSION = '1.9.285';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7638,6 +7638,8 @@ if(__pcGate())KEEP.apply('payment');
       if (!ls.length) return false;
       refundFrameOff = false;
       refundInItems = true;
+      /* اللون بيمشي معاه: دخل السلة، فصف الفاتورة في القائمة يتشال منه الأزرق */
+      try { markRefundRow(null, null); } catch (e) {}
       var at = refundSelectedLineIndex();
       return refundSelectLine(at < 0 ? 0 : at);
     }
@@ -8243,8 +8245,31 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     /* الخانة اتفضّت (أو الشاشة اتقفلت وفتحت تاني): نرجّع القائمة كلها */
+    /* التل بيرسم السلة من جديد بعد كل حركة، ولحظة الرسم بيلوّن سطر بالأزرق قبل ما إحنا
+       نلحق نرجّعه رمادي — ده اللي كان بيبان كـ«وميض». المستمع ده بيشتغل بعد تغيير الصفحة
+       وقبل ما المتصفح يرسم، فبنرجّع اللون في نفس اللحظة، فمفيش وميض خالص. */
+    var refundDomObs = null;
+    function refundDomWatchStart() {
+      if (refundDomObs || !window.MutationObserver) return;
+      refundDomObs = new MutationObserver(function () {
+        try { refundFrameTick(); } catch (e) {}
+      });
+      try {
+        var scr = refundScreenEl();
+        if (scr) refundDomObs.observe(scr, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+      } catch (e) {}
+    }
+    function refundDomWatchStop() {
+      if (refundDomObs) { try { refundDomObs.disconnect(); } catch (e) {} refundDomObs = null; }
+    }
     function refundSearchTick() {
       try { refundFrameTick(); } catch (e) {}
+      try {
+        if (refundScreenEl()) {
+          if (!refundDomObs) refundDomWatchStart();
+          else if (refundDomObs && refundDomObs.takeRecords) refundDomObs.takeRecords();
+        }
+      } catch (e) {}
       try {
         var openNow = !!refundScreenEl();
         /* مفيش أي بناء للفهرس وقت فتح الشاشة: الفتح لازم يبقى زي الأصل بالظبط، من غير أي
