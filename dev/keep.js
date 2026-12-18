@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.288';
+    var VERSION = '1.9.289';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7541,6 +7541,7 @@ if(__pcGate())KEEP.apply('payment');
       var ts = refundTicketComp();
       try { return ts && ts.getSelectedSyncedOrder ? ts.getSelectedSyncedOrder() : null; } catch (e) { return null; }
     }
+    try { KEEP.refundCartOrder = refundCartOrder; } catch (e) {}
     function refundCartLines() {
       var o = refundCartOrder();
       try { return o && o.get_orderlines ? o.get_orderlines() : []; } catch (e) { return []; }
@@ -12126,6 +12127,99 @@ if(__pcGate())KEEP.apply('payment');
       remove: cssOff
     });
     KEEP.apply('cart.totals');
+  })();
+
+  /* =====================================================================================
+     الإجمالي مع الخصم: لما يكون فيه خصم على الطلب، صندوق الإجمالي بيفضل بنفس مقاسه بالظبط،
+     وبينكتب فيه السعر قبل الخصم مشطوب ورمادي، وجنبه الإجمالي بعد الخصم بالأخضر. مفيش أي خصم
+     = الصندوق زي ما هو بالحرف. الأرقام من التل نفسه: الإجمالي بعد الخصم + قيمة الخصم.
+     المفتاح: cart.disc_total.
+     ===================================================================================== */
+  (function discountTotal() {
+    var on = false, obs = null, timer = null;
+
+    function money(n) {
+      try {
+        var v = Number(n || 0);
+        var parts = v.toFixed(2).split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        return parts.join('.');
+      } catch (e) { return '0.00'; }
+    }
+    function orderFor() {
+      try {
+        var scr = document.querySelector('.ticket-screen.refund_order_screen');
+        if (scr && KEEP.refundCartOrder) {
+          var ro = KEEP.refundCartOrder();
+          if (ro && ro.get_orderlines) return ro;
+        }
+      } catch (e) {}
+      try {
+        var p = KEEP.pos && KEEP.pos();
+        return p && p.get_order ? p.get_order() : null;
+      } catch (e) { return null; }
+    }
+    function paint() {
+      if (!on) return;
+      try {
+        var boxes = document.querySelectorAll('.entry.total');
+        if (!boxes.length) return;
+        var o = orderFor();
+        if (!o || typeof o.get_total_with_tax !== 'function') return;
+        var after = Number(o.get_total_with_tax() || 0);
+        var disc = (typeof o.get_total_discount === 'function') ? Number(o.get_total_discount() || 0) : 0;
+        var before = Math.round((after + disc) * 100) / 100;
+        for (var i = 0; i < boxes.length; i++) {
+          var box = boxes[i];
+          var val = box.querySelector('span.value');
+          if (!val) continue;
+          if (!(disc > 0)) {
+            if (val.getAttribute('data-posx-disc') === '1') {
+              val.removeAttribute('data-posx-disc');
+              val.textContent = money(after) + ' EGP';
+            }
+            continue;
+          }
+          if (val.getAttribute('data-posx-disc') === '1' && val.getAttribute('data-posx-a') === String(after)) continue;
+          val.setAttribute('data-posx-disc', '1');
+          val.setAttribute('data-posx-a', String(after));
+          val.innerHTML =
+            '<span style="color:#8a8a8a;text-decoration:line-through;font-weight:400">' + money(before) + '</span>' +
+            '<span style="color:#1e8e5a;font-weight:800;margin:0 4px">' + money(after) + '</span>' +
+            '<span style="font-size:11px;color:#1e8e5a">EGP</span>';
+        }
+      } catch (e) {}
+    }
+    function start() {
+      on = true;
+      paint();
+      if (!obs && window.MutationObserver) {
+        obs = new MutationObserver(function () { try { paint(); } catch (e) {} });
+        try { obs.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+      }
+      if (!timer) timer = setInterval(function () { try { paint(); } catch (e) {} }, 600);
+    }
+    function stop() {
+      on = false;
+      if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
+      if (timer) { clearInterval(timer); timer = null; }
+      try {
+        var boxes = document.querySelectorAll('.entry.total span.value[data-posx-disc="1"]');
+        for (var i = 0; i < boxes.length; i++) {
+          boxes[i].removeAttribute('data-posx-disc');
+          boxes[i].removeAttribute('data-posx-a');
+        }
+      } catch (e) {}
+    }
+
+    KEEP.register({
+      name: 'cart.disc_total',
+      group: 'cart',
+      label: '\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a \u0645\u0639 \u0627\u0644\u062e\u0635\u0645: \u0627\u0644\u0633\u0639\u0631 \u0642\u0628\u0644 \u0627\u0644\u062e\u0635\u0645 \u0645\u0634\u0637\u0648\u0628 \u0648\u0627\u0644\u0623\u062e\u064a\u0631 \u0628\u0639\u062f\u0647 \u0628\u0627\u0644\u0623\u062e\u0636\u0631 (\u0646\u0641\u0633 \u062d\u062c\u0645 \u0627\u0644\u0635\u0646\u062f\u0648\u0642)',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('cart.disc_total');
   })();
 
 
