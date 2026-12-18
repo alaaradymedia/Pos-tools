@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.277';
+    var VERSION = '1.9.279';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7681,13 +7681,21 @@ if(__pcGate())KEEP.apply('payment');
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
           refundBlurSearch();
+          /* سهم = خرج من خانة البحث، فالإطار يرجع على السطر المختار في السلة */
+          refundFrameOff = false;
+          try { refundFrameTick(); } catch (e) {}
         }
         return;
       }
       if (ev.key === 'ArrowRight') {
+        /* يمين = رجوع للسلة، حتى لو الكاشير واقف في خانة البحث: الإطار يرجع على السطر
+           اللي هو واقف عليه، زي شاشة البيع بالظبط (شمال بيطلّعه، ويمين بيرجّعه). */
         if (refundInItems) {
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          refundFrameOff = false;
+          refundBlurSearch();
+          try { refundOutlineLine(refundSelectedLineIndex() < 0 ? 0 : refundSelectedLineIndex()); } catch (e) {}
           return;
         }
         if (refundIntoItems()) {
@@ -7794,6 +7802,7 @@ if(__pcGate())KEEP.apply('payment');
          - اسم الإيصال والتاريخ والإجمالي (نداء واحد)
        بعد كده الكتابة بتفلتر في الفهرس في نفس اللحظة، وأي فاتورة مختارة بتتجاب لوحدها. */
     var rxIndex = null;
+    var rxBuildTimer = null;
     var rxHits = [];
     var rxHitIdx = -1;
     var rxScreenOpen = false;
@@ -8141,8 +8150,14 @@ if(__pcGate())KEEP.apply('payment');
          محمّلة فيها. غير كده مفيش أي نداء، فمفيش «جاري التحميل» ولا انتظار وهو بيكتب. */
       var localHits = 0;
       try { localHits = refundRows().length; } catch (e) {}
-      /* مفيش أي نداء للسيرفر وهو بيكتب: الفلترة على الصفحة المحمّلة، والفهرس اللي اتحمّل
-         مرة واحدة وقت فتح الشاشة بيقول الفواتير التانية اللي فيها نفس الكلمة. */
+      /* الفهرس بيتبني هنا بس: أول ما يكتب كلمة (حرفين على الأقل)، وبعد مهلة قصيرة. الفتح
+         نفسه مابيعملش أي نداء، والفلترة المحلية على الصفحة المحمّلة بتشتغل في نفس اللحظة. */
+      try {
+        if (term && term.length >= 2 && (!rxIndex || (!rxIndex.ready && !rxIndex.building))) {
+          if (rxBuildTimer) clearTimeout(rxBuildTimer);
+          rxBuildTimer = setTimeout(function () { rxBuildTimer = null; try { refundIndexBuild(); } catch (e) {} }, 250);
+        }
+      } catch (e) {}
       try {
         var matches = refundIndexMatches(term);
         if (term && matches && matches.length) {
@@ -8198,8 +8213,10 @@ if(__pcGate())KEEP.apply('payment');
     function refundSearchTick() {
       try {
         var openNow = !!refundScreenEl();
-        if (openNow && !rxScreenOpen) { rxScreenOpen = true; refundIndexBuild(); }
-        if (!openNow && rxScreenOpen) { rxScreenOpen = false; rxIndex = null; rxHidePanel(); }
+        /* مفيش أي بناء للفهرس وقت فتح الشاشة: الفتح لازم يبقى زي الأصل بالظبط، من غير أي
+           نداء ومن غير «جاري التحميل». الفهرس بيتبني بعدين، وأول ما الكاشير يكتب بس. */
+        if (openNow && !rxScreenOpen) { rxScreenOpen = true; }
+        if (!openNow && rxScreenOpen) { rxScreenOpen = false; rxIndex = null; if (rxBuildTimer) { clearTimeout(rxBuildTimer); rxBuildTimer = null; } rxHidePanel(); }
         if (!refundScreenEl()) { if (rsTerm) rsTerm = ''; return; }
         var inp = refundSearchInput();
         if (!inp) return;
