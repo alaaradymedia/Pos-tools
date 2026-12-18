@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.279';
+    var VERSION = '1.9.282';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7523,6 +7523,9 @@ if(__pcGate())KEEP.apply('payment');
       var rowEl = rows[next];
       markRefundRow(rows, rowEl);
       if (!same) refundOpenOrder(refundOrderForRow(rowEl));
+      /* فتحت فاتورة تانية وهو لسه في القائمة: مفيش إطار على سطر السلة، ومفيش سطر متلوّن،
+         لحد ما يدوس «يمين» بنفسه — زي شاشة البيع. */
+      try { refundOutlineLine(-1); } catch (e) {}
       /* التل بيعيد رسم الجدول لما الاختيار يتغيّر، والتعليم بيتشال مع الرسم. بنرجّعه
          على نفس الصف بعد الرسم. */
       setTimeout(function () {
@@ -7544,6 +7547,34 @@ if(__pcGate())KEEP.apply('payment');
       if (!scr) return null;
       var ls = scr.querySelectorAll('.order-container .orderline');
       return ls[i] || null;
+    }
+    /* حاوية تمرير السلة في شاشة المرتجع (جوه الشاشة بس، مش الصفحة) */
+    function refundCartScroller(el) {
+      var node = el && el.parentNode;
+      while (node && node.nodeType === 1 && node !== document.body) {
+        try {
+          var st = getComputedStyle(node);
+          if (node.scrollHeight - node.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) return node;
+        } catch (e) {}
+        node = node.parentNode;
+      }
+      return null;
+    }
+    function refundRevealLine(i) {
+      var el = refundLineAt(i);
+      var ls = refundCartLines();
+      if (!el) return;
+      var sc = refundCartScroller(el);
+      if (!sc) return;
+      var max = Math.max(0, sc.scrollHeight - sc.clientHeight);
+      if (i <= 0) { sc.scrollTop = 0; return; }
+      if (i >= ls.length - 1) { sc.scrollTop = max; return; }
+      var r = el.getBoundingClientRect(), b = sc.getBoundingClientRect();
+      var keep = sc.scrollTop, want = keep;
+      if (r.top < b.top) want = keep + (r.top - b.top);
+      else if (r.bottom > b.bottom) want = keep + (r.bottom - b.bottom);
+      else return;
+      sc.scrollTop = Math.max(0, Math.min(max, want));
     }
     function refundOutlineLine(i) {
       var scr = refundScreenEl();
@@ -7584,16 +7615,10 @@ if(__pcGate())KEEP.apply('payment');
         }
       } catch (e) {}
       refundOutlineLine(i);
-      /* السلة لازم تتحرك مع السطر المختار: السطر يفضل ظاهر بالكامل، والتمرير يوصل لآخر
-         السلة بجد ولأولها بجد. */
-      try {
-        var el = refundLineAt(i);
-        if (el && el.scrollIntoView) {
-          var atEnd = (i >= ls.length - 1);
-          var atTop = (i <= 0);
-          el.scrollIntoView({ block: atEnd ? 'end' : (atTop ? 'start' : 'nearest'), inline: 'nearest' });
-        }
-      } catch (e) {}
+      /* السلة لازم تتحرك مع السطر المختار، وبس هي: بنحرّك حاوية السلة نفسها بالظبط زي شاشة
+         البيع. scrollIntoView كان بيحرّك الصفحة كلها معاه (الشاشة كانت بتنط لفوق لما يدوس
+         يمين)، فمابنستخدموش هنا خالص. */
+      try { refundRevealLine(i); } catch (e) {}
       return true;
     }
     function moveRefundLine(delta) {
@@ -7628,7 +7653,10 @@ if(__pcGate())KEEP.apply('payment');
     var refundFrameOff = false;
     function refundFrameTick() {
       try {
-        if (!visible('.ticket-screen.refund_order_screen')) return;
+        if (!refundScreenEl()) return;
+        /* مفيش إطار على سطر السلة طول ما هو في قائمة الفواتير: الإطار بيظهر بعد «يمين» بس،
+           زي شاشة البيع بالظبط. */
+        if (!refundInItems) { refundOutlineLine(-1); return; }
         /* الإطار بيتشال بس وهو واقف في خانة البحث. لو المؤشر ساب الخانة (بالسهم أو بماوس)،
            الإطار بيرجع لوحده — مش بيفضل مشال لحد ما يدوس حاجة. */
         if (refundFrameOff) {
@@ -7706,6 +7734,8 @@ if(__pcGate())KEEP.apply('payment');
         return;
       }
       if (ev.key === 'ArrowLeft') {
+        /* شمال = خرج من السلة في كل الحالات: الإطار بيتشال مهما كانت الحالة اللي قبلها. */
+        try { refundOutlineLine(-1); } catch (e) {}
         if (refundBackToList()) {
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
