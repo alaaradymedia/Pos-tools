@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.291';
+    var VERSION = '1.9.293';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -12585,6 +12585,333 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('partner.search');
+  })();
+
+  /* =====================================================================================
+     F2: من أي مكان على شاشة البيع، دوسة واحدة تحط المؤشر في خانة بحث العملاء.
+
+     الحروف كلها محجوزة (التل بيكتب بيها في بحث الأصناف)، والأرقام بتحط كمية، وF1 للخصم
+     العالمي وF8 لتحديث الأصناف وInsert/Delete لـ +/−. F2 فاضية تمامًا: مفيش ليها أي وظيفة
+     في التل ولا في المتصفح، ومش حرف فمش ممكن تتكتب بالغلط وهي بيكتب اسم صنف.
+     المفتاح: keys.customer.
+     ===================================================================================== */
+  (function customerKey() {
+    var on = false, keyFn = null;
+
+    function outerInput() {
+      try {
+        var c = document.querySelector('.customer-search-box-container');
+        if (!c) return null;
+        var i = c.querySelector('input');
+        if (!i) return null;
+        var r = i.getBoundingClientRect();
+        return r.height > 4 ? i : null;
+      } catch (e) { return null; }
+    }
+    function saleScreen() {
+      try {
+        var s = document.querySelector('.product-screen');
+        if (!s) return null;
+        if (s.classList.contains('oe_hidden')) return null;
+        var r = s.getBoundingClientRect();
+        return r.height > 10 ? s : null;
+      } catch (e) { return null; }
+    }
+    function popupOpen() {
+      try {
+        var ps = document.querySelectorAll('.popup');
+        for (var i = 0; i < ps.length; i++) {
+          var st = getComputedStyle(ps[i]);
+          if (st.visibility === 'visible' && ps[i].getBoundingClientRect().height > 10) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+    function onKey(ev) {
+      if (!on) return;
+      if (ev.key !== 'PageDown' && ev.code !== 'PageDown' && ev.keyCode !== 34) return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+      if (popupOpen()) return;
+      if (!saleScreen()) return;
+      var inp = outerInput();
+      if (!inp) return;
+      ev.preventDefault();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+      try { inp.focus(); } catch (e) {}
+      try { inp.select(); } catch (e) {}
+    }
+    function start() {
+      on = true;
+      if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
+    }
+    function stop() {
+      on = false;
+      if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
+    }
+
+    KEEP.register({
+      name: 'keys.customer',
+      group: 'keys',
+      label: 'PageDown \u2014 \u0645\u0646 \u0623\u064a \u0645\u0643\u0627\u0646 \u0641\u064a \u0634\u0627\u0634\u0629 \u0627\u0644\u0628\u064a\u0639: \u0627\u0644\u0645\u0624\u0634\u0631 \u0628\u064a\u0631\u0648\u062d \u0639\u0644\u0649 \u0628\u062d\u062b \u0627\u0644\u0639\u0645\u064a\u0644 \u0641\u0648\u0642 \u0627\u0644\u0643\u064a\u0628\u0648\u0631\u062f\u060c \u062c\u0627\u0647\u0632 \u0644\u0644\u0643\u062a\u0627\u0628\u0629',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('keys.customer');
+  })();
+
+  /* =====================================================================================
+     بحث العملاء اللي فوق الكيبورد في شاشة البيع (خانة «البحث عن عميل...»).
+
+     التل ما بيجيبش نتيجة غير لما الكلام يوصل ٣ حروف، فلو كتب «11» مفيش أي نتيجة خالص —
+     ده سبب الشكوى نفسها. والنتايج بتاعته بتتجاهل الترتيب: اللي اسمه فيه الرقم بيتحط ورا
+     التليفونات. القسم ده بيمسك الخانة من أول حرف: بيجيب كل عميل اسمه أو تليفونه فيه اللي
+     كتبه، بيرتّب الاسم الأول، وبيرسم النتايج في نفس مكان نتايج التل (تحت الخانة بالظبط).
+     فوق/تحت بيمشوا على اسم واحد كل دوسة بإطارنا، وإنتر بيختار اللي واقف عليه.
+     المفتاح: partner.outer.
+     ===================================================================================== */
+  (function outerCustomerSearch() {
+    var on = false, obs = null, timer = null, keyFn = null, inputFn = null, guard = false;
+    var CSS_ID = 'posx-outercust-css';
+    var FRAME_BLUE = '#d3e7f3', FRAME_LINE = '#2b7cd3';
+    var idx = -1, shown = [];
+
+    function container() {
+      try {
+        var c = document.querySelector('.customer-search-box-container');
+        if (!c) return null;
+        var r = c.getBoundingClientRect();
+        return r.height > 4 ? c : null;
+      } catch (e) { return null; }
+    }
+    function inputEl() {
+      var c = container();
+      return c ? c.querySelector('input') : null;
+    }
+    function box() {
+      var c = container();
+      if (!c) return null;
+      var b = c.querySelector('.customer-search-results');
+      if (!b) {
+        b = document.createElement('div');
+        b.className = 'customer-search-results posx-cust-results';
+        c.appendChild(b);
+      }
+      return b;
+    }
+    function unaccent(x) {
+      try { if (window.utils && window.utils.unaccent) return window.utils.unaccent(x); } catch (e) {}
+      return String(x || '');
+    }
+    function rankOf(pt, q) {
+      try {
+        var name = unaccent(String(pt.name || '').toLowerCase());
+        if (!name) return -1;
+        if (name.indexOf(q) === 0) return 0;
+        if (name.indexOf(' ' + q) > -1) return 1;
+        if (name.indexOf(q) > -1) return 2;
+        var ph = unaccent([pt.phone, pt.mobile, pt.ref, pt.vat].filter(Boolean).join(' ').toLowerCase());
+        if (ph.indexOf(q) > -1) return 3;
+      } catch (e) {}
+      return -1;
+    }
+    function ranked(query, lim) {
+      var pos = KEEP.pos && KEEP.pos();
+      var db = pos && pos.db;
+      if (!db) return [];
+      var q = unaccent(String(query || '').trim().toLowerCase());
+      if (!q) return [];
+      var byId = db.partner_by_id || {}, out = [];
+      for (var k in byId) {
+        var pt = byId[k];
+        if (!pt || !pt.name) continue;
+        var r = rankOf(pt, q);
+        if (r < 0) continue;
+        out.push({ r: r, pt: pt, n: unaccent(String(pt.name).toLowerCase()) });
+      }
+      out.sort(function (a, b) { return a.r - b.r || a.n.localeCompare(b.n); });
+      return out.slice(0, lim || 12).map(function (x) { return x.pt; });
+    }
+    function phoneLine(pt) {
+      var ph = [];
+      try {
+        if (pt.phone) ph.push(String(pt.phone));
+        if (pt.mobile && String(pt.mobile) !== String(pt.phone)) ph.push(String(pt.mobile));
+      } catch (e) {}
+      return ph.join(' / ');
+    }
+    function css() {
+      try {
+        if (document.getElementById(CSS_ID)) return;
+        var st = document.createElement('style');
+        st.id = CSS_ID;
+        st.textContent =
+          '.customer-search-box-container .posx-cust-results{position:absolute;left:0;right:0;top:100%;z-index:60;' +
+          'background:#fff;border:1px solid #cfd8e3;box-shadow:0 6px 14px rgba(0,0,0,.18);max-height:340px;overflow:auto;}' +
+          '.customer-search-box-container{position:relative;}' +
+          '.customer-search-box-container .posx-cust-results .customer-search-result-item{' +
+          'padding:8px 10px;border-bottom:1px solid #eef1f5;cursor:pointer;' +
+          'background:#fff !important;box-shadow:none !important;outline:none;}' +
+          '.customer-search-box-container .posx-cust-results .customer-search-result-item .customer-result-name{' +
+          'font:600 13px Tahoma,Arial,sans-serif;color:#3b4450;}' +
+          '.customer-search-box-container .posx-cust-results .customer-search-result-item .customer-result-contact{' +
+          'font:400 11.5px Tahoma,Arial,sans-serif;color:#8a929c;margin-top:2px;}' +
+          '.customer-search-box-container .posx-cust-results .customer-search-result-item[data-posx-frame="1"]{' +
+          'background:' + FRAME_BLUE + ' !important;outline:2px solid ' + FRAME_LINE + ' !important;' +
+          'outline-offset:-2px !important;}';
+        (document.head || document.documentElement).appendChild(st);
+      } catch (e) {}
+    }
+    function clear() {
+      var b = container() && container().querySelector('.posx-cust-results');
+      if (b && b.parentNode) b.parentNode.removeChild(b);
+      shown = []; idx = -1;
+    }
+    function paint(at) {
+      var b = container() && container().querySelector('.posx-cust-results');
+      if (!b) { idx = -1; return; }
+      var rows = b.querySelectorAll('.customer-search-result-item');
+      for (var i = 0; i < rows.length; i++) {
+        if (i === at) rows[i].setAttribute('data-posx-frame', '1');
+        else if (rows[i].getAttribute('data-posx-frame')) rows[i].removeAttribute('data-posx-frame');
+      }
+      idx = at;
+      if (at >= 0 && rows[at]) { try { rows[at].scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+    }
+    function choose(pt) {
+      try {
+        var pos = KEEP.pos && KEEP.pos();
+        var o = pos && pos.get_order && pos.get_order();
+        if (o && pt) {
+          if (typeof o.set_partner === 'function') o.set_partner(pt);
+          else if (typeof o.set_client === 'function') o.set_client(pt);
+        }
+      } catch (e) {}
+      var inp = inputEl();
+      guard = true;
+      if (inp) {
+        try { inp.value = ''; } catch (e) {}
+        try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+      }
+      guard = false;
+      clear();
+    }
+    function render() {
+      if (!on) return;
+      var inp = inputEl();
+      if (!inp) { return; }
+      var q = String(inp.value || '').trim();
+      if (!q) { clear(); return; }
+      var res = ranked(q, 12);
+      var b = box();
+      if (!b) return;
+      if (!res.length) { clear(); return; }
+      css();
+      var sig = res.map(function (p) { return String(p.id); }).join(',');
+      if (b.getAttribute('data-posx-sig') === sig) return;
+      b.setAttribute('data-posx-sig', sig);
+      b.innerHTML = '';
+      for (var i = 0; i < res.length; i++) {
+        var pt = res[i];
+        var it = document.createElement('div');
+        it.className = 'customer-search-result-item';
+        it.setAttribute('data-id', String(pt.id));
+        var nm = document.createElement('div');
+        nm.className = 'customer-result-name';
+        nm.textContent = String(pt.name || '');
+        it.appendChild(nm);
+        var pl = phoneLine(pt);
+        if (pl) {
+          var ct = document.createElement('div');
+          ct.className = 'customer-result-contact';
+          ct.textContent = pl;
+          it.appendChild(ct);
+        }
+        it.addEventListener('mousedown', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          choose(pt);
+        });
+        b.appendChild(it);
+      }
+      shown = res;
+      idx = -1;
+    }
+    function onKey(ev) {
+      if (!on || guard) return;
+      var inp = inputEl();
+      if (!inp) return;
+      if (document.activeElement !== inp && !(container() && container().contains(document.activeElement))) return;
+      var b = container() && container().querySelector('.posx-cust-results');
+      if (!b) return;
+      var rows = b.querySelectorAll('.customer-search-result-item');
+      if (!rows.length) return;
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        var next = idx < 0 ? 0 : idx + (ev.key === 'ArrowDown' ? 1 : -1);
+        if (next < 0) next = 0;
+        if (next > rows.length - 1) next = rows.length - 1;
+        paint(next);
+        ev.preventDefault();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        return;
+      }
+      if (ev.key === 'Enter') {
+        if (idx < 0) return;
+        var pt = shown[idx];
+        if (!pt) return;
+        ev.preventDefault();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        choose(pt);
+        return;
+      }
+      if (ev.key === 'Escape' || ev.key === 'Esc') {
+        clear();
+        return;
+      }
+    }
+    function onInput(ev) {
+      if (!on || guard) return;
+      try {
+        var t = ev.target;
+        if (!t || t.tagName !== 'INPUT') return;
+        var c = container();
+        if (!c || !c.contains(t)) return;
+        render();
+      } catch (e) {}
+    }
+    function tick() {
+      if (!on) return;
+      if (!container()) { if (shown.length) clear(); return; }
+      render();
+    }
+    function start() {
+      on = true;
+      css();
+      if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
+      if (!inputFn) { inputFn = onInput; document.addEventListener('input', inputFn, true); }
+      if (!obs && window.MutationObserver) {
+        obs = new MutationObserver(function () { try { tick(); } catch (e) {} });
+        try { obs.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+      }
+      if (!timer) timer = setInterval(function () { try { tick(); } catch (e) {} }, 400);
+    }
+    function stop() {
+      on = false;
+      if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
+      if (inputFn) { try { document.removeEventListener('input', inputFn, true); } catch (e) {} inputFn = null; }
+      if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
+      if (timer) { clearInterval(timer); timer = null; }
+      clear();
+      try { var st = document.getElementById(CSS_ID); if (st && st.parentNode) st.parentNode.removeChild(st); } catch (e) {}
+    }
+
+    KEEP.register({
+      name: 'partner.outer',
+      group: 'search',
+      label: '\u0628\u062d\u062b \u0627\u0644\u0639\u0645\u064a\u0644 \u0641\u0648\u0642 \u0627\u0644\u0643\u064a\u0628\u0648\u0631\u062f: \u0645\u0646 \u0623\u0648\u0644 \u062d\u0631\u0641\u060c \u0648\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0644\u064a \u062c\u0648\u0647 \u0627\u0644\u0627\u0633\u0645 \u0628\u062a\u062a\u0644\u0627\u0642\u0649\u060c \u0648\u0627\u0644\u0627\u0633\u0645 \u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0628\u064a\u0637\u0644\u0639 \u0627\u0644\u0623\u0648\u0644\u060c \u0648\u0641\u0648\u0642/\u062a\u062d\u062a \u0648\u0625\u0646\u062a\u0631',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('partner.outer');
   })();
 
 
