@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.257';
+    var VERSION = '1.9.258';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10645,7 +10645,7 @@ if(__pcGate())KEEP.apply('payment');
       };
     };
 
-    var plusKey = null, minusKey = null;
+    var plusKey = null, minusKey = null, minusUpKey = null;
 
     /* خانة كمية جوه سلة: Delete/Backspace فيها مابيوصلوش للخانة خالص — بيمسحوا صفحة السلة،
        ومابيصفّروش سطر في طلب تاني. */
@@ -10718,6 +10718,24 @@ if(__pcGate())KEEP.apply('payment');
         realPress(b);
       } catch (e) {}
     }
+    /* التيل عنده NumberBuffer سامع keyup على window، و«Delete» عنده في مفاتيحه: بيفرّغ البافر
+       وبيعيد كتابة الناتج على السطر المتحدد — يعني بكمّية صفر. ده اللي كان بيصفّر آخر سطر في
+       الفاتورة اللي قبل الفاضية: دوسة Delete كانت بتشيل الصفحة الفاضية (keydown) وبعدين الـkeyup
+       بتاعها بيوصل للبافر وبيصفّر السطر اللي بقى متحدد في الفاتورة اللي وراها.
+       الحل: دوسة Delete بتاعتنا بنقفلها في الاتنين — مفيش keyup لـDelete بيوصل للبافر على شاشة
+       البيع، فمفيش كمية بتتصفّر. اللي جوّه خانة كتابة (كمية سطر) بنسيبه للخانة زي التيل. */
+    function onMinusKeyUp(ev) {
+      try {
+        if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        if (!(ev.key === 'Delete' || ev.keyCode === 46)) return;
+        if (!onProductScreen()) return;
+        var t = ev.target;
+        if (t && t.tagName && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+        ev.preventDefault();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        if (ev.stopPropagation) ev.stopPropagation();
+      } catch (e) {}
+    }
     function startPlus() {
       if (plusKey) return;
       plusKey = onPlus;
@@ -10731,11 +10749,14 @@ if(__pcGate())KEEP.apply('payment');
     function startMinus() {
       if (minusKey) return;
       minusKey = onMinus;
+      minusUpKey = onMinusKeyUp;
       document.addEventListener('keydown', minusKey, true);
+      document.addEventListener('keyup', minusUpKey, true);
     }
     function stopMinus() {
       if (!minusKey) return;
       document.removeEventListener('keydown', minusKey, true);
+      if (minusUpKey) { document.removeEventListener('keyup', minusUpKey, true); minusUpKey = null; }
       minusKey = null;
     }
 
