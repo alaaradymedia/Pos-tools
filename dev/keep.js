@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.267';
+    var VERSION = '1.9.268';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7561,6 +7561,16 @@ if(__pcGate())KEEP.apply('payment');
         }
       } catch (e) {}
       refundOutlineLine(i);
+      /* السلة لازم تتحرك مع السطر المختار: السطر يفضل ظاهر بالكامل، والتمرير يوصل لآخر
+         السلة بجد ولأولها بجد. */
+      try {
+        var el = refundLineAt(i);
+        if (el && el.scrollIntoView) {
+          var atEnd = (i >= ls.length - 1);
+          var atTop = (i <= 0);
+          el.scrollIntoView({ block: atEnd ? 'end' : (atTop ? 'start' : 'nearest'), inline: 'nearest' });
+        }
+      } catch (e) {}
       return true;
     }
     function moveRefundLine(delta) {
@@ -7618,6 +7628,7 @@ if(__pcGate())KEEP.apply('payment');
         if (ok) {
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          refundBlurSearch();
         }
         return;
       }
@@ -7630,6 +7641,7 @@ if(__pcGate())KEEP.apply('payment');
         if (refundIntoItems()) {
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          refundBlurSearch();
         }
         return;
       }
@@ -7684,6 +7696,14 @@ if(__pcGate())KEEP.apply('payment');
         ev.stopPropagation();
         click(back);
       }
+    }
+    /* المؤشر بيطلع من خانة البحث بأول دوسة سهم: الكتابة بعدها مش بتروح للبحث، وTab
+       بترجّعه (فوق). */
+    function refundBlurSearch() {
+      try {
+        var inp = refundSearchInput();
+        if (inp && document.activeElement === inp) inp.blur();
+      } catch (e) {}
     }
     function startRefundNavKey() {
       if (refundNavKey) return;
