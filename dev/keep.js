@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.258';
+    var VERSION = '1.9.263';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7400,12 +7400,22 @@ if(__pcGate())KEEP.apply('payment');
       custWasOpen = false;
     }
 
-    /* ---- Enter و Esc جوّه شاشة المرتجع: أمر جديد وعودة ---- */
+    /* ---- شاشة المرتجع: الأسهم زي شاشة البيع، والبحث بالصنف وهو بيكتب ----
+       شاشة البيع هي الأصل، والقواعد هنا نفسها:
+         - فوق/تحت في القائمة: فاتورة واحدة كل دوسة، وأول دوسة تحت بتبدأ من أول فاتورة.
+         - يمين: تدخل سلة الفاتورة (سطورها). فوق/تحت جوّه السلة: سطر واحد كل دوسة.
+         - شمال: ترجع للقائمة وواقف على نفس الفاتورة اللي دخلتها.
+         - Tab: المؤشر على خانة البحث.
+         - الكتابة في البحث: القائمة بتتفلتر في نفس اللحظة (محليًا على اللي محمّل)، وبعدها
+           بحث التل نفسه بالصنف بيجيب نتايج كل الفواتير ويحدّث القائمة.
+       الحالة بتتصفّر كل مرة الشاشة تفتح، فأول دوسة تحت بتبدأ من الأول دايمًا. */
     var refundIdx = -1;
     var refundInItems = false;
+    var refundTick = null;
+    var refundWasOpen = false;
     function refundScreenEl() { return document.querySelector('.ticket-screen.refund_order_screen'); }
     /* مكوّن شاشة المرتجع نفسه. التل بيحتفظ بفواتير الشاشة في _state.syncedOrders، والوصول
-       ليه من شجرة odoo اللي عارضها. (كل قسم في الملف ده لوحد، فمفيش دالة من قسم تاني هنا.) */
+       ليه من شجرة odoo اللي عارضها. (كل قسم في الملف ده لوحده، فمفيش دالة من قسم تاني هنا.) */
     function refundTicketComp() {
       try {
         var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
@@ -7423,20 +7433,65 @@ if(__pcGate())KEEP.apply('payment');
         return found;
       } catch (e) { return null; }
     }
+    /* صفوف القائمة الظاهرة بس: الصفوف اللي فلترها البحث المحلي مخفيّة مابتتحسبش. */
     function refundRows() {
       var scr = refundScreenEl();
       if (!scr) return [];
-      return [].slice.call(scr.querySelectorAll('tbody tr'));
+      var all = scr.querySelectorAll('tbody tr');
+      var out = [];
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].style && all[i].style.display === 'none') continue;
+        out.push(all[i]);
+      }
+      return out;
+    }
+    function refundMarkRows(rows) {
+      var scr = refundScreenEl();
+      if (!scr) return [];
+      var all = scr.querySelectorAll('tbody tr');
+      var out = [];
+      for (var i = 0; i < all.length; i++) out.push(all[i]);
+      return out;
     }
     function markRefundRow(rows, row) {
-      rows.forEach(function (r) {
-        try { r.classList.remove('posx-refund-sel'); } catch (e) {}
-        try { r.style.outline = ''; } catch (e) {}
-      });
+      var all = refundMarkRows();
+      for (var i = 0; i < all.length; i++) {
+        try { all[i].classList.remove('posx-refund-sel'); } catch (e) {}
+        try { all[i].style.outline = ''; } catch (e) {}
+      }
       if (row) {
         try { row.classList.add('posx-refund-sel'); } catch (e) {}
         try { row.style.outline = '2px solid #2b7cd3'; } catch (e) {}
       }
+    }
+    /* كل صفوف الجدول (الظاهرة والمخفية) — عشان نعرف الفاتورة اللي ورا أي صف. */
+    function refundAllRows() {
+      var scr = refundScreenEl();
+      return scr ? [].slice.call(scr.querySelectorAll('tbody tr')) : [];
+    }
+    function refundOrderForRow(row) {
+      var all = refundAllRows();
+      var i = all.indexOf(row);
+      if (i < 0) return null;
+      var ts = refundTicketComp();
+      var st = ts && ts._state && ts._state.syncedOrders;
+      var arr = (st && st.toShow) ? st.toShow : [];
+      return arr[i] || null;
+    }
+    /* فتح فاتورة في السلة الجانبية بنفس مكان التل اللي الدوسة بتكتب فيه، بدل دوسة ماوس على
+       الصف: الدوسة على صف مفتوح بتقفل الفاتورة (التل بيقلب الاختيار)، وإحنا عايزين كل دوسة
+       تفتح اللي واقف عليه وتسيبها مفتوحة. */
+    function refundOpenOrder(order) {
+      var ts = refundTicketComp();
+      if (!ts || !order) return false;
+      try {
+        var key = (order.backendId === undefined || order.backendId === null) ? order.id : order.backendId;
+        ts._state.ui.selectedSyncedOrderId = key;
+        var first = null;
+        try { first = order.get_orderlines ? order.get_orderlines()[0] : null; } catch (e) {}
+        if (first && ts._state.ui.selectedOrderlineIds) ts._state.ui.selectedOrderlineIds[key] = first.id;
+        return true;
+      } catch (e) { return false; }
     }
     function moveRefund(delta) {
       var rows = refundRows();
@@ -7444,52 +7499,126 @@ if(__pcGate())KEEP.apply('payment');
       var next = refundIdx < 0 ? 0 : refundIdx + delta;
       if (next < 0) next = 0;
       if (next > rows.length - 1) next = rows.length - 1;
+      var same = (next === refundIdx);
       refundIdx = next;
       refundInItems = false;
-      try { window.__posxRefundIdx = next; } catch (e) {}
-      markRefundRow(rows, rows[next]);
-      try { realPress(rows[next]); } catch (e) {}
+      var rowEl = rows[next];
+      markRefundRow(rows, rowEl);
+      if (!same) refundOpenOrder(refundOrderForRow(rowEl));
+      /* التل بيعيد رسم الجدول لما الاختيار يتغيّر، والتعليم بيتشال مع الرسم. بنرجّعه
+         على نفس الصف بعد الرسم. */
+      setTimeout(function () {
+        try { if (rowEl && rowEl.isConnected) markRefundRow(null, rowEl); } catch (e) {}
+      }, 90);
       return true;
     }
-    function refundIntoItems() {
+    /* سطور الفاتورة المفتوحة في السلة الجانبية، واختيار التل على أي سطر. */
+    function refundCartOrder() {
+      var ts = refundTicketComp();
+      try { return ts && ts.getSelectedSyncedOrder ? ts.getSelectedSyncedOrder() : null; } catch (e) { return null; }
+    }
+    function refundCartLines() {
+      var o = refundCartOrder();
+      try { return o && o.get_orderlines ? o.get_orderlines() : []; } catch (e) { return []; }
+    }
+    function refundLineAt(i) {
       var scr = refundScreenEl();
-      if (!scr) return false;
-      var lines = scr.querySelectorAll('.order-container .orderline');
-      if (!lines.length) return false;
-      refundInItems = true;
-      /* بنعلّم أول سطر بس من غير ما ندوسه: الدوسة على الصفوف هنا بتفتح/تقفل الفاتورة،
-         والدوسة على سطر مش مطلوبة عشان نبقى «جوه السطور». */
-      for (var i = 0; i < lines.length; i++) {
-        try { lines[i].style.outline = i === 0 ? '2px solid #2b7cd3' : ''; } catch (e) {}
+      if (!scr) return null;
+      var ls = scr.querySelectorAll('.order-container .orderline');
+      return ls[i] || null;
+    }
+    function refundOutlineLine(i) {
+      var scr = refundScreenEl();
+      if (!scr) return;
+      var ls = scr.querySelectorAll('.order-container .orderline');
+      for (var k = 0; k < ls.length; k++) {
+        try { ls[k].style.outline = (k === i) ? '2px solid #2b7cd3' : ''; } catch (e) {}
       }
+    }
+    function refundSelectedLineIndex() {
+      var ts = refundTicketComp();
+      var o = refundCartOrder();
+      if (!ts || !o) return -1;
+      var id = null;
+      try { id = ts.getSelectedOrderlineId ? ts.getSelectedOrderlineId() : null; } catch (e) {}
+      var ls = refundCartLines();
+      for (var i = 0; i < ls.length; i++) if (String(ls[i].id) === String(id)) return i;
+      return -1;
+    }
+    /* اختيار سطر في السلة: بنكتبه في نفس مكان التل (selectedOrderlineIds) عشان أزرار المرتجع
+       تشتغل على السطر اللي واقف عليه، وبنعلّمه كمان على الشاشة. */
+    function refundSelectLine(i) {
+      var ts = refundTicketComp();
+      var o = refundCartOrder();
+      var ls = refundCartLines();
+      if (!ts || !o || !ls.length) return false;
+      if (i < 0) i = 0;
+      if (i > ls.length - 1) i = ls.length - 1;
+      try {
+        var key = (o.backendId === undefined || o.backendId === null) ? o.id : o.backendId;
+        if (ts._state && ts._state.ui && ts._state.ui.selectedOrderlineIds) {
+          ts._state.ui.selectedOrderlineIds[key] = ls[i].id;
+        }
+      } catch (e) {}
+      refundOutlineLine(i);
       return true;
+    }
+    function moveRefundLine(delta) {
+      var ls = refundCartLines();
+      if (!ls.length) return false;
+      var at = refundSelectedLineIndex();
+      var next = at < 0 ? 0 : at + delta;
+      if (next < 0) next = 0;
+      if (next > ls.length - 1) next = ls.length - 1;
+      return refundSelectLine(next);
+    }
+    function refundIntoItems() {
+      var ls = refundCartLines();
+      if (!ls.length) return false;
+      refundInItems = true;
+      var at = refundSelectedLineIndex();
+      return refundSelectLine(at < 0 ? 0 : at);
     }
     function refundBackToList() {
       if (!refundInItems) return false;
       refundInItems = false;
-      /* مش بندوس حاجة: الفاتورة مفتوحة أصلًا من السهم اللي فوق/تحت. بس بنشيل تعليم
-         السطور ونرجّع التعليم على صف الفاتورة. */
-      try {
-        var scr2 = refundScreenEl();
-        var ls = scr2 ? scr2.querySelectorAll('.order-container .orderline') : [];
-        for (var k = 0; k < ls.length; k++) { try { ls[k].style.outline = ''; } catch (e) {} }
-      } catch (e) {}
-      var rows2 = refundRows();
-      if (refundIdx >= 0 && rows2[refundIdx]) markRefundRow(rows2, rows2[refundIdx]);
+      refundOutlineLine(-1);
+      var rows = refundRows();
+      if (refundIdx >= 0 && rows[refundIdx]) markRefundRow(rows, rows[refundIdx]);
       return true;
+    }
+    /* الشاشة فتحت من جديد: مفيش فاتورة متحددة ولا سطر، فأول دوسة تحت بتبدأ من الأول. */
+    function refundStateTick() {
+      try {
+        var open = visible('.ticket-screen.refund_order_screen');
+        if (open && !refundWasOpen) {
+          refundIdx = -1;
+          refundInItems = false;
+          markRefundRow(null, null);
+          refundOutlineLine(-1);
+        }
+        refundWasOpen = open;
+      } catch (e) {}
     }
     var refundNavKey = null;
     function onRefundNavKey(ev) {
       if (!plain(ev) || !visible('.ticket-screen.refund_order_screen')) return;
       if (popupOpen()) return;
       if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-        if (moveRefund(ev.key === 'ArrowDown' ? 1 : -1)) {
+        var d = ev.key === 'ArrowDown' ? 1 : -1;
+        var ok = refundInItems ? moveRefundLine(d) : moveRefund(d);
+        if (ok) {
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
         }
         return;
       }
       if (ev.key === 'ArrowRight') {
+        if (refundInItems) {
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          return;
+        }
         if (refundIntoItems()) {
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
@@ -7501,6 +7630,18 @@ if(__pcGate())KEEP.apply('payment');
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
         }
+        return;
+      }
+      if (ev.key === 'Tab') {
+        var tin = refundSearchInput();
+        if (!tin) return;
+        ev.preventDefault();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        try {
+          tin.focus({ preventScroll: true });
+          var tv = tin.value || '';
+          tin.setSelectionRange(tv.length, tv.length);
+        } catch (e) {}
         return;
       }
       /* Enter هنا بيدوس «أمر جديد» والمؤشر فين ما كان: شاشة المرتجع بتفتح والمؤشر جوه خانة
@@ -7537,20 +7678,23 @@ if(__pcGate())KEEP.apply('payment');
       /* على window في مرحلة الالتقاط: الأسهم لازم توصل لنا قبل أي مستمع على document
          أو على خانة البحث (المؤشر في شاشة المرتجع بيبقى جوه خانة البحث). */
       window.addEventListener('keydown', refundNavKey, true);
+      if (!refundTick) refundTick = setInterval(refundStateTick, 250);
     }
     function stopRefundNavKey() {
-      if (!refundNavKey) return;
-      window.removeEventListener('keydown', refundNavKey, true);
-      refundNavKey = null;
+      if (refundNavKey) { window.removeEventListener('keydown', refundNavKey, true); refundNavKey = null; }
+      if (refundTick) { clearInterval(refundTick); refundTick = null; }
+      refundIdx = -1;
+      refundInItems = false;
+      refundWasOpen = false;
     }
 
     /* ---- البحث في شاشة المرتجع: بالصنف، والقائمة بتتفلتر وهو بيكتب ----
        التيل عنده خانة بحث في الطلبات، بس بيفتح بيها قائمة «طرق البحث» (رقم الإيصال/التاريخ/
        العميل) وبيدور بعد Enter وبس. إحنا بنشيل القائمة دي وبنخلي الكتابة نفسها تفلتر
        قائمة الفواتير على طول، والبحث باسم الصنف اللي جوّه الفاتورة.
-       الفلترة بتتم في نفس مسار التيل: بنغيّر الـdomain اللي شاشة المرتجع بتبعت بيه
-       (search_paid_order_ids) لسطر الفاتورة، فالتيل نفسه بيجيب النتايج ويقسّمها صفحات
-       ويحسب العدد. مفيش نسخ ولا رسم إحنا عاملينه. */
+       حاجتين بيحصلوا مع كل حرف: (١) فلترة محلية فورية على الفواتير المحمّلة، عشان النتيجة
+       تبان في نفس اللحظة، (٢) بعد ٢٥٠ مللي بحث التل نفسه (search_paid_order_ids) بالصنف
+       على كل الفواتير، والقائمة بتتحدّث بنتايج البحث الكامل. */
     var rsKeyUp = null, rsInputEv = null, rsTickTimer = null, rsTimer = null;
     var rsTerm = '', rsWant = null, rsRunning = false, rsPatched = false;
 
@@ -7564,6 +7708,48 @@ if(__pcGate())KEEP.apply('payment');
         if (/(^|\s)radius-left(\s|$)/.test(String(it.className || ''))) return it;
       }
       return null;
+    }
+
+    /* نص كل فاتورة محمّلة (رقم الإيصال + أسماء الأصناف) للفلترة المحلية. */
+    function refundRowTexts() {
+      var ts = refundTicketComp();
+      var st = ts && ts._state && ts._state.syncedOrders;
+      var arr = (st && st.toShow) ? st.toShow : [];
+      var out = [];
+      for (var i = 0; i < arr.length; i++) {
+        var o = arr[i], s = '';
+        try { s += String(o.name || '') + ' ' + String(o.pos_reference || '') + ' '; } catch (e) {}
+        try {
+          var ls = o.get_orderlines ? o.get_orderlines() : [];
+          for (var k = 0; k < ls.length; k++) {
+            var p = null;
+            try { p = ls[k].get_product ? ls[k].get_product() : null; } catch (e) {}
+            if (p && p.display_name) s += p.display_name + ' ';
+            if (ls[k].full_product_name) s += ls[k].full_product_name + ' ';
+          }
+        } catch (e) {}
+        out.push(s.toLowerCase());
+      }
+      return out;
+    }
+    /* الفلترة الفورية: بتخفي الصفوف اللي مش مطابقة في نفس اللحظة. */
+    function refundLocalFilter(term) {
+      var scr = refundScreenEl();
+      if (!scr) return;
+      var rows = scr.querySelectorAll('tbody tr');
+      if (!term) {
+        for (var i = 0; i < rows.length; i++) { try { rows[i].style.display = ''; } catch (e) {} }
+        return;
+      }
+      var texts = refundRowTexts();
+      var t = String(term).toLowerCase();
+      for (var j = 0; j < rows.length; j++) {
+        var hay = texts[j] || '';
+        try { rows[j].style.display = (hay.indexOf(t) >= 0) ? '' : 'none'; } catch (e) {}
+      }
+      refundIdx = -1;
+      refundInItems = false;
+      markRefundRow(null, null);
     }
 
     /* مسار البحث بتاع التيل نفسه: بنحط الـdomain بتاعنا على prototype شاشة المرتجع مرة
@@ -7598,7 +7784,15 @@ if(__pcGate())KEEP.apply('payment');
       try {
         refundIdx = -1;
         refundInItems = false;
-        markRefundRow(refundRows(), null);
+        markRefundRow(null, null);
+        /* القائمة اتغيّرت: أي إخفاء من الفلترة المحلية القديمة بيتشال، وبعدين الفلترة
+           بتتطبّق تاني على الصفوف الجديدة (التل بيعيد استخدام نفس عناصر الصفوف). */
+        var scr = refundScreenEl();
+        if (scr) {
+          var rows = scr.querySelectorAll('tbody tr');
+          for (var i = 0; i < rows.length; i++) { try { rows[i].style.display = ''; } catch (e) {} }
+        }
+        if (rsTerm) refundLocalFilter(rsTerm);
       } catch (e) {}
     }
 
@@ -7610,15 +7804,17 @@ if(__pcGate())KEEP.apply('payment');
         rsWant = null;
         var ts = refundTicketComp();
         if (!ts || typeof ts._fetchSyncedOrders !== 'function') { rsRunning = false; return; }
+        var termNow = rsTerm;
         try { if (ts._state && ts._state.syncedOrders) ts._state.syncedOrders.currentPage = 1; } catch (e) {}
         Promise.resolve()
           .then(function () { return ts._fetchSyncedOrders(); })
           .then(function () {
+            /* الخانة اتغيّرت وإحنا في الطريق (مثلًا بقى عربي): النتيجة دي قديمة، مش بنلمسها. */
+            if (rsTerm !== termNow) return;
             refundAfterList();
             try {
-              var n = refundRows().length;
               document.documentElement.setAttribute('data-posx-refund-search',
-                'ok:' + rsTerm + ':' + n);
+                'ok:' + rsTerm + ':' + refundRows().length);
             } catch (e) {}
           })
           .catch(function (err) {
@@ -7631,11 +7827,25 @@ if(__pcGate())KEEP.apply('payment');
       })();
     }
 
+    /* كلمة فيها حروف عربي: الفلترة على الشاشة بس. بحث التل على السيرفر بيدور على الاسم
+       الأساسي للصنف (إنجليزي)، فلو رحنا له بكلمة عربية بيرجع فاضي ويمسح اللي ظهر على الشاشة. */
+    function refundIsArabic(t) {
+      return /[\u0600-\u06FF]/.test(String(t || ''));
+    }
     function refundApply(term, now) {
       term = String(term == null ? '' : term).replace(/^\s+|\s+$/g, '');
       if (term === rsTerm && !now) return;
       rsTerm = term;
+      /* الفلترة المحلية على طول، من غير أي انتظار */
+      try { refundLocalFilter(term); } catch (e) {}
       if (rsTimer) { clearTimeout(rsTimer); rsTimer = null; }
+      if (refundIsArabic(term)) {
+        try {
+          document.documentElement.setAttribute('data-posx-refund-search',
+            'local:' + term + ':' + refundRows().length);
+        } catch (e) {}
+        return;
+      }
       rsTimer = setTimeout(function () {
         rsTimer = null;
         if (!refundScreenEl()) return;
@@ -7645,7 +7855,7 @@ if(__pcGate())KEEP.apply('payment');
         }
         rsWant = rsTerm;
         refundRunSearch();
-      }, now ? 0 : 320);
+      }, now ? 0 : 250);
     }
 
     /* keyup في خانة البحث: بنوقفه قبل ما يوصل للتيل، فقائمة طرق البحث ما بتفتحش
@@ -7686,8 +7896,8 @@ if(__pcGate())KEEP.apply('payment');
       if (rsTickTimer) { clearInterval(rsTickTimer); rsTickTimer = null; }
       if (rsTimer) { clearTimeout(rsTimer); rsTimer = null; }
       if (rsTerm) { rsTerm = ''; rsWant = ''; refundRunSearch(); }
+      try { refundLocalFilter(''); } catch (e) {}
     }
-
 
     /* ---- Esc على شاشة البيع: زرار «إغلاق» اللي فوق شمال في الشريط الأزرق ----
        الزرار ده بيفتح نافذة إغلاق الجلسة، مش بيقفل الجلسة بنفسه. جوّاه: End = إغلاق الجلسة،
