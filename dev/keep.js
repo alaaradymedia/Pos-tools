@@ -1588,7 +1588,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.186';
+    var VERSION = '1.9.189';
     var label = null, timer = null;
 
     function place() {
@@ -8758,8 +8758,42 @@ if(__pcGate())KEEP.apply('payment');
          وهو بيرسم الشاشة، فالضغطة كانت بتحصل من غير أي تبديل — وبعدها التل بيطلع
          تحذيره الأحمر. بنتأكد إن فيه سطر محدد، وبنقارن الصنف قبل وبعد، ولو ماحصلش
          تبديل بنعيد المحاولة مرة واحدة بعد إطار. */
+      /* تبديل الوحدة (علبة/وحدة/شريط). التل بيعملها كده: بيشيل السطر وبيضيف سطر جديد
+         في آخر السلة، وبينتظر تحميل المنتج (async) وقبل ما يكمّل بيتأكد إن السطر المحدد
+         هو نفسه — فلو التحديد اتغيّر في النص، العملية بتلغي نفسها من غير أي رسالة.
+         عشان كده: (1) مفتاح واحد بس في المرة، (2) بنرجّع السطر لمكانه بعد ما تخلص،
+         (3) لو رقم الدفعة اللي جه مش بتاع المنتج الجديد بنمسحه. */
+      var switchBusy = false;
+      function fixLinePlace(o, line, idx) {
+        try {
+          if (!o || !line || idx < 0) return;
+          /* get_orderlines() بترجّع نسخة، فلو حرّكناها مفيش حاجة بتتغيّر — لازم المصفوفة نفسها */
+          var arr = o.orderlines || (o.get_orderlines ? o.get_orderlines() : null);
+          if (!arr) return;
+          var cur = arr.indexOf(line);
+          if (cur < 0 || cur === idx) return;
+          arr.splice(cur, 1);
+          arr.splice(idx, 0, line);
+          logEv('unit-switch-place');
+        } catch (e) {}
+      }
+      function fixLineLot(line) {
+        try {
+          var pl = line && line.pack_lot_lines;
+          if (!pl || !pl.length) return;
+          var lots = line.product && line.product.get_product_lots ? line.product.get_product_lots() : [];
+          var names = [];
+          for (var i = 0; i < lots.length; i++) names.push(String(lots[i].name || ''));
+          var cur = pl[0] && pl[0].get_lot_name ? String(pl[0].get_lot_name()) : null;
+          if (cur && names.length && names.indexOf(cur) === -1) {
+            pl.splice(0, pl.length);
+            logEv('unit-switch-lot-cleared');
+          }
+        } catch (e) {}
+      }
       function switchUnitNow() {
         try {
+          if (switchBusy) { logEv('unit-switch-busy'); return true; }
           var o = cartOrder();
           if (!o || !o.get_orderlines) return false;
           var ls = o.get_orderlines();
@@ -8767,27 +8801,29 @@ if(__pcGate())KEEP.apply('payment');
           var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
           if (!sel && o.select_orderline) { o.select_orderline(ls[ls.length - 1]); sel = o.get_selected_orderline(); }
           if (!sel) return false;
+          var idx = ls.indexOf(sel);
           var before = sel.product ? sel.product.id : null;
-          function changed() {
-            try {
-              var s2 = o.get_selected_orderline();
-              return !!(s2 && s2.product && s2.product.id !== before);
-            } catch (e) { return false; }
-          }
           var scr = productScreen();
           if (!scr || !scr._switchSelectedLineVariant) return false;
-          try { scr._switchSelectedLineVariant(); } catch (e) {}
-          if (changed()) { logEv('unit-switch-ok'); return true; }
-          setTimeout(function () {
+          switchBusy = true;
+          try { scr._switchSelectedLineVariant(); } catch (e) { switchBusy = false; return false; }
+          var t0 = Date.now();
+          var iv = setInterval(function () {
             try {
-              if (changed()) return;
-              var s3 = productScreen();
-              if (s3 && s3._switchSelectedLineVariant) s3._switchSelectedLineVariant();
-              logEv('unit-switch-retry');
-            } catch (e) {}
-          }, 90);
+              var o2 = cartOrder();
+              var s2 = o2 && o2.get_selected_orderline ? o2.get_selected_orderline() : null;
+              if (s2 && s2.product && s2.product.id !== before) {
+                clearInterval(iv); switchBusy = false;
+                fixLinePlace(o2, s2, idx);
+                fixLineLot(s2);
+                logEv('unit-switch-ok');
+                return;
+              }
+              if (Date.now() - t0 > 1500) { clearInterval(iv); switchBusy = false; logEv('unit-switch-timeout'); }
+            } catch (e) { clearInterval(iv); switchBusy = false; }
+          }, 40);
           return true;
-        } catch (e) { return false; }
+        } catch (e) { switchBusy = false; return false; }
       }
       function onKey(ev) {
         try {
@@ -8856,6 +8892,14 @@ if(__pcGate())KEEP.apply('payment');
             /* from the customer search field: right goes into the cart, never stays there */
             if (inCustR) {
               ev.preventDefault(); ev.stopImmediatePropagation();
+              /* جوّه السلة، يمين = تبديل الوحدة حتى لو المؤشر واقف في خانة «البحث عن عميل»
+                 وهي فاضية. قبل كده كنا بنعيد الدخول للسلة، فالضغطة كانت بتضيع والكاشير
+                 يحس إن التبديل «بيعلّق». لو الخانة فيها نص، بنسيبها للمتصفح (تحريك المؤشر). */
+              if (zone === 'cart') {
+                switchUnitNow();
+                try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
+                return;
+              }
               enterCart();
               return;
             }
