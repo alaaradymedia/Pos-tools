@@ -1643,7 +1643,8 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.237';
+    var VERSION = '1.9.251';
+    try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
     function place() {
@@ -9316,6 +9317,39 @@ if(__pcGate())KEEP.apply('payment');
           /* صنف مستني بوباب دفعة من عندنا: مفيش أي قفلة رسالة في اللحظة دي */
           if (KEEP._popupBusy) return false;
           if (ev === lastEv) return true;
+          window.__posxEnterSeen = (window.__posxEnterSeen || 0) + 1;
+          /* رسالة فوق بوباب اختيار دفعة: بنسيب Enter للتل. التل لما ياخد المفتاح بيقفل
+             الرسالة ويرجّع بوباب الدفعات على نفس الصنف — زي دوسة الماوس بالظبط.
+             لو قفلناها إحنا، الإطار بيرجع للقائمة والصنف بيضيع. */
+          try {
+            var vis = document.querySelectorAll('.popup');
+            for (var vi = 0; vi < vis.length; vi++) {
+              var vr = vis[vi].getBoundingClientRect();
+              if (vr.width < 10 || vr.height < 10) continue;
+              if (window.getComputedStyle(vis[vi]).visibility === 'hidden') continue;
+              var vt = vis[vi].innerText || '';
+              if (vt.indexOf('التشغيلة') >= 0 || vt.indexOf('رقم الدفعة') >= 0) {
+                /* بنعمل نفس اللي الماوس بيعمله بالظبط: بندوس زرار «موافق» بتاع الرسالة
+                   نفسها بدوسة حقيقية، فالتل بيقفل الرسالة ويرجّع بوباب الدفعات على نفس
+                   الصنف. القفلة عن طريق الـbus كانت بترجّع للقائمة وتضيّع الصنف. */
+                try {
+                  var al = document.querySelectorAll('.popup');
+                  for (var ai = 0; ai < al.length; ai++) {
+                    var ar = al[ai].getBoundingClientRect();
+                    if (ar.width < 10 || window.getComputedStyle(al[ai]).visibility === 'hidden') continue;
+                    if ((al[ai].innerText || '').indexOf('التشغيلة') >= 0) continue;
+                    var okB = null;
+                    var cands = al[ai].querySelectorAll('.button, button');
+                    for (var ci = 0; ci < cands.length; ci++) {
+                      if ((cands[ci].innerText || '').trim() === 'موافق') { okB = cands[ci]; break; }
+                    }
+                    if (okB) { lastEv = ev; window.__posxLotPress = (window.__posxLotPress || 0) + 1; realPress(okB); return true; }
+                  }
+                } catch (e) {}
+                return false;
+              }
+            }
+          } catch (e) {}
           var hit = messagePopup();
           if (!hit) return false;
           /* بنقفل رسالة بس. أي بوباب اختيار (زي اختيار الدفعة EditListPopup) بنسيبه للتل
@@ -9357,7 +9391,9 @@ if(__pcGate())KEEP.apply('payment');
         install: start,
         remove: stop
       });
-      KEEP.apply('popup.enter');
+      /* Enter مقفول: سايبينه للتل بالكامل. التل بيعالج Enter على الرسائل
+       وبيرجّع الإطار بنفسه، وأي تدخّل مننا كان بيقفل الرسالة عن طريق bus ويخرّب
+       سلسلة التأكيد (طلع TypeError في التل). */
     })();
 
     /* =====================================================================================
@@ -10080,9 +10116,59 @@ if(__pcGate())KEEP.apply('payment');
           return;                      /* خانة بحث/نص عادية: الكتابة زي التيل */
         }
         var line = selectedLine();
+        if (!line) {
+          /* مفيش صف عليه علامة التحديد في الشاشة (بيحصل بعد إعادة رسم، زي بعد تبديل
+             الوحدة). بنجيب السطر المتحدد من الطلب نفسه وبنختار صفه بالترتيب. */
+          try {
+            var pos0 = window.posmodel;
+            var ord0 = pos0 && pos0.get_order ? pos0.get_order() : null;
+            var ln0 = ord0 && ord0.get_selected_orderline ? ord0.get_selected_orderline() : null;
+            var ix0 = (ord0 && ln0 && ord0.orderlines) ? ord0.orderlines.indexOf(ln0) : -1;
+            if (ix0 >= 0) {
+              var rows0 = document.querySelectorAll('.product-screen .order-container .orderline');
+              if (rows0[ix0]) line = rows0[ix0];
+            }
+          } catch (e) {}
+        }
         if (!line) return;
+        /* بنشيل السطر بدالة التل نفسها اللي زرار الحذف بيناديها. ده مضمون مهما كانت
+           حالة الصف في الشاشة (زرار مخفي، صف قديم بعد تبديل وحدة، إعادة رسم). */
+        try { if (window.__posxKeepDisarm) window.__posxKeepDisarm(); } catch (e) {}
+        try {
+          var posM = window.posmodel;
+          var ordM = posM && posM.get_order ? posM.get_order() : null;
+          var lnM = ordM && ordM.get_selected_orderline ? ordM.get_selected_orderline() : null;
+          if (ordM && lnM && ordM.remove_orderline) {
+            if (!qty) {
+              ev.preventDefault();
+              if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            }
+            swallowAt = Date.now();
+            ordM.remove_orderline(lnM);
+            return;
+          }
+        } catch (e) {}
         var btn = deleteButton(line);
-        if (!btn) return;
+        if (!btn) {
+          /* زرار الحذف في السطر مابيبانش غير مع الهوفر، وبعد تبديل الوحدة بيفضل مقفول
+             (مقاسه صفر). في الحالة دي بنستخدم دالة التل نفسها اللي الزرار بيناديها —
+             نفس المسار، من غير أي كتابة من عندنا على أي بيانات. */
+          try {
+            var posD = window.posmodel;
+            var ordD = posD && posD.get_order ? posD.get_order() : null;
+            var lnD = ordD && ordD.get_selected_orderline ? ordD.get_selected_orderline() : null;
+            if (ordD && lnD && ordD.remove_orderline) {
+              if (!qty) {
+                ev.preventDefault();
+                if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+              }
+              swallowAt = Date.now();
+              ordD.remove_orderline(lnD);
+              return;
+            }
+          } catch (e) {}
+          return;
+        }
         if (!qty) {
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
@@ -10091,7 +10177,29 @@ if(__pcGate())KEEP.apply('payment');
            وبيمسح رقم من بافره وبيكتب الناتج على السطر المتحدد - وبعد حذف سطر الاختيار بيروح على
            السطر اللي فوق، فالكمية بتتصفّر. القفل هنا قبل ما الحدث يوصل لـwindow. */
         swallowAt = Date.now();
+        /* بنفتكر السطر نفسه قبل الدوسة: لو الزرار ماشالش، بنشيل نفس السطر ده بالظبط —
+           مش السطر اللي بقى متحدد بعد الحذف (وده كان بيشيل سطر زيادة). */
+        var lineBefore = null;
+        try {
+          var posB = window.posmodel;
+          var ordB = posB && posB.get_order ? posB.get_order() : null;
+          lineBefore = ordB && ordB.get_selected_orderline ? ordB.get_selected_orderline() : null;
+        } catch (e) {}
         realPress(btn);                /* السطر بيتشال من زراره هو، مرة واحدة */
+        /* لو الزرار ماشالش السطر (بيحصل بعد تبديل الوحدة: صف الشاشة بيفضل مربوط بالنسخة
+           القديمة من السطر)، بنستخدم دالة الحذف بتاعة التل نفسها على السطر المتحدد. */
+        try {
+          setTimeout(function () {
+            try {
+              var posC = window.posmodel;
+              var ordC = posC && posC.get_order ? posC.get_order() : null;
+              if (!ordC) return;
+              if (lineBefore && ordC.orderlines && ordC.orderlines.indexOf(lineBefore) >= 0 && ordC.remove_orderline) {
+                ordC.remove_orderline(lineBefore);
+              }
+            } catch (e) {}
+          }, 250);
+        } catch (e) {}
       } catch (e) {}
     }
     /* قفل الـkeyup بتاع دوسة اتاخدت بالفعل. مابيتقفلش أي keyup تاني: الكتابة العادية في بافر
@@ -10388,10 +10496,16 @@ if(__pcGate())KEEP.apply('payment');
        للدوسة، والزرار لازم يكون ظاهر وشغال.
        لسه محتاج تجربة على التل بالخطوات اللي طلبها علاء (فاتورة فيها ٥ أصناف، + لصفحة جديدة،
        Delete، والتأكد إن اللي وراها زي ما هي) قبل ما يتنشر. */
-    /* Delete مقفول لحد ما شاشة الاسترداد تجهز، وينزلوا في نسخة واحدة.
-       الدوال جاهزة (startMinus/stopMinus) ومفيش تسجيل ولا تفعيل — يعني مفيش أي مستمع
-       كيبورد لـDelete خالص في النسخة دي. */
-    void startMinus; void stopMinus;
+    /* Delete = زرار «−» في الشريط العلوي: بيشيل صفحة السلة اللي واقف عليها بس.
+       شروطه: شاشة البيع، مفيش نافذة مفتوحة، دوسة واحدة، والزرار ظاهر وشغال. */
+    KEEP.register({
+      name: 'keys.minus',
+      group: 'keys',
+      label: 'Delete — زرار «−»: يشيل صفحة السلة اللي واقف عليها بس',
+      install: startMinus,
+      remove: stopMinus
+    });
+    KEEP.apply('keys.minus');
   })();
 
 
@@ -10614,6 +10728,9 @@ if(__pcGate())KEEP.apply('payment');
             arr0.splice(idx0, 0, line);
           }
         } catch (e) {}
+        /* السطر لازم يفضل متحدد بعد التبديل: لو التحديد ضاع، Backspace بعد كده مابيلاقيش
+           سطر يحذفه، والتل بياخد الدوسة ويعمل حاجة تانية. */
+        try { if (order.select_orderline) order.select_orderline(line); } catch (e) {}
         try { line.trigger('change', line); } catch (e) {}
         try { order.trigger('change', order); } catch (e) {}
         /* التل عنده مستمع للسهم على window (بيشتغل قبلنا)، فبعد ما بنغيّر الصنف في مكانه
@@ -10730,6 +10847,9 @@ if(__pcGate())KEEP.apply('payment');
                فالمقارنة بالتحديد الحالي كانت بتفشل. */
             /* التل بيشيل كائن سطر مختلف عن اللي اتحدد (نفس الصنف بالظبط، كائن تاني)،
                فالمقارنة بالهوية مش بتنفع — بنقارن بالصنف. */
+            /* بنعمل التبديل إحنا في مكانه على نفس السطر، وبنحافظ على الدفعة اللي على السطر.
+               التل لما بيعمل تبديله هو بيفتح بوباب اختيار الدفعة على الأصناف المتتبَّعة —
+               والبوباب ده هو اللي كان بيمنع Backspace إنه يوصل للسطر. مسارنا مابيفتحش بوباب. */
             if (guardOn() && line && line.product && guardLine && guardLine.product && line.product.id === guardLine.product.id) {
               if (switchUnitInPlace()) { guardDid = true; window.__posxKeepOk = (window.__posxKeepOk || 0) + 1; return; }
             }
@@ -10762,6 +10882,9 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     window.__posxKeepArmGuard = armGuard;
+    /* بنفصل حماية التبديل قبل أي حذف: من غير كده الحماية بتفتكر إن الشيل ده هو تبديل
+       وحدة، فبترجّع السطر لوحدته القديمة بدل ما يتشال. */
+    window.__posxKeepDisarm = function () { guardUntil = 0; guardLine = null; guardDid = false; };
     window.__posxKeepDbg = function () { return {allow: !!allow, on: guardOn(), hasLine: !!guardLine, until: guardUntil - Date.now()}; };
 
     /* مستمع على window في مرحلة الالتقاط: ده أول مكان بيوصل له الحدث قبل أي مستمع على
@@ -10777,6 +10900,49 @@ if(__pcGate())KEEP.apply('payment');
         if (t0 && t0.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t0.tagName)) && String(t0.value || '').trim()) return;
         if (!document.querySelector('.product-screen')) return;
         armGuard();
+        /* بنسجّل مكان السطر وصنفه قبل التبديل، وبعد ما التل يخلص بنرجّع السطر الجديد
+           لنفس المكان في نفس الدفعة اللي اتغيّر فيها — الشاشة مش بتترسم في اللحظة دي،
+           فمفيش قفزة، والسطر بيفضل سليم عند التل. */
+        try {
+          var p3 = currentPos() || window.posmodel;
+          var o3 = p3 && p3.get_order ? p3.get_order() : null;
+          var l3 = o3 && o3.get_selected_orderline ? o3.get_selected_orderline() : null;
+          if (o3 && l3) {
+            var idx3 = o3.orderlines.indexOf(l3);
+            var pid3 = l3.product && l3.product.id;
+            /* أصناف الوحدة التانية لنفس المنتج بس — عشان مانلمسش سطر تاني بالغلط */
+            var fam3 = [pid3];
+            try {
+              var master3 = (l3.product.master_variant_id && l3.product.master_variant_id[0]) || pid3;
+              fam3.push(master3);
+              var mp3 = p3.db.product_by_id[master3];
+              (mp3 && mp3.non_master_variant_ids || []).forEach(function (x) { fam3.push(x); });
+            } catch (e) {}
+            var n3 = 0;
+            var t3 = setInterval(function () {
+              try {
+                n3++;
+                var a3 = o3.orderlines;
+                if (a3 && idx3 >= 0) {
+                  var moved3 = null;
+                  for (var j3 = 0; j3 < a3.length; j3++) {
+                    if (j3 === idx3) continue;
+                    var pp3 = a3[j3] && a3[j3].product;
+                    if (pp3 && fam3.indexOf(pp3.id) >= 0 && pp3.id !== pid3) { moved3 = a3[j3]; break; }
+                  }
+                  if (moved3 && a3.indexOf(moved3) !== idx3) {
+                    var at3 = a3.indexOf(moved3);
+                    a3.splice(at3, 1);
+                    a3.splice(idx3, 0, moved3);
+                    try { o3.trigger('change', o3); } catch (e) {}
+                    clearInterval(t3);
+                  }
+                }
+              } catch (e) {}
+              if (n3 > 60) clearInterval(t3);
+            }, 50);
+          }
+        } catch (e) {}
         return;
         if (false) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
