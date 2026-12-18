@@ -953,13 +953,27 @@
                   سكرول أفقي ولا الشريط الغامق اللي كان بيبان تحتها. */
                'table.' + COLS + '{table-layout:fixed;width:100% !important;max-width:100% !important}' +
                'table.' + COLS + '>thead>th,table.' + COLS + '>thead>tr>th{box-sizing:border-box}';
+        /* الأعمدة بعروض التل الأصلية بالبكسل، مش نسب: النسبة كانت بتقسم المتاح بالتساوي
+           فيضيّق السعر («33.00» سطر و«EGP» سطر) ويقصّ الاسم. عمود الاسم بس هو اللي
+           بياخد الباقي، فباقي الأعمدة بتفضل بعرض محتواها اللي التل رسمه.
+           ولو الشاشة أضيق من مجموع الأعمدة، بنصغّرها بنسبة واحدة عشان الجدول ما يتعداش
+           الحاوية أبدًا (مفيش سكرول أفقي في أي عرض). */
+        var nameIdx = 0;
+        for (var ni = 1; ni < colsW.length; ni++) if (colsW[ni] > colsW[nameIdx]) nameIdx = ni;
+        var sumFixed = 0;
+        for (var si2 = 0; si2 < colsW.length; si2++) if (si2 !== nameIdx) sumFixed += colsW[si2];
+        var avail = Math.round(t.getBoundingClientRect().width) || 0;
+        var nameMin = avail ? Math.min(200, Math.max(90, Math.round(avail * 0.3))) : 0;
+        var scale = 1;
+        if (avail && sumFixed > 0 && sumFixed + nameMin > avail) scale = (avail - nameMin) / sumFixed;
+        if (avail && scale < 0.45) {
+          nameMin = Math.max(60, Math.round(avail * 0.15));
+          scale = (avail - nameMin) / sumFixed;
+        }
+        if (!(scale > 0)) scale = 1;
         for (var i = 0; i < colsW.length; i++) {
-          /* كل عمود بعرضه المقيس بالظبط، وعرض الجدول نفسه مجموع العروض: كده اللي بيترسم
-             هو نفس الرقم اللي اتقاس، مش تقريب. (عمود الاسم لوحده بـauto كان بياخد فرق
-             التقريب، فالعروض تطلع 70 و534 بدل 72 و533.) */
-          var wpx = (colsW[i] / sumW * 100).toFixed(4) + '%';
-          /* رؤوس الجدول في التيل ده أبناء مباشرين لـthead (من غير tr)، وفي نسخ تانية جوه tr —
-             بنكتب الشكلين عشان يشتغل في الحالتين. */
+          if (i === nameIdx) continue;
+          var wpx = Math.max(24, Math.floor(colsW[i] * scale)) + 'px';
           css += 'table.' + COLS + '>thead>th:nth-child(' + (i + 1) + '){width:' + wpx + '}' +
                  'table.' + COLS + '>thead>tr>th:nth-child(' + (i + 1) + '){width:' + wpx + '}';
         }
@@ -1588,7 +1602,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.193';
+    var VERSION = '1.9.197';
     var label = null, timer = null;
 
     function place() {
@@ -4640,7 +4654,10 @@ if(__pcGate())KEEP.apply('payment');
       if (!old) {
         old = document.createElement('div');
         old.className = CLS;
-        old.style.cssText = 'font-size:12px;font-weight:400;color:#8a8f98;margin-top:22px;line-height:1.2;text-align:inherit';
+        /* السطر محصور في عرض خانته: max-width + قص بالنقط. قبل كده كان بيمتد بره الخانة
+           ويدخل على العمود اللي جنبه على شاشات معينة. */
+        old.style.cssText = 'font-size:12px;font-weight:400;color:#8a8f98;margin-top:22px;line-height:1.2;text-align:inherit;'
+          + 'display:block;max-width:100%;box-sizing:border-box;overflow:hidden;white-space:nowrap;text-overflow:ellipsis';
         td.appendChild(old);
       }
       if (old.textContent !== t) old.textContent = t;
@@ -8784,16 +8801,20 @@ if(__pcGate())KEEP.apply('payment');
       }
       function fixLineLot(line) {
         try {
-          var pl = line && line.pack_lot_lines;
-          if (!pl || !pl.length) return;
-          var lots = line.product && line.product.get_product_lots ? line.product.get_product_lots() : [];
+          if (!line || !line.product) return;
+          if (String(line.product.tracking || '') !== 'lot') return;
+          var lots = line.product.get_product_lots ? (line.product.get_product_lots() || []) : [];
+          if (!lots.length) return;
           var names = [];
           for (var i = 0; i < lots.length; i++) names.push(String(lots[i].name || ''));
-          var cur = pl[0] && pl[0].get_lot_name ? String(pl[0].get_lot_name()) : null;
-          if (cur && names.length && names.indexOf(cur) === -1) {
-            pl.splice(0, pl.length);
-            logEv('unit-switch-lot-cleared');
-          }
+          var pl = line.pack_lot_lines || [];
+          var cur = pl[0] && (pl[0].get_lot_name ? String(pl[0].get_lot_name()) : String(pl[0].lot_name || '')) || null;
+          if (cur && names.indexOf(cur) >= 0) return;      /* الدفعة بتاعة الصنف الجديد: سيبها */
+          /* الدفعة القديمة أو مفيش دفعة: بنحط دفعة من دفعات الصنف الجديد (الأقرب انتهاءً) */
+          var pick = lots[0].name;
+          try { line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: pick }] }); }
+          catch (e) {}
+          logEv('unit-switch-lot-fixed');
         } catch (e) {}
       }
       function switchUnitNow() {
@@ -8812,19 +8833,27 @@ if(__pcGate())KEEP.apply('payment');
           if (!scr || !scr._switchSelectedLineVariant) return false;
           switchBusy = true;
           try { scr._switchSelectedLineVariant(); } catch (e) { switchBusy = false; return false; }
-          var t0 = Date.now();
+          var t0 = Date.now(), seenAt = 0;
           var iv = setInterval(function () {
             try {
               var o2 = cartOrder();
               var s2 = o2 && o2.get_selected_orderline ? o2.get_selected_orderline() : null;
+              var now = Date.now();
               if (s2 && s2.product && s2.product.id !== before) {
-                clearInterval(iv); switchBusy = false;
-                fixLinePlace(o2, s2, idx);
-                fixLineLot(s2);
-                logEv('unit-switch-ok');
+                /* التل بيحط الصنف الجديد قبل ما يخلص شغله، ولو التحديد أو الترتيب اتغيّر
+                   في النص بيرجع في كلامه. عشان كده بنستنى الصنف الجديد يفضل ثابت
+                   200 مللي قبل ما نلمس السطر أو نرجّعه لمكانه. */
+                if (!seenAt) { seenAt = now; return; }
+                if (now - seenAt >= 200) {
+                  clearInterval(iv); switchBusy = false;
+                  fixLinePlace(o2, s2, idx);
+                  fixLineLot(s2);
+                  logEv('unit-switch-ok');
+                }
                 return;
               }
-              if (Date.now() - t0 > 1500) { clearInterval(iv); switchBusy = false; logEv('unit-switch-timeout'); }
+              seenAt = 0;
+              if (now - t0 > 2500) { clearInterval(iv); switchBusy = false; logEv('unit-switch-timeout'); }
             } catch (e) { clearInterval(iv); switchBusy = false; }
           }, 40);
           return true;
@@ -8917,8 +8946,9 @@ if(__pcGate())KEEP.apply('payment');
               return;
             }
             if (zone === 'cart') {
-              ev.preventDefault(); ev.stopImmediatePropagation();
-              switchUnitNow();
+              /* لو قدرنا نعمل التبديل إحنا، بنقفل المفتاح. لو لأ (التل مش لاقي دالة
+                 التبديل في اللحظة دي)، بنسيب السهم للتل نفسه بدل ما نبلعه وخلاص. */
+              if (switchUnitNow()) { ev.preventDefault(); ev.stopImmediatePropagation(); }
               try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
               return;
             }
@@ -10400,10 +10430,10 @@ if(__pcGate())KEEP.apply('payment');
         if (!ev || ev.key !== 'ArrowRight' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
         var t = ev.target;
         if (t && t.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName))) return;
-        setTimeout(sweep, 0);
-        setTimeout(sweep, 120);
-        setTimeout(sweep, 400);
-        setTimeout(sweep, 900);
+        /* مابنلمسش السطر في النص: التل بيشيل السطر ويضيف واحد جديد وبيتحقق من التحديد
+           بعد ما يحمّل الصنف. أي تدخّل مننا قبل ما يخلص بيخلي العملية تلغي نفسها —
+           وده اللي كان بيخلي السطر ينزل ويرجع من غير ما يتبدّل. قسم التنقل هو اللي
+           بيستنى التبديل يخلص وبعدها بيرجّع السطر لمكانه ويظبّط الدفعة. */
       } catch (e) {}
     }
     function arm() {
