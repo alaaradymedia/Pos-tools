@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.269';
+    var VERSION = '1.9.274';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -9519,15 +9519,61 @@ if(__pcGate())KEEP.apply('payment');
             }
           }
           var rows = cartRows();
+          /* الأزرق ملك الإطار: السطر اللي عليه الإطار هو الوحيد الأزرق، وأي سطر تاني بيرجع
+             رمادي في نفس اللحظة. التل بيرسم الأزرق بتاعه متأخر سطر ورا الكاشير لما يدوس
+             السهم بسرعة، فكان بيبقى فيه أكتر من سطر أزرق ومش باين هو واقف فين. بنحط اللون
+             بنفس قيمة التل بالظبط (نفس الأزرق ونفس الرمادي)، فالفرق مش باين في الشكل. */
+          framePaint(rows, si);
+          return;
+          for (var k = 0; k < rows.length; k++) { try { rows[k].style.outline = (k === si) ? '2px solid #2b7cd3' : ''; } catch (e) {} }
+        } catch (e) {}
+      }
+      var FRAME_BLUE = 'rgb(211, 231, 243)', FRAME_GRAY = 'rgb(235, 235, 235)';
+      /* اللون بيتكتب بقاعدة في الصفحة مش على السطر نفسه: التل بيعيد رسم السطور وبيحط لونه
+         هو على السطر القديم، فالستايل المباشر بيتغلب. القاعدة هنا بأولوية أعلى من قاعدة التل
+         (بيتقرا بعدها)، فاللي بيبان على الشاشة هو اللي إحنا محدّدينه بالظبط: أزرق على سطر
+         الإطار بس، ورمادي على أي سطر تاني — مهما كان التل لسه بيرسم إيه. */
+      function frameCss() {
+        try {
+          if (document.getElementById('posx-frame-css')) return;
+          var st = document.createElement('style');
+          st.id = 'posx-frame-css';
+          st.textContent =
+            '.orderline[data-posx-frame="1"]{background-color:' + FRAME_BLUE + ' !important;' +
+            'transition:none !important;' +
+            'outline:2px solid #2b7cd3 !important;outline-offset:-2px !important;}' +
+            '.orderline[data-posx-gray="1"]:not([data-posx-frame="1"]){background-color:' + FRAME_GRAY + ' !important;' +
+            'transition:none !important;}';
+          (document.head || document.documentElement).appendChild(st);
+        } catch (e) {}
+      }
+      function framePaint(rows, si) {
+        try {
+          frameCss();
           for (var k = 0; k < rows.length; k++) {
-            try { rows[k].style.outline = (k === si) ? '2px solid #2b7cd3' : ''; } catch (e) {}
+            var r = rows[k];
+            try {
+              if (k === si) {
+                if (r.getAttribute('data-posx-frame') !== '1') r.setAttribute('data-posx-frame', '1');
+                if (r.getAttribute('data-posx-gray')) r.removeAttribute('data-posx-gray');
+              } else {
+                if (r.getAttribute('data-posx-frame')) r.removeAttribute('data-posx-frame');
+                if (r.getAttribute('data-posx-gray') !== '1') r.setAttribute('data-posx-gray', '1');
+              }
+            } catch (e) {}
           }
         } catch (e) {}
       }
       function cartFrameOff() {
         try {
           var rows = cartRows();
-          for (var k = 0; k < rows.length; k++) { try { rows[k].style.outline = ''; } catch (e) {} }
+          for (var k = 0; k < rows.length; k++) {
+            try {
+              rows[k].style.outline = ''; rows[k].style.backgroundColor = '';
+              if (rows[k].getAttribute('data-posx-frame')) rows[k].removeAttribute('data-posx-frame');
+              if (rows[k].getAttribute('data-posx-gray')) rows[k].removeAttribute('data-posx-gray');
+            } catch (e) {}
+          }
         } catch (e) {}
       }
       /* الإطار لازم يظهر في نفس لحظة ما السطر يتحدد — مع الملء الأزرق بالظبط، مش بعد أول
@@ -9562,7 +9608,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       function frameStart() {
         if (framePoll) return;
-        framePoll = setInterval(function () { try { frameSync(); } catch (e) {} }, 120);
+        framePoll = setInterval(function () { try { frameSync(); } catch (e) {} }, 70);
       }
       function frameStop() {
         if (framePoll) { clearInterval(framePoll); framePoll = null; }
@@ -9926,6 +9972,9 @@ if(__pcGate())KEEP.apply('payment');
       function markPointer() { lastPointerAt = Date.now(); }
       function onArrowFocus(ev) {
         try {
+          /* رجع لخانة البحث بالتاب (أو بأي طريقة): ساب قائمة الأصناف، فإطار الصنف يتشال
+             ومفيش أي إطار بيبان في القائمة وهو بيكتب. */
+          if (isProdSearch(ev.target)) { selId = null; mark(null); return; }
           if (!isCustSearch(ev.target)) return;
           if (Date.now() - lastPointerAt < 700) return;
           if (Date.now() - lastArrowAt > 700) return;
