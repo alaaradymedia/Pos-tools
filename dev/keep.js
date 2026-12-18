@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.274';
+    var VERSION = '1.9.277';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -2289,6 +2289,21 @@
             ev.stopPropagation();
             runRefresh();
           });
+          /* التل بيعيد ترتيب الشريط العلوي كل لحظة، فالزرار بيتحرك بين ما الإصبع بينزل وما
+             بيترفع — والنتيجة إن حدث الـclick مابيوصلش للزرار خالص، فالكاشير بيدوس على
+             الأيقونة ومفيش أي حاجة بتحصل وبيحس إن الشاشة علّقت. عشان كده بنعتبر النزلة
+             والرفعة على الزرار نفسه ضغطة واحدة، في أي نقطة جوّه الصندوق (مش الأيقونة بس). */
+          var downAt = 0;
+          b.addEventListener('pointerdown', function (ev) {
+            downAt = Date.now();
+            try { ev.preventDefault(); } catch (e) {}
+          }, true);
+          b.addEventListener('pointerup', function (ev) {
+            try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
+            if (!downAt || Date.now() - downAt > 2000) return;
+            downAt = 0;
+            runRefresh();
+          }, true);
           state.button = b;
         }
         host.insertBefore(state.button, before);
@@ -2298,6 +2313,9 @@
     /* السحب نفسه */
     async function runRefresh() {
       if (state.busy) return;
+      /* ضغطة واحدة = تحديث واحد، حتى لو وصلنا الحدث مرتين (ضغط/رفع + click) */
+      if (state.lastRun && Date.now() - state.lastRun < 700) return;
+      state.lastRun = Date.now();
       var env = environment();
       if (!env || !env.pos) { toast('\u062a\u0639\u0630\u0651\u0631 \u0627\u0644\u062a\u062d\u062f\u064a\u062b', 'err'); return; }
       state.busy = true;
@@ -7531,6 +7549,11 @@ if(__pcGate())KEEP.apply('payment');
       var scr = refundScreenEl();
       if (!scr) return;
       var ls = scr.querySelectorAll('.order-container .orderline');
+      /* نفس إطار شاشة البيع بالظبط: نفس الخط الأزرق ونفس الملء الأزرق على سطر واحد بس.
+         بنستخدم نفس الدالة اللي بترسم في السلة على شاشة البيع، فالشكلين ما يختلفوش. */
+      if (KEEP.framePaint) {
+        try { KEEP.framePaint(ls, i); return; } catch (e) {}
+      }
       for (var k = 0; k < ls.length; k++) {
         try { ls[k].style.outline = (k === i) ? '2px solid #2b7cd3' : ''; } catch (e) {}
       }
@@ -7585,6 +7608,7 @@ if(__pcGate())KEEP.apply('payment');
     function refundIntoItems() {
       var ls = refundCartLines();
       if (!ls.length) return false;
+      refundFrameOff = false;
       refundInItems = true;
       var at = refundSelectedLineIndex();
       return refundSelectLine(at < 0 ? 0 : at);
@@ -7598,16 +7622,44 @@ if(__pcGate())KEEP.apply('payment');
       return true;
     }
     /* الشاشة فتحت من جديد: مفيش فاتورة متحددة ولا سطر، فأول دوسة تحت بتبدأ من الأول. */
+    /* إطار سلة المرتجع بيتحرك مع اختيار التل نفسه: التل بيحدد سطر أول ما الفاتورة تتفتح،
+       فالإطار لازم يبان عليه في نفس اللحظة — زي شاشة البيع بالظبط. لو الكاشير رجع لخانة
+       البحث (تاب) الإطار يتشال ويفضل مشال لحد ما يرجع للسلة. */
+    var refundFrameOff = false;
+    function refundFrameTick() {
+      try {
+        if (!visible('.ticket-screen.refund_order_screen')) return;
+        /* الإطار بيتشال بس وهو واقف في خانة البحث. لو المؤشر ساب الخانة (بالسهم أو بماوس)،
+           الإطار بيرجع لوحده — مش بيفضل مشال لحد ما يدوس حاجة. */
+        if (refundFrameOff) {
+          var ae = document.activeElement;
+          if (ae && ae.tagName === 'INPUT') return;
+          refundFrameOff = false;
+        }
+        var ls = refundCartLines();
+        if (!ls.length) { refundOutlineLine(-1); return; }
+        var at = refundSelectedLineIndex();
+        if (at < 0) at = 0;
+        var scr = refundScreenEl();
+        if (!scr) return;
+        var rows = scr.querySelectorAll('.order-container .orderline');
+        var painted = -1;
+        for (var k = 0; k < rows.length; k++) if (rows[k].getAttribute('data-posx-frame') === '1') painted = k;
+        if (painted !== at) refundOutlineLine(at);
+      } catch (e) {}
+    }
     function refundStateTick() {
       try {
         var open = visible('.ticket-screen.refund_order_screen');
         if (open && !refundWasOpen) {
           refundIdx = -1;
           refundInItems = false;
+          refundFrameOff = false;
           markRefundRow(null, null);
           refundOutlineLine(-1);
         }
         refundWasOpen = open;
+        refundFrameTick();
       } catch (e) {}
     }
     var refundNavKey = null;
@@ -7705,9 +7757,21 @@ if(__pcGate())KEEP.apply('payment');
         if (inp && document.activeElement === inp) inp.blur();
       } catch (e) {}
     }
+    /* رجع لخانة البحث بالتاب في شاشة المرتجع: ساب السلة، فإطار السلة يتشال — زي شاشة البيع. */
+    function onRefundFocus(ev) {
+      try {
+        var t = ev.target;
+        if (!t || !t.tagName || t.tagName !== 'INPUT') return;
+        var scr = refundScreenEl();
+        if (!scr || !scr.contains(t)) return;
+        refundFrameOff = true;
+        refundOutlineLine(-1);
+      } catch (e) {}
+    }
     function startRefundNavKey() {
       if (refundNavKey) return;
       refundNavKey = onRefundNavKey;
+      document.addEventListener('focusin', onRefundFocus, true);
       /* على window في مرحلة الالتقاط: الأسهم لازم توصل لنا قبل أي مستمع على document
          أو على خانة البحث (المؤشر في شاشة المرتجع بيبقى جوه خانة البحث). */
       window.addEventListener('keydown', refundNavKey, true);
@@ -7715,6 +7779,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     function stopRefundNavKey() {
       if (refundNavKey) { window.removeEventListener('keydown', refundNavKey, true); refundNavKey = null; }
+      try { document.removeEventListener('focusin', onRefundFocus, true); } catch (e) {}
       if (refundTick) { clearInterval(refundTick); refundTick = null; }
       refundIdx = -1;
       refundInItems = false;
@@ -9547,6 +9612,7 @@ if(__pcGate())KEEP.apply('payment');
           (document.head || document.documentElement).appendChild(st);
         } catch (e) {}
       }
+      try { KEEP.framePaint = framePaint; } catch (e) {}
       function framePaint(rows, si) {
         try {
           frameCss();
@@ -9972,9 +10038,13 @@ if(__pcGate())KEEP.apply('payment');
       function markPointer() { lastPointerAt = Date.now(); }
       function onArrowFocus(ev) {
         try {
-          /* رجع لخانة البحث بالتاب (أو بأي طريقة): ساب قائمة الأصناف، فإطار الصنف يتشال
-             ومفيش أي إطار بيبان في القائمة وهو بيكتب. */
-          if (isProdSearch(ev.target)) { selId = null; mark(null); return; }
+          /* رجع لخانة البحث بالتاب: ساب السلة، فإطار السلة يتشال. إطار قائمة الأصناف
+             بيفضل زي ما هو — الشيل هنا للسلة بس. */
+          if (isProdSearch(ev.target) || isCustSearch(ev.target)) {
+            frameWanted = false;
+            try { cartFrameOff(); } catch (e) {}
+            return;
+          }
           if (!isCustSearch(ev.target)) return;
           if (Date.now() - lastPointerAt < 700) return;
           if (Date.now() - lastArrowAt > 700) return;
