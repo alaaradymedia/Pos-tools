@@ -1588,7 +1588,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.185';
+    var VERSION = '1.9.186';
     var label = null, timer = null;
 
     function place() {
@@ -8754,6 +8754,41 @@ if(__pcGate())KEEP.apply('payment');
         return true;
       }
 
+      /* تبديل الوحدة (علبة/وحدة/شريط) على السطر المحدد. التل ساعات بيسقط النداء
+         وهو بيرسم الشاشة، فالضغطة كانت بتحصل من غير أي تبديل — وبعدها التل بيطلع
+         تحذيره الأحمر. بنتأكد إن فيه سطر محدد، وبنقارن الصنف قبل وبعد، ولو ماحصلش
+         تبديل بنعيد المحاولة مرة واحدة بعد إطار. */
+      function switchUnitNow() {
+        try {
+          var o = cartOrder();
+          if (!o || !o.get_orderlines) return false;
+          var ls = o.get_orderlines();
+          if (!ls.length) return false;
+          var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+          if (!sel && o.select_orderline) { o.select_orderline(ls[ls.length - 1]); sel = o.get_selected_orderline(); }
+          if (!sel) return false;
+          var before = sel.product ? sel.product.id : null;
+          function changed() {
+            try {
+              var s2 = o.get_selected_orderline();
+              return !!(s2 && s2.product && s2.product.id !== before);
+            } catch (e) { return false; }
+          }
+          var scr = productScreen();
+          if (!scr || !scr._switchSelectedLineVariant) return false;
+          try { scr._switchSelectedLineVariant(); } catch (e) {}
+          if (changed()) { logEv('unit-switch-ok'); return true; }
+          setTimeout(function () {
+            try {
+              if (changed()) return;
+              var s3 = productScreen();
+              if (s3 && s3._switchSelectedLineVariant) s3._switchSelectedLineVariant();
+              logEv('unit-switch-retry');
+            } catch (e) {}
+          }, 90);
+          return true;
+        } catch (e) { return false; }
+      }
       function onKey(ev) {
         try {
           if (!ev) return;
@@ -8834,10 +8869,7 @@ if(__pcGate())KEEP.apply('payment');
             }
             if (zone === 'cart') {
               ev.preventDefault(); ev.stopImmediatePropagation();
-              try {
-                var scrR = productScreen();
-                if (scrR && scrR._switchSelectedLineVariant) scrR._switchSelectedLineVariant();
-              } catch (e) {}
+              switchUnitNow();
               try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
               return;
             }
