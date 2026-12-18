@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.285';
+    var VERSION = '1.9.288';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7807,6 +7807,9 @@ if(__pcGate())KEEP.apply('payment');
         if (!t || !t.tagName || t.tagName !== 'INPUT') return;
         var scr = refundScreenEl();
         if (!scr || !scr.contains(t)) return;
+        /* أول ما المؤشر يدخل خانة البحث بنبني الفهرس في الخلفية، فيبقى جاهز قبل ما يكتب —
+           والفتح نفسه لسه من غير أي نداء. */
+        try { if (!rxIndex || (!rxIndex.ready && !rxIndex.building)) refundIndexBuild(); } catch (e) {}
         refundFrameOff = true;
         refundOutlineLine(-1);
       } catch (e) {}
@@ -7867,8 +7870,17 @@ if(__pcGate())KEEP.apply('payment');
                 if (!l || !l.order_id) continue;
                 var oid = l.order_id[0];
                 var pn = l.product_id ? String(l.product_id[1] || '') : '';
-                if (!pn) continue;
-                rxIndex.text[oid] = (rxIndex.text[oid] ? rxIndex.text[oid] + ' ' : '') + pn.toLowerCase();
+                /* الاسم العربي للصنف موجود في قاعدة التيل نفسها (name) مش في display_name،
+                   فالكتابة بالعربي كانت مابتوصلش لصنف. بنضيفه من غير أي نداء إضافي. */
+                var ar = '';
+                try {
+                  var pid = l.product_id ? l.product_id[0] : null;
+                  var lp = pid != null && pos && pos.db && pos.db.product_by_id ? pos.db.product_by_id[pid] : null;
+                  if (lp) ar = String(lp.name || '') + ' ' + String(lp.display_name || '');
+                } catch (e) {}
+                var hay = (pn + ' ' + ar).toLowerCase();
+                if (!hay.replace(/\s/g, '')) continue;
+                rxIndex.text[oid] = (rxIndex.text[oid] ? rxIndex.text[oid] + ' ' : '') + hay;
               }
             });
         })
@@ -8085,9 +8097,21 @@ if(__pcGate())KEEP.apply('payment');
       }
       var texts = refundRowTexts();
       var t = String(term).toLowerCase();
+      /* الفلترة بتبص على الفهرس كمان مش على نص الصفحة بس: اسم الصنف العربي على فاتورة
+         مش محمّلة مش موجود في الصفحة، فكانت القائمة بتفضل كلها ظاهرة لحد ما يدوس Enter. */
+      var idx = (rxIndex && rxIndex.ready) ? rxIndex : null;
       for (var j = 0; j < rows.length; j++) {
         var hay = texts[j] || '';
-        try { rows[j].style.display = (hay.indexOf(t) >= 0) ? '' : 'none'; } catch (e) {}
+        var hit = hay.indexOf(t) >= 0;
+        if (!hit && idx) {
+          try {
+            var oo = refundOrderForRow(rows[j]);
+            var oid = oo ? ((oo.backendId === undefined || oo.backendId === null) ? oo.id : oo.backendId) : null;
+            var itext = oid != null ? idx.text[oid] : '';
+            if (itext && itext.indexOf(t) >= 0) hit = true;
+          } catch (e) {}
+        }
+        try { rows[j].style.display = hit ? '' : 'none'; } catch (e) {}
       }
       refundIdx = -1;
       refundInItems = false;
@@ -8188,28 +8212,16 @@ if(__pcGate())KEEP.apply('payment');
       /* الفهرس بيتبني هنا بس: أول ما يكتب كلمة (حرفين على الأقل)، وبعد مهلة قصيرة. الفتح
          نفسه مابيعملش أي نداء، والفلترة المحلية على الصفحة المحمّلة بتشتغل في نفس اللحظة. */
       try {
-        if (term && term.length >= 2 && (!rxIndex || (!rxIndex.ready && !rxIndex.building))) {
+        if (term && term.length >= 1 && (!rxIndex || (!rxIndex.ready && !rxIndex.building))) {
           if (rxBuildTimer) clearTimeout(rxBuildTimer);
           rxBuildTimer = setTimeout(function () { rxBuildTimer = null; try { refundIndexBuild(); } catch (e) {} }, 250);
         }
       } catch (e) {}
       try {
         var matches = refundIndexMatches(term);
-        if (term && matches && matches.length) {
-          var shown = {};
-          try {
-            var rowsNow = refundRows();
-            for (var i = 0; i < rowsNow.length; i++) {
-              var oo = refundOrderForRow(rowsNow[i]);
-              if (oo) shown[(oo.backendId === undefined || oo.backendId === null) ? oo.id : oo.backendId] = 1;
-            }
-          } catch (e) {}
-          var rest = [];
-          for (var k = 0; k < matches.length; k++) if (!shown[matches[k]]) rest.push(matches[k]);
-          if (rest.length) rxShowPanel(rest, term); else rxHidePanel();
-        } else {
-          rxHidePanel();
-        }
+        /* مفيش صندوق نتايج منفصل: النتايج بتظهر في قائمة الفواتير نفسها. الصندوق بيتشال
+           في كل الحالات عشان مايفضلش حاجة غريبة على الشاشة. */
+        try { rxHidePanel(); } catch (e) {}
         document.documentElement.setAttribute('data-posx-refund-search',
           (term ? 'local:' : 'cleared:') + term + ':' + localHits + ':' + (matches ? matches.length : -1));
       } catch (e) {}
