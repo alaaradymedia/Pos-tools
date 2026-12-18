@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.289';
+    var VERSION = '1.9.290';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7431,6 +7431,7 @@ if(__pcGate())KEEP.apply('payment');
     var refundInItems = false;
     var refundTick = null;
     var refundWasOpen = false;
+    try { KEEP.refundInList = function () { return !refundInItems; }; } catch (e) {}
     function refundScreenEl() { return document.querySelector('.ticket-screen.refund_order_screen'); }
     /* مكوّن شاشة المرتجع نفسه. التل بيحتفظ بفواتير الشاشة في _state.syncedOrders، والوصول
        ليه من شجرة odoo اللي عارضها. (كل قسم في الملف ده لوحده، فمفيش دالة من قسم تاني هنا.) */
@@ -12220,6 +12221,99 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('cart.disc_total');
+  })();
+
+  /* =====================================================================================
+     أزرق التل: ممنوع في أي مكان الكاشير مش واقف فيه.
+
+     التل بيسيب أزرق بتاعه (rgb(230,247,255) في قائمة الفواتير، وrgb(211,231,243) على سطر
+     السلة المختار) على المكان اللي الكاشير سابه: صف الفاتورة يفضل ملوّن وهو في السلة، وسطر
+     السلة يفضل ملوّن وهو في القائمة. القسم ده بيشيل أزرق التل من كل صف في القائمة وفي السلة
+     إلا المكان اللي هو واقف عليه بالظبط، وبيسيبه هو أزرق واحد بس: أزرق الإطار بتاعنا.
+     المفتاح: frame.no_till_blue.
+     ===================================================================================== */
+  (function noTillBlue() {
+    var on = false, obs = null, timer = null;
+    var CSS_ID = 'posx-noblue-css';
+
+    function ensureCss() {
+      try {
+        if (document.getElementById(CSS_ID)) return;
+        var st = document.createElement('style');
+        st.id = CSS_ID;
+        /* سطور السلة: أزرق التل بيتشال من أي سطر مش عليه إطارنا (الملء والحدود والظل). */
+        var css = '';
+        /* سطور السلة: أزرق التل بيتشال من أي سطر مش عليه إطارنا (الملء والحدود والظل).
+           قاعدة التل نفسها: .pos .order .orderline.selected { background: rgb(211,231,243) !important }
+           فلازم أولوية أعلى منها، وإلا الأزرق بيفضل. */
+        css += '.pos .order .orderline.selected:not([data-posx-frame="1"]),' +
+               '.pos .order .orderline:not([data-posx-frame="1"]),' +
+               '.order-container .orderline:not([data-posx-frame="1"]),' +
+               '.orderlines .orderline:not([data-posx-frame="1"]){' +
+               'background:#ebebeb !important;background-color:#ebebeb !important;' +
+               'background-image:none !important;border-color:#ebebeb !important;' +
+               'box-shadow:none !important;}';
+        /* صفوف قائمة الفواتير: كلها أبيض/رمادي التبديل بتاع التل، مفيش أزرق خالص.
+           التل بيرسم الأزرق بقاعدة .pos .refund_order_screen .rightpane .orders .order-table
+           tbody .highlight_focus (أولوية عالية)، و.border-table tr.highlight — بنغلبهم بالأولوية. */
+        css += '.pos .refund_order_screen .rightpane .orders .order-table tbody tr:not(.posx-refund-sel){' +
+               'background:#fff !important;background-color:#fff !important;' +
+               'background-image:none !important;box-shadow:none !important;}';
+        css += '.pos .refund_order_screen .rightpane .orders .order-table tbody tr:not(.posx-refund-sel):nth-child(even){' +
+               'background:#e5e5e5 !important;background-color:#e5e5e5 !important;}';
+        /* الصف اللي هو واقف عليه في القائمة: أزرق الإطار بتاعنا بالظبط (نفس ملء السلة). */
+        css += 'html[data-posx-rx-inlist="1"] .pos .refund_order_screen .rightpane .orders .order-table tbody tr.highlight_focus,' +
+               '.pos .refund_order_screen .rightpane .orders .order-table tbody tr.posx-refund-sel{' +
+               'background:#d3e7f3 !important;background-color:#d3e7f3 !important;' +
+               'background-image:none !important;' +
+               'outline:2px solid #2b7cd3 !important;outline-offset:-2px !important;}';
+        st.textContent = css;
+        (document.head || document.documentElement).appendChild(st);
+      } catch (e) {}
+    }
+    /* الحالة: هو في القائمة ولا في السلة؟ ده اللي بيحدد مين ياخد الأزرق. */
+    function tick() {
+      if (!on) return;
+      ensureCss();
+      try {
+        var scr = document.querySelector('.ticket-screen.refund_order_screen');
+        var vis = false;
+        try { vis = !!(scr && scr.getBoundingClientRect().height > 10); } catch (e) { vis = false; }
+        var inList = false;
+        try { inList = !!(KEEP.refundInList && KEEP.refundInList()); } catch (e) {}
+        var root = document.documentElement;
+        if (vis && inList) {
+          if (root.getAttribute('data-posx-rx-inlist') !== '1') root.setAttribute('data-posx-rx-inlist', '1');
+        } else if (root.getAttribute('data-posx-rx-inlist')) {
+          root.removeAttribute('data-posx-rx-inlist');
+        }
+      } catch (e) {}
+    }
+    function start() {
+      on = true;
+      tick();
+      if (!obs && window.MutationObserver) {
+        obs = new MutationObserver(function () { try { tick(); } catch (e) {} });
+        try { obs.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+      }
+      if (!timer) timer = setInterval(function () { try { tick(); } catch (e) {} }, 400);
+    }
+    function stop() {
+      on = false;
+      if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
+      if (timer) { clearInterval(timer); timer = null; }
+      try { var st = document.getElementById(CSS_ID); if (st && st.parentNode) st.parentNode.removeChild(st); } catch (e) {}
+      try { document.documentElement.removeAttribute('data-posx-rx-inlist'); } catch (e) {}
+    }
+
+    KEEP.register({
+      name: 'frame.no_till_blue',
+      group: 'cart',
+      label: '\u0645\u0641\u064a\u0634 \u0623\u0632\u0631\u0642 \u0628\u062a\u0627\u0639 \u0627\u0644\u062a\u0644 \u0628\u0631\u0647 \u0627\u0644\u0645\u0643\u0627\u0646 \u0627\u0644\u0644\u064a \u0648\u0627\u0642\u0641 \u0641\u064a\u0647 (\u0642\u0627\u0626\u0645\u0629 \u0648\u0633\u0644\u0629\u060c \u0628\u064a\u0639 \u0648\u0645\u0631\u062a\u062c\u0639)',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('frame.no_till_blue');
   })();
 
 
