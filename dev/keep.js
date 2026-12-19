@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.294';
+    var VERSION = '1.9.295';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -12330,7 +12330,7 @@ if(__pcGate())KEEP.apply('payment');
      المفتاح: partner.search.
      ===================================================================================== */
   (function partnerSearch() {
-    var on = false, obs = null, timer = null, keyFn = null, inputFn = null, origSearch = null, origDb = null;
+    var on = false, obs = null, timer = null, keyFn = null, inputFn = null, origSearch = null, origDb = null, reTimer = null;
     var CSS_ID = 'posx-partner-css';
     var FRAME_BLUE = '#d3e7f3', FRAME_LINE = '#2b7cd3';
 
@@ -12366,36 +12366,54 @@ if(__pcGate())KEEP.apply('payment');
       try { if (window.utils && window.utils.unaccent) return window.utils.unaccent(x); } catch (e) {}
       return String(x || '');
     }
-    /* الترتيب: 0 الاسم بيبدأ بالكلام، 1 الاسم فيه الكلمة من أولها، 2 الاسم فيه الأرقام في
-       نصه، 3 التليفون/الكود. أقل رقم = أعلى. */
-    function rankOf(pt, q) {
+    /* فهرس جاهز مرة واحدة، ونفس ترتيب البحث الخارجي بالظبط: كود العميل بالظبط، الأكواد
+       اللي بتبدأ بالكلام، الاسم (بيبدأ / الكلمة / في نصه)، والتليفون في الآخر. */
+    var cache = null, cacheN = 0;
+    function index() {
       try {
-        var name = unaccent(String(pt.name || '').toLowerCase());
-        if (!name) return -1;
-        if (name.indexOf(q) === 0) return 0;
-        if (name.indexOf(' ' + q) > -1) return 1;
-        if (name.indexOf(q) > -1) return 2;
-        var ph = unaccent([pt.phone, pt.mobile, pt.ref, pt.vat].filter(Boolean).join(' ').toLowerCase());
-        if (ph.indexOf(q) > -1) return 3;
-      } catch (e) {}
-      return -1;
+        var pos = KEEP.pos && KEEP.pos();
+        var db = pos && pos.db;
+        if (!db) return null;
+        var byId = db.partner_by_id || {}, n = 0, k;
+        for (k in byId) n++;
+        if (cache && cacheN === n) return cache;
+        var arr = [];
+        for (k in byId) {
+          var pt = byId[k];
+          if (!pt || !pt.name) continue;
+          var ph = '', rf = '';
+          try { ph = [pt.phone, pt.mobile, pt.vat].filter(Boolean).join(' ').toLowerCase(); } catch (e) {}
+          var bc = 0;
+          try { if (pt.barcode) bc = 1; } catch (e) {}
+          try { rf = String(pt.barcode || pt.customer_code || pt.ref || '').toLowerCase(); } catch (e) {}
+          arr.push({ pt: pt, ln: unaccent(String(pt.name).toLowerCase()).trim(), ph: unaccent(ph), rf: unaccent(rf), bc: bc });
+        }
+        cache = arr; cacheN = n;
+        return arr;
+      } catch (e) { return null; }
     }
     function ranked(query) {
-      var pos = KEEP.pos && KEEP.pos();
-      var db = pos && pos.db;
+      var db = (KEEP.pos && KEEP.pos() || {}).db;
       if (!db) return [];
       var q = unaccent(String(query || '').trim().toLowerCase());
       if (!q) return [];
       var lim = Number(db.limit || 100) || 100;
-      var byId = db.partner_by_id || {}, out = [];
-      for (var k in byId) {
-        var pt = byId[k];
-        if (!pt || !pt.name) continue;
-        var r = rankOf(pt, q);
+      var arr = index();
+      if (!arr) return [];
+      var out = [];
+      for (var i = 0; i < arr.length; i++) {
+        var e = arr[i], r = -1, ex = 1;
+        if (e.rf && e.rf === q) { r = 0; ex = 0; }
+        else if (e.rf && e.rf.indexOf(q) === 0) { r = 0; ex = 1; }
+        else if (e.ln.indexOf(q) === 0) { r = 1; ex = 0; }
+        else if (e.ln.indexOf(' ' + q) > -1) { r = 2; ex = 0; }
+        else if (e.ln.indexOf(q) > -1) { r = 3; ex = 0; }
+        else if (e.ph.indexOf(q) > -1) { r = 4; ex = 0; }
+        else if (e.rf && e.rf.indexOf(q) > -1) { r = 5; ex = 0; }
         if (r < 0) continue;
-        out.push({ r: r, pt: pt, n: unaccent(String(pt.name).toLowerCase()) });
+        out.push({ r: r, ex: ex, n: e.ln, ne: e.ln ? 1 : 0, bc: e.bc || 0, pt: e.pt });
       }
-      out.sort(function (a, b) { return a.r - b.r || a.n.localeCompare(b.n); });
+      out.sort(function (a, b) { return a.r - b.r || a.ex - b.ex || b.bc - a.bc || b.ne - a.ne || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0); });
       return out.slice(0, lim).map(function (x) { return x.pt; });
     }
     /* بحثنا مكان بحث التل: نفس التوقيع، نفس اللي التل بينادي عليه. */
@@ -12552,15 +12570,15 @@ if(__pcGate())KEEP.apply('payment');
             if (!t || t.tagName !== 'INPUT') return;
             if (!screenEl()) return;
             if (idx !== -1) paint(-1);
+            /* الترتيب بيتظبط على الكتابة نفسها، وبعد ١٥٠ مللي مرة واحدة كمان عشان التل
+               بيرسم القايمة بتاعته بعد البحث. مفيش مراقب على الصفحة ولا مؤقت بيلف. */
+            try { reorder(); } catch (e) {}
+            if (reTimer) clearTimeout(reTimer);
+            reTimer = setTimeout(function () { try { reorder(); } catch (e) {} }, 150);
           } catch (e) {}
         };
         document.addEventListener('input', inputFn, true);
       }
-      if (!obs && window.MutationObserver) {
-        obs = new MutationObserver(function () { try { tick(); } catch (e) {} });
-        try { obs.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
-      }
-      if (!timer) timer = setInterval(function () { try { tick(); } catch (e) {} }, 300);
     }
     function stop() {
       on = false;
@@ -12723,8 +12741,10 @@ if(__pcGate())KEEP.apply('payment');
           if (!pt || !pt.name) continue;
           var ph = '', rf = '';
           try { ph = [pt.phone, pt.mobile, pt.vat].filter(Boolean).join(' ').toLowerCase(); } catch (e) {}
+          var bc = 0;
+          try { if (pt.barcode) bc = 1; } catch (e) {}
           try { rf = String(pt.barcode || pt.customer_code || pt.ref || '').toLowerCase(); } catch (e) {}
-          arr.push({ pt: pt, ln: unaccent(String(pt.name).toLowerCase()), ph: unaccent(ph), rf: unaccent(rf) });
+          arr.push({ pt: pt, ln: unaccent(String(pt.name).toLowerCase()).trim(), ph: unaccent(ph), rf: unaccent(rf), bc: bc });
         }
         cache = arr; cacheN = n;
         return arr;
@@ -12740,17 +12760,20 @@ if(__pcGate())KEEP.apply('payment');
         var e = arr[i], r = -1;
         /* كود العميل (ref) هو اللي بيظهر قبل الاسم في القايمة («11 تامين صحي»)، فلو الكود
            بيبدأ بالكلام اللي اتكتب يبقى ده أول واحد زي الاسم اللي بيبدأ بيه بالظبط. */
+        /* الترتيب اللي طلبه: كود العميل بالظبط، بعده الأكواد اللي بتبدأ بالكلام،
+           بعده الاسم (بيبدأ / الكلمة / الأرقام في نصه)، وفي الآخر التليفون. */
         var ex = 1;
         if (e.rf && e.rf === q) { r = 0; ex = 0; }
-        else if (e.ln.indexOf(q) === 0 || (e.rf && e.rf.indexOf(q) === 0)) r = 0;
-        else if (e.ln.indexOf(' ' + q) > -1) r = 1;
-        else if (e.ln.indexOf(q) > -1) r = 2;
-        else if (e.ph.indexOf(q) > -1) r = 3;
-        else if (e.rf && e.rf.indexOf(q) > -1) r = 4;
+        else if (e.rf && e.rf.indexOf(q) === 0) { r = 0; ex = 1; }
+        else if (e.ln.indexOf(q) === 0) { r = 1; ex = 0; }
+        else if (e.ln.indexOf(' ' + q) > -1) { r = 2; ex = 0; }
+        else if (e.ln.indexOf(q) > -1) { r = 3; ex = 0; }
+        else if (e.ph.indexOf(q) > -1) { r = 4; ex = 0; }
+        else if (e.rf && e.rf.indexOf(q) > -1) { r = 5; ex = 0; }
         if (r < 0) continue;
-        out.push({ r: r, ex: ex, n: e.ln, pt: e.pt });
+        out.push({ r: r, ex: ex, n: e.ln, ne: e.ln ? 1 : 0, bc: e.bc || 0, pt: e.pt });
       }
-      out.sort(function (a, b) { return a.r - b.r || a.ex - b.ex || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0); });
+      out.sort(function (a, b) { return a.r - b.r || a.ex - b.ex || b.bc - a.bc || b.ne - a.ne || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0); });
       return out.slice(0, lim || 12).map(function (x) { return x.pt; });
     }
     function css() {
