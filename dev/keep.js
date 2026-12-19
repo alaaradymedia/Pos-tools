@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.321';
+    var VERSION = '1.9.325';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -11231,6 +11231,72 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('lot.guard');
+  })();
+
+  /* =====================================================================================
+     القسم 21-ج — الفراغ الأبيض تحت نتائج بحث الأصناف (search.gap).
+
+     على شاشته: لما البحث بيرجّع كام صنف بس، تحت آخر صف كان فيه صندوق أبيض فاضي كبير
+     (قائمة الاقتراحات القديمة اللي اتلغت)، والقائمة بتقف عنده بدل ما تكمّل لآخر الشاشة.
+
+     إزاي: قائمة الاقتراحات بتتشال وهي فاضية (مالهاش نص)، وحاوية قائمة الأصناف بتاخد
+     المساحة كلها. مفيش أي لمس للصفوف ولا الأعمدة ولا الألوان ولا حجم الصفحة ولا البحث.
+
+     بيستخدم: مفتاح search.gap، مجموعة search. لو اتقفل، الشاشة بترجع زي ما كانت بالظبط.
+     ===================================================================================== */
+  (function searchGap() {
+    var CSSID = 'posx-gap-css', mo = null, timer = null;
+
+    function cssOn() {
+      if (document.getElementById(CSSID)) return;
+      var st = document.createElement('style');
+      st.id = CSSID;
+      st.textContent =
+        '.products-widget .product-list-container{flex:1 1 auto!important;height:auto!important}' +
+        '.products-widget .suggestion-list{display:none!important}' +
+        '.posx-no-sugg{display:none!important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function cssOff() {
+      var st = document.getElementById(CSSID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+      [].slice.call(document.querySelectorAll('.posx-no-sugg')).forEach(function (e) { e.classList.remove('posx-no-sugg'); });
+    }
+    /* قائمة الاقتراحات دي بقايا الكروت القديمة اللي اتلغت: بتفضل في الـDOM بارتفاع
+       165px وكروت مش ظاهرة، فبتعمل الفراغ الأبيض تحت النتائج. بتتشال دايماً بالـCSS
+       (مش بالقياس) لأن التل بيرسمها ويسيبها بأوقات مختلفة، والقياس كان بيسيبها أحياناً.
+       القائمة نفسها (الصفوف والأعمدة والألوان) مش بتتلمس. */
+    function apply() {
+      try {
+        if (!document.getElementById(CSSID)) cssOn();
+      } catch (e) {}
+    }
+    function start() {
+      cssOn();
+      apply();
+      if (!mo) {
+        /* لو التل شال الستايل بتاعنا في أي إعادة رسم، بنرجّعه. */
+        mo = new MutationObserver(function () {
+          apply();
+          if (timer) return;
+          timer = setTimeout(function () { timer = null; apply(); }, 150);
+        });
+        try { mo.observe(document.body, { childList: true, subtree: true, characterData: true }); } catch (e) {}
+      }
+    }
+    function stop() {
+      if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
+      if (timer) { clearTimeout(timer); timer = null; }
+      cssOff();
+    }
+    KEEP.register({
+      name: 'search.gap',
+      group: 'search',
+      label: '\u0627\u0644\u0641\u0631\u0627\u063a \u0627\u0644\u0623\u0628\u064a\u0636 \u062a\u062d\u062a \u0646\u062a\u0627\u0626\u062c \u0627\u0644\u0628\u062d\u062b',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('search.gap');
   })();
 
   /* =====================================================================================
