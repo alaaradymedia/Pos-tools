@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.328';
+    var VERSION = '1.9.330';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13937,6 +13937,276 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('cart.flicker');
+  })();
+
+  /* =====================================================================================
+     القسم 28 — الخصم بالنسبة: الإجمالي بالمليم بالظبط (disc.pct_exact).
+
+     على شاشته: خصم بالنسبة على الفاتورة (مثلاً 9.7%)، والإجمالي بيطلع مليم زيادة أو ناقص
+     عن الحساب الصح، لأن التل بيقرّب كل سطر لوحده للمليم وبعدها بيجمع.
+
+     إزاي: بنحسب الإجمالي الصح (مجموع أسعار السطور × (1 - النسبة)) ونقرّبه للمليم، وبنقارنه
+     بمجموع السطور المقرّبة. لو الفرق مليم أو اتنين (تقريب مش خصم تاني)، بنظبط خصم أكبر سطر
+     بالمليم اللي ناقص — من غير ما نلمس النسبة اللي كتبها ولا أي سطر تاني. الخصم المثبت
+     مابيتغيّرش: بيطلع صح أصلاً، فمفيش فرق وبنخرج.
+
+     شروط الأمان: كل السطور عليها نفس نسبة الخصم (خصم عالمي)، والفرق مليم أو اتنين بس،
+     ومابنعملش أي حاجة لو الخصم صفر أو لو فيه خصم سطر مختلف.
+     المفتاح: disc.pct_exact، مجموعة cart. مقفول = زي الأصل بالظبط.
+     ===================================================================================== */
+  (function pctExact() {
+    var on = false, mo = null, timer = null, busy = false, applied = 0;
+
+    function money(n) { return Math.round((+n || 0) * 100) / 100; }
+    function order() { try { return KEEP.pos().get_order(); } catch (e) { return null; } }
+
+    function fix() {
+      if (!on || busy) return;
+      try {
+        var o = order();
+        if (!o || !o.get_orderlines) return;
+        var ls = o.get_orderlines();
+        if (!ls.length) return;
+        var d0 = ls[0].get_discount ? ls[0].get_discount() : 0;
+        if (!(d0 > 0)) return;
+        var i, d;
+        for (i = 0; i < ls.length; i++) {
+          d = ls[i].get_discount ? ls[i].get_discount() : 0;
+          if (Math.abs(d - d0) > 0.0001) return;      /* خصم سطر مختلف: مش خصم عالمي */
+        }
+        var exact = 0, sum = 0, big = null, bigAmt = -1;
+        for (i = 0; i < ls.length; i++) {
+          var raw = ls[i].get_unit_price() * ls[i].get_quantity() * (1 - d0 / 100);
+          exact += raw;
+          var amt = money(raw);
+          sum += amt;
+          if (amt > bigAmt) { bigAmt = amt; big = ls[i]; }
+        }
+        exact = money(exact);
+        sum = money(sum);
+        var diff = money(exact - sum);
+        if (!diff || Math.abs(diff) > 0.02) return;   /* مفيش فرق، أو الفرق مش تقريب */
+        if (!big) return;
+        var pq = big.get_unit_price() * big.get_quantity();
+        if (!(pq > 0)) return;
+        var target = money(bigAmt + diff);
+        var nd = (1 - target / pq) * 100;
+        if (!(nd >= 0) || nd === d0) return;
+        busy = true;
+        applied++;
+        try {
+          big.set_discount(nd);
+          try { o.recalculate(); } catch (e) {}
+        } catch (e) {}
+        setTimeout(function () { busy = false; }, 250);
+      } catch (e) { busy = false; }
+    }
+
+    function start() {
+      on = true;
+      if (mo) return;
+      try {
+        mo = new MutationObserver(function () {
+          if (!on) return;
+          if (timer) return;
+          timer = setTimeout(function () { timer = null; fix(); }, 150);
+        });
+        var box = document.querySelector('.order-container') || document.body;
+        mo.observe(box, { childList: true, subtree: true, characterData: true });
+      } catch (e) { mo = null; }
+      setTimeout(fix, 400);
+    }
+    function stop() {
+      on = false;
+      if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
+      if (timer) { clearTimeout(timer); timer = null; }
+    }
+    KEEP.register({
+      name: 'disc.pct_exact',
+      group: 'cart',
+      label: 'الخصم بالنسبة: الإجمالي يطلع بالمليم بالظبط زي الحساب',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('disc.pct_exact');
+  })();
+
+  /* =====================================================================================
+     القسم 29 — مفاتيح أمين الصندوق قبل شاشة البيع (keys.cashier).
+
+     على شاشته: على شاشة الدخول، إنتر يفتح «تحديد أمين الصندوق»، وأول اسم بيتحدد، وفوق/تحت
+     بيمشوا في الأسماء ويلفّوا من الآخر للأول، وإنتر بيختار الاسم المتحدد، و«إلغاء» = Esc.
+     ولو ظهرت نافذة رقم سري: إنتر = موافق، Esc = إلغاء.
+
+     إزاي: مستمع واحد على document. مابيلمسش أي حاجة إلا في حالتين: شاشة الدخول ظاهرة ومفيش
+     نافذة مفتوحة (إنتر يفتح النافذة)، أو نافذة اختيار أمين الصندوق مفتوحة (الأسهم وإنتر
+     وEsc). التحديد بتاعنا إطار أزرق على الاسم، والدوسة بتعمل نفس دوسة الماوس على الاسم.
+
+     بيستخدم: مفتاح keys.cashier، مجموعة keys. مقفول = مفيش أي مفتاح مننا، زي الأصل.
+     ===================================================================================== */
+  (function cashierKeys() {
+    var SEL = 'posx-cash-sel', CSSID = 'posx-cash-css';
+    var on = false, keyFn = null, idx = -1;
+
+    function css() {
+      if (document.getElementById(CSSID)) return;
+      var st = document.createElement('style');
+      st.id = CSSID;
+      st.textContent = '.' + SEL + '{outline:3px solid #2d7ff9;outline-offset:-3px;border-radius:4px}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function cssOff() {
+      var st = document.getElementById(CSSID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+      mark(-1);
+    }
+    function shown(el) {
+      try { var r = el.getBoundingClientRect(); return r.height > 4 && r.width > 4; } catch (e) { return false; }
+    }
+    function popup() {
+      var all = document.querySelectorAll('.popup.popup-selection');
+      for (var i = 0; i < all.length; i++) {
+        if (!shown(all[i])) continue;
+        if (all[i].querySelectorAll('.selection-item').length) return all[i];
+      }
+      return null;
+    }
+    function items(p) {
+      return [].slice.call(p.querySelectorAll('.selection-item')).filter(shown);
+    }
+    function mark(i) {
+      var old = document.querySelectorAll('.' + SEL);
+      for (var k = 0; k < old.length; k++) old[k].classList.remove(SEL);
+      idx = i;
+      if (i < 0) return;
+      var p = popup();
+      if (!p) return;
+      var list = items(p);
+      if (list[i]) {
+        list[i].classList.add(SEL);
+        try { list[i].scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      }
+    }
+    function loginBtn() {
+      var all = document.querySelectorAll('.login-button');
+      for (var i = 0; i < all.length; i++) if (shown(all[i])) return all[i];
+      return null;
+    }
+    function cancelBtn(p) {
+      var all = p.querySelectorAll('div.button, button');
+      for (var i = 0; i < all.length; i++) {
+        var t = String(all[i].innerText || '').trim();
+        if (t === 'إلغاء' || t === 'الغاء' || /^Cancel$/i.test(t)) return all[i];
+      }
+      return null;
+    }
+    /* نافذة رقم سري: فيها خانة إدخال وزرار موافق/إلغاء */
+    function pinPopup() {
+      var all = document.querySelectorAll('.popup');
+      for (var i = 0; i < all.length; i++) {
+        if (!shown(all[i])) continue;
+        var inp = all[i].querySelector('input[type=password], input[type=tel], input[type=number]');
+        if (inp) return all[i];
+      }
+      return null;
+    }
+    function pinOk(p) {
+      var all = p.querySelectorAll('div.button, button');
+      for (var i = 0; i < all.length; i++) {
+        var t = String(all[i].innerText || '').trim();
+        if (t === 'موافق' || /^Ok$/i.test(t) || /^Confirm$/i.test(t)) return all[i];
+      }
+      return null;
+    }
+    function steps(ev, k) {
+      var h = window.__posxHold;
+      if (h && h.on && h.on()) { try { return h.steps(ev, k); } catch (e) {} }
+      return 1;
+    }
+
+    function onKey(ev) {
+      if (!on || !ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      var k = ev.key || '';
+      try {
+        /* نافذة الرقم السري */
+        var pin = pinPopup();
+        if (pin) {
+          if (k === 'Enter') {
+            var okb = pinOk(pin);
+            if (okb) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); okb.click(); return; }
+          }
+          if (k === 'Escape' || k === 'Esc') {
+            var cb0 = cancelBtn(pin);
+            if (cb0) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); cb0.click(); return; }
+          }
+          return;
+        }
+        var p = popup();
+        if (p) {
+          var list = items(p);
+          if (!list.length) return;
+          if (k === 'ArrowDown' || k === 'ArrowUp') {
+            var n = list.length, cur = idx;
+            if (cur < 0 || cur > n - 1) cur = (k === 'ArrowDown') ? -1 : 0;
+            var mult = steps(ev, k), next = cur;
+            for (var i2 = 0; i2 < mult; i2++) {
+              next = (k === 'ArrowDown') ? (next + 1) % n : (next - 1 + n) % n;
+            }
+            ev.preventDefault();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            mark(next);
+            return;
+          }
+          if (k === 'Enter') {
+            if (idx < 0) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); mark(0); return; }
+            var pick = list[idx];
+            if (!pick) return;
+            ev.preventDefault();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            pick.click();
+            idx = -1;
+            return;
+          }
+          if (k === 'Escape' || k === 'Esc') {
+            var cb = cancelBtn(p);
+            ev.preventDefault();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            if (cb) cb.click();
+            idx = -1;
+            return;
+          }
+          return;
+        }
+        /* شاشة الدخول: إنتر يفتح نافذة أمين الصندوق وأول اسم يتحدد */
+        if (k === 'Enter') {
+          var lb = loginBtn();
+          if (!lb) return;
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          lb.click();
+          setTimeout(function () { if (on) mark(0); }, 250);
+        }
+      } catch (e) {}
+    }
+
+    function start() {
+      on = true;
+      css();
+      if (!keyFn) { keyFn = onKey; document.addEventListener('keydown', keyFn, true); }
+    }
+    function stop() {
+      on = false;
+      if (keyFn) { document.removeEventListener('keydown', keyFn, true); keyFn = null; }
+      cssOff();
+    }
+    KEEP.register({
+      name: 'keys.cashier',
+      group: 'keys',
+      label: 'مفاتيح أمين الصندوق: إنتر يفتح الأسماء، فوق/تحت بيلفّوا، إنتر يختار، Esc إلغاء',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('keys.cashier');
   })();
 
 
