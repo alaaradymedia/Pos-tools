@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.346';
+    var VERSION = '1.9.347';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14395,9 +14395,14 @@ if(__pcGate())KEEP.apply('payment');
     "مخزن الهنا": "pricelist"
     };
 
+    /* مش بنعتمد على شكل اللينك لوحده: لو الرابط مختلف (منيو تاني، فيو محفوظ) بنبص على
+       الصفحة نفسها — عناصر المشتريات اللي مفيش زيها في أي شاشة تانية. */
     function isPurchasePage() {
-      var h = String(location.hash || '');
-      return h.indexOf('model=purchase.order') >= 0 || h.indexOf('action=531') >= 0;
+      var u = String(location.href || '') + ' ' + String(location.hash || '');
+      if (/purchase/i.test(u) || /action=531/.test(u)) return true;
+      try {
+        return !!document.querySelector('button[name="action_validate_all"], .o_field_widget[name="units_pricing"], .o_field_widget[name="partner_ref"]');
+      } catch (e) { return false; }
     }
 
     function norm(s) {
@@ -14824,13 +14829,21 @@ if(__pcGate())KEEP.apply('payment');
 
     /* ---- 9) رقم النسخة والترس على صفحة المشتريات ---- */
     var chip = null, chipTimer = null;
+    function chipHost() {
+      /* مكان معقول: جوه شريط الأدوات جنب مسار الصفحة، وبيسيب الشاشة لو مالقيش. */
+      try {
+        var bc = document.querySelector('.o_control_panel .o_breadcrumb') || document.querySelector('.o_control_panel .o_cp_top_left');
+        if (bc && bc.parentNode) return bc.parentNode;
+      } catch (e) {}
+      return null;
+    }
     function placeChip() {
       if (!chip) {
         chip = document.createElement('div');
         chip.id = '__posxPoChip';
-        chip.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;display:flex;align-items:center;gap:4px;' +
-          'background:#317faf;color:#fff;border-radius:3px;padding:2px 6px;box-shadow:0 2px 6px rgba(0,0,0,.25);' +
-          'font:600 10px Tahoma,Arial,sans-serif;direction:ltr;user-select:none;';
+        chip.style.cssText = 'display:inline-flex;align-items:center;gap:4px;margin:0 6px;vertical-align:middle;' +
+          'background:#317faf;color:#fff;border-radius:3px;padding:2px 6px;box-shadow:0 1px 3px rgba(0,0,0,.2);' +
+          'font:600 10.5px Tahoma,Arial,sans-serif;direction:ltr;user-select:none;z-index:5;';
         var v = document.createElement('span');
         v.id = '__posxPoChipVer';
         v.textContent = KEEP.version || '';
@@ -14847,7 +14860,17 @@ if(__pcGate())KEEP.apply('payment');
         });
         chip.appendChild(g);
       }
-      if (chip.parentNode !== document.body) document.body.appendChild(chip);
+      var host = chipHost();
+      if (host) {
+        if (chip.parentNode !== host) host.appendChild(chip);
+        chip.style.position = 'static';
+      } else if (chip.parentNode !== document.body) {
+        chip.style.position = 'fixed';
+        chip.style.left = '8px';
+        chip.style.bottom = '8px';
+        chip.style.zIndex = '99999';
+        document.body.appendChild(chip);
+      }
       var vv = document.getElementById('__posxPoChipVer');
       if (vv && vv.textContent !== (KEEP.version || '')) vv.textContent = KEEP.version || '';
     }
@@ -14877,10 +14900,31 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({ name: 'po.disc', group: 'purchase', label: '\u062e\u0635\u0645 \u0623\u0641\u0627\u0642 \u0633\u062a\u0648\u0631 6.90% \u0639\u0644\u0649 \u0643\u0644 \u0633\u0637\u0631', install: installDisc, remove: removeDisc });
     KEEP.register({ name: 'po.chip', group: 'purchase', label: '\u0631\u0642\u0645 \u0627\u0644\u0646\u0633\u062e\u0629 \u0648\u0627\u0644\u062a\u0631\u0633 \u0639\u0644\u0649 \u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a', install: installChip, remove: removeChip });
 
-    if (isPurchasePage()) {
-      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip'];
-      for (var i = 0; i < names.length; i++) KEEP.apply(names[i]);
+    /* أي خطأ في القسم ده بيبان في الشريحة نفسها بدل ما الصفحة تفضل ساكتة. */
+    function showChipError(msg) {
+      try {
+        if (!chip) return;
+        var v = document.getElementById('__posxPoChipVer');
+        if (v) v.textContent = (KEEP.version || '') + ' \u2014 \u062e\u0637\u0623';
+        chip.style.background = '#b3261e';
+        chip.title = String(msg || '').slice(0, 200);
+      } catch (e) {}
     }
+
+    function installAll() {
+      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip'];
+      for (var i = 0; i < names.length; i++) {
+        try { KEEP.apply(names[i]); } catch (e) { showChipError(e && e.message); }
+      }
+    }
+    /* الصفحة ممكن تكون لسه بتفتح وقت الكليك، فبنحاول تاني بهدوء لحد دقيقة، وبعدها بنبطّل. */
+    var tries = 0;
+    function tryInstall() {
+      if (isPurchasePage()) { installAll(); return; }
+      if (++tries > 60) return;
+      setTimeout(tryInstall, 1000);
+    }
+    tryInstall();
   })();
 
 })();
