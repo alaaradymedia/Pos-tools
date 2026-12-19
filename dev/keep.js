@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.302';
+    var VERSION = '1.9.303';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10838,7 +10838,13 @@ if(__pcGate())KEEP.apply('payment');
           ev.preventDefault();
           ev.stopImmediatePropagation();
           if (k === 'Enter') { confirm(); return; }
-          mark(idx < 0 ? 0 : idx + (k === 'ArrowDown' ? 1 : -1));
+          /* لفّة: آخر دفعة وتحتها → أول دفعة، وأول دفعة وفوقها → آخر دفعة. */
+          var nRows = rows().length;
+          if (!nRows) return;
+          var nextIdx;
+          if (idx < 0) nextIdx = (k === 'ArrowDown') ? 0 : nRows - 1;
+          else nextIdx = (idx + (k === 'ArrowDown' ? 1 : -1) + nRows) % nRows;
+          mark(nextIdx);
         } catch (e) {}
       }
       function arm() {
@@ -11395,6 +11401,29 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
 
+    /* حذف السطر المتحدد بدالة التل نفسها — نفس اللي Backspace بيعمله بالظبط. */
+    function deleteSelectedLine() {
+      try {
+        var pos = window.posmodel;
+        var ord = pos && pos.get_order ? pos.get_order() : null;
+        if (!ord) return false;
+        var ln = ord.get_selected_orderline ? ord.get_selected_orderline() : null;
+        if (!ln) {
+          var row = document.querySelector('.product-screen .order-container .orderline.selected') ||
+                    document.querySelector('.order .orderline.selected');
+          if (row) {
+            var ix = [].slice.call(document.querySelectorAll('.product-screen .order-container .orderline')).indexOf(row);
+            if (ix >= 0 && ord.orderlines && ord.orderlines[ix]) ln = ord.orderlines[ix];
+          }
+        }
+        if (!ln) return false;
+        try { if (window.__posxKeepDisarm) window.__posxKeepDisarm(); } catch (e) {}
+        ord.remove_orderline(ln);
+        return true;
+      } catch (e) { return false; }
+    }
+    KEEP.basketDeleteLine = deleteSelectedLine;
+
     function start() {
       if (keyDown) return;
       keyDown = onKey;
@@ -11617,6 +11646,17 @@ if(__pcGate())KEEP.apply('payment');
         if (typingInField(ev) || inOrderField(ev.target)) {
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        }
+        /* Delete = حذف السطر المتحدد، زي Backspace. حذف الطلب كله فضل زي ما هو على زرار
+           «−» في الشريط العلوي بالماوس. قبل كده كنا بندوس «−» فكان بيحذف الطلب كله. */
+        if (KEEP.basketDeleteLine) {
+          var gone = false;
+          try { gone = KEEP.basketDeleteLine(); } catch (e) { gone = false; }
+          if (gone) {
+            ev.preventDefault();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            return;
+          }
         }
         var b = topBarButton('minus');
         if (!b || b.disabled) return;
@@ -11939,6 +11979,10 @@ if(__pcGate())KEEP.apply('payment');
                   if (arr[i2] && arr[i2].product && arr[i2].product.id === next.id) { at = i2; break; }
                 }
               }
+              /* السطر مش موجود خالص في الطلب (اتحذف): مفيش حاجة نرجّعها، والمراقبة تقف
+                 على طول. قبل كده كانت بتفضل شغالة وتلاقي سطر تاني بنفس الصنف وترجّعه
+                 لمكان السطر القديم، فالحذف بعد التبديل كان بيبان كأنه تبديل تاني. */
+              if (at < 0) { clearInterval(fixTimer); return; }
               if (at >= 0 && at !== idx0) {
                 var moved = arr.splice(at, 1)[0];
                 arr.splice(idx0, 0, moved);
