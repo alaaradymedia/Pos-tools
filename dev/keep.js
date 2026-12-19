@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.351';
+    var VERSION = '1.9.353';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14519,10 +14519,16 @@ if(__pcGate())KEEP.apply('payment');
     /* ---- 1) Enter على قايمة المشتريات = جديد، والمؤشر على المورد ---- */
     function onKeyList(ev) {
       if (ev.key !== 'Enter' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      var a = document.activeElement;
-      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
       if (!document.querySelector('.o_list_view') || document.querySelector('.o_form_view')) return;
+      var a = document.activeElement;
+      /* Enter بيفتح فاتورة جديدة من أي مكان على القايمة — حتى لو المؤشر في خانة البحث.
+         بس لو فيه نافذة مفتوحة (تأكيد/تحذير) بنسيبها هي اللي تاخد الـEnter. */
+      if (a && a.closest && a.closest('.modal')) return;
+      if (a && a.tagName === 'TEXTAREA') return;
+      /* لو هو بنفسه دخل خانة البحث وكتب فيها، الـEnter بتاع البحث مش بتاعنا. */
+      if (a && a.classList && a.classList.contains('o_searchview_input') && String(a.value || '').trim()) return;
       ev.preventDefault();
+      ev.stopPropagation();
       if (clickNew()) focusPartnerSoon();
     }
     function installEnterList() {
@@ -14530,6 +14536,33 @@ if(__pcGate())KEEP.apply('payment');
     }
     function removeEnterList() {
       window.removeEventListener('keydown', onKeyList, true);
+    }
+
+    /* ---- 1ب) الصفحة تفتح من غير مؤشر في خانة البحث ----
+       أودو بتحط المؤشر في البحث أول ما الصفحة تفتح، فأول ضغطة Enter كانت بتضيع في البحث.
+       بنشيله أول 5 ثواني، وبنسيبها فوراً لو هو داس بنفسه على أي حاجة. */
+    var touchHandler = null, blurTimer = null, userTouched = false;
+    function onUserTouch() { userTouched = true; }
+    function blurSearch() {
+      if (userTouched) return;
+      var a = document.activeElement;
+      if (a && a.classList && a.classList.contains('o_searchview_input')) { try { a.blur(); } catch (e) {} }
+    }
+    function installNoFocus() {
+      userTouched = false;
+      document.addEventListener('pointerdown', onUserTouch, true);
+      document.addEventListener('keydown', onUserTouch, true);
+      blurSearch();
+      var n = 0;
+      blurTimer = setInterval(function () {
+        blurSearch();
+        if (++n >= 20) { clearInterval(blurTimer); blurTimer = null; }
+      }, 250);
+    }
+    function removeNoFocus() {
+      document.removeEventListener('pointerdown', onUserTouch, true);
+      document.removeEventListener('keydown', onUserTouch, true);
+      if (blurTimer) { clearInterval(blurTimer); blurTimer = null; }
     }
 
     /* ---- 2) سهم تحت من المورد = رقم الفاتورة (مرجع المورّد) ---- */
@@ -14989,6 +15022,7 @@ if(__pcGate())KEEP.apply('payment');
 
     /* ---- التسجيل: كل حاجة بمفتاح لوحدها ---- */
     KEEP.register({ name: 'po.enter', group: 'purchase', label: '\u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a: Enter = \u062c\u062f\u064a\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0648\u0631\u062f', install: installEnterList, remove: removeEnterList });
+    KEEP.register({ name: 'po.nofocus', group: 'purchase', label: '\u0627\u0644\u0635\u0641\u062d\u0629 \u0645\u0627\u062a\u0641\u062a\u062d\u0634 \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0641\u064a \u0627\u0644\u0628\u062d\u062b', install: installNoFocus, remove: removeNoFocus });
     KEEP.register({ name: 'po.down', group: 'purchase', label: '\u0633\u0647\u0645 \u062a\u062d\u062a: \u0645\u0646 \u0627\u0644\u0645\u0648\u0631\u062f \u0625\u0644\u0649 \u0631\u0642\u0645 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629', install: installDown, remove: removeDown });
     KEEP.register({ name: 'po.tab', group: 'purchase', label: 'Tab: \u0645\u0646 \u0631\u0642\u0645 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0625\u0644\u0649 \u0625\u0636\u0627\u0641\u0629 \u0645\u0646\u062a\u062c', install: installTab, remove: removeTab });
     KEEP.register({ name: 'po.new', group: 'purchase', label: 'Enter \u062c\u0648\u0647 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 = \u0641\u0627\u062a\u0648\u0631\u0629 \u062c\u062f\u064a\u062f\u0629', install: installEnterForm, remove: removeEnterForm });
@@ -15017,7 +15051,7 @@ if(__pcGate())KEEP.apply('payment');
     function installAll() {
       /* مفاتيح المخزن كمان: من غيرها المفتاح اللي فتحه بيتنسي مع أول تحديث للصفحة، والفاتورة
          الجديدة بترجع لمخزنها الافتراضي (سوزان) — وده اللي حصل عنده. */
-      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip', 'po.oscar', 'po.suzan', 'po.matafy'];
+      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip', 'po.nofocus', 'po.oscar', 'po.suzan', 'po.matafy'];
       for (var i = 0; i < names.length; i++) {
         try { KEEP.apply(names[i]); } catch (e) { showChipError(e && e.message); }
       }
