@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.353';
+    var VERSION = '1.9.354';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14869,6 +14869,9 @@ if(__pcGate())KEEP.apply('payment');
       if (!inp) return;
       /* خلاص ظابط: مابنعيدش تاني، وإلا كل محاولة بتفضّي الخانة وتفتح القايمة من جديد. */
       if (re.test(String(inp.value || ''))) return;
+      /* بنحفظ مكان المؤشر قبل ما نلمس الخانة، ونرجّعه بعد ما نختار — عشان المؤشر يفضل
+         في المورد زي ما هو متوقع بعد Enter. */
+      var prev = document.activeElement;
       try { inp.focus(); } catch (e) {}
       inp.value = '';
       fire(inp, 'input');
@@ -14882,6 +14885,9 @@ if(__pcGate())KEEP.apply('payment');
         return null;
       }, 15, function (item) {
         try { item.click(); } catch (e) {}
+        if (prev && prev.focus && document.contains(prev)) {
+          setTimeout(function () { try { prev.focus(); } catch (e) {} }, 60);
+        }
       });
     }
     /* المفتاح بيفضل شغال طول ما هو مفتوح: كل فاتورة جديدة بتيجي بالمخزن الافتراضي بتاعه
