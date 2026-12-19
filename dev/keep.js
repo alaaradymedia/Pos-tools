@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.301';
+    var VERSION = '1.9.302';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10804,10 +10804,32 @@ if(__pcGate())KEEP.apply('payment');
         try {
           if (!ev) return;
           if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+          /* رسالة (زي «منتهي الصلاحية») واقفة فوق بوباب الدفعات: الإنتر بيدوس «موافق»
+             بتاعها بالظبط زي الماوس، وبعدها بنرجّع الإطار على نفس الصف اللي كان واقف عليه.
+             ده بيتشيك قبل شرط بوباب الدفعات، لأن التل بيطوي بوباب الدفعات (ارتفاع صفر)
+             وهو بيوري الرسالة. */
+          var errPop = null, errList = document.querySelectorAll('.popup-error');
+          for (var ei = 0; ei < errList.length; ei++) {
+            if (errList[ei].getBoundingClientRect().height > 10) { errPop = errList[ei]; break; }
+          }
+          if (errPop) {
+            if (ev.key !== 'Enter' && ev.keyCode !== 13) return;
+            var okE = null, candE = errPop.querySelectorAll('.button, button');
+            for (var oi = 0; oi < candE.length; oi++) {
+              if (String(candE[oi].innerText || '').trim() === 'موافق') { okE = candE[oi]; break; }
+            }
+            if (!okE) return;
+            ev.preventDefault();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            var backTo = idx;
+            okE.click();
+            window.__posxErrPress = (window.__posxErrPress || 0) + 1;
+            setTimeout(function () {
+              try { if (popup() && backTo >= 0) mark(backTo); } catch (e) {}
+            }, 250);
+            return;
+          }
           if (!popup()) return;
-          /* رسالة (زي «منتهي الصلاحية») واقفة فوق بوباب الدفعات: Enter بتاعها هو اللي
-             بيقفلها، مش بتاع اختيار الدفعة. قبل كده كنا بنبلع الإنتر هنا فمفيش حاجة تحصل. */
-          if (document.querySelector('.popup-error')) return;
           var k = ev.key;
           if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter') return;
           /* مفيش دفعة متختارة (كل الدفعات منتهية): بنقفل الإنتر هنا. قبل كده كان بيتسيب
@@ -10824,11 +10846,14 @@ if(__pcGate())KEEP.apply('payment');
         if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
         if (!mo) {
           mo = new MutationObserver(function () {
-            /* البوباب اتقفل: مفيش تحديد من عندنا. اتفتح: بنسيب التل يحدد أول صف بنفسه. */
-            if (!popup()) { idx = -1; clearMark(); }
+            /* البوباب اتقفل: مفيش تحديد من عندنا. اتفتح: الإطار على أول دفعة زي ما التل
+               بيرسمه، من غير أي دوسة على الصف (الدوسة هي اللي كانت بتطلّع رسالة الصلاحية). */
+            if (!popup()) { idx = -1; clearMark(); return; }
+            if (idx < 0 && rows().length) mark(0);
           });
           try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
         }
+        if (popup() && idx < 0 && rows().length) mark(0);
       }
       function start() { arm(); }
       function stop() {
