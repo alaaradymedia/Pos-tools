@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.330';
+    var VERSION = '1.9.332';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -8135,7 +8135,12 @@ if(__pcGate())KEEP.apply('payment');
         try {
           if (rsTerm) {
             var t = '%' + rsTerm + '%';
-            /* الصنف أولًا، ومعاه رقم الإيصال عشان البحث القديم مايضيعش */
+            /* علاء طلب إن بحث الاسترداد يبص على خانة اسم الصنف بس («الشغل على كل الخانات
+               ده اتلغى»). مع المفتاح مفتوح الـdomain بيرجع اسم الصنف لوحده، ومقفول بيرجع
+               زي ما كان: الصنف أو اسم العميل أو رقم الإيصال. */
+            if (KEEP.isOn('refund.pname')) {
+              return [['lines.product_id.name', 'ilike', t]];
+            }
             return ['|', '|', ['lines.product_id.name', 'ilike', t],
                             ['name', 'ilike', t],
                             ['pos_reference', 'ilike', t]];
@@ -8228,17 +8233,24 @@ if(__pcGate())KEEP.apply('payment');
         document.documentElement.setAttribute('data-posx-refund-search',
           (term ? 'local:' : 'cleared:') + term + ':' + localHits + ':' + (matches ? matches.length : -1));
       } catch (e) {}
-      return;
+      /* مفتاح refund.pname مقفول: زي الأصل بالظبط — مفيش أي نداء للسيرفر من هنا. */
+      if (!KEEP.isOn('refund.pname')) return;
+      /* المفتاح مفتوح: الكلمة موجودة ومفيش ولا فاتورة محمّلة فيها، وبعد مهلة قصيرة عشان
+         مايبقاش فيه نداء مع كل حرف. الـdomain وقتها اسم الصنف بس (شوف refundPatchDomain). */
+      if (!term) return;
+      if (localHits > 0) return;
       rsTimer = setTimeout(function () {
         rsTimer = null;
+        if (!KEEP.isOn('refund.pname')) return;
         if (!refundScreenEl()) return;
+        if (rsTerm !== term) return;
         if (!refundPatchDomain()) {
           try { document.documentElement.setAttribute('data-posx-refund-search', 'nopatch'); } catch (e) {}
           return;
         }
         rsWant = rsTerm;
         refundRunSearch();
-      }, now ? 0 : 250);
+      }, now ? 0 : 350);
     }
 
     /* keyup في خانة البحث: بنوقفه قبل ما يوصل للتيل، فقائمة طرق البحث ما بتفتحش
@@ -14207,6 +14219,29 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('keys.cashier');
+  })();
+
+  /* =====================================================================================
+     القسم 30 — بحث الاسترداد على اسم الصنف بس (refund.pname).
+
+     على شاشته: في شاشة الاسترداد، البحث بيرجع فواتير فيها الصنف اللي كتبه. قبل كده كان
+     بيدوّر كمان على اسم العميل ورقم الإيصال (فكرة «كل الخانات»)، وهو قال إنها تتلغى.
+
+     إزاي: الـdomain اللي بيتحط على شاشة المرتجع بيرجع شرط واحد: lines.product_id.name.
+     الفلترة اللي على الشاشة أصلاً بتشتغل على أسماء الأصناف بس، فمفيش تغيير فيها.
+     المفتاح: refund.pname، مجموعة refund. مقفول = الشروط التلاتة زي الأصل.
+     ===================================================================================== */
+  (function refundPname() {
+    function start() { KEEP.refundPname = true; }
+    function stop() { KEEP.refundPname = false; }
+    KEEP.register({
+      name: 'refund.pname',
+      group: 'refund',
+      label: 'بحث الاسترداد: اسم الصنف بس (من غير اسم العميل ورقم الإيصال)',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('refund.pname');
   })();
 
 
