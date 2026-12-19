@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.335';
+    var VERSION = '1.9.339';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -8089,6 +8089,39 @@ if(__pcGate())KEEP.apply('payment');
       }
       return out;
     }
+    /* ---- تخطيط ألوان الصفوف وقت البحث ----
+       التل بيلوّن الصفوف بـ nth-child على ترتيبها الأصلي. لما الفلترة بتخفي صفوف، الصفوف
+       الظاهرة بتحتفظ بترتيبها القديم، فبيطلع صفين رماديين جنب بعض. بنعيد التخطيط إحنا على
+       الصفوف الظاهرة بس (نفس رمادي التل #e5e5e5 والأبيض)، وبنشيله أول ما البحث يتفضّى.
+       القائمة العادية (من غير بحث) مابتتلمسش خالص. المفتاح: refund.zebra. */
+    var ZEBRA_CSS = 'posx-zebra-css';
+    function zebraCss() {
+      if (document.getElementById(ZEBRA_CSS)) return;
+      var st = document.createElement('style');
+      st.id = ZEBRA_CSS;
+      /* لازم نفس قوة قاعدة التل أو أعلى: التل عنده
+         .pos .refund_order_screen .rightpane .orders .order-table tbody tr:not(.posx-refund-sel):nth-child(2n)
+         بـ!important، فأي قاعدة أضعف منها مابتأثرش. */
+      st.textContent =
+        '.pos .refund_order_screen .rightpane .orders .order-table tbody tr.posx-zebra-grey{background:#e5e5e5!important}' +
+        '.pos .refund_order_screen .rightpane .orders .order-table tbody tr.posx-zebra-white{background:#ffffff!important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function restripe(rows, term) {
+      try {
+        var on = KEEP.isOn('refund.zebra');
+        var n = 0;
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i];
+          if (!on || !term) { try { r.style.removeProperty('background-color'); } catch (e) {} continue; }
+          if (r.getBoundingClientRect().height <= 2) { try { r.style.removeProperty('background-color'); } catch (e) {} continue; }
+          /* لون مباشر على الصف بـ!important: ده بيغلب أي قاعدة في التل، عشان قواعد التل
+             على nth-of-type بـ!important وكانت بتغلب كلاساتنا. */
+          try { r.style.setProperty('background-color', n % 2 ? '#e5e5e5' : '#ffffff', 'important'); } catch (e) {}
+          n++;
+        }
+      } catch (e) {}
+    }
     /* الفلترة الفورية: بتخفي الصفوف اللي مش مطابقة في نفس اللحظة. */
     function refundLocalFilter(term) {
       var scr = refundScreenEl();
@@ -8098,10 +8131,14 @@ if(__pcGate())KEEP.apply('payment');
          فمش بنخفي حاجة. الفلترة المحلية كانت بتخفي صفوف التل رجّعها (٤٢ رجعت، ٢٠ ظاهرة). */
       if (term && rsServerTerm && String(term) === rsServerTerm) {
         for (var z = 0; z < rows.length; z++) { try { rows[z].style.display = ''; } catch (e) {} }
+        /* حتى بعد ما نتيجة التل تيجي: الصفوف هي نفس عناصر الصفحة الأصلية، فترتيب
+           nth-child بتاعها قديم — بنعيد التخطيط إحنا على الظاهر. */
+        restripe(rows, term);
         return;
       }
       if (!term) {
         for (var i = 0; i < rows.length; i++) { try { rows[i].style.display = ''; } catch (e) {} }
+        restripe(rows, null);
         return;
       }
       var texts = refundRowTexts();
@@ -8122,6 +8159,7 @@ if(__pcGate())KEEP.apply('payment');
         }
         try { rows[j].style.display = hit ? '' : 'none'; } catch (e) {}
       }
+      restripe(rows, term);
       refundIdx = -1;
       refundInItems = false;
       markRefundRow(null, null);
@@ -14256,6 +14294,36 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('refund.pname');
+  })();
+
+  /* =====================================================================================
+     القسم 31 — ألوان صفوف الاسترداد وقت البحث (refund.zebra).
+
+     على شاشته: وهو بيكتب في بحث الاسترداد، الصفوف اللي فاضلة كانت بتطلع صفين رماديين جنب
+     بعض. السبب إن التل بيلوّن الصفوف بترتيبها الأصلي، ولما نخفي صفوف الترتيب بيتلخبط.
+
+     إزاي: بنعيد تخطيط الألوان على الصفوف الظاهرة بس، بنفس رمادي التل (#e5e5e5) والأبيض،
+     وبنشيل كلاساتنا أول ما البحث يتفضّى أو الشاشة تتقفل. القائمة العادية زي ما هي بالظبط.
+     المفتاح: refund.zebra، مجموعة refund. مقفول = مفيش أي كلاس مننا على أي صف.
+     ===================================================================================== */
+  (function refundZebra() {
+    function start() { try { KEEP.refundZebra = true; } catch (e) {} }
+    function stop() {
+      try {
+        var all = document.querySelectorAll('.refund_order_screen .order-table tbody tr');
+        for (var i = 0; i < all.length; i++) { try { all[i].style.removeProperty('background-color'); } catch (e) {} }
+        var st = document.getElementById('posx-zebra-css');
+        if (st && st.parentNode) st.parentNode.removeChild(st);
+      } catch (e) {}
+    }
+    KEEP.register({
+      name: 'refund.zebra',
+      group: 'refund',
+      label: 'ألوان صفوف الاسترداد وقت البحث: أبيض/رمادي بالتبادل على الصفوف الظاهرة',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('refund.zebra');
   })();
 
 
