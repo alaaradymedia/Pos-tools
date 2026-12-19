@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.293';
+    var VERSION = '1.9.294';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -12670,12 +12670,12 @@ if(__pcGate())KEEP.apply('payment');
      المفتاح: partner.outer.
      ===================================================================================== */
   (function outerCustomerSearch() {
-    var on = false, obs = null, timer = null, keyFn = null, inputFn = null, guard = false;
+    var on = false, keyFn = null, inputFn = null, guard = false, reTimer = null;
     var CSS_ID = 'posx-outercust-css';
     var FRAME_BLUE = '#d3e7f3', FRAME_LINE = '#2b7cd3';
-    var idx = -1, shown = [];
+    var idx = -1, shown = [], cache = null, cacheN = 0, boxEl = null;
 
-    function container() {
+    function boxContainer() {
       try {
         var c = document.querySelector('.customer-search-box-container');
         if (!c) return null;
@@ -12684,90 +12684,96 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { return null; }
     }
     function inputEl() {
-      var c = container();
+      var c = boxContainer();
       return c ? c.querySelector('input') : null;
     }
-    function box() {
-      var c = container();
+    /* بنستخدم صندوق نتايج التل نفسه بنفس الكلاس، فالمنظر هو منظر التل بالحرف. */
+    function resultsBox() {
+      var c = boxContainer();
       if (!c) return null;
-      var b = c.querySelector('.customer-search-results');
+      /* صندوقنا بنفس كلاس التل (فالمنظر منظر التل بالحرف)، والتل بيعيد رسم صندوقه هو
+         بعد البحث بتاعه — فبنخلي التل يرسم في صندوقه واحنا في صندوقنا، وصندوقه بيتخفي. */
+      var b = c.querySelector('.customer-search-results[data-posx-ours="1"]');
       if (!b) {
         b = document.createElement('div');
-        b.className = 'customer-search-results posx-cust-results';
+        b.className = 'customer-search-results';
+        b.setAttribute('data-posx-ours', '1');
         c.appendChild(b);
       }
+      boxEl = b;
       return b;
     }
     function unaccent(x) {
       try { if (window.utils && window.utils.unaccent) return window.utils.unaccent(x); } catch (e) {}
       return String(x || '');
     }
-    function rankOf(pt, q) {
+    /* فهرس جاهز مرة واحدة (الاسم والتليفون بحروف صغيرة من غير تشكيل). كل حرف بيدوّر في
+       المصفوفة دي بس — مفيش أي حساب تقيل مع الضغطة. */
+    function index() {
       try {
-        var name = unaccent(String(pt.name || '').toLowerCase());
-        if (!name) return -1;
-        if (name.indexOf(q) === 0) return 0;
-        if (name.indexOf(' ' + q) > -1) return 1;
-        if (name.indexOf(q) > -1) return 2;
-        var ph = unaccent([pt.phone, pt.mobile, pt.ref, pt.vat].filter(Boolean).join(' ').toLowerCase());
-        if (ph.indexOf(q) > -1) return 3;
-      } catch (e) {}
-      return -1;
+        var pos = KEEP.pos && KEEP.pos();
+        var db = pos && pos.db;
+        if (!db) return null;
+        var byId = db.partner_by_id || {}, n = 0, k;
+        for (k in byId) n++;
+        if (cache && cacheN === n) return cache;
+        var arr = [];
+        for (k in byId) {
+          var pt = byId[k];
+          if (!pt || !pt.name) continue;
+          var ph = '', rf = '';
+          try { ph = [pt.phone, pt.mobile, pt.vat].filter(Boolean).join(' ').toLowerCase(); } catch (e) {}
+          try { rf = String(pt.barcode || pt.customer_code || pt.ref || '').toLowerCase(); } catch (e) {}
+          arr.push({ pt: pt, ln: unaccent(String(pt.name).toLowerCase()), ph: unaccent(ph), rf: unaccent(rf) });
+        }
+        cache = arr; cacheN = n;
+        return arr;
+      } catch (e) { return null; }
     }
     function ranked(query, lim) {
-      var pos = KEEP.pos && KEEP.pos();
-      var db = pos && pos.db;
-      if (!db) return [];
       var q = unaccent(String(query || '').trim().toLowerCase());
       if (!q) return [];
-      var byId = db.partner_by_id || {}, out = [];
-      for (var k in byId) {
-        var pt = byId[k];
-        if (!pt || !pt.name) continue;
-        var r = rankOf(pt, q);
+      var arr = index();
+      if (!arr) return [];
+      var out = [];
+      for (var i = 0; i < arr.length; i++) {
+        var e = arr[i], r = -1;
+        /* كود العميل (ref) هو اللي بيظهر قبل الاسم في القايمة («11 تامين صحي»)، فلو الكود
+           بيبدأ بالكلام اللي اتكتب يبقى ده أول واحد زي الاسم اللي بيبدأ بيه بالظبط. */
+        var ex = 1;
+        if (e.rf && e.rf === q) { r = 0; ex = 0; }
+        else if (e.ln.indexOf(q) === 0 || (e.rf && e.rf.indexOf(q) === 0)) r = 0;
+        else if (e.ln.indexOf(' ' + q) > -1) r = 1;
+        else if (e.ln.indexOf(q) > -1) r = 2;
+        else if (e.ph.indexOf(q) > -1) r = 3;
+        else if (e.rf && e.rf.indexOf(q) > -1) r = 4;
         if (r < 0) continue;
-        out.push({ r: r, pt: pt, n: unaccent(String(pt.name).toLowerCase()) });
+        out.push({ r: r, ex: ex, n: e.ln, pt: e.pt });
       }
-      out.sort(function (a, b) { return a.r - b.r || a.n.localeCompare(b.n); });
+      out.sort(function (a, b) { return a.r - b.r || a.ex - b.ex || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0); });
       return out.slice(0, lim || 12).map(function (x) { return x.pt; });
-    }
-    function phoneLine(pt) {
-      var ph = [];
-      try {
-        if (pt.phone) ph.push(String(pt.phone));
-        if (pt.mobile && String(pt.mobile) !== String(pt.phone)) ph.push(String(pt.mobile));
-      } catch (e) {}
-      return ph.join(' / ');
     }
     function css() {
       try {
         if (document.getElementById(CSS_ID)) return;
         var st = document.createElement('style');
         st.id = CSS_ID;
+        /* ستايل واحد بس: إطارنا على السطر اللي واقف عليه. كل حاجة تانية من ستايل التل. */
         st.textContent =
-          '.customer-search-box-container .posx-cust-results{position:absolute;left:0;right:0;top:100%;z-index:60;' +
-          'background:#fff;border:1px solid #cfd8e3;box-shadow:0 6px 14px rgba(0,0,0,.18);max-height:340px;overflow:auto;}' +
-          '.customer-search-box-container{position:relative;}' +
-          '.customer-search-box-container .posx-cust-results .customer-search-result-item{' +
-          'padding:8px 10px;border-bottom:1px solid #eef1f5;cursor:pointer;' +
-          'background:#fff !important;box-shadow:none !important;outline:none;}' +
-          '.customer-search-box-container .posx-cust-results .customer-search-result-item .customer-result-name{' +
-          'font:600 13px Tahoma,Arial,sans-serif;color:#3b4450;}' +
-          '.customer-search-box-container .posx-cust-results .customer-search-result-item .customer-result-contact{' +
-          'font:400 11.5px Tahoma,Arial,sans-serif;color:#8a929c;margin-top:2px;}' +
-          '.customer-search-box-container .posx-cust-results .customer-search-result-item[data-posx-frame="1"]{' +
+          '.customer-search-box-container .customer-search-results:not([data-posx-ours]){display:none !important;}' +
+          '.customer-search-box-container .customer-search-results[data-posx-ours] .customer-search-result-item[data-posx-frame="1"]{' +
           'background:' + FRAME_BLUE + ' !important;outline:2px solid ' + FRAME_LINE + ' !important;' +
           'outline-offset:-2px !important;}';
         (document.head || document.documentElement).appendChild(st);
       } catch (e) {}
     }
     function clear() {
-      var b = container() && container().querySelector('.posx-cust-results');
-      if (b && b.parentNode) b.parentNode.removeChild(b);
+      var b = boxContainer() && boxContainer().querySelector('.customer-search-results[data-posx-ours="1"]');
+      if (b) { try { b.parentNode.removeChild(b); } catch (e) {} }
       shown = []; idx = -1;
     }
     function paint(at) {
-      var b = container() && container().querySelector('.posx-cust-results');
+      var b = resultsBox();
       if (!b) { idx = -1; return; }
       var rows = b.querySelectorAll('.customer-search-result-item');
       for (var i = 0; i < rows.length; i++) {
@@ -12795,44 +12801,54 @@ if(__pcGate())KEEP.apply('payment');
       guard = false;
       clear();
     }
+    function rowHtml(pt) {
+      var ph = [];
+      try {
+        if (pt.phone) ph.push('<i class="fa fa-phone"></i>' + String(pt.phone));
+        if (pt.mobile && String(pt.mobile) !== String(pt.phone)) ph.push('<i class="fa fa-mobile"></i>' + String(pt.mobile));
+      } catch (e) {}
+      return '<div class="customer-result-name"></div>' +
+             (ph.length ? '<div class="customer-result-contact">' + ph.join(' / ') + '</div>' : '');
+    }
     function render() {
       if (!on) return;
       var inp = inputEl();
-      if (!inp) { return; }
+      if (!inp) return;
       var q = String(inp.value || '').trim();
       if (!q) { clear(); return; }
       var res = ranked(q, 12);
-      var b = box();
-      if (!b) return;
       if (!res.length) { clear(); return; }
+      var b = resultsBox();
+      if (!b) return;
       css();
       var sig = res.map(function (p) { return String(p.id); }).join(',');
-      if (b.getAttribute('data-posx-sig') === sig) return;
+      var ours = b.querySelector('.customer-search-result-item[data-posx-row="1"]');
+      if (b.getAttribute('data-posx-sig') === sig && ours) return;
       b.setAttribute('data-posx-sig', sig);
-      b.innerHTML = '';
+      var frag = document.createDocumentFragment();
       for (var i = 0; i < res.length; i++) {
         var pt = res[i];
         var it = document.createElement('div');
         it.className = 'customer-search-result-item';
         it.setAttribute('data-id', String(pt.id));
-        var nm = document.createElement('div');
-        nm.className = 'customer-result-name';
-        nm.textContent = String(pt.name || '');
-        it.appendChild(nm);
-        var pl = phoneLine(pt);
-        if (pl) {
-          var ct = document.createElement('div');
-          ct.className = 'customer-result-contact';
-          ct.textContent = pl;
-          it.appendChild(ct);
-        }
-        it.addEventListener('mousedown', function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          choose(pt);
-        });
-        b.appendChild(it);
+        it.setAttribute('data-posx-row', '1');
+        it.innerHTML = rowHtml(pt);
+        try {
+          var nm = String(pt.name || '');
+          var rf = String(pt.barcode || pt.customer_code || pt.ref || '');
+          it.querySelector('.customer-result-name').textContent = rf ? (rf + '/' + nm) : nm;
+        } catch (e) {}
+        (function (partner) {
+          it.addEventListener('mousedown', function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            choose(partner);
+          });
+        })(pt);
+        frag.appendChild(it);
       }
+      b.innerHTML = '';
+      b.appendChild(frag);
       shown = res;
       idx = -1;
     }
@@ -12840,8 +12856,10 @@ if(__pcGate())KEEP.apply('payment');
       if (!on || guard) return;
       var inp = inputEl();
       if (!inp) return;
-      if (document.activeElement !== inp && !(container() && container().contains(document.activeElement))) return;
-      var b = container() && container().querySelector('.posx-cust-results');
+      var c = boxContainer();
+      if (!c) return;
+      if (document.activeElement !== inp && !c.contains(document.activeElement)) return;
+      var b = c.querySelector('.customer-search-results[data-posx-ours="1"]');
       if (!b) return;
       var rows = b.querySelectorAll('.customer-search-result-item');
       if (!rows.length) return;
@@ -12863,45 +12881,35 @@ if(__pcGate())KEEP.apply('payment');
         choose(pt);
         return;
       }
-      if (ev.key === 'Escape' || ev.key === 'Esc') {
-        clear();
-        return;
-      }
+      if (ev.key === 'Escape' || ev.key === 'Esc') { clear(); return; }
     }
     function onInput(ev) {
       if (!on || guard) return;
       try {
         var t = ev.target;
         if (!t || t.tagName !== 'INPUT') return;
-        var c = container();
+        var c = boxContainer();
         if (!c || !c.contains(t)) return;
         render();
+        if (reTimer) clearTimeout(reTimer);
+        reTimer = setTimeout(function () { try { render(); } catch (e) {} }, 150);
       } catch (e) {}
-    }
-    function tick() {
-      if (!on) return;
-      if (!container()) { if (shown.length) clear(); return; }
-      render();
     }
     function start() {
       on = true;
       css();
+      try { index(); } catch (e) {}
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
       if (!inputFn) { inputFn = onInput; document.addEventListener('input', inputFn, true); }
-      if (!obs && window.MutationObserver) {
-        obs = new MutationObserver(function () { try { tick(); } catch (e) {} });
-        try { obs.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
-      }
-      if (!timer) timer = setInterval(function () { try { tick(); } catch (e) {} }, 400);
     }
     function stop() {
       on = false;
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (inputFn) { try { document.removeEventListener('input', inputFn, true); } catch (e) {} inputFn = null; }
-      if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
-      if (timer) { clearInterval(timer); timer = null; }
+      if (reTimer) { try { clearTimeout(reTimer); } catch (e) {} reTimer = null; }
       clear();
       try { var st = document.getElementById(CSS_ID); if (st && st.parentNode) st.parentNode.removeChild(st); } catch (e) {}
+      cache = null; cacheN = 0;
     }
 
     KEEP.register({
