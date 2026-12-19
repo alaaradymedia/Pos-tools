@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.295';
+    var VERSION = '1.9.297';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -12943,6 +12943,129 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('partner.outer');
+  })();
+
+  /* =====================================================================================
+     الأرقام اللي بتتكتب بتحل مكان الكمية القديمة بعد وقفة قصيرة.
+
+     التل بيطبّق الرقم مع كل ضغطة، وبيسيب الأرقام السابقة في البفر، فلو السطر فيه 4 وكتب 2
+     بعد ثانية، بيلزقها فيه ويقراها 42 — وبعدين يرفضها لأن الدفعة مفيهاش 42.
+     القاعدة هنا: الأرقام اللي بتتكتب ورا بعض بسرعة بتتجمّع في رقم واحد (2 ثم 4 = 24)،
+     وبعد وقفة PAUSE_MS الرقم الجديد يبدأ من الأول لوحده (4، وقفة، 2 = 2). الرقم النهائي
+     بنحطه إحنا على السطر بعد كل ضغطة، فأي رقم التل حسبه بالغلط بيتصلّح في نفس اللحظة.
+     المفتاح: cart.qty_down.
+     ===================================================================================== */
+  (function qtyReplace() {
+    /* مدة الوقفة اللي بعدها الرقم الجديد يبدأ من الأول — رقم واحد سهل التغيير. */
+    var PAUSE_MS = 1500;
+    var on = false, keyFn = null, clickFn = null;
+    var buf = '', line = null, lastAt = 0, applyTimer = null;
+
+    function pos() { try { return KEEP.pos && KEEP.pos(); } catch (e) { return null; } }
+    function curLine() {
+      try {
+        var p = pos();
+        var o = p && p.get_order && p.get_order();
+        if (!o) return null;
+        return o.get_selected_orderline ? o.get_selected_orderline() : null;
+      } catch (e) { return null; }
+    }
+    function onSaleScreen() {
+      try {
+        var s = document.querySelector('.product-screen');
+        if (!s || s.classList.contains('oe_hidden')) return false;
+        return s.getBoundingClientRect().height > 10;
+      } catch (e) { return false; }
+    }
+    function lotError() {
+      try {
+        var ps = document.querySelectorAll('.popup');
+        for (var i = 0; i < ps.length; i++) {
+          var st = getComputedStyle(ps[i]);
+          if (st.visibility !== 'visible') continue;
+          if (ps[i].getBoundingClientRect().height < 10) continue;
+          if (/\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629/.test(String(ps[i].innerText || ''))) return ps[i];
+        }
+      } catch (e) {}
+      return null;
+    }
+    function dismiss(p) {
+      try {
+        var bs = p.querySelectorAll('.button,button');
+        for (var i = 0; i < bs.length; i++) {
+          if (/\u0645\u0648\u0627\u0641\u0642/.test(bs[i].innerText || '')) { bs[i].click(); return; }
+        }
+      } catch (e) {}
+    }
+    function digit(d) {
+      if (!on || !onSaleScreen()) return;
+      var l = curLine();
+      if (!l) { buf = ''; line = null; return; }
+      var now = Date.now();
+      if (l !== line || now - lastAt > PAUSE_MS) buf = '';
+      line = l; lastAt = now;
+      buf += d;
+      if (buf.length > 6) buf = buf.slice(-6);
+      var want = Number(buf);
+      if (applyTimer) clearTimeout(applyTimer);
+      applyTimer = setTimeout(function () {
+        try {
+          var err = lotError();
+          if (err) dismiss(err);
+          /* بنصلّح بس لما التل يبقى كاتب رقم أكبر من اللي الكاشير قصده (يعني لزق القديم
+             على الجديد). لو التل قبل رقم أكبر (تجميع حقيقي زي 24) بنسيبه زي ما هو. */
+          var cur = Number(l.get_quantity ? l.get_quantity() : 0);
+          if (cur > want) l.set_quantity(want);
+        } catch (e) {}
+      }, 40);
+    }
+    function isDigitKey(ev) {
+      var k = ev.key || '';
+      return /^[0-9]$/.test(k) || (ev.keyCode >= 48 && ev.keyCode <= 57) || (ev.keyCode >= 96 && ev.keyCode <= 105);
+    }
+    function digitOf(ev) {
+      if (/^[0-9]$/.test(ev.key || '')) return ev.key;
+      if (ev.keyCode >= 48 && ev.keyCode <= 57) return String.fromCharCode(ev.keyCode);
+      if (ev.keyCode >= 96 && ev.keyCode <= 105) return String.fromCharCode(ev.keyCode - 48);
+      return '';
+    }
+    function onKey(ev) {
+      if (!on) return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (isDigitKey(ev)) { digit(digitOf(ev)); return; }
+      buf = ''; line = null;
+    }
+    function onClick(ev) {
+      if (!on) return;
+      try {
+        var t = ev.target;
+        var b = t && t.closest ? t.closest('.input-button.number-char') : null;
+        if (!b) return;
+        var d = String(b.innerText || '').trim();
+        if (!/^[0-9]$/.test(d)) return;
+        digit(d);
+      } catch (e) {}
+    }
+    function start() {
+      on = true;
+      if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
+      if (!clickFn) { clickFn = onClick; document.addEventListener('click', clickFn, true); }
+    }
+    function stop() {
+      on = false; buf = ''; line = null;
+      if (applyTimer) { try { clearTimeout(applyTimer); } catch (e) {} applyTimer = null; }
+      if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
+      if (clickFn) { try { document.removeEventListener('click', clickFn, true); } catch (e) {} clickFn = null; }
+    }
+
+    KEEP.register({
+      name: 'cart.qty_down',
+      group: 'cart',
+      label: '\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0644\u064a \u0628\u062a\u062a\u0643\u062a\u0628 \u0628\u062a\u062a\u062c\u0645\u0639 \u0648\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u062c\u062f\u064a\u062f \u0628\u0639\u062f \u0648\u0642\u0641\u0629 \u0628\u064a\u0628\u062f\u0623 \u0645\u0646 \u0627\u0644\u0623\u0648\u0644 (\u0645\u0634 \u0628\u064a\u0644\u0632\u0642 \u0639\u0644\u0649 \u0627\u0644\u0642\u062f\u064a\u0645)',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('cart.qty_down');
   })();
 
 
