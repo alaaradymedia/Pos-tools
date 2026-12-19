@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.332';
+    var VERSION = '1.9.335';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -8053,7 +8053,7 @@ if(__pcGate())KEEP.apply('payment');
        على كل الفواتير، والقائمة بتتحدّث بنتايج البحث الكامل. */
     var rsTabUp = null, rsFocusIn = null;
     var rsKeyUp = null, rsInputEv = null, rsTickTimer = null, rsTimer = null;
-    var rsTerm = '', rsWant = null, rsRunning = false, rsPatched = false;
+    var rsTerm = '', rsWant = null, rsRunning = false, rsPatched = false, rsServerTerm = '';
 
     function refundSearchInput() {
       var scr = refundScreenEl();
@@ -8094,6 +8094,12 @@ if(__pcGate())KEEP.apply('payment');
       var scr = refundScreenEl();
       if (!scr) return;
       var rows = scr.querySelectorAll('tbody tr');
+      /* القائمة دي جاية من بحث التل نفسه للكلمة دي بالظبط: كل صف فيها مطابق عند التل،
+         فمش بنخفي حاجة. الفلترة المحلية كانت بتخفي صفوف التل رجّعها (٤٢ رجعت، ٢٠ ظاهرة). */
+      if (term && rsServerTerm && String(term) === rsServerTerm) {
+        for (var z = 0; z < rows.length; z++) { try { rows[z].style.display = ''; } catch (e) {} }
+        return;
+      }
       if (!term) {
         for (var i = 0; i < rows.length; i++) { try { rows[i].style.display = ''; } catch (e) {} }
         return;
@@ -8139,7 +8145,10 @@ if(__pcGate())KEEP.apply('payment');
                ده اتلغى»). مع المفتاح مفتوح الـdomain بيرجع اسم الصنف لوحده، ومقفول بيرجع
                زي ما كان: الصنف أو اسم العميل أو رقم الإيصال. */
             if (KEEP.isOn('refund.pname')) {
-              return [['lines.product_id.name', 'ilike', t]];
+              /* نفس مجال التل بالحرف: خيار «Product Name» عنده modelField = lines.product_id
+                 (مش lines.product_id.name). الفرق ده كان بيقلّل النتايج: ilike على
+                 lines.product_id بيدوّر على اسم المنتج زي ما التل بيعرضه. */
+              return [['lines.product_id', 'ilike', t]];
             }
             return ['|', '|', ['lines.product_id.name', 'ilike', t],
                             ['name', 'ilike', t],
@@ -8185,6 +8194,7 @@ if(__pcGate())KEEP.apply('payment');
           .then(function () {
             /* الخانة اتغيّرت وإحنا في الطريق (مثلًا بقى عربي): النتيجة دي قديمة، مش بنلمسها. */
             if (rsTerm !== termNow) return;
+            rsServerTerm = termNow;
             refundAfterList();
             try {
               document.documentElement.setAttribute('data-posx-refund-search',
@@ -8210,6 +8220,7 @@ if(__pcGate())KEEP.apply('payment');
       term = String(term == null ? '' : term).replace(/^\s+|\s+$/g, '');
       if (term === rsTerm && !now) return;
       rsTerm = term;
+      if (rsServerTerm && rsServerTerm !== term) rsServerTerm = '';
       /* الفلترة المحلية على طول، من غير أي انتظار: هي النتيجة اللي بتظهر على الشاشة. */
       try { refundLocalFilter(term); } catch (e) {}
       if (rsTimer) { clearTimeout(rsTimer); rsTimer = null; }
@@ -8238,7 +8249,10 @@ if(__pcGate())KEEP.apply('payment');
       /* المفتاح مفتوح: الكلمة موجودة ومفيش ولا فاتورة محمّلة فيها، وبعد مهلة قصيرة عشان
          مايبقاش فيه نداء مع كل حرف. الـdomain وقتها اسم الصنف بس (شوف refundPatchDomain). */
       if (!term) return;
-      if (localHits > 0) return;
+      /* مفيش شرط على localHits: التل نفسه بيسأل السيرفر وبيعرض كل الفواتير اللي فيها الصنف،
+         وإحنا كنا بنقف عند الصفحة المحمّلة لما نلاقي فيها مطابقة — فالعدد كان بيطلع أقل من
+         التل (مثال: «actylogluta» ٢٣ عندنا و٤٢ عند التل). الفلترة المحلية فضلت معاينة فورية بس،
+         والنتيجة النهائية بتيجي من نفس بحث التل. */
       rsTimer = setTimeout(function () {
         rsTimer = null;
         if (!KEEP.isOn('refund.pname')) return;
