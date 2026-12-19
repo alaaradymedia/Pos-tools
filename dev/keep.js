@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.298';
+    var VERSION = '1.9.299';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -12703,10 +12703,38 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
       return false;
     }
+    /* العميل اللي على الطلب بيتشال لما يكون المؤشر جوه خانة بحث العملاء اللي فوق والنتيجة
+       فاضية (يعني مفيش حرف هيتشال). لو في الخانة كلام، Backspace بيمسح حرف زي ما هو، ولو
+       المؤشر في أي مكان تاني التل بيمسح سطر السلة زي ما هو بالظبط — إحنا مش بنلمس الحالة دي. */
+    function clearPartner() {
+      try {
+        var pos = KEEP.pos && KEEP.pos();
+        var o = pos && pos.get_order && pos.get_order();
+        if (!o || typeof o.get_partner !== 'function') return false;
+        if (!o.get_partner()) return false;
+        if (typeof o.set_partner === 'function') o.set_partner(null);
+        else if (typeof o.set_client === 'function') o.set_client(null);
+        else return false;
+        try { if (typeof o.updatePricelist === 'function') o.updatePricelist(null); } catch (e) {}
+        return true;
+      } catch (e) { return false; }
+    }
     function onKey(ev) {
       if (!on) return;
-      if (ev.key !== 'PageDown' && ev.code !== 'PageDown' && ev.keyCode !== 34) return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+      if (ev.key === 'Backspace' || ev.keyCode === 8) {
+        if (popupOpen()) return;
+        if (!saleScreen()) return;
+        var bi = outerInput();
+        if (!bi) return;
+        if (document.activeElement !== bi) return;
+        if (String(bi.value || '') !== '') return;
+        if (!clearPartner()) return;
+        ev.preventDefault();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        return;
+      }
+      if (ev.key !== 'PageDown' && ev.code !== 'PageDown' && ev.keyCode !== 34) return;
       if (popupOpen()) return;
       if (!saleScreen()) return;
       var inp = outerInput();
