@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.325';
+    var VERSION = '1.9.327';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10180,11 +10180,13 @@ if(__pcGate())KEEP.apply('payment');
              ARROWUP/ARROWDOWN وبتدوّر على سطر السلة اللي قبل/بعد. لو سبنا الـkeyup
              يعدّي، تحديد السلة بيمشي مع الكاشير وهو لسه في قائمة الأصناف. */
           swallowArrowUp(k);
-          if (ev.repeat) return;
+          var hApiL = window.__posxHold, hOnL = !!(hApiL && hApiL.on());
+          if (ev.repeat && !hOnL) return;
+          var nL = hOnL ? hApiL.steps(ev, k) : 1;
           /* فوق في خانة البحث ومفيش صنف محدد: مفيش حركة (زي ما كانت) — بس السهم مقفول برضه */
           if (inField(ev.target) && k === 'ArrowUp' && !current()) { logEv('arrow-up-in-field-blocked'); return; }
           if (!items().length) return;
-          step(k === 'ArrowDown' ? 1 : -1);
+          for (var hl = 0; hl < nL; hl++) { if (!step(k === 'ArrowDown' ? 1 : -1)) break; }
         } catch (e) {}
       }
       /* لو القائمة اتغيّرت (بحث/تاب) المحدد القديم بيختفي: ننساه */
@@ -13856,6 +13858,50 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('pay.reveal');
+  })();
+
+  /* =====================================================================================
+     القسم 26 — الأسهم المضغوطة: تمرير سريع في القوائم.
+
+     على شاشته: لما يفضل ماسك السهم فوق/تحت، القائمة (الأصناف، السلة، أسماء العملاء) بتتحرك
+     بسرعة بدل ما تقف بعد أول حركة — الحركة بتزيد كل ما يفضل ماسك.
+
+     إزاي: مفيش أي مستمع جديد هنا. القسم ده بيعرّف عدّاد الحركات (window.__posxHold) اللي
+     معالجات الأسهم الموجودة بتقراه: أول 500 مللي حركة واحدة زي العادي، وبعدها 2، وبعدها 3،
+     وبعد 1.8 ثانية 4 حركات مع كل تكرار كيبورد. الدوسة العادية (من غير تكرار) = حركة واحدة
+     دايماً، ومفيش أي تغيير في أي حاجة تانية.
+
+     بيستخدم: مفتاح keys.hold، مجموعة keys. لو اتقفل، الأسهم بترجع زي الأصل بالظبط
+     (الدوسة الطويلة مابتحركش القائمة خالص، زي ما كانت).
+     ===================================================================================== */
+  (function holdScroll() {
+    var key = null, started = 0;
+
+    function on() { return KEEP.isOn('keys.hold'); }
+
+    function steps(ev, k) {
+      var now = Date.now();
+      if (!ev || !ev.repeat || k !== key) { key = k; started = now; return 1; }
+      var el = now - started;
+      if (el < 500) return 1;
+      if (el < 1100) return 2;
+      if (el < 1800) return 3;
+      return 4;
+    }
+
+    function start() { window.__posxHold = { on: on, steps: steps }; }
+    function stop() {
+      key = null; started = 0;
+      try { delete window.__posxHold; } catch (e) { window.__posxHold = null; }
+    }
+    KEEP.register({
+      name: 'keys.hold',
+      group: 'keys',
+      label: 'الأسهم المضغوطة: تمرير سريع في الأصناف والسلة والأسماء',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('keys.hold');
   })();
 
 
