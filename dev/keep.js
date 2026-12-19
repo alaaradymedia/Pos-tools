@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.299';
+    var VERSION = '1.9.300';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10360,6 +10360,26 @@ if(__pcGate())KEEP.apply('payment');
         try {
           if (!ev || ev.key !== 'Enter') return false;
           if (ev.ctrlKey || ev.altKey || ev.metaKey) return false;
+          /* رسالة خطأ من خدمة الحوارات (زي «منتهي الصلاحية») واقفة على الشاشة: الإنتر
+             بيدوس زرارها هي بالظبط زي دوسة الماوس. لازم ده يحصل قبل أي حاجة تانية،
+             لأن التل بيعتبر الإنتر «تأكيد» على الحوار وبيضيف الصنف المنتهي للسلة. */
+          try {
+            var epl = document.querySelectorAll('.popup-error');
+            for (var epi = 0; epi < epl.length; epi++) {
+              var epEl = epl[epi];
+              if (!epEl || epEl.getBoundingClientRect().height < 10) continue;
+              var epBtn = null;
+              var epC = epEl.querySelectorAll('.button, button');
+              for (var epj = 0; epj < epC.length; epj++) {
+                if (String(epC[epj].innerText || '').trim() === 'موافق') { epBtn = epC[epj]; break; }
+              }
+              if (!epBtn) continue;
+              lastEv = ev;
+              window.__posxErrPress = (window.__posxErrPress || 0) + 1;
+              epBtn.click();
+              return true;
+            }
+          } catch (e) {}
           /* صنف مستني بوباب دفعة من عندنا: مفيش أي قفلة رسالة في اللحظة دي */
           if (KEEP._popupBusy) return false;
           if (ev === lastEv) return true;
@@ -10378,6 +10398,25 @@ if(__pcGate())KEEP.apply('payment');
                 /* بنعمل نفس اللي الماوس بيعمله بالظبط: بندوس زرار «موافق» بتاع الرسالة
                    نفسها بدوسة حقيقية، فالتل بيقفل الرسالة ويرجّع بوباب الدفعات على نفس
                    الصنف. القفلة عن طريق الـbus كانت بترجّع للقائمة وتضيّع الصنف. */
+                /* الرسالة دي (ErrorPopup بتاعت الصلاحية) مابتتقفلش بضغطة مبرمجة على
+                   «موافق» — التل بيرد على ضغطة الماوس الحقيقية بس. فبنقفلها من باب التل
+                   نفسه (نفس اللي زرار «موافق» بيعمله)، وبوباب الدفعات اللي وراها بيفضل
+                   مكانه فمفيش حاجة بتختفي وتظهر. */
+                /* رسالة «منتهي الصلاحية» دي بوباب من خدمة الحوارات (مش بوباب نقطة البيع)،
+                   فمابتتقفلش من الـbus. زرار «موافق» بتاعها بيستجيب لدوسة عادية على العنصر
+                   نفسه، فبندوسه بالطريقة اللي اتجربت على التل. */
+                try {
+                  var ep = document.querySelectorAll('.popup-error');
+                  for (var ei = 0; ei < ep.length; ei++) {
+                    if (ep[ei].getBoundingClientRect().height < 10) continue;
+                    var eb = null;
+                    var ec = ep[ei].querySelectorAll('.button, button');
+                    for (var eci = 0; eci < ec.length; eci++) {
+                      if (String(ec[eci].innerText || '').trim() === 'موافق') { eb = ec[eci]; break; }
+                    }
+                    if (eb) { lastEv = ev; window.__posxErrPress = (window.__posxErrPress || 0) + 1; eb.click(); return true; }
+                  }
+                } catch (e) {}
                 try {
                   var al = document.querySelectorAll('.popup');
                   for (var ai = 0; ai < al.length; ai++) {
@@ -10400,7 +10439,12 @@ if(__pcGate())KEEP.apply('payment');
           if (!hit) return false;
           /* بنقفل رسالة بس. أي بوباب اختيار (زي اختيار الدفعة EditListPopup) بنسيبه للتل
              زي ما هو — القفلة عليه بتتحسب تأكيد وبتضيف الصنف. */
-          if (!closeViaBus()) return false;
+          /* الزرار الأول: رسالة «منتهي الصلاحية» بوباب من خدمة الحوارات وبيستجيب لدوسة
+             على الزرار نفسه، والـbus مابيقفلهاش. الـbus بعدها للرسائل التانية. */
+          try {
+            if (hit.btn && hit.btn.click) hit.btn.click();
+          } catch (e) {}
+          if (document.querySelector('.popup-error')) { try { closeViaBus(); } catch (e) {} }
           lastEv = ev;
           try { if (KEEP.keepFocusOutOfSearch) KEEP.keepFocusOutOfSearch(1200); } catch (e) {}
           return true;
@@ -10696,9 +10740,28 @@ if(__pcGate())KEEP.apply('payment');
           el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
         } catch (e) {}
       }
+      /* أول دفعة صلاحيتها سارية. لو كل الدفعات منتهية، مفيش دوسة تلقائية على أي صف:
+         الدوسة التلقائية على دفعة منتهية هي اللي كانت بتطلّع رسالة «منتهي الصلاحية» بمجرد
+         ما يختار الصنف، قبل ما يختار أي دفعة، وكانت بترجّع الصف اللي هو واقف عليه. */
+      function firstValid() {
+        var list = rows();
+        if (!list.length) return -1;
+        var today = new Date();
+        today.setHours(0, 0, 0, 0);
+        for (var i = 0; i < list.length; i++) {
+          var t = String(list[i].innerText || '').replace(/\s+/g, ' ');
+          var m = t.match(/(\d{4})-(\d{2})-(\d{2})/);
+          if (!m) return i;
+          var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+          if (isNaN(d.getTime())) return i;
+          if (d >= today) return i;
+        }
+        return -1;
+      }
       function confirm() {
         var pop = popup();
         if (!pop) return false;
+        if (idx < 0) return false;          /* مفيش دفعة متختارة: Enter للتل زي ما هو */
         var list = rows();
         if (list.length && idx >= 0) press(list[idx]);
         var ok = [].slice.call(pop.querySelectorAll('.button.confirm, button.confirm')).filter(function (b) { return /موافق|OK|Confirm/i.test(b.innerText || ''); })[0]
@@ -10711,11 +10774,14 @@ if(__pcGate())KEEP.apply('payment');
           if (!ev) return;
           if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
           if (!popup()) return;
+          /* رسالة (زي «منتهي الصلاحية») واقفة فوق بوباب الدفعات: Enter بتاعها هو اللي
+             بيقفلها، مش بتاع اختيار الدفعة. قبل كده كنا بنبلع الإنتر هنا فمفيش حاجة تحصل. */
+          if (document.querySelector('.popup-error')) return;
           var k = ev.key;
           if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter') return;
-          if (ev.target && ev.target.tagName === 'INPUT' && k !== 'Enter') {
-            /* المؤشر في خانة الكتابة جوه البوباب: بنسيب الأسهم تتنقّل برضه */
-          }
+          /* مفيش دفعة متختارة (كل الدفعات منتهية): بنقفل الإنتر هنا. قبل كده كان بيتسيب
+             للتل فيضيف الصنف المنتهي على السلة. */
+          if (k === 'Enter' && idx < 0) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); return; }
           ev.preventDefault();
           ev.stopImmediatePropagation();
           if (k === 'Enter') { confirm(); return; }
@@ -10728,11 +10794,11 @@ if(__pcGate())KEEP.apply('payment');
         if (!mo) {
           mo = new MutationObserver(function () {
             if (!popup()) { idx = -1; return; }
-            if (idx < 0) { if (rows().length) mark(0, true); }
+            if (idx < 0) { var fv = firstValid(); if (fv >= 0) mark(fv, true); }
           });
           try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
         }
-        if (popup() && idx < 0 && rows().length) mark(0, true);
+        if (popup() && idx < 0) { var fv0 = firstValid(); if (fv0 >= 0) mark(fv0, true); }
       }
       function start() { arm(); }
       function stop() {
