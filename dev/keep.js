@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.297';
+    var VERSION = '1.9.298';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -12392,6 +12392,7 @@ if(__pcGate())KEEP.apply('payment');
         return arr;
       } catch (e) { return null; }
     }
+    var memoQ = null, memoArr = null, memoRes = null;
     function ranked(query) {
       var db = (KEEP.pos && KEEP.pos() || {}).db;
       if (!db) return [];
@@ -12400,6 +12401,9 @@ if(__pcGate())KEEP.apply('payment');
       var lim = Number(db.limit || 100) || 100;
       var arr = index();
       if (!arr) return [];
+      /* لازم نسخة جديدة كل مرة: التل بيرتّب المصفوفة اللي بترجعله أبجديًا في مكانها
+         (res.sort داخل get partners)، ولو رجّعنا نفس المصفوفة المحفوظة هيتلغى ترتيبنا. */
+      if (memoQ === q && memoArr === arr && memoRes) return memoRes.slice();
       var out = [];
       for (var i = 0; i < arr.length; i++) {
         var e = arr[i], r = -1, ex = 1;
@@ -12414,7 +12418,8 @@ if(__pcGate())KEEP.apply('payment');
         out.push({ r: r, ex: ex, n: e.ln, ne: e.ln ? 1 : 0, bc: e.bc || 0, pt: e.pt });
       }
       out.sort(function (a, b) { return a.r - b.r || a.ex - b.ex || b.bc - a.bc || b.ne - a.ne || (a.n < b.n ? -1 : a.n > b.n ? 1 : 0); });
-      return out.slice(0, lim).map(function (x) { return x.pt; });
+      memoQ = q; memoArr = arr; memoRes = out.slice(0, lim).map(function (x) { return x.pt; });
+      return memoRes;
     }
     /* بحثنا مكان بحث التل: نفس التوقيع، نفس اللي التل بينادي عليه. */
     function patchDb() {
@@ -12463,9 +12468,14 @@ if(__pcGate())KEEP.apply('payment');
         (document.head || document.documentElement).appendChild(st);
       } catch (e) {}
     }
-    /* الصفوف اللي التل رسمها بتترتّب بنفس ترتيب بحثنا، فالمطلوب يطلع فوق. */
+    /* الصفوف اللي التل رسمها بتترتّب بنفس ترتيب بحثنا، فالمطلوب يطلع فوق.
+       التل نفسه بيرتّب نتيجة البحث أبجديًا بالاسم (localeCompare) قبل ما يرسمها، فالترتيب
+       بتاعنا بيتبني على الشاشة بعد كل رسم — والمراقب تحت هو اللي بيعيد الترتيب في نفس
+       اللحظة اللي التل بيرسم فيها، قبل ما العين تشوف حاجة. */
+    var ordering = false;
     function reorder() {
       try {
+        if (ordering) return;
         var inp = searchInput();
         if (!inp) return;
         var q = String(inp.value || '').trim();
@@ -12484,15 +12494,60 @@ if(__pcGate())KEEP.apply('payment');
         if (!want.length) return;
         var parent = rs[0].parentNode;
         if (!parent) return;
-        var cur = [];
-        for (var k = 0; k < parent.children.length; k++) cur.push(parent.children[k]);
-        var same = want.length === cur.length;
+        /* لو اللي على الشاشة هو ترتيبنا بالفعل، مفيش أي لمسة للصفحة. */
+        var same = parent.children.length >= want.length;
         if (same) {
-          for (var m = 0; m < want.length; m++) if (cur[m] !== want[m]) { same = false; break; }
+          for (var m = 0; m < want.length; m++) if (parent.children[m] !== want[m]) { same = false; break; }
         }
         if (same) return;
-        for (var n = 0; n < want.length; n++) parent.appendChild(want[n]);
+        var framed = parent.querySelector('tr.partner-line[data-posx-frame="1"]');
+        ordering = true;
+        try {
+          var frag = document.createDocumentFragment();
+          for (var n = 0; n < want.length; n++) frag.appendChild(want[n]);
+          parent.insertBefore(frag, parent.firstChild);
+        } finally { ordering = false; }
+        if (framed) {
+          var now = rows(), at = -1;
+          for (var z = 0; z < now.length; z++) if (now[z] === framed) { at = z; break; }
+          if (at >= 0) paint(at); else idx = -1;
+        }
       } catch (e) {}
+    }
+    /* التل بيرسم القايمة من جديد مع كل حرف (render كامل)، فالترتيب لازم يتعاد بعد كل رسم.
+       المراقب بيسمع على القايمة بس (مش الصفحة كلها) وبيعيد الترتيب مرة واحدة في أول فريم. */
+    var raf = 0;
+    function relevant(muts) {
+      try {
+        for (var i = 0; i < muts.length; i++) {
+          var m = muts[i], t = m.target;
+          if (t && t.nodeType === 1 && t.closest && t.closest('.partner-list')) return true;
+          var nodes = m.addedNodes || [], j;
+          for (j = 0; j < nodes.length; j++) {
+            var nd = nodes[j];
+            if (!nd || nd.nodeType !== 1) continue;
+            if (String(nd.className || '').indexOf('partner-list') > -1) return true;
+            if (nd.querySelector && nd.querySelector('.partner-list')) return true;
+          }
+        }
+      } catch (e) {}
+      return false;
+    }
+    /* التل بيستبدل شاشة العملاء كلها مع كل حرف، فالمراقب لازم يكون على الصفحة نفسها
+       (مش على عنصر الشاشة اللي بيتشال) وبيصفّي على تغييرات قايمة العملاء بس. */
+    function watch() {
+      try {
+        if (obs || !on) return;
+        obs = new MutationObserver(function (muts) {
+          if (!on || ordering) return;
+          if (!screenEl()) return;
+          if (!relevant(muts)) return;
+          /* الترتيب بيتبني هنا على طول، جوه نفس اللحظة اللي التل رسم فيها وقبل أي رسم
+             للشاشة، فمفيش فريم واحد بيبان فيه ترتيب التل الأبجدي. */
+          try { reorder(); } catch (e) {}
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+      } catch (e) { obs = null; }
     }
     /* الإطار: الصف اللي واقف عليه في القائمة. */
     var idx = -1;
@@ -12556,12 +12611,14 @@ if(__pcGate())KEEP.apply('payment');
       if (!screenEl()) { if (idx !== -1) idx = -1; return; }
       css();
       patchDb();
+      watch();
       reorder();
     }
     function start() {
       on = true;
       css();
       patchDb();
+      watch();
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
       if (!inputFn) {
         inputFn = function (ev) {
@@ -12585,6 +12642,7 @@ if(__pcGate())KEEP.apply('payment');
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (inputFn) { try { document.removeEventListener('input', inputFn, true); } catch (e) {} inputFn = null; }
       if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
+      if (raf) { try { cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
       if (timer) { clearInterval(timer); timer = null; }
       unpatchDb();
       try { var st = document.getElementById(CSS_ID); if (st && st.parentNode) st.parentNode.removeChild(st); } catch (e) {}
