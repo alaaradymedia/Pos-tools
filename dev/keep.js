@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.318';
+    var VERSION = '1.9.319';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13114,7 +13114,7 @@ if(__pcGate())KEEP.apply('payment');
      المفتاح: keys.customer.
      ===================================================================================== */
   (function customerKey() {
-    var on = false, keyFn = null;
+    var on = false, keyFn = null, prevFocus = null;
 
     function outerInput() {
       try {
@@ -13183,6 +13183,26 @@ if(__pcGate())KEEP.apply('payment');
       if (!inp) return;
       ev.preventDefault();
       if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+      /* توجل: لو المؤشر أصلاً في خانة بحث العميل، الضغطة التانية بتطلّعه وترجّعه للمكان
+         اللي كان فيه قبل كده. قبل كده كان بيروح للخانة وخلاص ومفيش رجوع بالكيبورد. */
+      if (document.activeElement === inp) {
+        try { inp.blur(); } catch (e) {}
+        var back = prevFocus;
+        prevFocus = null;
+        if (back && back.focus && document.contains(back)) {
+          try { back.focus(); } catch (e) {}
+          return;
+        }
+        try {
+          var cart = document.querySelector('.order');
+          if (cart) {
+            if (!cart.hasAttribute('tabindex')) cart.setAttribute('tabindex', '-1');
+            cart.focus();
+          }
+        } catch (e) {}
+        return;
+      }
+      prevFocus = (document.activeElement && document.activeElement !== document.body) ? document.activeElement : null;
       try { inp.focus(); } catch (e) {}
       try { inp.select(); } catch (e) {}
     }
