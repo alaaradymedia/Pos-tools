@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.319';
+    var VERSION = '1.9.321';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -8051,6 +8051,7 @@ if(__pcGate())KEEP.apply('payment');
        حاجتين بيحصلوا مع كل حرف: (١) فلترة محلية فورية على الفواتير المحمّلة، عشان النتيجة
        تبان في نفس اللحظة، (٢) بعد ٢٥٠ مللي بحث التل نفسه (search_paid_order_ids) بالصنف
        على كل الفواتير، والقائمة بتتحدّث بنتايج البحث الكامل. */
+    var rsTabUp = null, rsFocusIn = null;
     var rsKeyUp = null, rsInputEv = null, rsTickTimer = null, rsTimer = null;
     var rsTerm = '', rsWant = null, rsRunning = false, rsPatched = false;
 
@@ -8296,12 +8297,86 @@ if(__pcGate())KEEP.apply('payment');
         if (!inp.value && rsTerm) refundApply('', true);
       } catch (e) {}
     }
+    /* ---- Tab على شاشة المرتجع: بحث ← قائمة الفواتير ← سلة المرتجع ← بحث (وبالنص متحدد) ----
+       نفس اللي هو متعوّد عليه في شاشة البيع: آخر لفة في الدورة بترجّعه للبحث والنص متحدد،
+       فأول حرف بيكتبه بيمسح اللي قبله. */
+    function rTabScreen() {
+      try {
+        var s = document.querySelector('.ticket-screen.refund_order_screen');
+        if (!s) return null;
+        if (s.classList.contains('oe_hidden')) return null;
+        var r = s.getBoundingClientRect();
+        return r.height > 10 ? s : null;
+      } catch (e) { return null; }
+    }
+    function rTabInput(s) {
+      try { return s ? s.querySelector('input.radius-left') : null; } catch (e) { return null; }
+    }
+    function rTabList(s) {
+      try { return s ? s.querySelector('.order-table') : null; } catch (e) { return null; }
+    }
+    function rTabCart(s) {
+      try {
+        if (!s) return null;
+        var line = s.querySelector('li.orderline');
+        if (line && line.parentNode) return line.parentNode;
+        return s.querySelector('.order-container') || s.querySelector('.rightpane .orders') || null;
+      } catch (e) { return null; }
+    }
+    function rTabFocus(el, select) {
+      if (!el) return false;
+      try {
+        if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+        el.focus();
+        if (select && el.select) { try { el.select(); } catch (e) {} }
+        return true;
+      } catch (e) { return false; }
+    }
+    /* التل بيمسك Tab على window قبلنا وبيمنع انتشار الحدث، فمفيش أي مستمع بعد كده بيشوفه.
+       فبنشتغل على keyup: التل حرّك المؤشر زي ما هو عايز، وإحنا بنحطه إحنا في المكان اللي بعده
+       في الدورة — ونحدد النص لما نرجع للبحث. */
+    var rZone = null;
+    function rZoneOf(s, el) {
+      if (!s || !el) return null;
+      var inp = rTabInput(s), list = rTabList(s), cart = rTabCart(s);
+      if (inp && (el === inp || (inp.contains && inp.contains(el)))) return 'search';
+      if (list && list.contains && list.contains(el)) return 'list';
+      if (cart && cart.contains && cart.contains(el)) return 'cart';
+      return null;
+    }
+    function onRefundFocusIn(ev) {
+      try {
+        var s = rTabScreen();
+        if (!s) { rZone = null; return; }
+        var z = rZoneOf(s, ev.target);
+        if (z) rZone = z;
+      } catch (e) {}
+    }
+    function onRefundTabUp(ev) {
+      try {
+        if (!ev) return;
+        if (ev.key !== 'Tab' && ev.keyCode !== 9) return;
+        var s = rTabScreen();
+        if (!s) return;
+        var inp = rTabInput(s), list = rTabList(s), cart = rTabCart(s);
+        var z = rZoneOf(s, document.activeElement) || rZone;
+        var next = (z === 'search') ? 'list' : (z === 'list' ? 'cart' : 'search');
+        if (next === 'list') { if (rTabFocus(list)) { rZone = 'list'; return; } next = 'cart'; }
+        if (next === 'cart') { if (rTabFocus(cart)) { rZone = 'cart'; return; } next = 'search'; }
+        if (rTabFocus(inp, true)) rZone = 'search';
+      } catch (e) {}
+    }
+
     function startRefundSearch() {
       if (!rsKeyUp) { rsKeyUp = onRefundSearchKeyUp; window.addEventListener('keyup', rsKeyUp, true); }
       if (!rsInputEv) { rsInputEv = onRefundSearchInput; window.addEventListener('input', rsInputEv, true); }
+      if (!rsTabUp) { rsTabUp = onRefundTabUp; window.addEventListener('keyup', rsTabUp, true); }
+      if (!rsFocusIn) { rsFocusIn = onRefundFocusIn; document.addEventListener('focusin', rsFocusIn, true); }
       if (!rsTickTimer) rsTickTimer = setInterval(refundSearchTick, 400);
     }
     function stopRefundSearch() {
+      if (rsTabUp) { window.removeEventListener('keyup', rsTabUp, true); rsTabUp = null; }
+      if (rsFocusIn) { document.removeEventListener('focusin', rsFocusIn, true); rsFocusIn = null; }
       if (rsKeyUp) { window.removeEventListener('keyup', rsKeyUp, true); rsKeyUp = null; }
       if (rsInputEv) { window.removeEventListener('input', rsInputEv, true); rsInputEv = null; }
       if (rsTickTimer) { clearInterval(rsTickTimer); rsTickTimer = null; }
