@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.339';
+    var VERSION = '1.9.346';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14326,5 +14326,561 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.apply('refund.zebra');
   })();
 
+
+
+  /* =====================================================================================
+     القسم 26 — شاشات المشتريات في الباك اند (نسخة البوكمارك).
+
+     على شاشته: نفس الاختصارات اللي طلبها في فاتورة الشراء، وعلامتين الصح بيتفعّلوا لوحدهم،
+     وطريقة التسعير بتمشي ورا المورد، وتلات مفاتيح مخزن (أوسكار / سوزان / مطافي) مقفولين في
+     الأصل، ورقم نسخة وترس في نفس الصفحة يفتحوا اللوحة.
+
+     بيستخدم مفاتيح تخزين في المتصفح: نفس مفاتيح اللوحة (posxkeep.v1) بأسماء po.*.
+     القسم ده مابيتحمّلش خالص على شاشة البيع: أول سطر بيرجع لو الصفحة مش صفحة مشتريات.
+     ===================================================================================== */
+  (function purchaseScreens() {
+
+    /* المورد ← طريقة التسعير، من جدول الـ50 مورد اللي اتظبط معاه. الاسم زي ما هو مخزّن في
+       المورد، والمطابقة بتتطبّع (همزات وتاء مربوطة ومسافات) قبل ما تدور. */
+    var VENDOR_METHOD = {
+    "pharmaoverses": "cost",
+    "IbnSina": "cost",
+    "صيدليه اوسكار": "pricelist",
+    "Elnour": "pricelist",
+    "صيدليه السينما": "pricelist",
+    "جرد": "cost",
+    "El Andalous": "pricelist",
+    "شركة ال هويدي فارما": "pricelist",
+    "افاق ستورز": "cost",
+    "elwatania": "pricelist",
+    "elnahda": "pricelist",
+    "صيدلية سوزان": "pricelist",
+    "مخزن االراوي": "pricelist",
+    "smart": "pricelist",
+    "المطافي": "pricelist",
+    "مخزن هاجر وشروق": "pricelist",
+    "اسالم جرانزيا": "cost",
+    "مخزن الصفا فارما": "pricelist",
+    "مخزن الدواء بسيون": "pricelist",
+    "الشمس فارم": "pricelist",
+    "كارما فارما": "pricelist",
+    "EVA": "cost",
+    "تحت التصريف": "pricelist",
+    "صيدلية احمد عتمان الجديدة": "cost",
+    "المالح": "cost",
+    "سيتى فارم": "pricelist",
+    "سوزان شكري": "pricelist",
+    "صيدليه المطافى": "pricelist",
+    "فارما كير": "pricelist",
+    "صيدلية سوزان": "pricelist",
+    "شركة قنديل لالكسسوار": "cost",
+    "مخزن الهدى": "pricelist",
+    "مخزن دار الدواء": "pricelist",
+    "CITY PHARM": "pricelist",
+    "Multi Pharma": "cost",
+    "bioderma": "cost",
+    "ابو مهند": "cost",
+    "المتحدة": "cost",
+    "مشتريات": "pricelist",
+    "Eucerin": "cost",
+    "FAVELIN": "pricelist",
+    "Sofico pharm": "cost",
+    "dawaa": "pricelist",
+    "oscar": "cost",
+    "oscar pharmacy": "pricelist",
+    "اليمان فارما": "pricelist",
+    "شركة الزين": "cost",
+    "صيدلية الصحة": "cost",
+    "صيدليه النور": "pricelist",
+    "مخزن الهنا": "pricelist"
+    };
+
+    function isPurchasePage() {
+      var h = String(location.hash || '');
+      return h.indexOf('model=purchase.order') >= 0 || h.indexOf('action=531') >= 0;
+    }
+
+    function norm(s) {
+      s = String(s || '').replace(/[\u200b-\u200f\u202a-\u202e]/g, ' ');
+      if (!/[^\x00-\x7F]/.test(s)) return s.toLowerCase().replace(/\s+/g, ' ').trim();
+      try { s = s.normalize('NFD').replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, ''); } catch (e) {}
+      s = s.replace(/[\u0623\u0625\u0622]/g, '\u0627').replace(/\u0649/g, '\u064a').replace(/\u0629/g, '\u0647');
+      return s.toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    var VENDOR_NORM = null;
+    function vendorMethod(name) {
+      if (!VENDOR_NORM) {
+        VENDOR_NORM = {};
+        for (var k in VENDOR_METHOD) {
+          if (Object.prototype.hasOwnProperty.call(VENDOR_METHOD, k)) VENDOR_NORM[norm(k)] = VENDOR_METHOD[k];
+        }
+      }
+      var n = norm(name);
+      if (!n) return '';
+      if (VENDOR_NORM[n]) return VENDOR_NORM[n];
+      return '';
+    }
+
+    function fire(el, type) {
+      try { el.dispatchEvent(new Event(type, { bubbles: true })); } catch (e) {}
+    }
+    function inPurchase() { return isPurchasePage() && !!document.querySelector('.o_form_view, .o_list_view'); }
+    function field(name) { return document.querySelector('.o_field_widget[name="' + name + '"]'); }
+    function inputOf(name) {
+      var w = field(name);
+      return w ? w.querySelector('input, textarea, select') : null;
+    }
+    function activeIn(name) {
+      var a = document.activeElement, w = field(name);
+      return !!(a && w && w.contains(a));
+    }
+    /* «إضافة منتج»: أول حاجة موجودة من التلاتة. لو مفيش زر، بنروح لأول خانة في جدول السطور
+       (الباركود)، وده اللي بيخلي السكانر يشتغل على طول. */
+    function addProductTarget() {
+      var w = field('order_line');
+      if (!w) return null;
+      /* الرابط نفسه قبل الخانة: querySelector بيرجّع أول عنصر في ترتيب الصفحة، والخانة
+         (td) بتيجي قبل الرابط اللي جواها، فكان بيرجع الخانة والدوسة عليها مابتعملش حاجة. */
+      var c = w.querySelector('.o_field_x2many_list_row_add a') || w.querySelector('.o_field_x2many_list_row_add');
+      if (c) return c;
+      var els = w.querySelectorAll('a, button');
+      for (var i = 0; i < els.length; i++) {
+        if (/\u0625\u0636\u0627\u0641\u0629\s*\u0645\u0646\u062a\u062c|\u0627\u0636\u0627\u0641\u0629\s*\u0645\u0646\u062a\u062c/.test(els[i].textContent)) return els[i];
+      }
+      var cell = w.querySelector('tbody td input, tbody td');
+      return cell || null;
+    }
+    /* التزحلق: بنحرّك أقرب صندوق بيتزحلق، وبعدها بنتأكد إن العنصر جوه الشاشة فعلاً. */
+    function reveal(el) {
+      try {
+        if (!el || !el.getBoundingClientRect) return;
+        el.scrollIntoView({ block: 'center', inline: 'nearest' });
+        var r = el.getBoundingClientRect();
+        if (r.top < 60 || r.bottom > (window.innerHeight || 800)) {
+          window.scrollBy(0, r.top - Math.round((window.innerHeight || 800) / 3));
+        }
+      } catch (e) {}
+    }
+    function focusField(name) {
+      var el = inputOf(name);
+      if (!el) return false;
+      try { el.focus(); } catch (e) { return false; }
+      try { el.select && el.tagName === 'INPUT' && el.select(); } catch (e) {}
+      return true;
+    }
+    function clickNew() {
+      var b = document.querySelector('.o_form_button_create');
+      if (!b) {
+        var cands = document.querySelectorAll('.o_control_panel button, .o_cp_buttons button');
+        for (var i = 0; i < cands.length; i++) {
+          if (/\u062c\u062f\u064a\u062f/.test(cands[i].textContent)) { b = cands[i]; break; }
+        }
+      }
+      if (!b) return false;
+      b.click();
+      return true;
+    }
+    /* بعد «جديد» الفورم بيتبني على مراحل، وأودو بترجّع التركيز على الزر بعد الرسم. فبنحط
+       المؤشر على المورد كل 150 مللي لحد ما يثبت عليه، وبعد 2.5 ثانية بنبطّل. */
+    function focusPartnerSoon() {
+      var n = 0;
+      (function step() {
+        var el = inputOf('partner_id');
+        var a = document.activeElement;
+        var aTag = a && a.tagName;
+        /* بنثبّت المؤشر على المورد 6 ثواني: أودو بعد الرسم بترجّع التركيز على الزر الافتراضي.
+           بنعيد التركيز بس لما يبقى المؤشر على صفحة أو زر أو فراغ — مش لما يبقى على خانة
+           تانية، عشان لو هو اتحرك بنفسه مانخطفش منه التركيز. */
+        if (el && aTag !== 'INPUT' && aTag !== 'TEXTAREA' && aTag !== 'SELECT') {
+          try { el.focus(); } catch (e) {}
+        }
+        if (++n >= 60) return;
+        if (el && document.activeElement === el && n > 20) { /* ثبت 2 ثانية: بنكمل لحد 6 ونقف */ }
+        setTimeout(step, 100);
+      })();
+    }
+    function waitFor(fn, tries, done) {
+      var n = 0;
+      (function step() {
+        var v = null;
+        try { v = fn(); } catch (e) {}
+        if (v) { done(v); return; }
+        if (++n >= (tries || 40)) return;
+        setTimeout(step, 120);
+      })();
+    }
+
+    /* ---- 1) Enter على قايمة المشتريات = جديد، والمؤشر على المورد ---- */
+    function onKeyList(ev) {
+      if (ev.key !== 'Enter' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      var a = document.activeElement;
+      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
+      if (!document.querySelector('.o_list_view') || document.querySelector('.o_form_view')) return;
+      ev.preventDefault();
+      if (clickNew()) focusPartnerSoon();
+    }
+    function installEnterList() {
+      window.addEventListener('keydown', onKeyList, true);
+    }
+    function removeEnterList() {
+      window.removeEventListener('keydown', onKeyList, true);
+    }
+
+    /* ---- 2) سهم تحت من المورد = رقم الفاتورة (مرجع المورّد) ---- */
+    function onKeyDown(ev) {
+      if (ev.key !== 'ArrowDown' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (!activeIn('partner_id')) return;
+      if (focusField('partner_ref')) { ev.preventDefault(); ev.stopPropagation(); }
+    }
+    function installDown() { window.addEventListener('keydown', onKeyDown, true); }
+    function removeDown() { window.removeEventListener('keydown', onKeyDown, true); }
+
+    /* ---- 3) Tab من رقم الفاتورة = إضافة منتج، والصفحة تتزحلق معاه ---- */
+    function onKeyTab(ev) {
+      if (ev.key !== 'Tab' || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (!activeIn('partner_ref')) return;
+      var t = addProductTarget();
+      if (!t) return;
+      ev.preventDefault(); ev.stopPropagation();
+      try { t.click(); } catch (e) {}
+      reveal(t);
+      var el = t.querySelector ? (t.querySelector('input') || t) : t;
+      waitFor(function () { return (field('order_line') || {}).querySelector && field('order_line').querySelector('tbody td input'); }, 20, function (inp) {
+        try { inp.focus(); } catch (e) {}
+        reveal(inp);
+      });
+    }
+    function installTab() { window.addEventListener('keydown', onKeyTab, true); }
+    function removeTab() { window.removeEventListener('keydown', onKeyTab, true); }
+
+    /* ---- نفس الاختصارين على keyup ----
+       أودو بتسجّل اختصاراتها على window في الطور capture قبلنا، فبتاخد السهم وTab الأول
+       وبتنقل التركيز بنفسها. فبنسجّل الخانة اللي كان فيها المؤشر وقت الضغط، وبعد ما الضغطة
+       تخلص بننقل التركيز لمكانه الصح. النتيجة زي ما هو طالب بالظبط، من غير خناقة مع أودو. */
+    var keyDownField = '';
+    function fieldNameOf(el) {
+      while (el && el !== document) {
+        if (el.getAttribute && el.getAttribute('name') && (el.className || '').toString().indexOf('o_field_widget') >= 0) return el.getAttribute('name');
+        el = el.parentElement;
+      }
+      return '';
+    }
+    function onAnyKeyDown(ev) {
+      if (ev.key === 'ArrowDown' || ev.key === 'Tab') keyDownField = fieldNameOf(ev.target || document.activeElement);
+    }
+    function onKeyUp(ev) {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (ev.key === 'ArrowDown' && keyDownField === 'partner_id') {
+        keyDownField = '';
+        if (focusField('partner_ref')) { ev.preventDefault(); ev.stopPropagation(); }
+        return;
+      }
+      if (ev.key === 'Tab' && !ev.shiftKey && keyDownField === 'partner_ref') {
+        keyDownField = '';
+        var t = addProductTarget();
+        if (!t) return;
+        reveal(t);
+        waitFor(function () {
+          var w = field('order_line');
+          return w && w.querySelector('tbody td input');
+        }, 20, function (inp) { try { inp.focus(); } catch (e) {} reveal(inp); });
+      }
+    }
+    function installKeyUp() {
+      window.addEventListener('keydown', onAnyKeyDown, true);
+      window.addEventListener('keyup', onKeyUp, true);
+    }
+    function removeKeyUp() {
+      window.removeEventListener('keydown', onAnyKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      keyDownField = '';
+    }
+
+    /* ---- 4) Enter جوه الفاتورة = فاتورة جديدة ---- */
+    function onKeyEnterForm(ev) {
+      if (ev.key !== 'Enter' || ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+      if (!document.querySelector('.o_form_view')) return;
+      var a = document.activeElement;
+      var tag = a && a.tagName;
+      /* جوه خانة نص أو قايمة اختيار: Enter بتاعته، مش بتاعتنا */
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      ev.preventDefault();
+      clickNew();
+    }
+    function installEnterForm() { window.addEventListener('keydown', onKeyEnterForm, true); }
+    function removeEnterForm() { window.removeEventListener('keydown', onKeyEnterForm, true); }
+
+    /* ---- 5) End جوه الفاتورة = اعتماد الكل ---- */
+    function onKeyEnd(ev) {
+      if (ev.key !== 'End' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (!document.querySelector('.o_form_view')) return;
+      var a = document.activeElement;
+      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
+      var b = document.querySelector('button[name="action_validate_all"]');
+      if (!b) return;
+      ev.preventDefault();
+      b.click();
+    }
+    function installEnd() { window.addEventListener('keydown', onKeyEnd, true); }
+    function removeEnd() { window.removeEventListener('keydown', onKeyEnd, true); }
+
+    /* ---- 6) علامتين الصح بيتفعّلوا لوحدهم على كل فاتورة جديدة ---- */
+    var CHECK_NAMES = ['update_product_card_sale_price', 'use_tax_for_bonus_qty'];
+    var checkTimer = null;
+    function tickChecks() {
+      if (!document.querySelector('.o_form_view')) return;
+      for (var i = 0; i < CHECK_NAMES.length; i++) {
+        var el = document.getElementById(CHECK_NAMES[i]);
+        if (el && el.type === 'checkbox' && !el.checked && !el.disabled) {
+          try { el.click(); } catch (e) {}
+        }
+      }
+      dismissOurWarning();
+    }
+    /* أودو بتطلع تحذير «هذا التغيير قد يؤثر على سعر البيع للكمية المتوفرة سابقا» لما علامة
+       تحديث السعر تتغيّر. التحذير ده بيطلع من شغلتنا إحنا (العلامة اللي بنحطها)، وهو مش شايفه
+       في الأصل، فبنقفله لوحده — بنفس نص التحذير بالظبط، وأي رسالة تانية مابنلمسهاش. */
+    var WARN_TEXT = '\u0647\u0630\u0627 \u0627\u0644\u062a\u063a\u064a\u064a\u0631 \u0642\u062f \u064a\u0624\u062b\u0631 \u0639\u0644\u0649 \u0633\u0639\u0631 \u0627\u0644\u0628\u064a\u0639';
+    function dismissOurWarning() {
+      var m = document.querySelector('.modal.d-block');
+      if (!m) return;
+      var txt = String(m.innerText || '');
+      if (txt.indexOf(WARN_TEXT) < 0) return;
+      var btns = m.querySelectorAll('button');
+      for (var i = 0; i < btns.length; i++) {
+        if (/\u0645\u0648\u0627\u0641\u0642/.test(btns[i].textContent)) { try { btns[i].click(); } catch (e) {} return; }
+      }
+    }
+    function installChecks() {
+      tickChecks();
+      checkTimer = setInterval(tickChecks, 700);
+    }
+    function removeChecks() {
+      if (checkTimer) { clearInterval(checkTimer); checkTimer = null; }
+    }
+
+    /* ---- 7) طريقة التسعير بتمشي ورا المورد ---- */
+    var priceTimer = null, lastVendor = '';
+    /* أودو بتفضّي خانة المورد بعد ما تختار، والاسم بيفضل في السجل مش في الصفحة. فبنحفظ آخر
+       اسم قريبناه على الفورم، وبنصفّره أول ما الفورم نفسه يتغيّر (فاتورة تانية). */
+    var vCache = '', vHash = null;
+    function vendorName() {
+      /* بنصفّر الاسم المحفوظ لما الصفحة نفسها تتغيّر (قايمة/فورم)، مش لما الفورم يعيد الرسم —
+         إعادة الرسم بتحصل مع كل سطر جديد وكانت بتمسح الاسم. */
+      var h = String(location.hash || '');
+      if (h !== vHash) { vHash = h; vCache = ''; }
+      var w = field('partner_id');
+      if (!w) return vCache;
+      var a = w.querySelector('.o_field_many2one_selection input');
+      var v = a && a.value ? String(a.value).trim() : '';
+      if (v) { vCache = v; return v; }
+      var t = String(w.innerText || '').trim();
+      if (t) { vCache = t; return t; }
+      return vCache;
+    }
+    function applyPricing() {
+      if (!document.querySelector('.o_form_view')) return;
+      var name = vendorName();
+      if (!name || name === lastVendor) return;
+      lastVendor = name;
+      var method = vendorMethod(name);
+      if (!method) return;
+      var sel = document.getElementById('units_pricing');
+      if (!sel) return;
+      /* القيمة في القايمة متخزنة بين علامتي تنصيص ("cost" و "pricelist")، فبنختار بالنص
+         الظاهر مش بالقيمة: سعر التكلفة أو قوائم الأسعار. */
+      var want = method === 'cost' ? /\u0633\u0639\u0631 \u0627\u0644\u062a\u0643\u0644\u0641\u0629/ : /\u0642\u0648\u0627\u0626\u0645 \u0627\u0644\u0623\u0633\u0639\u0627\u0631/;
+      var cur = sel.options[sel.selectedIndex];
+      if (cur && want.test(cur.text)) return;
+      for (var oi = 0; oi < sel.options.length; oi++) {
+        if (want.test(sel.options[oi].text)) {
+          sel.selectedIndex = oi;
+          fire(sel, 'change');
+          fire(sel, 'input');
+          return;
+        }
+      }
+    }
+    function installPricing() {
+      applyPricing();
+      priceTimer = setInterval(applyPricing, 700);
+    }
+    function removePricing() {
+      if (priceTimer) { clearInterval(priceTimer); priceTimer = null; }
+      lastVendor = '';
+    }
+
+    /* ---- 8) تلات مفاتيح مخزن: اللي يتفتح يظبط «التوصيل إلى» على فرعه ---- */
+    var BRANCH = {
+      'po.oscar': /oscar|\u0623\u0648\u0633\u0643\u0627\u0631|\u0627\u0648\u0633\u0643\u0627\u0631/i,
+      'po.suzan': /suzan|susan|\u0633\u0648\u0632\u0627\u0646/i,
+      'po.matafy': /matafy|\u0645\u0637\u0627\u0641\u064a|\u0645\u0637\u0641\u0649/i
+    };
+    function setBranch(name) {
+      var re = BRANCH[name];
+      if (!re) return;
+      var inp = document.getElementById('picking_type_id');
+      if (!inp) return;
+      /* خلاص ظابط: مابنعيدش تاني، وإلا كل محاولة بتفضّي الخانة وتفتح القايمة من جديد. */
+      if (re.test(String(inp.value || ''))) return;
+      try { inp.focus(); } catch (e) {}
+      inp.value = '';
+      fire(inp, 'input');
+      /* قايمة التوصيل إلى مابتتفتحش بحقن القيمة لوحدها؛ أودو بتفتحها على سهم تحت. */
+      try { inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); } catch (e) {}
+      waitFor(function () {
+        var items = document.querySelectorAll('.o-autocomplete--dropdown-item');
+        for (var i = 0; i < items.length; i++) {
+          if (re.test(items[i].textContent)) return items[i];
+        }
+        return null;
+      }, 15, function (item) {
+        try { item.click(); } catch (e) {}
+      });
+    }
+    function makeBranch(name) {
+      var timer = null, done = false;
+      function matches(s) { return BRANCH[name].test(String(s || '')); }
+      function tick() {
+        var inp = document.getElementById('picking_type_id');
+        if (!inp) return;
+        if (matches(inp.value)) {
+          done = true;
+          if (timer) { clearInterval(timer); timer = null; }
+          return;
+        }
+        setBranch(name);
+      }
+      return {
+        install: function () {
+          done = false;
+          tick();
+          if (timer) clearInterval(timer);
+          timer = setInterval(function () { if (!done) tick(); }, 1500);
+        },
+        remove: function () {
+          if (timer) { clearInterval(timer); timer = null; }
+          done = false;
+        }
+      };
+    }
+
+    /* ---- 8ب) خصم أفاق ستور: 6.90% على كل سطر جديد ----
+       أول ما يتضاف سطر (بالسكانر أو بالكتابة) بنحط الخصم على السطر 6.90 لو لسه صفر.
+       لو هو كتب رقم بنفسه مابنلمسوش. */
+    var DISC = '6.90';
+    var discObs = null, discTimer = null;
+    function isAfaq() {
+      var n = norm(vendorName());
+      return n.indexOf('\u0627\u0641\u0627\u0642') >= 0 && n.indexOf('\u0633\u062a\u0648\u0631') >= 0;
+    }
+    function setNumValue(el, v) {
+      try {
+        var d = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+        if (d && d.set) d.set.call(el, v); else el.value = v;
+      } catch (e) { try { el.value = v; } catch (e2) {} }
+      fire(el, 'input');
+      fire(el, 'change');
+    }
+    function applyDiscount() {
+      if (!document.querySelector('.o_form_view')) return;
+      if (!isAfaq()) return;
+      var rows = document.querySelectorAll('.o_field_widget[name="order_line"] tbody tr.o_data_row');
+      for (var i = 0; i < rows.length; i++) {
+        var td = rows[i].querySelector('td[name="discount"]');
+        var inp = td && td.querySelector('input');
+        if (!inp) continue;
+        var cur = String(inp.value == null ? '' : inp.value).replace(/\s+/g, '');
+        if (cur === '' || cur === '0' || cur === '0.0' || cur === '0.00') setNumValue(inp, DISC);
+      }
+    }
+    /* الاسم بيفضل في خانة المورد لحظة صغيرة بعد الاختيار، فبنلقطه من الحدث نفسه بدل ما نستنى
+       المؤقت يشوفه. */
+    function onPartnerInput(ev) {
+      var t = ev && ev.target;
+      if (t && t.id === 'partner_id' && t.value) vCache = String(t.value).trim();
+    }
+    function installDisc() {
+      document.addEventListener('input', onPartnerInput, true);
+      document.addEventListener('change', onPartnerInput, true);
+      applyDiscount();
+      if (!discObs) {
+        discObs = new MutationObserver(function () { try { applyDiscount(); } catch (e) {} });
+      }
+      try {
+        discObs.disconnect();
+        var w = field('order_line');
+        if (w) discObs.observe(w, { childList: true, subtree: true });
+      } catch (e) {}
+      discTimer = setInterval(applyDiscount, 900);
+    }
+    function removeDisc() {
+      document.removeEventListener('input', onPartnerInput, true);
+      document.removeEventListener('change', onPartnerInput, true);
+      if (discObs) { try { discObs.disconnect(); } catch (e) {} discObs = null; }
+      if (discTimer) { clearInterval(discTimer); discTimer = null; }
+    }
+
+    /* ---- 9) رقم النسخة والترس على صفحة المشتريات ---- */
+    var chip = null, chipTimer = null;
+    function placeChip() {
+      if (!chip) {
+        chip = document.createElement('div');
+        chip.id = '__posxPoChip';
+        chip.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;display:flex;align-items:center;gap:4px;' +
+          'background:#317faf;color:#fff;border-radius:3px;padding:2px 6px;box-shadow:0 2px 6px rgba(0,0,0,.25);' +
+          'font:600 10px Tahoma,Arial,sans-serif;direction:ltr;user-select:none;';
+        var v = document.createElement('span');
+        v.id = '__posxPoChipVer';
+        v.textContent = KEEP.version || '';
+        chip.appendChild(v);
+        var g = document.createElement('button');
+        g.type = 'button';
+        g.id = '__posxPoChipGear';
+        g.title = '\u0627\u0644\u0623\u062f\u0648\u0627\u062a';
+        g.textContent = '\u2699';
+        g.style.cssText = 'border:0;background:transparent;color:#fff;font:400 13px/13px Tahoma;cursor:pointer;padding:0 2px;';
+        g.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          try { window.__posxKeepPanel && window.__posxKeepPanel.open(); } catch (e) {}
+        });
+        chip.appendChild(g);
+      }
+      if (chip.parentNode !== document.body) document.body.appendChild(chip);
+      var vv = document.getElementById('__posxPoChipVer');
+      if (vv && vv.textContent !== (KEEP.version || '')) vv.textContent = KEEP.version || '';
+    }
+    function installChip() {
+      placeChip();
+      chipTimer = setInterval(placeChip, 1500);
+    }
+    function removeChip() {
+      if (chipTimer) { clearInterval(chipTimer); chipTimer = null; }
+      try { if (chip && chip.parentNode) chip.parentNode.removeChild(chip); } catch (e) {}
+      chip = null;
+    }
+
+    /* ---- التسجيل: كل حاجة بمفتاح لوحدها ---- */
+    KEEP.register({ name: 'po.enter', group: 'purchase', label: '\u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a: Enter = \u062c\u062f\u064a\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0648\u0631\u062f', install: installEnterList, remove: removeEnterList });
+    KEEP.register({ name: 'po.down', group: 'purchase', label: '\u0633\u0647\u0645 \u062a\u062d\u062a: \u0645\u0646 \u0627\u0644\u0645\u0648\u0631\u062f \u0625\u0644\u0649 \u0631\u0642\u0645 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629', install: installDown, remove: removeDown });
+    KEEP.register({ name: 'po.tab', group: 'purchase', label: 'Tab: \u0645\u0646 \u0631\u0642\u0645 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0625\u0644\u0649 \u0625\u0636\u0627\u0641\u0629 \u0645\u0646\u062a\u062c', install: installTab, remove: removeTab });
+    KEEP.register({ name: 'po.new', group: 'purchase', label: 'Enter \u062c\u0648\u0647 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 = \u0641\u0627\u062a\u0648\u0631\u0629 \u062c\u062f\u064a\u062f\u0629', install: installEnterForm, remove: removeEnterForm });
+    KEEP.register({ name: 'po.keyup', group: 'purchase', label: '\u0627\u0644\u0633\u0647\u0645 \u0648Tab \u0639\u0644\u0649 keyup (\u062a\u0641\u0627\u062f\u064a \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a \u0623\u0648\u062f\u0648)', install: installKeyUp, remove: removeKeyUp });
+    KEEP.register({ name: 'po.end', group: 'purchase', label: 'End = \u0627\u0639\u062a\u0645\u0627\u062f \u0627\u0644\u0643\u0644', install: installEnd, remove: removeEnd });
+    KEEP.register({ name: 'po.checks', group: 'purchase', label: '\u0639\u0644\u0627\u0645\u062a\u064a\u0646 \u0627\u0644\u0635\u062d \u0628\u062a\u062a\u0641\u0639\u0651\u0644 \u0644\u0648\u062d\u062f\u0647\u0645', install: installChecks, remove: removeChecks });
+    KEEP.register({ name: 'po.pricing', group: 'purchase', label: '\u0627\u0644\u062a\u0633\u0639\u064a\u0631 \u062d\u0633\u0628 \u0627\u0644\u0645\u0648\u0631\u062f', install: installPricing, remove: removePricing });
+    var oscar = makeBranch('po.oscar'), suzan = makeBranch('po.suzan'), matafy = makeBranch('po.matafy');
+    KEEP.register({ name: 'po.oscar', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0623\u0648\u0633\u0643\u0627\u0631', startsOff: true, install: oscar.install, remove: oscar.remove });
+    KEEP.register({ name: 'po.suzan', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0633\u0648\u0632\u0627\u0646', startsOff: true, install: suzan.install, remove: suzan.remove });
+    KEEP.register({ name: 'po.matafy', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0645\u0637\u0627\u0641\u064a', startsOff: true, install: matafy.install, remove: matafy.remove });
+    KEEP.register({ name: 'po.disc', group: 'purchase', label: '\u062e\u0635\u0645 \u0623\u0641\u0627\u0642 \u0633\u062a\u0648\u0631 6.90% \u0639\u0644\u0649 \u0643\u0644 \u0633\u0637\u0631', install: installDisc, remove: removeDisc });
+    KEEP.register({ name: 'po.chip', group: 'purchase', label: '\u0631\u0642\u0645 \u0627\u0644\u0646\u0633\u062e\u0629 \u0648\u0627\u0644\u062a\u0631\u0633 \u0639\u0644\u0649 \u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a', install: installChip, remove: removeChip });
+
+    if (isPurchasePage()) {
+      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip'];
+      for (var i = 0; i < names.length; i++) KEEP.apply(names[i]);
+    }
+  })();
 
 })();
