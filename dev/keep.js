@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.300';
+    var VERSION = '1.9.301';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10725,15 +10725,37 @@ if(__pcGate())KEEP.apply('payment');
       }
       /* بنحدد الصف وبنسجّله في التيل نفسه كمان (دوسة على الصف)، عشان لو الكاشير داس
          «موافق» بالماوس من غير ما يحرّك الأسهم، الدفعة تكون متختارة فعلاً ومفيش رسالة خطأ. */
-      function mark(i, pressIt) {
+      /* التمرير جوه قايمة الدفعات نفسها: الحاوية اللي حواليها هي اللي بتتمرر، مش الصفحة. */
+      function scrollToRow(el) {
+        try {
+          var pop = popup();
+          var node = el.parentNode;
+          while (node && node.nodeType === 1 && node !== pop && node !== document.body) {
+            var st = getComputedStyle(node);
+            if (node.scrollHeight - node.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) {
+              var r = el.getBoundingClientRect(), b = node.getBoundingClientRect();
+              var delta = (r.top + r.height / 2) - (b.top + node.clientHeight / 2);
+              var target = node.scrollTop + delta;
+              var max = node.scrollHeight - node.clientHeight;
+              if (target < 0) target = 0;
+              if (target > max) target = max;
+              node.scrollTop = target;
+              return;
+            }
+            node = node.parentNode;
+          }
+        } catch (e) {}
+      }
+      /* بنحدد الصف بإطار بس. مفيش أي دوسة تلقائية على صف: الدفعة بتتختار بإيده هو،
+         والبوباب بيفتح على أول صف زي ما التل بيعمله. */
+      function mark(i) {
         clearMark();
         var list = rows();
         if (!list.length) { idx = -1; return; }
         if (i < 0) i = 0;
         if (i > list.length - 1) i = list.length - 1;
         idx = i;
-        try { list[i].classList.add(SEL); scrollRowIntoView(list[i]); } catch (e) {}
-        if (pressIt !== false) { press(list[i]); }
+        try { list[i].classList.add(SEL); scrollToRow(list[i]); } catch (e) {}
       }
       function press(el) {
         try {
@@ -10761,13 +10783,22 @@ if(__pcGate())KEEP.apply('payment');
       function confirm() {
         var pop = popup();
         if (!pop) return false;
-        if (idx < 0) return false;          /* مفيش دفعة متختارة: Enter للتل زي ما هو */
+        if (idx < 0) return false;          /* مفيش دفعة متختارة: مفيش اختيار من عندنا */
         var list = rows();
-        if (list.length && idx >= 0) press(list[idx]);
-        var ok = [].slice.call(pop.querySelectorAll('.button.confirm, button.confirm')).filter(function (b) { return /موافق|OK|Confirm/i.test(b.innerText || ''); })[0]
-              || pop.querySelector('.button.confirm');
-        if (ok) { press(ok); return true; }
-        return false;
+        if (!list.length) return false;
+        press(list[idx]);
+        /* دوسة الصف لو دفعة منتهية بترجّع رسالة: ساعتها مفيش تأكيد، الرسالة بس هي الرد. */
+        setTimeout(function () {
+          try {
+            if (document.querySelector('.popup-error')) return;
+            var p2 = popup();
+            if (!p2) return;
+            var ok = [].slice.call(p2.querySelectorAll('.button.confirm, button.confirm')).filter(function (b) { return /موافق|OK|Confirm/i.test(b.innerText || ''); })[0]
+                  || p2.querySelector('.button.confirm');
+            if (ok) press(ok);
+          } catch (e) {}
+        }, 60);
+        return true;
       }
       function onKey(ev) {
         try {
@@ -10785,7 +10816,7 @@ if(__pcGate())KEEP.apply('payment');
           ev.preventDefault();
           ev.stopImmediatePropagation();
           if (k === 'Enter') { confirm(); return; }
-          mark(idx < 0 ? 0 : idx + (k === 'ArrowDown' ? 1 : -1), true);
+          mark(idx < 0 ? 0 : idx + (k === 'ArrowDown' ? 1 : -1));
         } catch (e) {}
       }
       function arm() {
@@ -10793,12 +10824,11 @@ if(__pcGate())KEEP.apply('payment');
         if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
         if (!mo) {
           mo = new MutationObserver(function () {
-            if (!popup()) { idx = -1; return; }
-            if (idx < 0) { var fv = firstValid(); if (fv >= 0) mark(fv, true); }
+            /* البوباب اتقفل: مفيش تحديد من عندنا. اتفتح: بنسيب التل يحدد أول صف بنفسه. */
+            if (!popup()) { idx = -1; clearMark(); }
           });
           try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
         }
-        if (popup() && idx < 0) { var fv0 = firstValid(); if (fv0 >= 0) mark(fv0, true); }
       }
       function start() { arm(); }
       function stop() {
