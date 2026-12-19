@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.347';
+    var VERSION = '1.9.350';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14643,6 +14643,70 @@ if(__pcGate())KEEP.apply('payment');
       }
       dismissOurWarning();
     }
+    /* التحذير بييجي من رد السيرفر نفسه (onchange) مش من الشاشة. فبنشيله من الرد قبل ما أودو
+       تشوفه: أي رد على call_kw بنوع onchange بنمسح منه warning. كده مفيش نافذة تظهر أصلاً،
+       مش نافذة تظهر وتتقفل. ولو أي تحذير ظهر بأي طريقة تانية، dismissOurWarning بيقفله في
+       نفس اللحظة قبل ما يتصوّر. */
+    var origFetch = null, xhrPatched = false;
+    /* أودو بتبعت onchange بـ XMLHttpRequest مش fetch (اتأكدت على الشاشة). فبنحط قارئ على
+       responseText بيرجّع الرد من غير warning، وأودو مابتشوفش التحذير أصلاً. */
+    function silenceXhrWarnings() {
+      if (xhrPatched || !window.XMLHttpRequest) return;
+      xhrPatched = true;
+      var P = XMLHttpRequest.prototype;
+      var oOpen = P.open, oSend = P.send;
+      var dText = Object.getOwnPropertyDescriptor(P, 'responseText');
+      var dResp = Object.getOwnPropertyDescriptor(P, 'response');
+      function strip(t) {
+        if (typeof t !== 'string' || t.indexOf('"warning"') < 0) return t;
+        try {
+          var j = JSON.parse(t);
+          if (j && j.result && j.result.warning) { delete j.result.warning; return JSON.stringify(j); }
+        } catch (e) {}
+        return t;
+      }
+      P.open = function (m, u) { try { this.__posxU = u; } catch (e) {} return oOpen.apply(this, arguments); };
+      P.send = function (body) {
+        try {
+          var isOn = typeof body === 'string' && /"method"\s*:\s*"onchange"/.test(body);
+          if (isOn && String(this.__posxU || '').indexOf('call_kw') >= 0) {
+            var x = this;
+            if (dText && dText.get) Object.defineProperty(x, 'responseText', { configurable: true, get: function () { return strip(dText.get.call(x)); } });
+            if (dResp && dResp.get) Object.defineProperty(x, 'response', { configurable: true, get: function () { var v = dResp.get.call(x); return (typeof v === 'string') ? strip(v) : v; } });
+          }
+        } catch (e) {}
+        return oSend.apply(this, arguments);
+      };
+    }
+    function silenceOnchangeWarnings() {
+      silenceXhrWarnings();
+      if (origFetch || !window.fetch) return;
+      origFetch = window.fetch;
+      window.fetch = function (input, init) {
+        var url = (typeof input === 'string') ? input : ((input && input.url) || '');
+        var isOnchange = false;
+        try {
+          var body = init && init.body;
+          if (typeof body === 'string') isOnchange = /"method"\s*:\s*"onchange"/.test(body);
+        } catch (e) {}
+        var p = origFetch.apply(this, arguments);
+        if (!isOnchange || url.indexOf('/web/dataset/call_kw') < 0) return p;
+        return p.then(function (res) {
+          try {
+            return res.clone().json().then(function (j) {
+              if (j && j.result && j.result.warning) {
+                delete j.result.warning;
+                return new Response(JSON.stringify(j), { status: res.status, statusText: res.statusText, headers: res.headers });
+              }
+              return res;
+            }).catch(function () { return res; });
+          } catch (e) { return res; }
+        });
+      };
+    }
+    function restoreFetch() {
+      if (origFetch) { try { window.fetch = origFetch; } catch (e) {} origFetch = null; }
+    }
     /* أودو بتطلع تحذير «هذا التغيير قد يؤثر على سعر البيع للكمية المتوفرة سابقا» لما علامة
        تحديث السعر تتغيّر. التحذير ده بيطلع من شغلتنا إحنا (العلامة اللي بنحطها)، وهو مش شايفه
        في الأصل، فبنقفله لوحده — بنفس نص التحذير بالظبط، وأي رسالة تانية مابنلمسهاش. */
@@ -14657,12 +14721,29 @@ if(__pcGate())KEEP.apply('payment');
         if (/\u0645\u0648\u0627\u0641\u0642/.test(btns[i].textContent)) { try { btns[i].click(); } catch (e) {} return; }
       }
     }
+    /* نفس القفل بس على لحظة ظهور النافذة: المراقب بيتنادى قبل الرسم، فالنافذة بتتقفل قبل ما
+       تتصوّر على شاشته. المؤقت اللي تحت بيفضل شبكة أمان. */
+    var warnObs = null;
+    function watchWarnings() {
+      if (warnObs) return;
+      try {
+        warnObs = new MutationObserver(function () { try { dismissOurWarning(); } catch (e) {} });
+        warnObs.observe(document.body, { childList: true, subtree: true });
+      } catch (e) { warnObs = null; }
+    }
+    function unwatchWarnings() {
+      if (warnObs) { try { warnObs.disconnect(); } catch (e) {} warnObs = null; }
+    }
     function installChecks() {
+      silenceOnchangeWarnings();
+      watchWarnings();
       tickChecks();
       checkTimer = setInterval(tickChecks, 700);
     }
     function removeChecks() {
       if (checkTimer) { clearInterval(checkTimer); checkTimer = null; }
+      restoreFetch();
+      unwatchWarnings();
     }
 
     /* ---- 7) طريقة التسعير بتمشي ورا المورد ---- */
@@ -14684,8 +14765,34 @@ if(__pcGate())KEEP.apply('payment');
       if (t) { vCache = t; return t; }
       return vCache;
     }
+    /* القايمة اللي تحت التسعير (pricelist_id) لازم تتظبط على أول اختيار: «قائمة أسعار عامة».
+       بتظهر بس لما التسعير يبقى قوائم الأسعار. */
+    var plBusy = 0;
+    function ensurePricelist() {
+      var sel = document.getElementById('units_pricing');
+      if (!sel) return;
+      var cur = sel.options[sel.selectedIndex];
+      if (!cur || !/\u0642\u0648\u0627\u0626\u0645 \u0627\u0644\u0623\u0633\u0639\u0627\u0631/.test(cur.text)) return;
+      var inp = document.getElementById('pricelist_id');
+      if (!inp) return;
+      if (String(inp.value || '').trim()) return;
+      if (plBusy && Date.now() - plBusy < 3000) return;
+      plBusy = Date.now();
+      try { inp.focus(); } catch (e) {}
+      inp.value = '';
+      fire(inp, 'input');
+      try { inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); } catch (e) {}
+      waitFor(function () {
+        var items = document.querySelectorAll('.o-autocomplete--dropdown-item');
+        for (var i = 0; i < items.length; i++) {
+          if (/\u0642\u0627\u0626\u0645\u0629 \u0623\u0633\u0639\u0627\u0631 \u0639\u0627\u0645/.test(items[i].textContent)) return items[i];
+        }
+        return null;
+      }, 15, function (item) { try { item.click(); } catch (e) {} });
+    }
     function applyPricing() {
       if (!document.querySelector('.o_form_view')) return;
+      ensurePricelist();
       var name = vendorName();
       if (!name || name === lastVendor) return;
       lastVendor = name;
@@ -14744,29 +14851,25 @@ if(__pcGate())KEEP.apply('payment');
         try { item.click(); } catch (e) {}
       });
     }
+    /* المفتاح بيفضل شغال طول ما هو مفتوح: كل فاتورة جديدة بتيجي بالمخزن الافتراضي بتاعه
+       (سوزان)، فبنعيد الظبط على كل فاتورة — مش مرة واحدة وبس. */
     function makeBranch(name) {
-      var timer = null, done = false;
+      var timer = null;
       function matches(s) { return BRANCH[name].test(String(s || '')); }
       function tick() {
         var inp = document.getElementById('picking_type_id');
         if (!inp) return;
-        if (matches(inp.value)) {
-          done = true;
-          if (timer) { clearInterval(timer); timer = null; }
-          return;
-        }
+        if (matches(inp.value)) return;
         setBranch(name);
       }
       return {
         install: function () {
-          done = false;
           tick();
           if (timer) clearInterval(timer);
-          timer = setInterval(function () { if (!done) tick(); }, 1500);
+          timer = setInterval(tick, 1500);
         },
         remove: function () {
           if (timer) { clearInterval(timer); timer = null; }
-          done = false;
         }
       };
     }
