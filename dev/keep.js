@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.303';
+    var VERSION = '1.9.318';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10786,11 +10786,53 @@ if(__pcGate())KEEP.apply('payment');
         if (idx < 0) return false;          /* مفيش دفعة متختارة: مفيش اختيار من عندنا */
         var list = rows();
         if (!list.length) return false;
+        /* التل بيعتبر الإنتر على بوباب الدفعات تأكيد، فبيضيف الصنف بنفسه قبل ما إحنا نشوف
+           الضغطة (المستمع بتاعه على window ومسجّل قبلنا). دوسة الصف لو دفعة منتهية بترجّع
+           رسالة، والصنف كان بيفضل في السلة من غير ما حد ياخد باله. فبنحفظ السطور اللي
+           موجودة قبل الدوسة، وبعد الرسالة بنشيل أي سطر جديد جه في اللحظة دي — الإنتر على
+           دفعة منتهية مايضيفش سطر أبداً، زي الماوس بالظبط. */
+        var beforeIds = null;
+        try {
+          var ob = KEEP.pos().get_order();
+          beforeIds = ob.get_orderlines().map(function (l) { return l.id; });
+        } catch (e) { beforeIds = null; }
         press(list[idx]);
         /* دوسة الصف لو دفعة منتهية بترجّع رسالة: ساعتها مفيش تأكيد، الرسالة بس هي الرد. */
         setTimeout(function () {
           try {
-            if (document.querySelector('.popup-error')) return;
+            /* رسالة منتهي الصلاحية: بنشيل السطر اللي التل ضافه لوحده، وبنسيب الرسالة
+               والبوصاب زي ما هو. */
+            if (document.querySelector('.popup-error')) {
+              /* التل ضاف السطر بنفسه (الإنتر عنده تأكيد): بنشيله، وبنرجّع البوباب على نفس
+                 الدفعة بعد ما الرسالة تتقفل. */
+              if (beforeIds) {
+                try {
+                  var oa = KEEP.pos().get_order();
+                  var removedProduct = null;
+                  oa.get_orderlines().slice().forEach(function (l) {
+                    if (beforeIds.indexOf(l.id) < 0) {
+                      removedProduct = l.product || removedProduct;
+                      try { oa.remove_orderline(l); } catch (e) {}
+                    }
+                  });
+                  var nameNow = null;
+                  try {
+                    var popx = document.querySelector('.popup-text');
+                    var rowsx = popx ? [].slice.call(popx.querySelectorAll('.product_lot_line')) : [];
+                    var mNow = popx ? popx.querySelector('.posx-keep-lot-sel') : null;
+                    var iNow = mNow ? rowsx.indexOf(mNow) : -1;
+                    if (iNow > -1) {
+                      var mm = String(rowsx[iNow].innerText || '').match(/\S+/);
+                      nameNow = mm ? mm[0] : null;
+                    }
+                  } catch (e) {}
+                  if (removedProduct && nameNow && typeof KEEP.lotReopen === 'function') {
+                    KEEP.lotReopen(removedProduct, nameNow);
+                  }
+                } catch (e) {}
+              }
+              return;
+            }
             var p2 = popup();
             if (!p2) return;
             var ok = [].slice.call(p2.querySelectorAll('.button.confirm, button.confirm')).filter(function (b) { return /موافق|OK|Confirm/i.test(b.innerText || ''); })[0]
@@ -10815,12 +10857,40 @@ if(__pcGate())KEEP.apply('payment');
           if (errPop) {
             if (ev.key !== 'Enter' && ev.keyCode !== 13) return;
             var okE = null, candE = errPop.querySelectorAll('.button, button');
-            for (var oi = 0; oi < candE.length; oi++) {
-              if (String(candE[oi].innerText || '').trim() === 'موافق') { okE = candE[oi]; break; }
+            var firstE = null, oi;
+            for (oi = 0; oi < candE.length; oi++) {
+              var txE = String(candE[oi].innerText || '').replace(/\s+/g, ' ').trim();
+              if (!firstE) firstE = candE[oi];
+              if (txE === 'موافق' || txE.indexOf('موافق') > -1) { okE = candE[oi]; break; }
             }
+            /* الرسالة ممكن تتّرسم بشكل تاني بعد أول استخدام (نص جوّه سبان، أو سطر زيادة)،
+               فمش بنقف على مطابقة النص بالظبط: لو مفيش زرار مكتوب عليه «موافق» بناخد أول
+               زرار في الرسالة — الرسالة اللي زي دي مالهاش زرار تاني غير الموافقة. */
+            if (!okE) okE = firstE;
             if (!okE) return;
+            /* تجربة ١: بنمنع السلوك الافتراضي بس، وبنسيب الحدث يوصل للتل. الافتراض إن التل نفسه
+               هو اللي بيرجّع بوباب الدفعات بعد الرسالة، وإن وقفنا الحدث قبل كده هو اللي كان
+               بيسيبه من غير بوباب. لو التجربة دي ضافت الصنف المنتهي للسلة، بنرجع لمسار إعادة
+               الفتح (نفتح البوباب تاني ونرجّع الإطار على نفس الدفعة) — مش بنسيب الصنف. */
             ev.preventDefault();
             if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            /* بنوقف كمان ضغطة الإفلات (keyup) بتاعة نفس الإنتر: التل بيرجّع بوباب الدفعات بعد
+               ما الرسالة تتقفل بالماوس، ووقفنا للـkeydown لوحده كان بيخلي الـkeyup يوصل للتل
+               فيقفل البوباب بدل ما يرجّعه. بنشيل المستمع بعد أول مرة عشان مايأثرش على أي
+               إنتر تاني. */
+            try {
+              var swallowUp = function (e2) {
+                try {
+                  if (e2 && (e2.key === 'Enter' || e2.keyCode === 13)) {
+                    e2.preventDefault();
+                    if (e2.stopImmediatePropagation) e2.stopImmediatePropagation();
+                  }
+                } catch (err) {}
+                window.removeEventListener('keyup', swallowUp, true);
+              };
+              window.addEventListener('keyup', swallowUp, true);
+              setTimeout(function () { try { window.removeEventListener('keyup', swallowUp, true); } catch (err) {} }, 1200);
+            } catch (err) {}
             var backTo = idx;
             okE.click();
             window.__posxErrPress = (window.__posxErrPress || 0) + 1;
@@ -10832,9 +10902,10 @@ if(__pcGate())KEEP.apply('payment');
           if (!popup()) return;
           var k = ev.key;
           if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter') return;
-          /* مفيش دفعة متختارة (كل الدفعات منتهية): بنقفل الإنتر هنا. قبل كده كان بيتسيب
-             للتل فيضيف الصنف المنتهي على السلة. */
-          if (k === 'Enter' && idx < 0) { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); return; }
+          /* البوباب لسه فاتح وإحنا لسه ماحطّيناش الإطار (المراقب مالحقش): التل بيرسم أول
+             دفعة متختارة، فبنعتبر أول صف هو المختار بدل ما ناكل الإنتر وخلاص. ده كان سبب
+             إن أول إنتر بعد فتح البوباب بيروح هدر. */
+          if (idx < 0 && rows().length) { idx = 0; mark(0); }
           ev.preventDefault();
           ev.stopImmediatePropagation();
           if (k === 'Enter') { confirm(); return; }
@@ -10847,9 +10918,28 @@ if(__pcGate())KEEP.apply('payment');
           mark(nextIdx);
         } catch (e) {}
       }
+      /* اللي بيدوس صف دفعة بإيده: الإطار بتاعنا يمشي وراه. من غير كده الإنتر كان بيدوس
+         على الصف القديم اللي إحنا محددينه، فدفعة سليمة تتحوّل لرسالة صلاحية. */
+      var rowClick = null;
+      function onRowClick(ev) {
+        try {
+          var t = ev.target;
+          var pop = popup();
+          if (!pop || !t) return;
+          var row = t.closest ? t.closest('.product_lot_line') : null;
+          if (!row || !pop.contains(row)) return;
+          var list = rows();
+          var i = list.indexOf(row);
+          if (i > -1) { idx = i; mark(i); }
+        } catch (e) {}
+      }
       function arm() {
         css();
-        if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
+        if (!rowClick) { rowClick = onRowClick; document.addEventListener('click', rowClick, true); }
+        /* على window بالـcapture: مستمعين document بالـcapture بيتنادوا بعده، فمفيش قسم تاني
+           يقدر ياكل الإنتر قبل ما نشوفه (ده اللي كان بيوقّع الإنتر على رسالة الصلاحية بعد ما
+           السلة يبقى فيها سطر ويتشال). */
+        if (!keyDown) { keyDown = onKey; window.addEventListener('keydown', keyDown, true); }
         if (!mo) {
           mo = new MutationObserver(function () {
             /* البوباب اتقفل: مفيش تحديد من عندنا. اتفتح: الإطار على أول دفعة زي ما التل
@@ -10863,7 +10953,8 @@ if(__pcGate())KEEP.apply('payment');
       }
       function start() { arm(); }
       function stop() {
-        if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
+        if (rowClick) { document.removeEventListener('click', rowClick, true); rowClick = null; }
+        if (keyDown) { window.removeEventListener('keydown', keyDown, true); keyDown = null; }
         if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
         cssOff();
         idx = -1;
@@ -10879,6 +10970,192 @@ if(__pcGate())KEEP.apply('payment');
       });
       KEEP.apply('lot.pick');
     })();
+  })();
+
+  /* =====================================================================================
+     القسم 21-ب — حارس الدفعة المنتهية (lot.guard).
+
+     على شاشته: التل بيعتبر الإنتر على بوباب الدفعات «تأكيد»، فبيضيف الدفعة المختارة للسلة
+     قبل ما أي حد تاني يشوف الضغطة (المستمع بتاعه على window ومسجّل قبلنا وبيمنع الانتشار).
+     لو الدفعة اللي تحتها منتهية، الصنف كان بيتضاف للسلة من غير رسالة ومن غير ما يبان.
+
+     إزاي: بنلف دالة التل نفسها اللي بتضيف الصنف (_addProduct). لو الدفعة اللي جاية منتهية،
+     مش بنناديها خالص، وبنعمل اللي الماوس بيعمله: بندوس صف الدفعة المنتهية في البوباب،
+     فالتل بيطلّع رسالته «You can't add product with expired date». البوباب بيفضل زي ما هو
+     والإطار على نفس الدفعة، ومفيش سطر بيتضاف.
+
+     بيستخدم: مفتاح lot.guard، مجموعة nav. لو اتقفل، التل بيرجع زي ما كان بالظبط.
+     ===================================================================================== */
+  (function lotGuard() {
+    var comp = null, orig = null, timer = null;
+
+    function today() { return new Date().toISOString().slice(0, 10); }
+
+    function findComp() {
+      var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+      var found = null;
+      (function walk(n, d) {
+        if (!n || found || d > 60) return;
+        var c = n.component || (n.__owl__ && n.__owl__.component);
+        if (c && typeof c._getAddProductOptions === 'function' && typeof c._addProduct === 'function') { found = c; return; }
+        var ch = n.children || (n.__owl__ && n.__owl__.children) || {};
+        Object.keys(ch).forEach(function (k) { walk(ch[k], d + 1); });
+      })(root && (root.__owl__ ? root.__owl__ : root), 0);
+      return found;
+    }
+
+    /* اسم الدفعة الجاية مع الإضافة */
+    function lotName(options) {
+      try {
+        var d = options && options.draftPackLotLines;
+        if (d && d.newPackLotLines && d.newPackLotLines.length) return d.newPackLotLines[0].lot_name || null;
+      } catch (e) {}
+      return null;
+    }
+
+    /* الدفعة دي منتهية؟ بنقارن الاسم بدفعات الصنف نفسه */
+    function expired(product, name) {
+      try {
+        var lots = (product && product.lots) || [];
+        for (var i = 0; i < lots.length; i++) {
+          var l = lots[i];
+          if (!l || String(l.name) !== String(name)) continue;
+          return !!(l.expiration_date && l.expiration_date < today());
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    /* الدفعة منتهية؟ بنقراها من صف البوباب نفسه: الصف فيه الاسم والتاريخ والكمية.
+       مابنعتمدش على رسالة سابقة ولا على توقيت، عشان الإضافة السليمة ماتتحجبش أبداً. */
+    function rowExpired(name) {
+      try {
+        var pop = document.querySelector('.popup-text');
+        if (!pop) return null;
+        var rows = [].slice.call(pop.querySelectorAll('.product_lot_line'));
+        for (var i = 0; i < rows.length; i++) {
+          var txt = String(rows[i].innerText || '');
+          if (txt.indexOf(String(name)) < 0) continue;
+          var m = txt.match(/(\d{4}-\d{2}-\d{2})/);
+          if (!m) return null;
+          return m[1] < today();
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    /* دوسة صف الدفعة في البوباب = نفس اللي الماوس بيعمله، فالتل بيطلّع رسالته */
+    function pressLotRow(name) {
+      try {
+        var pop = document.querySelector('.popup-text');
+        if (!pop) return false;
+        var rows = [].slice.call(pop.querySelectorAll('.product_lot_line'));
+        for (var i = 0; i < rows.length; i++) {
+          if (String(rows[i].innerText || '').indexOf(String(name)) > -1) { rows[i].click(); return true; }
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    /* ---- رجوعه لنفس الدفعة بعد الرسالة ----
+       التل بيقفل بوباب الدفعات بنفسه لما الإنتر بتاعه يأكد، فبعد ما رسالة الصلاحية تتقفل
+       مفيش بوباب نرجّعه. بنفتحه إحنا لنفس الصنف ونحط الإطار على نفس الدفعة. مرة واحدة بس
+       لكل محاولة — لو الفتح نفسه طلّع رسالة تانية، مابنلفّش وراها. */
+    var pending = null, poll = null;
+
+    function markLot(name) {
+      try {
+        var pop = document.querySelector('.popup-text');
+        if (!pop) return false;
+        var rows = [].slice.call(pop.querySelectorAll('.product_lot_line'));
+        for (var i = 0; i < rows.length; i++) {
+          if (String(rows[i].innerText || '').indexOf(String(name)) > -1) {
+            for (var k = 0; k < rows.length; k++) rows[k].classList.remove('posx-keep-lot-sel');
+            rows[i].classList.add('posx-keep-lot-sel');
+            return true;
+          }
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function watch(product, name) {
+      if (pending) return;                      /* محاولة واحدة بس، مفيش لفّ */
+      pending = { p: product, n: name, ticks: 0 };
+      if (poll) { clearInterval(poll); poll = null; }
+      poll = setInterval(function () {
+        try {
+          if (!pending) { clearInterval(poll); poll = null; return; }
+          pending.ticks++;
+          if (pending.ticks > 90) { pending = null; clearInterval(poll); poll = null; return; }
+          var err = document.querySelector('.popup-error');
+          if (err && err.getBoundingClientRect().height > 10) return;      /* الرسالة لسه ظاهرة */
+          var pop = document.querySelector('.popup-text');
+          if (pop && pop.querySelectorAll('.product_lot_line').length) {   /* رجع لوحده */
+            pending = null; clearInterval(poll); poll = null; return;
+          }
+          var product2 = pending.p, name2 = pending.n;
+          pending = null; clearInterval(poll); poll = null;
+          var c2 = findComp();
+          if (c2 && typeof c2._getAddProductOptions === 'function') {
+            try { c2._getAddProductOptions(product2); } catch (e) {}
+            setTimeout(function () { markLot(name2); }, 700);
+            setTimeout(function () { markLot(name2); }, 1500);
+          }
+        } catch (e) {}
+      }, 200);
+    }
+
+    function wrap(c) {
+      if (!c) return;
+      if (c.__posxLotGuard) return;
+      c.__posxLotGuard = true;
+      var original = c._addProduct;
+      c._addProduct = function (product, options) {
+        var self = this, args = arguments;
+        try {
+          var name = lotName(options);
+          if (name) {
+            var exp = rowExpired(name);
+            if (exp === true) {
+              /* منتهية: مفيش إضافة خالص. بندوس صفها عشان رسالة التل تطلع، وبعد ما تتقفل
+                 بنرجّعه لنفس الدفعة. */
+              pressLotRow(name);
+              watch(product, name);
+              return;
+            }
+          }
+        } catch (e) {}
+        return original.apply(this, arguments);
+      };
+      comp = c;
+      orig = original;
+    }
+
+    KEEP.lotReopen = function (product, name) { try { watch(product, name); } catch (e) {} };
+
+    function start() {
+      wrap(findComp());
+      if (!timer) timer = setInterval(function () { try { wrap(findComp()); } catch (e) {} }, 1500);
+    }
+
+    function stop() {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (comp && orig) {
+        try { comp._addProduct = orig; } catch (e) {}
+        try { comp.__posxLotGuard = false; } catch (e) {}
+      }
+      comp = null; orig = null;
+    }
+
+    KEEP.register({
+      name: 'lot.guard',
+      group: 'nav',
+      label: '\u062f\u0641\u0639\u0629 \u0645\u0646\u062a\u0647\u064a\u0629: \u0645\u0627\u062a\u062a\u0636\u0627\u0641\u0634 \u0644\u0644\u0633\u0644\u0629',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('lot.guard');
   })();
 
   /* =====================================================================================
