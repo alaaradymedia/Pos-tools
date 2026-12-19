@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.350';
+    var VERSION = '1.9.351';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15015,7 +15015,9 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     function installAll() {
-      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip'];
+      /* مفاتيح المخزن كمان: من غيرها المفتاح اللي فتحه بيتنسي مع أول تحديث للصفحة، والفاتورة
+         الجديدة بترجع لمخزنها الافتراضي (سوزان) — وده اللي حصل عنده. */
+      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip', 'po.oscar', 'po.suzan', 'po.matafy'];
       for (var i = 0; i < names.length; i++) {
         try { KEEP.apply(names[i]); } catch (e) { showChipError(e && e.message); }
       }
