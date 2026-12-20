@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.358';
+    var VERSION = '1.9.359';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14978,10 +14978,28 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* الاسم بيفضل في خانة المورد لحظة صغيرة بعد الاختيار، فبنلقطه من الحدث نفسه بدل ما نستنى
        المؤقت يشوفه. */
+    /* الاسم اللي اختاره بإيده بيظهر على طول وبيفضل ظاهر: أودو بتفضّي الخانة وهي مستنية رد
+       الـonchange، فبنرجّع الاسم في نفس اللحظة ونثبّته لحد ما الرد يوصل (الرد بيحمل نفس الاسم،
+       فمفيش حاجة بتقفز). لو هو بنفسه دخل الخانة يكتب، بنبطّل فوراً. */
+    var holdTimer = null;
+    function holdVendorName(name) {
+      if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
+      if (!name) return;
+      var end = Date.now() + 3000;
+      holdTimer = setInterval(function () {
+        var el = document.getElementById('partner_id');
+        if (!el || Date.now() > end) { clearInterval(holdTimer); holdTimer = null; return; }
+        if (document.activeElement === el) { clearInterval(holdTimer); holdTimer = null; return; }
+        if (!String(el.value || '').trim()) { try { el.value = name; } catch (e) {} }
+      }, 40);
+      var el = document.getElementById('partner_id');
+      if (el && String(el.value || '').trim() === '' && document.activeElement !== el) { try { el.value = name; } catch (e) {} }
+    }
     function onPartnerInput(ev) {
       var t = ev && ev.target;
       if (t && t.id === 'partner_id' && t.value) {
         vCache = String(t.value).trim();
+        holdVendorName(vCache);
         /* أول ما يختار المورد بنظبط على طول بدل ما نستنى المؤقت. */
         try { applyPricing(); } catch (e) {}
         try { if (typeof branchTick === 'function') branchTick(); } catch (e) {}
