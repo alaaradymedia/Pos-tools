@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.439';
+    var VERSION = '1.9.440';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13398,26 +13398,8 @@ if(__pcGate())KEEP.apply('payment');
       if (!inp) return;
       ev.preventDefault();
       if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-      /* توجل: لو المؤشر أصلاً في خانة بحث العميل، الضغطة التانية بتطلّعه وترجّعه للمكان
-         اللي كان فيه قبل كده. قبل كده كان بيروح للخانة وخلاص ومفيش رجوع بالكيبورد. */
-      if (document.activeElement === inp) {
-        try { inp.blur(); } catch (e) {}
-        var back = prevFocus;
-        prevFocus = null;
-        if (back && back.focus && document.contains(back)) {
-          try { back.focus(); } catch (e) {}
-          return;
-        }
-        try {
-          var cart = document.querySelector('.order');
-          if (cart) {
-            if (!cart.hasAttribute('tabindex')) cart.setAttribute('tabindex', '-1');
-            cart.focus();
-          }
-        } catch (e) {}
-        return;
-      }
-      prevFocus = (document.activeElement && document.activeElement !== document.body) ? document.activeElement : null;
+      /* PageDown من أي مكان في شاشة البيع بيروح على بحث العميل — ومفيش توجل: الضغط
+         تاني وهو في الخانة بيسيب المؤشر مكانه وبينتخب اللي مكتوب. */
       try { inp.focus(); } catch (e) {}
       try { inp.select(); } catch (e) {}
     }
@@ -13588,16 +13570,16 @@ if(__pcGate())KEEP.apply('payment');
       clear();
       leaveSearch();
     }
-    /* بعد ما يختار العميل المؤشر بيخرج من خانة بحث العميل ويرجع للبحث عن الأصناف — كان
-       بيفضل واقف في الخانة، فأول حرف بعد كده بيروح للعميل بدل الصنف. */
+    /* بعد ما يختار العميل المؤشر بيخرج من خانة بحث العميل وما بيروحش لأي خانة تانية —
+       هو اللي بيحرك المؤشر بنفسه لما يحتاجه. */
     function leaveSearch() {
       try {
         var inp = inputEl();
         if (inp) inp.blur();
       } catch (e) {}
       try {
-        var ps = document.querySelector('input[placeholder*="\u0627\u0644\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a"]');
-        if (ps) ps.focus();
+        var ae = document.activeElement;
+        if (ae && ae !== document.body && ae.blur) ae.blur();
       } catch (e) {}
     }
     /* ونفس الحاجة لو اختار من نتايج التل نفسه: أي دوسة جوه صندوق النتايج بتخرج المؤشر. */
