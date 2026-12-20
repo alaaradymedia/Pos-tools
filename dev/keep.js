@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.407';
+    var VERSION = '1.9.414';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15665,6 +15665,8 @@ if(__pcGate())KEEP.apply('payment');
       if (ev.key !== 'Enter' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       if (!document.querySelector('.o_form_view')) return;
       if (document.querySelector('.modal.d-block, .modal.show')) return;
+      /* Enter جاي من قارئ الباركود؟ مانضيفش سطر — أودو تكمّل الصنف اللي اتكتب في الخانة. */
+      if (Date.now() - (window.__posxScanAt || 0) < 700) return;
       if (dropdownOpen()) return;
       var a = document.activeElement;
       if (a && a.closest && a.closest('.o_field_widget[name="partner_id"]')) return;
