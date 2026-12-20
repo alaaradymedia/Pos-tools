@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.437';
+    var VERSION = '1.9.438';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15229,6 +15229,21 @@ if(__pcGate())KEEP.apply('payment');
     /* تنفيذ خطوات المفاتيح من غير ما تتشاف: بنخفي الخانة والقايمة اللي بتتفتح لحظة التنفيذ،
        وبعد ما نخلص بنرجّع كل حاجة زي ما كانت. الفورم بيوصل للحالة الصح من غير خطوات ظاهرة. */
     var quietTimer = null;
+    /* إخفاء قايمة الفرع لحظة التنفيذ من غير ما نلمس الخانة. */
+    function quietMenu() {
+      try {
+        if (!document.getElementById('__posxPoQuiet')) {
+          var st0 = document.createElement('style');
+          st0.id = '__posxPoQuiet';
+          st0.textContent = '.o-autocomplete--dropdown-menu,.o-autocomplete--dropdown{visibility:hidden!important}';
+          (document.head || document.documentElement).appendChild(st0);
+        }
+        setTimeout(function () {
+          var s2 = document.getElementById('__posxPoQuiet');
+          if (s2 && s2.parentNode) s2.parentNode.removeChild(s2);
+        }, 3200);
+      } catch (e) {}
+    }
     function silently(host, fn) {
       var box = host && host.closest ? (host.closest('.o_field_widget') || host) : host;
       if (box && box.__posxQuiet) { try { fn(); } catch (e) {} return; }
@@ -15270,50 +15285,79 @@ if(__pcGate())KEEP.apply('payment');
       var prev = document.activeElement;
       pendingBranch = name;
       pendingBranchName = BRANCH_LABEL[name] || '';
-      silently(inp, function () { openAndPick(name, prev); });
+      /* بنخفي القايمة بس، مش الخانة نفسها: خانة مخفية مابتعرفش تاخد المؤشر، والقايمة
+         مابتتفتحش، فالفرع مابيتظبطش. ده اللي كان بيخلي الفرع يفشل أحياناً. */
+      quietMenu();
+      openAndPick(name, prev);
     }
     function openAndPick(name, prev) {
       var re = BRANCH[name];
-      var inp = document.getElementById('picking_type_id');
-      if (!inp) return;
-      try { inp.focus(); } catch (e) {}
-      inp.value = '';
-      fire(inp, 'input');
-      /* قايمة التوصيل إلى مابتتفتحش بحقن القيمة لوحدها؛ أودو بتفتحها على سهم تحت. */
-      try { inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); } catch (e) {}
-      waitFor(function () {
-        var items = document.querySelectorAll('.o-autocomplete--dropdown-item');
-        for (var i = 0; i < items.length; i++) {
-          if (re.test(items[i].textContent)) return items[i];
-        }
-        return null;
-      }, 15, function (item) {
-        if (!item) {
-          /* مالقيناش الفرع في القايمة: بنرجّع اللي كان في الخانة، مابنسبهاش فاضية. */
-          try { if (branchKeep) { inp.value = branchKeep; fire(inp, 'input'); } } catch (e) {}
+      var tries = 0, started = false;
+      /* أودو بتعيد رسم الفورم بعد رد المورد، فالخانة اللي في إيدنا بتتشال من الصفحة والسهم
+         عليها بيروح في الأرض — والقايمة مابتتفتحش، والخانة كانت تفضل فاضية. فبناخد الخانة
+         الجديدة كل محاولة، وبنحاول تاني لو مالقيناش الفرع. */
+      function attempt() {
+        /* بنستنى الفورم تخلص إعادة الرسم بعد رد المورد — القايمة مابتتفتحش والخانة لسه
+           بتتبني، وده اللي كان بيخلي المحاولة تفشل وتسيب الخانة فاضية. */
+        if (!started) {
+          started = true;
+          setTimeout(attempt, 450);
           return;
         }
-        try { item.click(); } catch (e) {}
-        /* القرار اتاخد: مفيش محاولة تانية على الفاتورة دي. */
-        var st2 = brState();
-        if (st2) st2.done = pendingBranch || '';
-        setTimeout(function () {
-          try {
-            if (prev && prev.focus && document.contains(prev) && prev.id !== 'picking_type_id' && prev.id !== 'pricelist_id') prev.focus();
-            else { var p = document.getElementById('partner_id'); if (p) p.focus(); }
-          } catch (e) {}
-        }, 60);
-      });
-      /* حرس: الخانة ممنوع تفضل فاضية. بنفحص كذا مرة — بعد الاختيار على طول، وبعد ثانية،
-         وبعد 2.6 ثانية — ولو لقيناها فاضية بنرجّع القيمة القديمة. */
-      [400, 1200, 2600].forEach(function (ms) {
-        setTimeout(function () {
-          try {
-            var e2 = document.getElementById('picking_type_id');
-            if (e2 && !String(e2.value || '').trim() && branchKeep) { e2.value = branchKeep; fire(e2, 'input'); }
-          } catch (e) {}
-        }, ms);
-      });
+        var inp = document.getElementById('picking_type_id');
+        if (!inp || !document.contains(inp)) {
+          if (++tries < 6) { setTimeout(attempt, 200); return; }
+          return;
+        }
+        tries++;
+        try { inp.focus(); } catch (e) {}
+        inp.value = '';
+        fire(inp, 'input');
+        /* قايمة التوصيل إلى مابتتفتحش بحقن القيمة لوحدها؛ أودو بتفتحها على سهم تحت. */
+        try { inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); } catch (e) {}
+        /* بنلف على عناصر قايمة «التوصيل إلى» بس — قايمة المورد ممكن تكون لسه مفتوحة وفيها
+           اسم فرع، وكنا بناخد منها عنصر ونحط المورد غلط ونحسب إن الفرع اتظبط.
+           وبعد ١٢ محاولة بنرجّع اللي كان في الخانة وبنعيد المحاولة كلها. */
+        var n = 0;
+        (function poll() {
+          var box = document.querySelector('.o_field_widget[name="picking_type_id"]');
+          var items = (box || document).querySelectorAll('.o-autocomplete--dropdown-item');
+          var hit = null;
+          for (var i = 0; i < items.length; i++) {
+            if (re.test(items[i].textContent)) { hit = items[i]; break; }
+          }
+          if (!hit) {
+            if (++n < 12) { setTimeout(poll, 120); return; }
+            void('  no item, tries=' + tries);
+            try {
+              var e3 = document.getElementById('picking_type_id') || inp;
+              if (e3) { e3.value = branchKeep || ''; fire(e3, 'input'); }
+            } catch (e) {}
+            if (tries < 4) setTimeout(attempt, 250);
+            return;
+          }
+          void('  click item: ' + String(hit.textContent || '').trim().slice(0, 30));
+          try { hit.click(); } catch (e) {}
+          var st2 = brState();
+          if (st2) st2.done = pendingBranch || '';
+          setTimeout(function () {
+            try {
+              if (prev && prev.focus && document.contains(prev) && prev.id !== 'picking_type_id' && prev.id !== 'pricelist_id') prev.focus();
+              else { var p2 = document.getElementById('partner_id'); if (p2) p2.focus(); }
+            } catch (e) {}
+          }, 60);
+        })();
+        /* حرس: الخانة ممنوع تفضل فاضية. */
+        [400, 1200, 2600].forEach(function (ms) {
+          setTimeout(function () {
+            try {
+              var e2 = document.getElementById('picking_type_id');
+              if (e2 && !String(e2.value || '').trim() && branchKeep) { e2.value = branchKeep; fire(e2, 'input'); }
+            } catch (e) {}
+          }, ms);
+        });
+      }
+      attempt();
     }
     /* المفتاح بيفضل شغال طول ما هو مفتوح: كل فاتورة جديدة بتيجي بالمخزن الافتراضي بتاعه
        (سوزان)، فبنعيد الظبط على كل فاتورة — مش مرة واحدة وبس. */
