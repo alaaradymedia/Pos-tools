@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.440';
+    var VERSION = '1.9.443';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16141,5 +16141,289 @@ if(__pcGate())KEEP.apply('payment');
     }
     tryInstall();
   })();
+
+  /* =====================================================================================
+     القسم 30 — الكمية المكتوبة وبوباب الدفعات مفتوح (lot.qty) و Esc يقفل البوباب (lot.esc).
+
+     لو الكاشير كتب الكمية قبل ما يختار الدفعة، التل بيحط الرقم على السطر القديم اللي كان
+     متحدد، والسطر الجديد بيتعمل بكمية 1. يعني «كتبت 4 واتحفظ 1».
+
+     إزاي: بناخد صورة لكميات السطور أول ما بوباب الدفعات يفتح. أي سطر كميته اتغيرت والبوباب
+     مفتوح بنرجّعها زي ما كانت وبنحفظ الرقم اللي اتكتب. أول ما البوباب يتقفل ويبقى في سطر
+     جديد، بنحط الرقم اللي اتكتب على السطر الجديد — والتل نفسه هو اللي يرفض لو الدفعة مش
+     كفاية، زي ما بيحصل لما الرقم يتكتب بعد اختيار الدفعة.
+     ===================================================================================== */
+  (function lotQty() {
+    var timer = null, snap = null, typed = null, buf = '', clickFn = null, keyFn = null;
+
+    /* الرقم اللي بيتكتب على النمباد وبوباب الدفعات مفتوح: بنجمّعه إحنا من الدوسات، لأن
+       مفيش سطر جديد لسه عشان التل يحط عليه الرقم. */
+    function numpadButton(el) {
+      try {
+        var n = el && el.closest ? el.closest('.sh_product_numpad, .numpad') : null;
+        if (!n) return null;
+        var b = el.closest('button, .button, div');
+        var txt = b ? String(b.innerText || '').trim() : '';
+        if (!txt) return null;
+        return txt;
+      } catch (e) { return null; }
+    }
+    function onClick(ev) {
+      if (!lotPopup()) { buf = ''; return; }
+      var txt = numpadButton(ev.target);
+      if (!txt) return;
+      if (/^[0-9]$/.test(txt)) { buf += txt; if (buf.length > 6) buf = buf.slice(-6); return; }
+      if (txt === '.') { if (buf.indexOf('.') < 0) buf += '.'; return; }
+      if (/\u0627\u0644\u0643\u0645\u064a\u0629/.test(txt)) {
+        var v = Number(buf);
+        if (!isNaN(v) && v > 0) typed = v;
+        buf = '';
+      }
+    }
+    function onKey(ev) {
+      if (!lotPopup()) return;
+      var k = ev.key || '';
+      if (/^[0-9]$/.test(k)) { buf += k; if (buf.length > 6) buf = buf.slice(-6); }
+      else if (ev.keyCode === 13 || ev.keyCode === 8) { if (ev.keyCode === 8) buf = ''; }
+    }
+
+    function lotPopup() {
+      try {
+        var ps = document.querySelectorAll('.popup-text, .popup');
+        for (var i = 0; i < ps.length; i++) {
+          var p = ps[i];
+          if (p.classList.contains('oe_hidden')) continue;
+          var st = getComputedStyle(p);
+          if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+          if (p.getBoundingClientRect().height < 10) continue;
+          if (p.querySelector('#product_lots') || p.querySelector('.product_lot_line')) return p;
+        }
+      } catch (e) {}
+      return null;
+    }
+    function order() {
+      try { return KEEP.pos && KEEP.pos() && KEEP.pos().get_order && KEEP.pos().get_order(); } catch (e) { return null; }
+    }
+    function lines() {
+      var o = order();
+      try { return o ? o.get_orderlines() : []; } catch (e) { return []; }
+    }
+    function qtyOf(l) {
+      try { return Number(l.get_quantity ? l.get_quantity() : 0); } catch (e) { return 0; }
+    }
+    function take() {
+      var ls = lines(), out = [];
+      for (var i = 0; i < ls.length; i++) out.push({ l: ls[i], q: qtyOf(ls[i]) });
+      return out;
+    }
+    function tick() {
+      try {
+        var pop = lotPopup();
+        if (pop) {
+          if (!snap) { snap = take(); }
+          for (var i = 0; i < snap.length; i++) {
+            var it = snap[i], q = qtyOf(it.l);
+            if (q !== it.q) {
+              typed = q;
+              try { it.l.set_quantity(it.q); } catch (e) {}
+            }
+          }
+          return;
+        }
+        if (!snap && !typed) return;
+        var before = snap ? snap.length : lines().length, was = typed;
+        snap = null; typed = null; buf = '';
+        if (!was || was <= 0) return;
+        var ls = lines();
+        if (ls.length <= before) return;
+        var nl = ls[ls.length - 1];
+        try { if (qtyOf(nl) !== was) nl.set_quantity(was); } catch (e) {}
+      } catch (e) {}
+    }
+    function start() {
+      if (!timer) timer = setInterval(tick, 80);
+      if (!clickFn) { clickFn = onClick; document.addEventListener('click', clickFn, true); }
+      if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
+    }
+    function stop() {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (clickFn) { document.removeEventListener('click', clickFn, true); clickFn = null; }
+      if (keyFn) { window.removeEventListener('keydown', keyFn, true); keyFn = null; }
+      snap = null; typed = null; buf = '';
+    }
+
+    KEEP.register({
+      name: 'lot.qty',
+      group: 'nav',
+      label: '\u0627\u0644\u0643\u0645\u064a\u0629 \u0627\u0644\u0645\u0643\u062a\u0648\u0628\u0629 \u0642\u0628\u0644 \u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0644\u062f\u0641\u0639\u0629 \u0628\u062a\u062a\u062d\u0641\u0637 \u0639\u0644\u0649 \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u062c\u062f\u064a\u062f',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('lot.qty');
+  })();
+
+  /* Esc على بوباب الدفعات = نفس زر الإلغاء: البوباب يتقفل، والمؤشر يرجع على نفس السطر
+     اللي كان واقف عليه قبل ما البوباب يفتح. */
+  (function lotEsc() {
+    var on = false, keyFn = null, lastLine = null, timer = null;
+
+    function lotPopup() {
+      try {
+        var ps = document.querySelectorAll('.popup-text, .popup');
+        for (var i = 0; i < ps.length; i++) {
+          var p = ps[i];
+          if (p.classList.contains('oe_hidden')) continue;
+          var st = getComputedStyle(p);
+          if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+          if (p.getBoundingClientRect().height < 10) continue;
+          if (p.querySelector('#product_lots') || p.querySelector('.product_lot_line')) return p;
+        }
+      } catch (e) {}
+      return null;
+    }
+    function order() {
+      try { return KEEP.pos && KEEP.pos() && KEEP.pos().get_order && KEEP.pos().get_order(); } catch (e) { return null; }
+    }
+    /* بنفتكر السطر اللي كان متحدد قبل ما البوباب يفتح */
+    function remember() {
+      var pop = lotPopup();
+      if (pop) {
+        if (!lastLine) {
+          try {
+            var o = order();
+            var l = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
+            if (l) lastLine = l;
+          } catch (e) {}
+        }
+        return;
+      }
+      lastLine = null;
+    }
+    function onKey(ev) {
+      if (!on) return;
+      if (ev.key !== 'Escape' && ev.keyCode !== 27) return;
+      var pop = lotPopup();
+      if (!pop) return;
+      var cancel = null;
+      try {
+        var bs = pop.querySelectorAll('.button, button');
+        for (var i = 0; i < bs.length; i++) {
+          if (/\u0625\u0644\u063a\u0627\u0621|\u0627\u0644\u063a\u0627\u0621|Cancel/i.test(bs[i].innerText || '')) { cancel = bs[i]; break; }
+        }
+      } catch (e) {}
+      if (!cancel) return;
+      ev.preventDefault();
+      if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+      try { cancel.click(); } catch (e) {}
+      var back = lastLine;
+      setTimeout(function () {
+        try {
+          var o = order();
+          if (back && o && o.select_orderline && o.get_orderlines().indexOf(back) > -1) o.select_orderline(back);
+        } catch (e) {}
+      }, 250);
+    }
+    function start() {
+      if (on) return;
+      on = true;
+      keyFn = onKey;
+      window.addEventListener('keydown', keyFn, true);
+      timer = setInterval(remember, 150);
+    }
+    function stop() {
+      on = false;
+      if (keyFn) { window.removeEventListener('keydown', keyFn, true); keyFn = null; }
+      if (timer) { clearInterval(timer); timer = null; }
+      lastLine = null;
+    }
+    KEEP.register({
+      name: 'lot.esc',
+      group: 'nav',
+      label: 'Esc \u0639\u0644\u0649 \u0628\u0648\u0628\u0627\u0628 \u0627\u0644\u062f\u0641\u0639\u0627\u062a = \u0625\u0644\u063a\u0627\u0621\u060c \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u064a\u0631\u062c\u0639 \u0639\u0644\u0649 \u0646\u0641\u0633 \u0627\u0644\u0633\u0637\u0631',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('lot.esc');
+  })();
+
+
+  /* =====================================================================================
+     القسم 31 — أرقام النمباد على السطر (numpad.replace).
+
+     التل بيلزق الرقم الجديد على القديم لما الرقم اللي قبله يترفض (مثلاً السطر 4، بيدوس 2
+     وبعدها الكمية → بيبني 42، يترفض، والرقمين بيفضلوا في البافر، فأي رقم بعده بيتلزق).
+     إحنا بنجمّع الرقم من دوسات النمباد، ولما «الكمية» تتضغط بنحط الرقم اللي اتكتب على السطر
+     بالظبط — لو التل قبله أو رفضه، السطر بيبقى هو الرقم اللي الكاشير قصده.
+     ===================================================================================== */
+  (function numpadReplace() {
+    var buf = '', clickFn = null, timer = null;
+
+    function line() {
+      try {
+        var o = KEEP.pos && KEEP.pos() && KEEP.pos().get_order && KEEP.pos().get_order();
+        if (!o) return null;
+        var l = o.get_selected_orderline ? o.get_selected_orderline() : null;
+        if (!l) { var ls = o.get_orderlines(); l = ls.length ? ls[ls.length - 1] : null; }
+        return l || null;
+      } catch (e) { return null; }
+    }
+    function lotPopupOpen() {
+      try {
+        var ps = document.querySelectorAll('.popup-text, .popup');
+        for (var i = 0; i < ps.length; i++) {
+          var p = ps[i];
+          if (p.classList.contains('oe_hidden')) continue;
+          var st = getComputedStyle(p);
+          if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+          if (p.getBoundingClientRect().height < 10) continue;
+          if (p.querySelector('#product_lots') || p.querySelector('.product_lot_line')) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+    function onClick(ev) {
+      try {
+        var t = ev.target;
+        if (!t || !t.closest) return;
+        var n = t.closest('.sh_product_numpad, .numpad');
+        if (!n) { buf = ''; return; }
+        var b = t.closest('button, .button, div');
+        var txt = b ? String(b.innerText || '').trim() : '';
+        if (!txt) return;
+        if (/^[0-9]$/.test(txt)) { buf += txt; if (buf.length > 6) buf = buf.slice(-6); return; }
+        if (txt === '.') { if (buf.indexOf('.') < 0) buf += '.'; return; }
+        if (!/\u0627\u0644\u0643\u0645\u064a\u0629/.test(txt)) { buf = ''; return; }
+        var want = Number(buf);
+        buf = '';
+        if (!want || isNaN(want) || want <= 0) return;
+        if (lotPopupOpen()) return;                 /* بوباب الدفعات له مساره هو */
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () {
+          timer = null;
+          try {
+            var l = line();
+            if (!l) return;
+            var cur = Number(l.get_quantity ? l.get_quantity() : 0);
+            if (cur !== want) l.set_quantity(want);
+          } catch (e) {}
+        }, 120);
+      } catch (e) {}
+    }
+    function start() { if (!clickFn) { clickFn = onClick; document.addEventListener('click', clickFn, true); } }
+    function stop() {
+      if (clickFn) { document.removeEventListener('click', clickFn, true); clickFn = null; }
+      if (timer) { clearTimeout(timer); timer = null; }
+      buf = '';
+    }
+    KEEP.register({
+      name: 'numpad.replace',
+      group: 'cart',
+      label: '\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0646\u0645\u0628\u0627\u062f: \u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0645\u0643\u062a\u0648\u0628 \u0628\u064a\u062d\u0644 \u0645\u0643\u0627\u0646 \u0627\u0644\u0642\u062f\u064a\u0645 \u0645\u0634 \u0628\u064a\u0644\u0632\u0642 \u0639\u0644\u064a\u0647',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('numpad.replace');
+  })();
+
 
 })();
