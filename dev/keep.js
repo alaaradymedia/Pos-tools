@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.414';
+    var VERSION = '1.9.416';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15661,6 +15661,71 @@ if(__pcGate())KEEP.apply('payment');
       if (!row) return null;
       return row.querySelector('td[name="product_id"] input') || row.querySelector('.o_field_widget[name="product_id"] input');
     }
+    /* ---- Enter بينزل على نفس الخانة في السطر اللي تحته ----
+       واقف في الكمية واضرب Enter: الكمية في السطر اللي بعده. السعر كمان، والمنتج كمان.
+       مفيش سطر تحت؟ نضيف واحد وندخل على نفس الخانة فيه. */
+    function cellOf(el) {
+      if (!el || !el.closest) return null;
+      return el.closest('td[name]') || el.closest('.o_field_widget[name]');
+    }
+    function rowOf(el) {
+      if (!el || !el.closest) return null;
+      return el.closest('tr.o_data_row');
+    }
+    function focusCell(row, name) {
+      if (!row || !name) return false;
+      var c = row.querySelector('td[name="' + name + '"], .o_field_widget[name="' + name + '"]');
+      if (!c) return false;
+      var inp = c.querySelector('input, textarea');
+      if (!inp) { try { c.click(); } catch (e) {} inp = c.querySelector('input, textarea'); }
+      /* خانة مقفولة على سطر فاضي (السعر والكمية قبل ما يختار الصنف)؟ ننزل على المنتج
+         في نفس السطر — أقرب خانة شغالة، والعمود اللي هو واقف فيه بيتحفظ لما يرجع له. */
+      if (!inp || inp.disabled || inp.readOnly) {
+        var pc = row.querySelector('td[name="product_id"] input, .o_field_widget[name="product_id"] input');
+        if (pc) inp = pc;
+      }
+      if (!inp) return false;
+      try { inp.focus(); } catch (e) {}
+      try { if (inp.select) inp.select(); } catch (e) {}
+      try { reveal(inp); } catch (e) {}
+      return true;
+    }
+    function enterDown(ev) {
+      var a = document.activeElement;
+      var cell = cellOf(a), row = rowOf(a);
+      if (!cell || !row) return false;
+      var name = cell.getAttribute('name');
+      if (!name) return false;
+      var w = field('order_line');
+      if (!w) return false;
+      var rows = Array.prototype.slice.call(w.querySelectorAll('tbody tr.o_data_row'));
+      var idx = rows.indexOf(row);
+      if (idx < 0) return false;
+      var next = rows[idx + 1];
+      if (next) {
+        ev.preventDefault(); ev.stopPropagation();
+        focusCell(next, name);
+        return true;
+      }
+      var before = rows.length;
+      var t = addProductTarget();
+      if (!t) return false;
+      ev.preventDefault(); ev.stopPropagation();
+      try { t.click(); } catch (e) { return true; }
+      var n = 0, retried = false;
+      var iv = setInterval(function () {
+        if (++n > 60) { clearInterval(iv); return; }
+        var rr = w.querySelectorAll('tbody tr.o_data_row');
+        if (rr.length > before) {
+          clearInterval(iv);
+          var last = rr[rr.length - 1];
+          if (!focusCell(last, name)) { var inp = lastProductInput(); if (inp) { try { inp.focus(); } catch (e) {} } }
+          return;
+        }
+        if (!retried && n === 15) { retried = true; try { addProductTarget().click(); } catch (e) {} }
+      }, 100);
+      return true;
+    }
     function onEnterAny(ev) {
       if (ev.key !== 'Enter' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       if (!document.querySelector('.o_form_view')) return;
@@ -15671,6 +15736,9 @@ if(__pcGate())KEEP.apply('payment');
       var a = document.activeElement;
       if (a && a.closest && a.closest('.o_field_widget[name="partner_id"]')) return;
       if (a && a.tagName === 'TEXTAREA') return;
+      var cc = cellOf(a);
+      if (cc && cc.getAttribute('name') === 'product_id' && a && String(a.value || '').trim()) return;
+      if (enterDown(ev)) return;
       if (!addProductTarget()) return;
       ev.preventDefault(); ev.stopPropagation();
       addLineAndFocus();
