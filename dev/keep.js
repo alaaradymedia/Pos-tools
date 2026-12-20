@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.401';
+    var VERSION = '1.9.402';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14966,6 +14966,12 @@ if(__pcGate())KEEP.apply('payment');
     }
     function fixReply(reqBody, text) {
       var t = text;
+      try {
+        if (window.__posxAwaitVendor && reqBody && reqBody.indexOf('purchase.order') >= 0 && reqBody.indexOf('onchange') >= 0) {
+          window.__posxAwaitVendor = 0;
+          setTimeout(function () { try { vendorConfirmed(); } catch (e) {} }, 30);
+        }
+      } catch (e) {}
       try { t = stripOurWarning(reqBody, t); } catch (e) {}
       try { t = prefillReply(reqBody, t); } catch (e) {}
       try { onServerConfirmed(t); } catch (e) {}
@@ -15341,20 +15347,20 @@ if(__pcGate())KEEP.apply('payment');
     /* بيستنى لحد ما الاسم يتأكد: القايمة تكون اتقفلت والخانة فيها اسم نهائي (اتغيّر عن
        اللي كتبه، أو ثبت 300 مللي من غير قايمة). بعد كده المؤشر ينزل مرة واحدة. */
     var confirmWatch = null;
+    /* مابننزلش المؤشر غير لما التأكيد يبان فعلاً. */
     function waitVendorConfirmed(typed) {
       if (confirmWatch) { clearInterval(confirmWatch); confirmWatch = null; }
-      var n = 0, stable = 0;
+      var startT = Date.now();
+      try { window.__posxAwaitVendor = startT; } catch (e) {}
       confirmWatch = setInterval(function () {
-        if (++n > 30) { clearInterval(confirmWatch); confirmWatch = null; return; }
         var p = document.getElementById('partner_id');
         if (!p) { clearInterval(confirmWatch); confirmWatch = null; return; }
         var val = String(p.value || '').trim();
-        var open = dropdownOpen();
-        if (open) { stable = 0; return; }
-        if (!val) { stable = 0; return; }
-        if (val !== String(typed || '').trim()) { clearInterval(confirmWatch); confirmWatch = null; vendorConfirmed(); return; }
-        if (++stable >= 3) { clearInterval(confirmWatch); confirmWatch = null; vendorConfirmed(); }
-      }, 100);
+        if (!val) return;
+        if (dropdownOpen()) return;
+        if (val !== String(typed || '').trim()) { clearInterval(confirmWatch); confirmWatch = null; try { window.__posxAwaitVendor = 0; } catch (e) {} vendorConfirmed(); return; }
+        if (Date.now() - startT > 3000) { clearInterval(confirmWatch); confirmWatch = null; try { window.__posxAwaitVendor = 0; } catch (e) {} vendorConfirmed(); }
+      }, 80);
     }
     function onVendorPick(ev) {
       var t = ev && ev.target;
