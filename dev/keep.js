@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.416';
+    var VERSION = '1.9.423';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15704,6 +15704,9 @@ if(__pcGate())KEEP.apply('payment');
       var next = rows[idx + 1];
       if (next) {
         ev.preventDefault(); ev.stopPropagation();
+        /* السطر اللي تحت لسه من غير صنف؟ ننزل على المنتج بتاعه، مش على رقم. */
+        var nc = next.querySelector('td[name="product_id"]');
+        if (!nc || !String(nc.innerText || '').trim()) { focusCell(next, 'product_id'); return true; }
         focusCell(next, name);
         return true;
       }
@@ -15719,7 +15722,8 @@ if(__pcGate())KEEP.apply('payment');
         if (rr.length > before) {
           clearInterval(iv);
           var last = rr[rr.length - 1];
-          if (!focusCell(last, name)) { var inp = lastProductInput(); if (inp) { try { inp.focus(); } catch (e) {} } }
+          /* السطر الجديد دايماً من غير صنف، فالمؤشر بيروح على المنتج مش على رقم. */
+          if (!focusCell(last, 'product_id')) { var inp = lastProductInput(); if (inp) { try { inp.focus(); } catch (e) {} } }
           return;
         }
         if (!retried && n === 15) { retried = true; try { addProductTarget().click(); } catch (e) {} }
@@ -15730,6 +15734,16 @@ if(__pcGate())KEEP.apply('payment');
       if (ev.key !== 'Enter' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       if (!document.querySelector('.o_form_view')) return;
       if (document.querySelector('.modal.d-block, .modal.show')) return;
+      /* مرجع المورّد: Enter — سواء القارئ كتبه أو هو كتبه — بينزّل على سطر جديد علطول. */
+      var refEl = document.activeElement;
+      if (refEl && refEl.closest && refEl.closest('.o_field_widget[name="partner_ref"]')) {
+        ev.preventDefault(); ev.stopPropagation();
+        try { refEl.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+        try { refEl.blur(); } catch (e) {}
+        if (!ensureLines()) return;
+        addLineAndFocus();
+        return;
+      }
       /* Enter جاي من قارئ الباركود؟ مانضيفش سطر — أودو تكمّل الصنف اللي اتكتب في الخانة. */
       if (Date.now() - (window.__posxScanAt || 0) < 700) return;
       if (dropdownOpen()) return;
@@ -15738,6 +15752,11 @@ if(__pcGate())KEEP.apply('payment');
       if (a && a.tagName === 'TEXTAREA') return;
       var cc = cellOf(a);
       if (cc && cc.getAttribute('name') === 'product_id' && a && String(a.value || '').trim()) return;
+      /* مرجع المورّد: بنثبّت اللي فيه قبل ما ننزل على السطر الجديد. */
+      if (a && a.closest && a.closest('.o_field_widget[name="partner_ref"]')) {
+        try { a.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+        try { a.blur(); } catch (e) {}
+      }
       if (enterDown(ev)) return;
       if (!addProductTarget()) return;
       ev.preventDefault(); ev.stopPropagation();
@@ -15752,6 +15771,15 @@ if(__pcGate())KEEP.apply('payment');
       if (!document.querySelector('.o_form_view')) return;
       if (document.querySelector('.modal.d-block, .modal.show')) return;
       if (dropdownOpen()) return;
+      var a0 = document.activeElement;
+      /* مرجع المورّد: Tab منه = سطر جديد والمؤشر على المنتج، حتى لو فيه سطور. */
+      if (a0 && a0.closest && a0.closest('.o_field_widget[name="partner_ref"]')) {
+        if (!ensureLines()) return;
+        ev.preventDefault(); ev.stopPropagation();
+        try { a0.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+        addLineAndFocus();
+        return;
+      }
       if (lineCount() > 0) return;
       var a = document.activeElement;
       if (a && a.closest && a.closest('.o_field_widget[name="partner_id"]')) return;
@@ -15760,18 +15788,77 @@ if(__pcGate())KEEP.apply('payment');
       ev.preventDefault(); ev.stopPropagation();
       addLineAndFocus();
     }
+    /* تاب المنتجات ممكن تكون مقفولة، وساعتها زرار «إضافة منتج» مش موجود أصلاً.
+       بنفتح التاب الأول وبعدين نضيف. */
+    function linesTabLink() {
+      var links = document.querySelectorAll('.o_notebook .nav-link, .nav-tabs .nav-link');
+      for (var i = 0; i < links.length; i++) {
+        if (/المنتجات/.test(String(links[i].innerText || ''))) return links[i];
+      }
+      return null;
+    }
+    function ensureLines() {
+      if (addProductTarget()) return true;
+      var t = linesTabLink();
+      if (!t) return false;
+      try { t.click(); } catch (e) { return false; }
+      return !!addProductTarget();
+    }
+    /* المنتج في سطر جديد مش فيه input غير لما الخانة تتفتح. بنفتحها بالكليك وبعدين نركّز. */
+    function focusProductCell(row) {
+      if (!row) return false;
+      var cell = row.querySelector('td[name="product_id"]') || row.querySelector('.o_field_widget[name="product_id"]');
+      if (!cell) return false;
+      var inp = cell.querySelector('input');
+      if (!inp) { try { cell.click(); } catch (e) {} inp = cell.querySelector('input'); }
+      if (!inp) return false;
+      try { inp.focus(); } catch (e) {}
+      try { reveal(inp); } catch (e) {}
+      return document.activeElement === inp;
+    }
     function addLineAndFocus() {
       var before = lineCount();
+      if (!addProductTarget()) { var lt = linesTabLink(); if (lt) { try { lt.click(); } catch (e) {} } }
       var t2 = addProductTarget();
-      if (!t2) return false;
+      if (!t2) {
+        /* التاب لسه بتفتح: بنحاول تاني جوه الحلقة تحت بدل ما نرجع بفشل. */
+        var tries0 = 0;
+        var iv0 = setInterval(function () {
+          if (++tries0 > 30) { clearInterval(iv0); return; }
+          var tt = addProductTarget();
+          if (!tt) { var l2 = linesTabLink(); if (l2 && tries0 % 5 === 0) { try { l2.click(); } catch (e) {} } return; }
+          clearInterval(iv0);
+          try { tt.click(); } catch (e) {}
+          var w0 = 0;
+          var iv1 = setInterval(function () {
+            if (++w0 > 60) { clearInterval(iv1); return; }
+            if (lineCount() > before) {
+              clearInterval(iv1);
+              var rr1 = field('order_line').querySelectorAll('tbody tr.o_data_row');
+              var last1 = rr1[rr1.length - 1];
+              var n1 = 0;
+              var iv2 = setInterval(function () {
+                if (++n1 > 30) { clearInterval(iv2); return; }
+                if (focusProductCell(last1)) clearInterval(iv2);
+              }, 100);
+            }
+          }, 100);
+        }, 100);
+        return true;
+      }
       setTimeout(function () { try { t2.click(); } catch (e) {} }, 0);
       var tries = 0, retried = false;
       var iv = setInterval(function () {
         if (++tries > 70) { clearInterval(iv); return; }
         if (lineCount() > before) {
           clearInterval(iv);
-          var inp = lastProductInput();
-          if (inp) { try { inp.focus(); } catch (e) {} try { reveal(inp); } catch (e) {} }
+          var rr0 = field('order_line').querySelectorAll('tbody tr.o_data_row');
+          var last0 = rr0[rr0.length - 1];
+          var n0 = 0;
+          var iv3 = setInterval(function () {
+            if (++n0 > 30) { clearInterval(iv3); return; }
+            if (focusProductCell(last0)) clearInterval(iv3);
+          }, 100);
           return;
         }
         if (!retried && tries === 15) { retried = true; try { addProductTarget().click(); } catch (e) {} }
