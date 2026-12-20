@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.355';
+    var VERSION = '1.9.358';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14720,7 +14720,8 @@ if(__pcGate())KEEP.apply('payment');
       P.open = function (m, u) { try { this.__posxU = u; } catch (e) {} return oOpen.apply(this, arguments); };
       P.send = function (body) {
         try {
-          if (typeof body === 'string' && body.indexOf('update_product_card_sale_price') >= 0 && body.indexOf('onchange') >= 0) {
+          /* بنحسب «ده طلبنا؟» مرة واحدة وقت الإرسال، مش مع كل قراءة للرد. */
+          if (typeof body === 'string' && body.indexOf('update_product_card_sale_price') >= 0 && body.indexOf('onchange') >= 0 && isOurOnchange(body)) {
             var x = this, b = body;
             if (dText && dText.get) Object.defineProperty(x, 'responseText', { configurable: true, get: function () { return stripOurWarning(b, dText.get.call(x)); } });
             if (dResp && dResp.get) Object.defineProperty(x, 'response', { configurable: true, get: function () { var v = dResp.get.call(x); return (typeof v === 'string') ? stripOurWarning(b, v) : v; } });
@@ -14805,6 +14806,11 @@ if(__pcGate())KEEP.apply('payment');
       if (String(inp.value || '').trim()) return;
       if (plBusy && Date.now() - plBusy < 3000) return;
       plBusy = Date.now();
+      silently(inp, function () { pickPricelist(inp); });
+    }
+    function pickPricelist(inp) {
+      inp = document.getElementById('pricelist_id');
+      if (!inp) return;
       try { inp.focus(); } catch (e) {}
       inp.value = '';
       fire(inp, 'input');
@@ -14843,7 +14849,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     function installPricing() {
       applyPricing();
-      priceTimer = setInterval(applyPricing, 700);
+      priceTimer = setInterval(applyPricing, 400);
     }
     function removePricing() {
       if (priceTimer) { clearInterval(priceTimer); priceTimer = null; }
@@ -14856,6 +14862,31 @@ if(__pcGate())KEEP.apply('payment');
       'po.suzan': /suzan|susan|\u0633\u0648\u0632\u0627\u0646/i,
       'po.matafy': /matafy|\u0645\u0637\u0627\u0641\u064a|\u0645\u0637\u0641\u0649/i
     };
+    /* تنفيذ خطوات المفاتيح من غير ما تتشاف: بنخفي الخانة والقايمة اللي بتتفتح لحظة التنفيذ،
+       وبعد ما نخلص بنرجّع كل حاجة زي ما كانت. الفورم بيوصل للحالة الصح من غير خطوات ظاهرة. */
+    var quietTimer = null;
+    function silently(host, fn) {
+      var box = host && host.closest ? (host.closest('.o_field_widget') || host) : host;
+      if (box && box.__posxQuiet) { try { fn(); } catch (e) {} return; }
+      if (box) box.__posxQuiet = true;
+      var st = document.getElementById('__posxPoQuiet');
+      if (!st) {
+        st = document.createElement('style');
+        st.id = '__posxPoQuiet';
+        st.textContent = '.o-autocomplete--dropdown-menu,.o-autocomplete--dropdown{visibility:hidden!important}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      if (box) box.style.visibility = 'hidden';
+      function restore() {
+        /* بنرجّع الظهور دايمًا (مش للحالة اللي لقيناها)، عشان مايفضلش مخفي لو اتظبط أكتر من مرة. */
+        if (box) { box.style.visibility = ''; box.__posxQuiet = false; }
+        var s2 = document.getElementById('__posxPoQuiet');
+        if (s2 && s2.parentNode) s2.parentNode.removeChild(s2);
+      }
+      if (quietTimer) clearTimeout(quietTimer);
+      quietTimer = setTimeout(restore, 1200);
+      try { fn(); } catch (e) {}
+    }
     function setBranch(name) {
       var re = BRANCH[name];
       if (!re) return;
@@ -14866,6 +14897,12 @@ if(__pcGate())KEEP.apply('payment');
       /* بنحفظ مكان المؤشر قبل ما نلمس الخانة، ونرجّعه بعد ما نختار — عشان المؤشر يفضل
          في المورد زي ما هو متوقع بعد Enter. */
       var prev = document.activeElement;
+      silently(inp, function () { openAndPick(name, prev); });
+    }
+    function openAndPick(name, prev) {
+      var re = BRANCH[name];
+      var inp = document.getElementById('picking_type_id');
+      if (!inp) return;
       try { inp.focus(); } catch (e) {}
       inp.value = '';
       fire(inp, 'input');
@@ -14879,9 +14916,12 @@ if(__pcGate())KEEP.apply('payment');
         return null;
       }, 15, function (item) {
         try { item.click(); } catch (e) {}
-        if (prev && prev.focus && document.contains(prev)) {
-          setTimeout(function () { try { prev.focus(); } catch (e) {} }, 60);
-        }
+        setTimeout(function () {
+          try {
+            if (prev && prev.focus && document.contains(prev) && prev.id !== 'picking_type_id' && prev.id !== 'pricelist_id') prev.focus();
+            else { var p = document.getElementById('partner_id'); if (p) p.focus(); }
+          } catch (e) {}
+        }, 60);
       });
     }
     /* المفتاح بيفضل شغال طول ما هو مفتوح: كل فاتورة جديدة بتيجي بالمخزن الافتراضي بتاعه
@@ -14899,7 +14939,7 @@ if(__pcGate())KEEP.apply('payment');
         install: function () {
           tick();
           if (timer) clearInterval(timer);
-          timer = setInterval(tick, 1500);
+          timer = setInterval(tick, 500);
         },
         remove: function () {
           if (timer) { clearInterval(timer); timer = null; }
@@ -14940,7 +14980,12 @@ if(__pcGate())KEEP.apply('payment');
        المؤقت يشوفه. */
     function onPartnerInput(ev) {
       var t = ev && ev.target;
-      if (t && t.id === 'partner_id' && t.value) vCache = String(t.value).trim();
+      if (t && t.id === 'partner_id' && t.value) {
+        vCache = String(t.value).trim();
+        /* أول ما يختار المورد بنظبط على طول بدل ما نستنى المؤقت. */
+        try { applyPricing(); } catch (e) {}
+        try { if (typeof branchTick === 'function') branchTick(); } catch (e) {}
+      }
     }
     function installDisc() {
       document.addEventListener('input', onPartnerInput, true);
@@ -15031,6 +15076,11 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({ name: 'po.checks', group: 'purchase', label: '\u0639\u0644\u0627\u0645\u062a\u064a\u0646 \u0627\u0644\u0635\u062d \u0628\u062a\u062a\u0641\u0639\u0651\u0644 \u0644\u0648\u062d\u062f\u0647\u0645', install: installChecks, remove: removeChecks });
     KEEP.register({ name: 'po.pricing', group: 'purchase', label: '\u0627\u0644\u062a\u0633\u0639\u064a\u0631 \u062d\u0633\u0628 \u0627\u0644\u0645\u0648\u0631\u062f', install: installPricing, remove: removePricing });
     var oscar = makeBranch('po.oscar'), suzan = makeBranch('po.suzan'), matafy = makeBranch('po.matafy');
+    function branchTick() {
+      if (KEEP.isOn('po.oscar')) oscar.install();
+      if (KEEP.isOn('po.suzan')) suzan.install();
+      if (KEEP.isOn('po.matafy')) matafy.install();
+    }
     KEEP.register({ name: 'po.oscar', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0623\u0648\u0633\u0643\u0627\u0631', startsOff: true, install: oscar.install, remove: oscar.remove });
     KEEP.register({ name: 'po.suzan', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0633\u0648\u0632\u0627\u0646', startsOff: true, install: suzan.install, remove: suzan.remove });
     KEEP.register({ name: 'po.matafy', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0645\u0637\u0627\u0641\u064a', startsOff: true, install: matafy.install, remove: matafy.remove });
