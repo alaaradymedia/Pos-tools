@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.432';
+    var VERSION = '1.9.433';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15515,10 +15515,26 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({ name: 'po.checks', group: 'purchase', label: '\u0639\u0644\u0627\u0645\u062a\u064a\u0646 \u0627\u0644\u0635\u062d \u0628\u062a\u062a\u0641\u0639\u0651\u0644 \u0644\u0648\u062d\u062f\u0647\u0645', install: installChecks, remove: removeChecks });
     KEEP.register({ name: 'po.pricing', group: 'purchase', label: '\u0627\u0644\u062a\u0633\u0639\u064a\u0631 \u062d\u0633\u0628 \u0627\u0644\u0645\u0648\u0631\u062f', install: installPricing, remove: removePricing });
     var oscar = makeBranch('po.oscar'), suzan = makeBranch('po.suzan'), matafy = makeBranch('po.matafy');
+    /* الفرع بيتظبط للفرع اللي اسم المورد بتاعه بس — مش التلاتة مع بعض.
+       قبل كده كنا بنشغّل التلاتة، وكل واحد فيهم بيحاول ثمان مرات، فكل محاولة فاشلة كانت
+       بتبعت name_search وonchange للسيرفر — وده كان بيأخر أي دوسة بعد فتح الفاتورة. */
+    function branchForVendor() {
+      var n = String(vendorName() || '');
+      if (!n) return '';
+      if (BRANCH['po.oscar'].test(n)) return 'po.oscar';
+      if (BRANCH['po.suzan'].test(n)) return 'po.suzan';
+      if (BRANCH['po.matafy'].test(n)) return 'po.matafy';
+      return '';
+    }
     function branchTick() {
-      if (KEEP.isOn('po.oscar')) oscar.install();
-      if (KEEP.isOn('po.suzan')) suzan.install();
-      if (KEEP.isOn('po.matafy')) matafy.install();
+      var want = branchForVendor();
+      var all = ['po.oscar', 'po.suzan', 'po.matafy'];
+      for (var i = 0; i < all.length; i++) {
+        var key = all[i];
+        var mod = key === 'po.oscar' ? oscar : (key === 'po.suzan' ? suzan : matafy);
+        if (key === want && KEEP.isOn(key)) { mod.install(); }
+        else { try { mod.remove(); } catch (e) {} }
+      }
     }
     KEEP.register({ name: 'po.oscar', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0623\u0648\u0633\u0643\u0627\u0631', startsOff: true, install: oscar.install, remove: oscar.remove });
     KEEP.register({ name: 'po.suzan', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0633\u0648\u0632\u0627\u0646', startsOff: true, install: suzan.install, remove: suzan.remove });
