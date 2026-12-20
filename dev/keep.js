@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.436';
+    var VERSION = '1.9.437';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14531,6 +14531,12 @@ if(__pcGate())KEEP.apply('payment');
       var a = document.activeElement;
       var id = a && a.id, tag = a && a.tagName;
       if (id === 'partner_ref') return;
+      /* المؤشر بقى في أي خانة تانية (سطر منتج، التوصيل إلى، التسعير…) — ممنوع نسحبه لفوق
+         على مرجع المورد. ده اللي كان بيرجّعه لفوق بعد Enter التانية اللي بتضيف السطر. */
+      if (a && a.closest) {
+        var w = a.closest('.o_field_widget');
+        if (w && w.getAttribute && w.getAttribute('name') !== 'partner_id') return;
+      }
       if (id && id !== 'partner_id') return;
       if (tag && tag !== 'INPUT' && tag !== 'BODY') return;
       /* القايمة مفتوحة؟ يبقى لسه بيختار — مانلمسش التركيز. */
@@ -14545,6 +14551,8 @@ if(__pcGate())KEEP.apply('payment');
     function vendorConfirmed() {
       pinUntil = 0;
       userTouchedForm = true;
+      /* خلاص اتأكد: مفيش رد سيرفر تاني بعد كده يفتح الموضوع من جديد. */
+      try { window.__posxVendorAt = 0; } catch (e) {}
       refUntil = Date.now() + 2500;
       refStart = Date.now();
       refTries = 0;
@@ -15894,6 +15902,9 @@ if(__pcGate())KEEP.apply('payment');
       var refEl = document.activeElement;
       if (refEl && refEl.closest && refEl.closest('.o_field_widget[name="partner_ref"]')) {
         ev.preventDefault(); ev.stopPropagation();
+        /* مفيش نزول تاني على مرجع المورد: المؤشر رايح على السطر الجديد. */
+        refUntil = 0;
+        if (refTimer) { clearTimeout(refTimer); refTimer = null; }
         try { refEl.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
         try { refEl.blur(); } catch (e) {}
         if (!ensureLines()) return;
