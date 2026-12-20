@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.384';
+    var VERSION = '1.9.397';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14524,7 +14524,7 @@ if(__pcGate())KEEP.apply('payment');
        اختيار من القايمة بالماوس، أو كتابة الاسم وEnter، أو Tab. بنحاول كذا مرة لأن أودو
        بتعيد رسم الخانة بعد رد الـonchange وبترجّع التركيز عليها. بنوقف فوراً لو المؤشر
        راح لخانة تانية بإيده. */
-    var refTimer = null, refTries = 0, refUntil = 0;
+    var refTimer = null, refTries = 0, refUntil = 0, refStart = 0;
     function refStep() {
       refTimer = null;
       if (Date.now() > refUntil) return;
@@ -14534,7 +14534,9 @@ if(__pcGate())KEEP.apply('payment');
       if (id && id !== 'partner_id') return;
       if (tag && tag !== 'INPUT' && tag !== 'BODY') return;
       /* القايمة مفتوحة؟ يبقى لسه بيختار — مانلمسش التركيز. */
-      if (document.querySelector('.o-autocomplete--dropdown-menu:not(.d-none)')) { refTimer = setTimeout(refStep, 200); return; }
+      /* القايمة بتقفل بعد الاختيار على طول في الاستخدام الحقيقي؛ بنستناها 700 مللي بالكتير
+         وبعدها بننزل المؤشر برضه — ممنوع يفضل واقف على المورد. */
+      if (dropdownOpen() && Date.now() - refStart < 700) { refTimer = setTimeout(refStep, 150); return; }
       var ref = document.getElementById('partner_ref');
       if (ref) { try { ref.focus(); } catch (e) {} }
       if (++refTries >= 10) return;
@@ -14544,6 +14546,7 @@ if(__pcGate())KEEP.apply('payment');
       pinUntil = 0;
       userTouchedForm = true;
       refUntil = Date.now() + 2500;
+      refStart = Date.now();
       refTries = 0;
       if (refTimer) clearTimeout(refTimer);
       refTimer = setTimeout(refStep, 260);
@@ -14963,7 +14966,21 @@ if(__pcGate())KEEP.apply('payment');
       var t = text;
       try { t = stripOurWarning(reqBody, t); } catch (e) {}
       try { t = prefillReply(reqBody, t); } catch (e) {}
+      try { onServerConfirmed(t); } catch (e) {}
       return t;
+    }
+    /* المورد بيتأكد فعلاً لما رد السيرفر يرجع بالاسم، مش لما هو يدوس Enter. */
+    function onServerConfirmed(text) {
+      if (!text || text.indexOf('partner_id') < 0) return;
+      var at = 0;
+      try { at = window.__posxVendorAt || 0; } catch (e) {}
+      if (!at || Date.now() - at > 15000) return;
+      var j = JSON.parse(text);
+      var v = j && j.result && j.result.value;
+      var pid = v && v.partner_id;
+      if (!pid || !pid[0]) return;
+      try { window.__posxVendorAt = 0; } catch (e) {}
+      try { vendorConfirmed(); } catch (e) {}
     }
     function silenceOnchangeWarnings() {
       if (xhrSaved || !window.XMLHttpRequest) return;
@@ -15261,18 +15278,49 @@ if(__pcGate())KEEP.apply('payment');
     /* الاسم اللي اختاره بإيده بيظهر على طول وبيفضل ظاهر: أودو بتفضّي الخانة وهي مستنية رد
        الـonchange، فبنرجّع الاسم في نفس اللحظة ونثبّته لحد ما الرد يوصل (الرد بيحمل نفس الاسم،
        فمفيش حاجة بتقفز). لو هو بنفسه دخل الخانة يكتب، بنبطّل فوراً. */
-    var holdTimer = null, pickFocusTimer = null, lastKeyAt = 0;
+    var holdTimer = null, pickFocusTimer = null, lastKeyAt = 0, lastVendorAction = 0;
     document.addEventListener('keydown', function (ev) {
       if (!ev || !ev.target || ev.target.id !== 'partner_id') return;
       lastKeyAt = Date.now();
       /* تأكيد المورد بالكيبورد (Enter أو Tab): أودو بتنفّذ الاختيار وما بتبعتش change،
          فبنستنى لحظة ونتأكد إن الخانة بقى فيها اسم، وبعدها ننزّل المؤشر على مرجع المورد. */
+      /* مابنحركش المؤشر على طول: بنستنى الاسم يتأكد فعلاً — القايمة تتقفل والخانة تبقى
+         فيها اسم المورد النهائي — وبعدها بننزل المؤشر مرة واحدة. */
       if (ev.key === 'Enter' || (ev.key === 'Tab' && !ev.shiftKey)) {
-        setTimeout(function () {
-          var p = document.getElementById('partner_id');
-          if (p && String(p.value || '').trim()) vendorConfirmed();
-        }, 200);
+        var typed = String((ev.target && ev.target.value) || '');
+        waitVendorConfirmed(typed);
       }
+    }, true);
+    /* نفس فكرة تثبيت الاسم، بس لأي خانة: بنكتب النص اللي اختاره على طول وبيفضل ظاهر
+       لحد ما رد أودو يوصل — فالخانة مابتفضاش ولا بتتأخر ولا لحظة. */
+    var fieldHolds = {};
+    function holdText(id, text) {
+      if (!id || !text) return;
+      if (fieldHolds[id]) { clearInterval(fieldHolds[id]); fieldHolds[id] = null; }
+      var end = Date.now() + 3500;
+      function put() {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (String(el.value || '') === text) return;
+        if (document.activeElement === el && Date.now() - lastKeyAt < 400) return;
+        try { el.value = text; } catch (e) {}
+      }
+      put();
+      fieldHolds[id] = setInterval(function () {
+        if (Date.now() > end) { clearInterval(fieldHolds[id]); fieldHolds[id] = null; return; }
+        put();
+      }, 16);
+    }
+    /* تغيير المخزن بإيده: النص يظهر على طول. */
+    document.addEventListener('click', function (ev) {
+      var t = ev && ev.target;
+      if (!t || !t.closest) return;
+      var item = t.closest('.o-autocomplete--dropdown-item');
+      if (!item) return;
+      var owner = item.closest('.o_field_widget');
+      if (!owner || owner.getAttribute('name') !== 'picking_type_id') return;
+      var name = String(item.textContent || '').trim();
+      if (name) holdText('picking_type_id', name);
     }, true);
     function holdVendorName(name) {
       if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
@@ -15287,6 +15335,24 @@ if(__pcGate())KEEP.apply('payment');
       }, 40);
       var el = document.getElementById('partner_id');
       if (el && String(el.value || '').trim() === '' && document.activeElement !== el) { try { el.value = name; } catch (e) {} }
+    }
+    /* بيستنى لحد ما الاسم يتأكد: القايمة تكون اتقفلت والخانة فيها اسم نهائي (اتغيّر عن
+       اللي كتبه، أو ثبت 300 مللي من غير قايمة). بعد كده المؤشر ينزل مرة واحدة. */
+    var confirmWatch = null;
+    function waitVendorConfirmed(typed) {
+      if (confirmWatch) { clearInterval(confirmWatch); confirmWatch = null; }
+      var n = 0, stable = 0;
+      confirmWatch = setInterval(function () {
+        if (++n > 30) { clearInterval(confirmWatch); confirmWatch = null; return; }
+        var p = document.getElementById('partner_id');
+        if (!p) { clearInterval(confirmWatch); confirmWatch = null; return; }
+        var val = String(p.value || '').trim();
+        var open = dropdownOpen();
+        if (open) { stable = 0; return; }
+        if (!val) { stable = 0; return; }
+        if (val !== String(typed || '').trim()) { clearInterval(confirmWatch); confirmWatch = null; vendorConfirmed(); return; }
+        if (++stable >= 3) { clearInterval(confirmWatch); confirmWatch = null; vendorConfirmed(); }
+      }, 100);
     }
     function onVendorPick(ev) {
       var t = ev && ev.target;
@@ -15306,7 +15372,8 @@ if(__pcGate())KEEP.apply('payment');
       pinUntil = 0;
       try { applyPricing(); } catch (e) {}
       try { branchTick(); } catch (e) {}
-      vendorConfirmed();
+      /* ده تأكيد حقيقي: هو داس على اسم المورد بإيده. بننزل المؤشر بعد ما القايمة تقفل. */
+      setTimeout(function () { try { vendorConfirmed(); } catch (e) {} }, 260);
     }
     function onPartnerInput(ev) {
       var t = ev && ev.target;
@@ -15318,7 +15385,7 @@ if(__pcGate())KEEP.apply('payment');
         /* بعد ما يختار المورد، المؤشر يروح لوحده على رقم الفاتورة (مرجع المورّد) — زي ما بيعمل
            بإيده، بس من غير ما يدوس سهم تحت. بنستنى لحظة صغيرة لحد ما الرد يرجع، وبنسيبه لو
            هو نفسه اتحرك لخانة تانية. */
-        vendorConfirmed();
+        try { window.__posxVendorAt = Date.now(); } catch (e) {}
         /* أول ما يختار المورد بنظبط على طول بدل ما نستنى المؤقت. */
         try { applyPricing(); } catch (e) {}
         try { if (typeof branchTick === 'function') branchTick(); } catch (e) {}
@@ -15424,6 +15491,100 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({ name: 'po.oscar', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0623\u0648\u0633\u0643\u0627\u0631', startsOff: true, install: oscar.install, remove: oscar.remove });
     KEEP.register({ name: 'po.suzan', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0633\u0648\u0632\u0627\u0646', startsOff: true, install: suzan.install, remove: suzan.remove });
     KEEP.register({ name: 'po.matafy', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0645\u0637\u0627\u0641\u064a', startsOff: true, install: matafy.install, remove: matafy.remove });
+    /* ---- الضريبة على السطر: 14 أو صفر، واحدة بس ----
+       لما يختار واحدة والتانية لسه موجودة، التانية بتتشال لوحدها — من غير ما يلمس حاجة. */
+    var TAX_14 = /14/, TAX_0 = /(^|\D)0(\.0+)?(%|\D|$)/;
+    var taxKeep = '', taxBusy = false;
+    function taxCell() {
+      var a = document.activeElement;
+      var c = a && a.closest ? a.closest('td[name="taxes_id"]') : null;
+      if (c) return c;
+      var cells = document.querySelectorAll('td[name="taxes_id"]');
+      return cells[cells.length - 1] || null;
+    }
+    function taxTags(cell) {
+      if (!cell) return [];
+      var all = cell.querySelectorAll('.o_tag');
+      var out = [];
+      for (var i = 0; i < all.length; i++) { if (String(all[i].innerText || '').trim()) out.push(all[i]); }
+      return out;
+    }
+    function dropTag(tag) {
+      var x = tag.querySelector('a.o_delete, .o_delete');
+      if (x) { try { x.click(); return true; } catch (e) {} }
+      return false;
+    }
+    function fixTaxes() {
+      if (taxBusy) return;
+      var cell = taxCell();
+      var tags = taxTags(cell);
+      if (tags.length < 2) return;
+      var t14 = null, t0 = null;
+      for (var i = 0; i < tags.length; i++) {
+        var txt = String(tags[i].innerText || '').trim();
+        if (!t14 && TAX_14.test(txt)) t14 = tags[i];
+        else if (!t0 && TAX_0.test(txt)) t0 = tags[i];
+      }
+      if (!t14 || !t0) return;
+      var keep14 = taxKeep ? (TAX_14.test(taxKeep) && !TAX_0.test(taxKeep)) : false;
+      taxBusy = true;
+      try { dropTag(keep14 ? t0 : t14); } catch (e) {}
+      setTimeout(function () { taxBusy = false; }, 600);
+    }
+    function onTaxClick(ev) {
+      var t = ev && ev.target;
+      if (!t || !t.closest) return;
+      var item = t.closest('.o-autocomplete--dropdown-item, .dropdown-item');
+      if (!item) return;
+      var txt = String(item.textContent || '').trim();
+      /* بس خيارات الضريبة نفسها. */
+      if (!/Purchase/.test(txt) && !/(^|\D)14(\D|$)/.test(txt) && !/(^|\D)0(\D|$)/.test(txt)) return;
+      taxKeep = txt;
+      /* أودو بترجع الضريبة التانية من السيرفر بعد ثانية تقريبًا، فبنحاول كذا مرة. */
+      [200, 500, 900, 1300, 1800, 2400].forEach(function (ms) {
+        setTimeout(function () { try { fixTaxes(); } catch (e) {} }, ms);
+      });
+    }
+    function installTax() { document.addEventListener('click', onTaxClick, true); document.addEventListener('mousedown', onTaxClick, true); }
+    function removeTax() { document.removeEventListener('click', onTaxClick, true); document.removeEventListener('mousedown', onTaxClick, true); }
+    KEEP.register({ name: 'po.tax', group: 'purchase', label: '\u0627\u0644\u0636\u0631\u064a\u0628\u0629 14 \u0623\u0648 \u0635\u0641\u0631 \u0648\u0627\u062d\u062f\u0629 \u0628\u0633', startsOff: true, install: installTax, remove: removeTax });
+    /* ---- قايمة الاختيار مفتوحة؟ (بنقيس الظهور مش الكلاس) ---- */
+    function dropdownOpen() {
+      var items = document.querySelectorAll('.o-autocomplete--dropdown-item');
+      for (var i = 0; i < items.length; i++) {
+        var r = items[i].getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) return true;
+      }
+      return false;
+    }
+    /* ---- Tab في أي خانة = سطر جديد والمؤشر على المنتج ----
+       طول ما هو على الفاتورة، Tab بتفتح سطر جديد تحت وتوقف على خانة المنتج جاهزة للكتابة.
+       مابتنفعش لو فيه نافذة مفتوحة أو قايمة اختيار مفتوحة (يعني لسه بيختار/بيكتب). */
+    function lastProductInput() {
+      var w = field('order_line');
+      if (!w) return null;
+      var rows = w.querySelectorAll('tbody tr.o_data_row');
+      var row = rows[rows.length - 1];
+      if (!row) return null;
+      return row.querySelector('td[name="product_id"] input') || row.querySelector('.o_field_widget[name="product_id"] input');
+    }
+    function onTabAny(ev) {
+      if (ev.key !== 'Tab' || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (!document.querySelector('.o_form_view')) return;
+      if (document.querySelector('.modal.d-block, .modal.show')) return;
+      if (dropdownOpen()) return;
+      var t = addProductTarget();
+      if (!t) return;
+      ev.preventDefault(); ev.stopPropagation();
+      try { t.click(); } catch (e) {}
+      waitFor(function () { return lastProductInput(); }, 40, function (inp) {
+        try { inp.focus(); } catch (e) {}
+        try { reveal(inp); } catch (e) {}
+      });
+    }
+    function installTabAny() { window.addEventListener('keydown', onTabAny, true); }
+    function removeTabAny() { window.removeEventListener('keydown', onTabAny, true); }
+    KEEP.register({ name: 'po.tabline', group: 'purchase', label: 'Tab \u0641\u064a \u0623\u064a \u062e\u0627\u0646\u0629 = \u0633\u0637\u0631 \u062c\u062f\u064a\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0646\u062a\u062c', install: installTabAny, remove: removeTabAny });
     KEEP.register({ name: 'po.disc', group: 'purchase', label: '\u062e\u0635\u0645 \u0623\u0641\u0627\u0642 \u0633\u062a\u0648\u0631 6.90% \u0639\u0644\u0649 \u0643\u0644 \u0633\u0637\u0631', install: installDisc, remove: removeDisc });
     KEEP.register({ name: 'po.chip', group: 'purchase', label: '\u0631\u0642\u0645 \u0627\u0644\u0646\u0633\u062e\u0629 \u0648\u0627\u0644\u062a\u0631\u0633 \u0639\u0644\u0649 \u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a', install: installChip, remove: removeChip });
 
@@ -15441,9 +15602,14 @@ if(__pcGate())KEEP.apply('payment');
     function installAll() {
       /* مفاتيح المخزن كمان: من غيرها المفتاح اللي فتحه بيتنسي مع أول تحديث للصفحة، والفاتورة
          الجديدة بترجع لمخزنها الافتراضي (سوزان) — وده اللي حصل عنده. */
-      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip', 'po.nofocus', 'po.oscar', 'po.suzan', 'po.matafy'];
-      for (var i = 0; i < names.length; i++) {
-        try { KEEP.apply(names[i]); } catch (e) { showChipError(e && e.message); }
+      /* بنشغّل كل اللي اتسجّل فعلاً، مش قائمة أسماء ثابتة — عشان أي مفتاح جديد يتشغّل
+         من غير ما حد ينسى يضيفه هنا. */
+      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip', 'po.nofocus', 'po.oscar', 'po.suzan', 'po.matafy', 'po.tax', 'po.tabline'];
+      for (var i = 0; i < KEEP.entries.length; i++) {
+        if (names.indexOf(KEEP.entries[i].name) < 0) names.push(KEEP.entries[i].name);
+      }
+      for (var j = 0; j < names.length; j++) {
+        try { KEEP.apply(names[j]); } catch (e) { showChipError(e && e.message); }
       }
     }
     /* الصفحة ممكن تكون لسه بتفتح وقت الكليك، فبنحاول تاني بهدوء لحد دقيقة، وبعدها بنبطّل. */
