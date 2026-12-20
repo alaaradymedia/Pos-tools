@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.423';
+    var VERSION = '1.9.425';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15865,8 +15865,36 @@ if(__pcGate())KEEP.apply('payment');
       }, 100);
       return true;
     }
-    function installTabAny() { window.addEventListener('keydown', onEnterAny, true); window.addEventListener('keydown', onTabFirstLine, true); }
-    function removeTabAny() { window.removeEventListener('keydown', onEnterAny, true); window.removeEventListener('keydown', onTabFirstLine, true); }
+    /* ---- Delete على سطر جديد فاضي = يشيله ----
+       لو المؤشر في سطر لسه مافيهوش صنف، Delete بيشيل السطر. لو فيه صنف أو فيه كتابة،
+       مابنلمسش حاجة عشان مايتشالش بالغلط. */
+    function rowDeleteButton(row) {
+      if (!row) return null;
+      return row.querySelector('td.o_list_record_remove button, .o_list_record_remove button, button[name="delete"]');
+    }
+    function onDeleteKey(ev) {
+      if (ev.key !== 'Delete') return;
+      if (!document.querySelector('.o_form_view')) return;
+      if (document.querySelector('.modal.d-block, .modal.show')) return;
+      var a = document.activeElement;
+      if (a && a.tagName === 'INPUT' && String(a.value || '').trim()) return;
+      if (a && a.tagName === 'TEXTAREA' && String(a.value || '').trim()) return;
+      var row = a && a.closest ? a.closest('tr.o_data_row') : null;
+      if (!row) {
+        var w = field('order_line');
+        var rs = w ? w.querySelectorAll('tbody tr.o_data_row') : [];
+        row = rs[rs.length - 1] || null;
+      }
+      if (!row) return;
+      var pc = row.querySelector('td[name="product_id"]');
+      if (pc && String(pc.innerText || '').trim()) return;
+      var b = rowDeleteButton(row);
+      if (!b) return;
+      ev.preventDefault(); ev.stopPropagation();
+      try { b.click(); } catch (e) {}
+    }
+    function installTabAny() { window.addEventListener('keydown', onEnterAny, true); window.addEventListener('keydown', onTabFirstLine, true); window.addEventListener('keydown', onDeleteKey, true); window.addEventListener('keydown', onScanKey, true); }
+    function removeTabAny() { window.removeEventListener('keydown', onEnterAny, true); window.removeEventListener('keydown', onTabFirstLine, true); window.removeEventListener('keydown', onDeleteKey, true); window.removeEventListener('keydown', onScanKey, true); }
     KEEP.register({ name: 'po.tabline', group: 'purchase', label: 'Tab \u0641\u064a \u0623\u064a \u062e\u0627\u0646\u0629 = \u0633\u0637\u0631 \u062c\u062f\u064a\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0646\u062a\u062c', install: installTabAny, remove: removeTabAny });
     KEEP.register({ name: 'po.disc', group: 'purchase', label: '\u062e\u0635\u0645 \u0623\u0641\u0627\u0642 \u0633\u062a\u0648\u0631 6.90% \u0639\u0644\u0649 \u0643\u0644 \u0633\u0637\u0631', install: installDisc, remove: removeDisc });
     KEEP.register({ name: 'po.chip', group: 'purchase', label: '\u0631\u0642\u0645 \u0627\u0644\u0646\u0633\u062e\u0629 \u0648\u0627\u0644\u062a\u0631\u0633 \u0639\u0644\u0649 \u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a', install: installChip, remove: removeChip });
