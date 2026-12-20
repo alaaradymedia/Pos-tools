@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.400';
+    var VERSION = '1.9.401';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15571,11 +15571,14 @@ if(__pcGate())KEEP.apply('payment');
       if (!row) return null;
       return row.querySelector('td[name="product_id"] input') || row.querySelector('.o_field_widget[name="product_id"] input');
     }
-    function onTabAny(ev) {
-      if (ev.key !== 'Tab' || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    function onEnterAny(ev) {
+      if (ev.key !== 'Enter' || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       if (!document.querySelector('.o_form_view')) return;
       if (document.querySelector('.modal.d-block, .modal.show')) return;
       if (dropdownOpen()) return;
+      var a = document.activeElement;
+      if (a && a.closest && a.closest('.o_field_widget[name="partner_id"]')) return;
+      if (a && a.tagName === 'TEXTAREA') return;
       var t = addProductTarget();
       if (!t) return;
       ev.preventDefault(); ev.stopPropagation();
@@ -15585,8 +15588,8 @@ if(__pcGate())KEEP.apply('payment');
         try { reveal(inp); } catch (e) {}
       });
     }
-    function installTabAny() { window.addEventListener('keydown', onTabAny, true); }
-    function removeTabAny() { window.removeEventListener('keydown', onTabAny, true); }
+    function installTabAny() { window.addEventListener('keydown', onEnterAny, true); }
+    function removeTabAny() { window.removeEventListener('keydown', onEnterAny, true); }
     KEEP.register({ name: 'po.tabline', group: 'purchase', label: 'Tab \u0641\u064a \u0623\u064a \u062e\u0627\u0646\u0629 = \u0633\u0637\u0631 \u062c\u062f\u064a\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0646\u062a\u062c', install: installTabAny, remove: removeTabAny });
     KEEP.register({ name: 'po.disc', group: 'purchase', label: '\u062e\u0635\u0645 \u0623\u0641\u0627\u0642 \u0633\u062a\u0648\u0631 6.90% \u0639\u0644\u0649 \u0643\u0644 \u0633\u0637\u0631', install: installDisc, remove: removeDisc });
     KEEP.register({ name: 'po.chip', group: 'purchase', label: '\u0631\u0642\u0645 \u0627\u0644\u0646\u0633\u062e\u0629 \u0648\u0627\u0644\u062a\u0631\u0633 \u0639\u0644\u0649 \u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a', install: installChip, remove: removeChip });
