@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.406';
+    var VERSION = '1.9.407';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15640,7 +15640,7 @@ if(__pcGate())KEEP.apply('payment');
       var P = XMLHttpRequest.prototype;
       if (tax0Orig) { P.open = tax0Orig.open; P.send = tax0Orig.send; tax0Orig = null; }
     }
-    KEEP.register({ name: 'po.tax0', group: 'purchase', label: '\u0634\u064a\u0644 \u0627\u0644\u0636\u0631\u064a\u0628\u0629 \u0635\u0641\u0631 \u0645\u0646 \u0627\u0644\u0633\u0637\u0631', install: installTax0, remove: removeTax0 });
+    KEEP.register({ name: 'po.tax0', group: 'purchase', startsOff: true, label: '\u0634\u064a\u0644 \u0627\u0644\u0636\u0631\u064a\u0628\u0629 \u0635\u0641\u0631 \u0645\u0646 \u0627\u0644\u0633\u0637\u0631', install: installTax0, remove: removeTax0 });
     /* ---- قايمة الاختيار مفتوحة؟ (بنقيس الظهور مش الكلاس) ---- */
     function dropdownOpen() {
       var items = document.querySelectorAll('.o-autocomplete--dropdown-item');
