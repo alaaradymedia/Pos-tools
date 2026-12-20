@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.366';
+    var VERSION = '1.9.370';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14491,7 +14491,24 @@ if(__pcGate())KEEP.apply('payment');
     /* المؤشر بينزل على المورد مرة واحدة ويثبت. قبل كده كنا بنعيد التركيز 6 ثواني، فكان
        بيتنقل وينزل ويرجع تاني — وده اللي كان بيبان على الشاشة. دلوقتي: محاولة، وبعدها تصحيح
        واحد بس لو التركيز راح على صفحة/زر (مش على خانة تانية). */
-    var holdFocusUntil = 0, userClicked = false;
+    var holdFocusUntil = 0, userClicked = false, pinUntil = 0, userTouchedForm = false;
+    function pinPartner() {
+      var el = inputOf('partner_id');
+      if (!el) return;
+      try { el.focus(); } catch (e) {}
+    }
+    function onFormPointer(ev) {
+      var t = ev && ev.target;
+      if (t && t.closest && t.closest('.o_form_view')) userTouchedForm = true;
+    }
+    function guardPinnedFocus() {
+      if (userTouchedForm || Date.now() > pinUntil) return;
+      var a = document.activeElement;
+      if (!a || a.id === 'partner_id') return;
+      if (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') {
+        if (a.id === 'partner_ref' || !a.id) { pinPartner(); }
+      }
+    }
     function onUserPointer() { userClicked = true; }
     function guardPartnerFocus() {
       if (userClicked || Date.now() > holdFocusUntil) return;
@@ -14517,7 +14534,13 @@ if(__pcGate())KEEP.apply('payment');
          وده سلوك النظام نفسه — مابنحاولش نرجّعه لأن كل رجوع بيبان كحركة على الشاشة. */
       /* بنستنى شغل الفرع والتسعير يخلص (بيدور في أول ثانيتين) وبعدها بنحط المؤشر مرة واحدة،
          عشان مفيش حاجة تلمس التركيز بعده. */
-      setTimeout(tryFocus, 2600);
+      /* بنثبّتها على المورد: محاولة أولى، وبعدها بنمسك أي محاولة تنقلها لرقم الفاتورة في نفس
+         لحظة الحدث (قبل الرسم). أول ما هو يدوس بالماوس بنبطّل المسك. */
+      pinUntil = Date.now() + 4000;
+      userTouchedForm = false;
+      setTimeout(tryFocus, 300);
+      setTimeout(function () { pinPartner(); }, 900);
+      setTimeout(function () { pinPartner(); }, 1800);
     }
     function waitFor(fn, tries, done) {
       var n = 0;
@@ -14547,9 +14570,16 @@ if(__pcGate())KEEP.apply('payment');
     }
     function installEnterList() {
       window.addEventListener('keydown', onKeyList, true);
+      /* مسك التركيز على المورد بعد ما الفاتورة تفتح، وحتى لو أودو نقلته لرقم الفاتورة. */
+      document.addEventListener('focusin', guardPinnedFocus, true);
+      document.addEventListener('pointerdown', onUserPointer, true);
+      document.addEventListener('pointerdown', onFormPointer, true);
     }
     function removeEnterList() {
       window.removeEventListener('keydown', onKeyList, true);
+      document.removeEventListener('focusin', guardPinnedFocus, true);
+      document.removeEventListener('pointerdown', onUserPointer, true);
+      document.removeEventListener('pointerdown', onFormPointer, true);
     }
 
     /* ---- 1ب) الصفحة تفتح من غير مؤشر في خانة البحث ----
@@ -14995,25 +15025,57 @@ if(__pcGate())KEEP.apply('payment');
     /* الاسم اللي اختاره بإيده بيظهر على طول وبيفضل ظاهر: أودو بتفضّي الخانة وهي مستنية رد
        الـonchange، فبنرجّع الاسم في نفس اللحظة ونثبّته لحد ما الرد يوصل (الرد بيحمل نفس الاسم،
        فمفيش حاجة بتقفز). لو هو بنفسه دخل الخانة يكتب، بنبطّل فوراً. */
-    var holdTimer = null, pickFocusTimer = null;
+    var holdTimer = null, pickFocusTimer = null, lastKeyAt = 0;
+    document.addEventListener('keydown', function (ev) {
+      if (ev && ev.target && ev.target.id === 'partner_id') lastKeyAt = Date.now();
+    }, true);
     function holdVendorName(name) {
       if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
       if (!name) return;
-      var end = Date.now() + 3000;
+      var end = Date.now() + 3500;
       holdTimer = setInterval(function () {
         var el = document.getElementById('partner_id');
         if (!el || Date.now() > end) { clearInterval(holdTimer); holdTimer = null; return; }
-        if (document.activeElement === el) { clearInterval(holdTimer); holdTimer = null; return; }
+        /* لو بيكتب بنفسه بنسيبه؛ لو الخانة فاضية بعد الاختيار بنرجّع الاسم على طول. */
+        if (Date.now() - lastKeyAt < 300) return;
         if (!String(el.value || '').trim()) { try { el.value = name; } catch (e) {} }
       }, 40);
       var el = document.getElementById('partner_id');
       if (el && String(el.value || '').trim() === '' && document.activeElement !== el) { try { el.value = name; } catch (e) {} }
+    }
+    function onVendorPick(ev) {
+      var t = ev && ev.target;
+      if (!t || !t.closest) return;
+      var item = t.closest('.o-autocomplete--dropdown-item');
+      if (!item) return;
+      var w = field('partner_id');
+      if (!w || !w.contains(item) && !item.closest('.o_field_widget[name="partner_id"]')) {
+        /* القايمة بتترسم في نفس الخانة أو جنبها؛ لو مش بتاعة المورد بنسيبها. */
+        var owner = item.closest('.o_field_widget');
+        if (!owner || owner.getAttribute('name') !== 'partner_id') return;
+      }
+      var name = String(item.textContent || '').trim();
+      if (!name) return;
+      vCache = name;
+      holdVendorName(name);
+      pinUntil = 0;
+      try { applyPricing(); } catch (e) {}
+      try { branchTick(); } catch (e) {}
+      if (pickFocusTimer) clearTimeout(pickFocusTimer);
+      pickFocusTimer = setTimeout(function () {
+        var a = document.activeElement;
+        if (a && a.id && a.id !== 'partner_id') return;
+        var ref = document.getElementById('partner_ref');
+        if (ref) { try { ref.focus(); } catch (e) {} }
+      }, 450);
     }
     function onPartnerInput(ev) {
       var t = ev && ev.target;
       if (t && t.id === 'partner_id' && t.value) {
         vCache = String(t.value).trim();
         holdVendorName(vCache);
+        /* خلاص اختار المورد: المسك على المورد بيقف، والمؤشر بيروح لرقم الفاتورة زي ما بيعمل. */
+        pinUntil = 0;
         /* بعد ما يختار المورد، المؤشر يروح لوحده على رقم الفاتورة (مرجع المورّد) — زي ما بيعمل
            بإيده، بس من غير ما يدوس سهم تحت. بنستنى لحظة صغيرة لحد ما الرد يرجع، وبنسيبه لو
            هو نفسه اتحرك لخانة تانية. */
@@ -15032,8 +15094,11 @@ if(__pcGate())KEEP.apply('payment');
       }
     }
     function installDisc() {
-      document.addEventListener('input', onPartnerInput, true);
+      /* بس لحظة الاختيار (change) — مش مع كل حرف بيكتبه. الحرف وهو بيكتب كان بيشغّل التسعير
+         والفرع، فيتحرك التركيز وتنزل القايمة من نفسها وهو لسه بيكتب. */
       document.addEventListener('change', onPartnerInput, true);
+      /* أودو مش بتبعت change لما تختار من القايمة بالماوس، فبنلقط الاختيار نفسه. */
+      document.addEventListener('click', onVendorPick, true);
       applyDiscount();
       if (!discObs) {
         discObs = new MutationObserver(function () { try { applyDiscount(); } catch (e) {} });
@@ -15046,8 +15111,8 @@ if(__pcGate())KEEP.apply('payment');
       discTimer = setInterval(applyDiscount, 900);
     }
     function removeDisc() {
-      document.removeEventListener('input', onPartnerInput, true);
       document.removeEventListener('change', onPartnerInput, true);
+      document.removeEventListener('click', onVendorPick, true);
       if (discObs) { try { discObs.disconnect(); } catch (e) {} discObs = null; }
       if (discTimer) { clearInterval(discTimer); discTimer = null; }
     }
