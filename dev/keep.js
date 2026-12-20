@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.438';
+    var VERSION = '1.9.439';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13451,7 +13451,7 @@ if(__pcGate())KEEP.apply('payment');
      المفتاح: partner.outer.
      ===================================================================================== */
   (function outerCustomerSearch() {
-    var on = false, keyFn = null, inputFn = null, guard = false, reTimer = null;
+    var on = false, keyFn = null, inputFn = null, clickFn = null, guard = false, reTimer = null;
     var CSS_ID = 'posx-outercust-css';
     var FRAME_BLUE = '#d3e7f3', FRAME_LINE = '#2b7cd3';
     var idx = -1, shown = [], cache = null, cacheN = 0, boxEl = null;
@@ -13586,6 +13586,28 @@ if(__pcGate())KEEP.apply('payment');
       }
       guard = false;
       clear();
+      leaveSearch();
+    }
+    /* بعد ما يختار العميل المؤشر بيخرج من خانة بحث العميل ويرجع للبحث عن الأصناف — كان
+       بيفضل واقف في الخانة، فأول حرف بعد كده بيروح للعميل بدل الصنف. */
+    function leaveSearch() {
+      try {
+        var inp = inputEl();
+        if (inp) inp.blur();
+      } catch (e) {}
+      try {
+        var ps = document.querySelector('input[placeholder*="\u0627\u0644\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a"]');
+        if (ps) ps.focus();
+      } catch (e) {}
+    }
+    /* ونفس الحاجة لو اختار من نتايج التل نفسه: أي دوسة جوه صندوق النتايج بتخرج المؤشر. */
+    function onResultClick(ev) {
+      try {
+        var t = ev && ev.target;
+        if (!t || !t.closest) return;
+        if (!t.closest('.customer-search-results')) return;
+        setTimeout(leaveSearch, 350);
+      } catch (e) {}
     }
     function rowHtml(pt) {
       var ph = [];
@@ -13687,9 +13709,11 @@ if(__pcGate())KEEP.apply('payment');
       try { index(); } catch (e) {}
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
       if (!inputFn) { inputFn = onInput; document.addEventListener('input', inputFn, true); }
+      if (!clickFn) { clickFn = onResultClick; document.addEventListener('mousedown', clickFn, true); }
     }
     function stop() {
       on = false;
+      if (clickFn) { try { document.removeEventListener('mousedown', clickFn, true); } catch (e) {} clickFn = null; }
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (inputFn) { try { document.removeEventListener('input', inputFn, true); } catch (e) {} inputFn = null; }
       if (reTimer) { try { clearTimeout(reTimer); } catch (e) {} reTimer = null; }
