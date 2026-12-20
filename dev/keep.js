@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.433';
+    var VERSION = '1.9.435';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15065,7 +15065,7 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     /* ---- 7) طريقة التسعير بتمشي ورا المورد ---- */
-    var priceTimer = null, lastVendor = '';
+    var priceTimer = null, lastVendor = '', pricingTries = 0;
     /* أودو بتفضّي خانة المورد بعد ما تختار، والاسم بيفضل في السجل مش في الصفحة. فبنحفظ آخر
        اسم قريبناه على الفورم، وبنصفّره أول ما الفورم نفسه يتغيّر (فاتورة تانية). */
     var vCache = '', vHash = null;
@@ -15133,10 +15133,18 @@ if(__pcGate())KEEP.apply('payment');
     }
     function applyPricing() {
       if (!document.querySelector('.o_form_view')) return;
+      var st = brState();
+      if (!st) return;
+      /* مورد جديد = قرار جديد للفرع والتسعير، وبيتفتح لمدة قصيرة بس. */
+      armBranch(vendorName());
+      if (st.priceLocked) return;
       ensurePricelist();
       var name = vendorName();
-      if (!name || name === lastVendor) return;
-      lastVendor = name;
+      if (!name) return;
+      /* اسم المورد لو اتغيّر بنبدأ العدّ من الأول؛ ولو هو هو بنفضل نراجع الخانة كل شوية،
+         لأن رد السيرفر بعد تغيير «التوصيل إلى» بيرجّع التسعير لسعر التكلفة. قبل كده كنا
+         بنقف عند أول مرة، فالتسعير كان بيفضل «سعر التكلفة» رغم إن المورد بتاع قوائم الأسعار. */
+      if (name !== lastVendor) { lastVendor = name; pricingTries = 0; }
       var method = vendorMethod(name);
       if (!method) return;
       var sel = document.getElementById('units_pricing');
@@ -15146,6 +15154,10 @@ if(__pcGate())KEEP.apply('payment');
       var want = method === 'cost' ? /\u0633\u0639\u0631 \u0627\u0644\u062a\u0643\u0644\u0641\u0629/ : /\u0642\u0648\u0627\u0626\u0645 \u0627\u0644\u0623\u0633\u0639\u0627\u0631/;
       var cur = sel.options[sel.selectedIndex];
       if (cur && want.test(cur.text)) return;
+      /* بره لحظة القرار مابنكتبش، والسقف أربع محاولات لو السيرفر بيرجّعها كل مرة. */
+      if (Date.now() > st.armedUntil) return;
+      if (pricingTries >= 4) return;
+      pricingTries++;
       for (var oi = 0; oi < sel.options.length; oi++) {
         if (want.test(sel.options[oi].text)) {
           sel.selectedIndex = oi;
@@ -15162,9 +15174,43 @@ if(__pcGate())KEEP.apply('payment');
     function removePricing() {
       if (priceTimer) { clearInterval(priceTimer); priceTimer = null; }
       lastVendor = '';
+      pricingTries = 0;
     }
 
-    /* ---- 8) تلات مفاتيح مخزن: اللي يتفتح يظبط «التوصيل إلى» على فرعه ---- */
+    /* ---- 8) تلات مفاتيح مخزن: اللي يتفتح يظبط «التوصيل إلى» على فرعه ----
+       الفرع بيتقرر مرة واحدة على الفاتورة وبعد كده الخانة بتاعة إيده: لو غيّر «التوصيل إلى»
+       أو «التسعير» بنفسه، مابنرجّعهاش ومابنكتبش فيها تاني خالص على الفاتورة دي. الحالة
+       بتتصفّر لما يفتح فاتورة تانية. */
+    /* الحالة متخزنة على عنصر الفورم نفسه: فاتورة جديدة = عنصر جديد = حالة جديدة. */
+    function brState() {
+      var f = document.querySelector('.o_form_view');
+      if (!f) return null;
+      if (!f.__posxBr) f.__posxBr = { done: '', locked: false, priceLocked: false, armedUntil: 0, vendor: '' };
+      return f.__posxBr;
+    }
+    /* القرار بيتفتح بس لحظة اختيار المورد (٨ ثواني)، وبعدها مفيش كتابة على الفاتورة دي.
+       كده حتى لو أودو أعادت رسم الفورم أو اتحفظت، مفيش حاجة بترجع تظبط الخانة لوحدها. */
+    function armBranch(name) {
+      var st = brState();
+      if (!st) return;
+      name = String(name || '');
+      if (!name || name === st.vendor) return;
+      st.vendor = name; st.done = ''; st.locked = false; st.priceLocked = false;
+      st.armedUntil = Date.now() + 8000;
+    }
+    function branchTouch(ev) {
+      if (!ev || !ev.isTrusted) return;   /* اللي إحنا بنعمله مش لمسة إيد */
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      var st = brState();
+      if (!st) return;
+      try {
+        if (t.closest('.o_field_widget[name="picking_type_id"]')) st.locked = true;
+        if (t.closest('.o_field_widget[name="units_pricing"]')) st.priceLocked = true;
+      } catch (e) {}
+    }
+    document.addEventListener('keydown', branchTouch, true);
+    document.addEventListener('mousedown', branchTouch, true);
     var BRANCH_LABEL = { 'po.oscar': 'Oscar Branch: Receipts', 'po.suzan': 'Suzan Shokry: \u0627\u0644\u0625\u064a\u0635\u0627\u0644\u0627\u062a', 'po.matafy': 'Matafy Branch: Receipts' };
     var PRICELIST_LABEL = '';
     var BRANCH = {
@@ -15229,6 +15275,9 @@ if(__pcGate())KEEP.apply('payment');
       }, 15, function (item) {
         if (!item) { try { inp.value = keep; fire(inp, 'input'); } catch (e) {} return; }
         try { item.click(); } catch (e) {}
+        /* القرار اتاخد: مفيش محاولة تانية على الفاتورة دي. */
+        var st2 = brState();
+        if (st2) st2.done = pendingBranch || '';
         setTimeout(function () {
           try {
             if (prev && prev.focus && document.contains(prev) && prev.id !== 'picking_type_id' && prev.id !== 'pricelist_id') prev.focus();
@@ -15252,13 +15301,43 @@ if(__pcGate())KEEP.apply('payment');
     function makeBranch(name) {
       var timer = null, attempts = 0;
       function matches(s) { return BRANCH[name].test(String(s || '')); }
+      function otherBranch(s) {
+        for (var k in BRANCH) { if (Object.prototype.hasOwnProperty.call(BRANCH, k) && BRANCH[k].test(String(s || ''))) return true; }
+        return false;
+      }
       function tick() {
+        var st = brState();
+        if (!st) { attempts = 0; return; }
+        /* هو لمس الخانة بإيده: خلاص، الخانة له. مفيش كتابة تانية على الفاتورة دي. */
+        if (st.locked) { attempts = 0; return; }
+        if (st.done === name) {
+          attempts = 0;
+          /* إحنا ظبطناها مرة، وهي دلوقتي على فرع تاني: يعني هو غيّرها بإيده. بنسيبها.
+             (الخانة الفاضية أو «جار التحميل» مش تغيير منه، فمابنقفلش عليها.) */
+          var cur0 = document.getElementById('picking_type_id');
+          var v0 = cur0 ? String(cur0.value || '').trim() : '';
+          if (v0 && !matches(v0) && otherBranch(v0)) st.locked = true;
+          return;
+        }
+        /* فاتورة اتفتحت وفيها مورد من الأول: القرار لسه ماتاخدش، فبنتخده دلوقتي. */
+        if (!st.vendor) armBranch(vendorName());
+        /* بره لحظة القرار مفيش كتابة خالص. */
+        if (Date.now() > st.armedUntil) { attempts = 0; return; }
+        /* القرار واحد: الفرع بتاع المورد اللي على الفاتورة بس هو اللي بيتكلم. قبل كده كل
+           موديول كان بيحاول يظبط الخانة على فرعه هو، فالتلاتة كانوا بيتخانقوا على «التوصيل إلى»
+           وهو لسه مفيش مورد أصلاً، والخانة كانت بتتنقل لوحدها والقايمة تفضل مفتوحة. */
+        if (branchForVendor() !== name) { attempts = 0; return; }
+        /* الاسم المحفوظ ممكن يكون لسه اسم المورد القديم لحظة التغيير، فبنشوف اللي مكتوب في
+           الخانة دلوقتي: لو بيقول مورد تاني، القسم ده مابيكتبش حاجة خالص. */
+        var pInp = document.getElementById('partner_id');
+        var liveName = pInp ? String(pInp.value || '').trim() : '';
+        if (liveName && !matches(liveName)) { attempts = 0; return; }
         var inp = document.getElementById('picking_type_id');
         if (!inp) return;
-        if (matches(inp.value)) { attempts = 0; return; }
+        if (matches(inp.value)) { attempts = 0; st.done = name; return; }
         /* سقف للمحاولات: مفيش لوب بيفضل يفتح القايمة كل نص ثانية لو الحاجة مش موجودة.
            ده اللي كان ممكن يعلّق الشاشة. */
-        if (attempts >= 8) { if (timer) { clearInterval(timer); timer = null; } return; }
+        if (attempts >= 8) { if (timer) { clearInterval(timer); timer = null; } closeBranchDropdown(); return; }
         attempts++;
         setBranch(name);
       }
@@ -15271,8 +15350,23 @@ if(__pcGate())KEEP.apply('payment');
         },
         remove: function () {
           if (timer) { clearInterval(timer); timer = null; }
+          closeBranchDropdown();
         }
       };
+    }
+    /* قايمة «التوصيل إلى» ممنوع تفضل مفتوحة بعد ما الفرع اتقرر. */
+    function closeBranchDropdown() {
+      try {
+        var inp = document.getElementById('picking_type_id');
+        if (!inp) return;
+        var open = false;
+        var items = document.querySelectorAll('.o-autocomplete--dropdown-item');
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].getBoundingClientRect().height > 0) { open = true; break; }
+        }
+        if (!open) return;
+        closePricelistDropdown(inp);
+      } catch (e) {}
     }
 
     /* ---- 8ب) خصم أفاق ستور: 6.90% على كل سطر جديد ----
@@ -15402,6 +15496,7 @@ if(__pcGate())KEEP.apply('payment');
       try { var pel = document.getElementById('partner_id'); if (pel) pel.value = name; } catch (e) {}
       holdVendorName(name);
       pinUntil = 0;
+      armBranch(name);
       try { applyPricing(); } catch (e) {}
       try { branchTick(); } catch (e) {}
       /* ده تأكيد حقيقي: هو داس على اسم المورد بإيده. بننزل المؤشر بعد ما القايمة تقفل. */
@@ -15412,6 +15507,7 @@ if(__pcGate())KEEP.apply('payment');
       if (t && t.id === 'partner_id' && t.value) {
         vCache = String(t.value).trim();
         holdVendorName(vCache);
+        armBranch(vCache);
         /* خلاص اختار المورد: المسك على المورد بيقف، والمؤشر بيروح لرقم الفاتورة زي ما بيعمل. */
         pinUntil = 0;
         /* بعد ما يختار المورد، المؤشر يروح لوحده على رقم الفاتورة (مرجع المورّد) — زي ما بيعمل
@@ -15526,15 +15622,25 @@ if(__pcGate())KEEP.apply('payment');
       if (BRANCH['po.matafy'].test(n)) return 'po.matafy';
       return '';
     }
+    /* قرار واحد للفرع على الفاتورة: بنطبّقه مرة واحدة لكل مورد، وبعد كده مابنلمسش الخانة
+       خالص. قبل كده كل نداء كان بيعيد التركيب، فالتوصيل إلى كان بيتنقل بين الفروع لوحده. */
+    var branchDoneFor = '';
+    function stopBranches() {
+      try { oscar.remove(); } catch (e) {}
+      try { suzan.remove(); } catch (e) {}
+      try { matafy.remove(); } catch (e) {}
+    }
     function branchTick() {
+      var st = brState();
+      if (st && st.locked) return;
       var want = branchForVendor();
-      var all = ['po.oscar', 'po.suzan', 'po.matafy'];
-      for (var i = 0; i < all.length; i++) {
-        var key = all[i];
-        var mod = key === 'po.oscar' ? oscar : (key === 'po.suzan' ? suzan : matafy);
-        if (key === want && KEEP.isOn(key)) { mod.install(); }
-        else { try { mod.remove(); } catch (e) {} }
-      }
+      if (want) armBranch(vendorName());
+      if (!want) { branchDoneFor = ''; stopBranches(); return; }
+      if (branchDoneFor === want) return;
+      branchDoneFor = want;
+      stopBranches();
+      var mod = want === 'po.oscar' ? oscar : (want === 'po.suzan' ? suzan : matafy);
+      if (KEEP.isOn(want)) { try { mod.install(); } catch (e) {} }
     }
     KEEP.register({ name: 'po.oscar', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0623\u0648\u0633\u0643\u0627\u0631', startsOff: true, install: oscar.install, remove: oscar.remove });
     KEEP.register({ name: 'po.suzan', group: 'purchase', label: '\u0634\u0631\u0627\u0621 \u0633\u0648\u0632\u0627\u0646', startsOff: true, install: suzan.install, remove: suzan.remove });
