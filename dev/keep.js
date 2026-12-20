@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.402';
+    var VERSION = '1.9.405';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15585,17 +15585,47 @@ if(__pcGate())KEEP.apply('payment');
       var a = document.activeElement;
       if (a && a.closest && a.closest('.o_field_widget[name="partner_id"]')) return;
       if (a && a.tagName === 'TEXTAREA') return;
-      var t = addProductTarget();
-      if (!t) return;
+      if (!addProductTarget()) return;
       ev.preventDefault(); ev.stopPropagation();
-      try { t.click(); } catch (e) {}
-      waitFor(function () { return lastProductInput(); }, 40, function (inp) {
-        try { inp.focus(); } catch (e) {}
-        try { reveal(inp); } catch (e) {}
-      });
+      addLineAndFocus();
     }
-    function installTabAny() { window.addEventListener('keydown', onEnterAny, true); }
-    function removeTabAny() { window.removeEventListener('keydown', onEnterAny, true); }
+    function lineCount() {
+      var w = field('order_line');
+      return w ? w.querySelectorAll('tbody tr.o_data_row').length : 0;
+    }
+    function onTabFirstLine(ev) {
+      if (ev.key !== 'Tab' || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (!document.querySelector('.o_form_view')) return;
+      if (document.querySelector('.modal.d-block, .modal.show')) return;
+      if (dropdownOpen()) return;
+      if (lineCount() > 0) return;
+      var a = document.activeElement;
+      if (a && a.closest && a.closest('.o_field_widget[name="partner_id"]')) return;
+      if (a && a.tagName === 'TEXTAREA') return;
+      if (!addProductTarget()) return;
+      ev.preventDefault(); ev.stopPropagation();
+      addLineAndFocus();
+    }
+    function addLineAndFocus() {
+      var before = lineCount();
+      var t2 = addProductTarget();
+      if (!t2) return false;
+      setTimeout(function () { try { t2.click(); } catch (e) {} }, 0);
+      var tries = 0, retried = false;
+      var iv = setInterval(function () {
+        if (++tries > 70) { clearInterval(iv); return; }
+        if (lineCount() > before) {
+          clearInterval(iv);
+          var inp = lastProductInput();
+          if (inp) { try { inp.focus(); } catch (e) {} try { reveal(inp); } catch (e) {} }
+          return;
+        }
+        if (!retried && tries === 15) { retried = true; try { addProductTarget().click(); } catch (e) {} }
+      }, 100);
+      return true;
+    }
+    function installTabAny() { window.addEventListener('keydown', onEnterAny, true); window.addEventListener('keydown', onTabFirstLine, true); }
+    function removeTabAny() { window.removeEventListener('keydown', onEnterAny, true); window.removeEventListener('keydown', onTabFirstLine, true); }
     KEEP.register({ name: 'po.tabline', group: 'purchase', label: 'Tab \u0641\u064a \u0623\u064a \u062e\u0627\u0646\u0629 = \u0633\u0637\u0631 \u062c\u062f\u064a\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0646\u062a\u062c', install: installTabAny, remove: removeTabAny });
     KEEP.register({ name: 'po.disc', group: 'purchase', label: '\u062e\u0635\u0645 \u0623\u0641\u0627\u0642 \u0633\u062a\u0648\u0631 6.90% \u0639\u0644\u0649 \u0643\u0644 \u0633\u0637\u0631', install: installDisc, remove: removeDisc });
     KEEP.register({ name: 'po.chip', group: 'purchase', label: '\u0631\u0642\u0645 \u0627\u0644\u0646\u0633\u062e\u0629 \u0648\u0627\u0644\u062a\u0631\u0633 \u0639\u0644\u0649 \u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a', install: installChip, remove: removeChip });
