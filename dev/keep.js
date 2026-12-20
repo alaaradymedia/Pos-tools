@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.443';
+    var VERSION = '1.9.444';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16423,6 +16423,80 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('numpad.replace');
+  })();
+
+
+  /* =====================================================================================
+     القسم 32 — أمر جديد: المؤشر بيروح على بحث الأصناف (neworder.focus).
+
+     بعد التصديق و«طلب جديد» كان المؤشر بيفضل على لا حاجة، فالكاشير لازم يدوس بالماوس على
+     خانة البحث قبل ما يكتب. بنلاحظ إن الطلب اتغيّر (uid جديد) وبعدها بنحط المؤشر في خانة
+     بحث الأصناف — بس لو مفيش بوباب مفتوح ومفيش خانة تانية المؤشر واقف فيها.
+     ===================================================================================== */
+  (function newOrderFocus() {
+    var timer = null, lastUid = null;
+
+    function order() {
+      try { return KEEP.pos && KEEP.pos() && KEEP.pos().get_order && KEEP.pos().get_order(); } catch (e) { return null; }
+    }
+    function saleScreen() {
+      try {
+        var s = document.querySelector('.product-screen');
+        if (!s || s.classList.contains('oe_hidden')) return false;
+        return s.getBoundingClientRect().height > 10;
+      } catch (e) { return false; }
+    }
+    function popupOpen() {
+      try {
+        var ps = document.querySelectorAll('.popup, .modal');
+        for (var i = 0; i < ps.length; i++) {
+          var p = ps[i];
+          if (p.classList.contains('oe_hidden')) continue;
+          var st = getComputedStyle(p);
+          if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) continue;
+          if (p.getBoundingClientRect().height > 10) return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+    function prodInput() {
+      try {
+        var i = document.querySelector('input[placeholder*="\u0627\u0644\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a"]');
+        if (!i) return null;
+        var r = i.getBoundingClientRect();
+        return r.height > 4 ? i : null;
+      } catch (e) { return null; }
+    }
+    function tick() {
+      try {
+        var o = order();
+        if (!o) return;
+        var uid = o.uid || o.id || o.cid;
+        if (lastUid === null) { lastUid = uid; return; }
+        if (uid === lastUid) return;
+        lastUid = uid;
+        setTimeout(function () {
+          try {
+            if (!saleScreen() || popupOpen()) return;
+            var a = document.activeElement;
+            var ok = !a || a === document.body || (a.className && String(a.className).indexOf('order-container') > -1);
+            if (!ok) return;
+            var i = prodInput();
+            if (i) { i.focus(); }
+          } catch (e) {}
+        }, 500);
+      } catch (e) {}
+    }
+    function start() { if (!timer) timer = setInterval(tick, 400); }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } lastUid = null; }
+    KEEP.register({
+      name: 'neworder.focus',
+      group: 'nav',
+      label: '\u0623\u0645\u0631 \u062c\u062f\u064a\u062f: \u0627\u0644\u0645\u0624\u0634\u0631 \u0628\u064a\u0631\u0648\u062d \u0639\u0644\u0649 \u0628\u062d\u062b \u0627\u0644\u0623\u0635\u0646\u0627\u0641',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('neworder.focus');
   })();
 
 
