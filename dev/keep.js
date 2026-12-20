@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.431';
+    var VERSION = '1.9.432';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14714,6 +14714,14 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     /* ---- 4) Enter جوه الفاتورة = فاتورة جديدة ---- */
+    /* الفاتورة معتمدة؟ بنقراها من شريط الحالة نفسه: «أمر شراء» يعني اتاعتمدت،
+       «طلب عرض سعر» يعني لسه بيتعبّى. */
+    function invoiceApproved() {
+      var cur = document.querySelector('.o_statusbar_status .o_arrow_button_current');
+      if (!cur) return false;
+      var t = String(cur.innerText || '');
+      return /\u0623\u0645\u0631 \u0634\u0631\u0627\u0621|Purchase Order|Approved/i.test(t);
+    }
     function onKeyEnterForm(ev) {
       if (ev.key !== 'Enter' || ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
       if (!document.querySelector('.o_form_view')) return;
@@ -14721,6 +14729,9 @@ if(__pcGate())KEEP.apply('payment');
       var tag = a && a.tagName;
       /* جوه خانة نص أو قايمة اختيار: Enter بتاعته، مش بتاعتنا */
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      /* Enter بتاع «فاتورة جديدة» بيشتغل بس على فاتورة معتمدة. وطول ما هو بيكتب
+         في فاتورة، Enter بتاع السطور هو اللي بيشتغل. */
+      if (!invoiceApproved()) return;
       ev.preventDefault();
       clickNew();
     }
@@ -15769,6 +15780,8 @@ if(__pcGate())KEEP.apply('payment');
         try { a.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
         try { a.blur(); } catch (e) {}
       }
+      /* فاتورة معتمدة؟ Enter هنا بتاع «فاتورة جديدة» مش بتاع سطر. */
+      if (typeof invoiceApproved === 'function' && invoiceApproved()) return;
       if (enterDown(ev)) return;
       ev.preventDefault(); ev.stopPropagation();
       addLineAndFocus();
