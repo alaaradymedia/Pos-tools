@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.435';
+    var VERSION = '1.9.436';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15243,11 +15243,18 @@ if(__pcGate())KEEP.apply('payment');
       quietTimer = setTimeout(restore, 1200);
       try { fn(); } catch (e) {}
     }
+    /* آخر قيمة كانت في الخانة قبل ما نلمسها — عشان لو الاختيار ماضبطش نرجّعها زي ما كانت
+       وممنوع الخانة تفضل فاضية. */
+    var branchKeep = '';
     function setBranch(name) {
       var re = BRANCH[name];
       if (!re) return;
       var inp = document.getElementById('picking_type_id');
       if (!inp) return;
+      branchKeep = String(inp.value || '').trim();
+      if (!branchKeep) {
+        try { var w0 = inp.closest('.o_field_widget'); branchKeep = String((w0 && w0.innerText) || '').trim(); } catch (e) {}
+      }
       /* خلاص ظابط: مابنعيدش تاني، وإلا كل محاولة بتفضّي الخانة وتفتح القايمة من جديد. */
       if (re.test(String(inp.value || ''))) return;
       /* بنحفظ مكان المؤشر قبل ما نلمس الخانة، ونرجّعه بعد ما نختار — عشان المؤشر يفضل
@@ -15273,7 +15280,11 @@ if(__pcGate())KEEP.apply('payment');
         }
         return null;
       }, 15, function (item) {
-        if (!item) { try { inp.value = keep; fire(inp, 'input'); } catch (e) {} return; }
+        if (!item) {
+          /* مالقيناش الفرع في القايمة: بنرجّع اللي كان في الخانة، مابنسبهاش فاضية. */
+          try { if (branchKeep) { inp.value = branchKeep; fire(inp, 'input'); } } catch (e) {}
+          return;
+        }
         try { item.click(); } catch (e) {}
         /* القرار اتاخد: مفيش محاولة تانية على الفاتورة دي. */
         var st2 = brState();
@@ -15291,7 +15302,7 @@ if(__pcGate())KEEP.apply('payment');
         setTimeout(function () {
           try {
             var e2 = document.getElementById('picking_type_id');
-            if (e2 && !String(e2.value || '').trim()) { e2.value = keep; fire(e2, 'input'); }
+            if (e2 && !String(e2.value || '').trim() && branchKeep) { e2.value = branchKeep; fire(e2, 'input'); }
           } catch (e) {}
         }, ms);
       });
