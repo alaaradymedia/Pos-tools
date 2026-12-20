@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.354';
+    var VERSION = '1.9.355';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14680,70 +14680,64 @@ if(__pcGate())KEEP.apply('payment');
        تشوفه: أي رد على call_kw بنوع onchange بنمسح منه warning. كده مفيش نافذة تظهر أصلاً،
        مش نافذة تظهر وتتقفل. ولو أي تحذير ظهر بأي طريقة تانية، dismissOurWarning بيقفله في
        نفس اللحظة قبل ما يتصوّر. */
-    var origFetch = null, xhrPatched = false;
-    /* أودو بتبعت onchange بـ XMLHttpRequest مش fetch (اتأكدت على الشاشة). فبنحط قارئ على
-       responseText بيرجّع الرد من غير warning، وأودو مابتشوفش التحذير أصلاً. */
-    function silenceXhrWarnings() {
-      if (xhrPatched || !window.XMLHttpRequest) return;
-      xhrPatched = true;
+    /* التحذير اللي طلبه يتشال هو تحذير واحد بالظبط: تحذير onchange على purchase.order
+       بسبب علم «تحديث سعر البيع على بطاقة الصنف» اللي بنحطه إحنا. أي تحذير تاني — موديل تاني،
+       خانة تانية، أو نص تاني — بيمشي زي ما هو. الرد بيتقرأ من XMLHttpRequest (أودو مش بتستخدم
+       fetch هنا)، وبنرجّع البروتوتايب الأصلي بالكامل لما المفتاح يتقفل. */
+    var WARN_MARK = '\u0647\u0630\u0627 \u0627\u0644\u062a\u063a\u064a\u064a\u0631 \u0642\u062f \u064a\u0624\u062b\u0631 \u0639\u0644\u0649 \u0633\u0639\u0631 \u0627\u0644\u0628\u064a\u0639';
+    var xhrSaved = null;
+
+    /* هل الطلب ده هو الـonchange بتاعنا؟ */
+    function isOurOnchange(body) {
+      try {
+        var j = JSON.parse(body);
+        var p = j && j.params;
+        if (!p || p.model !== 'purchase.order' || p.method !== 'onchange') return false;
+        var vals = (p.args && p.args[1]) || {};
+        return Object.prototype.hasOwnProperty.call(vals, 'update_product_card_sale_price');
+      } catch (e) { return false; }
+    }
+    /* بنشيل التحذير بس لو الطلب طلبنا والنص هو النص اللي طلبه. غير كده بنرجّع الرد زي ما هو. */
+    function stripOurWarning(reqBody, text) {
+      if (typeof text !== 'string' || text.indexOf('"warning"') < 0) return text;
+      if (!isOurOnchange(reqBody)) return text;
+      try {
+        var j = JSON.parse(text);
+        var w = j && j.result && j.result.warning;
+        if (!w) return text;
+        var msg = String(w.message || '') + ' ' + String(w.title || '');
+        if (msg.indexOf(WARN_MARK) < 0) return text;
+        delete j.result.warning;
+        return JSON.stringify(j);
+      } catch (e) { return text; }
+    }
+    function silenceOnchangeWarnings() {
+      if (xhrSaved || !window.XMLHttpRequest) return;
       var P = XMLHttpRequest.prototype;
       var oOpen = P.open, oSend = P.send;
       var dText = Object.getOwnPropertyDescriptor(P, 'responseText');
       var dResp = Object.getOwnPropertyDescriptor(P, 'response');
-      function strip(t) {
-        if (typeof t !== 'string' || t.indexOf('"warning"') < 0) return t;
-        try {
-          var j = JSON.parse(t);
-          if (j && j.result && j.result.warning) { delete j.result.warning; return JSON.stringify(j); }
-        } catch (e) {}
-        return t;
-      }
       P.open = function (m, u) { try { this.__posxU = u; } catch (e) {} return oOpen.apply(this, arguments); };
       P.send = function (body) {
         try {
-          var isOn = typeof body === 'string' && /"method"\s*:\s*"onchange"/.test(body);
-          if (isOn && String(this.__posxU || '').indexOf('call_kw') >= 0) {
-            var x = this;
-            if (dText && dText.get) Object.defineProperty(x, 'responseText', { configurable: true, get: function () { return strip(dText.get.call(x)); } });
-            if (dResp && dResp.get) Object.defineProperty(x, 'response', { configurable: true, get: function () { var v = dResp.get.call(x); return (typeof v === 'string') ? strip(v) : v; } });
+          if (typeof body === 'string' && body.indexOf('update_product_card_sale_price') >= 0 && body.indexOf('onchange') >= 0) {
+            var x = this, b = body;
+            if (dText && dText.get) Object.defineProperty(x, 'responseText', { configurable: true, get: function () { return stripOurWarning(b, dText.get.call(x)); } });
+            if (dResp && dResp.get) Object.defineProperty(x, 'response', { configurable: true, get: function () { var v = dResp.get.call(x); return (typeof v === 'string') ? stripOurWarning(b, v) : v; } });
           }
         } catch (e) {}
         return oSend.apply(this, arguments);
       };
-    }
-    function silenceOnchangeWarnings() {
-      silenceXhrWarnings();
-      if (origFetch || !window.fetch) return;
-      origFetch = window.fetch;
-      window.fetch = function (input, init) {
-        var url = (typeof input === 'string') ? input : ((input && input.url) || '');
-        var isOnchange = false;
-        try {
-          var body = init && init.body;
-          if (typeof body === 'string') isOnchange = /"method"\s*:\s*"onchange"/.test(body);
-        } catch (e) {}
-        var p = origFetch.apply(this, arguments);
-        if (!isOnchange || url.indexOf('/web/dataset/call_kw') < 0) return p;
-        return p.then(function (res) {
-          try {
-            return res.clone().json().then(function (j) {
-              if (j && j.result && j.result.warning) {
-                delete j.result.warning;
-                return new Response(JSON.stringify(j), { status: res.status, statusText: res.statusText, headers: res.headers });
-              }
-              return res;
-            }).catch(function () { return res; });
-          } catch (e) { return res; }
-        });
-      };
+      xhrSaved = { P: P, open: oOpen, send: oSend };
+      /* للاختبار بس: بنشوف الدالة على نفس المدخلات من غير ما نلمس أي طلب حقيقي. */
+      try { window.__posxKeepWarnTest = function (body, text) { return stripOurWarning(body, text); }; } catch (e) {}
     }
     function restoreFetch() {
-      if (origFetch) { try { window.fetch = origFetch; } catch (e) {} origFetch = null; }
+      if (!xhrSaved) return;
+      try { xhrSaved.P.open = xhrSaved.open; xhrSaved.P.send = xhrSaved.send; } catch (e) {}
+      xhrSaved = null;
+      try { delete window.__posxKeepWarnTest; } catch (e) {}
     }
-    /* أودو بتطلع تحذير «هذا التغيير قد يؤثر على سعر البيع للكمية المتوفرة سابقا» لما علامة
-       تحديث السعر تتغيّر. التحذير ده بيطلع من شغلتنا إحنا (العلامة اللي بنحطها)، وهو مش شايفه
-       في الأصل، فبنقفله لوحده — بنفس نص التحذير بالظبط، وأي رسالة تانية مابنلمسهاش. */
-    var WARN_TEXT = '\u0647\u0630\u0627 \u0627\u0644\u062a\u063a\u064a\u064a\u0631 \u0642\u062f \u064a\u0624\u062b\u0631 \u0639\u0644\u0649 \u0633\u0639\u0631 \u0627\u0644\u0628\u064a\u0639';
     function dismissOurWarning() {
       var m = document.querySelector('.modal.d-block');
       if (!m) return;
