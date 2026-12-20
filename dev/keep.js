@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.425';
+    var VERSION = '1.9.431';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15091,10 +15091,22 @@ if(__pcGate())KEEP.apply('payment');
       pendingPricelistName = PRICELIST_LABEL;
       silently(inp, function () { pickPricelist(inp); });
     }
+    /* القايمة اللي بتتفتح على التسعير كانت بتفضل مفتوحة فوق الشاشة لو الاختيار ماضبطش.
+       بعد المحاولة بنقفلها وبنشيل المؤشر منها — ممنوع تفضل مفتوحة على دماغه. */
+    function closePricelistDropdown(inp) {
+      try { inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true })); } catch (e) {}
+      try { if (document.activeElement === inp) inp.blur(); } catch (e) {}
+    }
     function pickPricelist(inp) {
       inp = document.getElementById('pricelist_id');
       if (!inp) return;
       try { inp.focus(); } catch (e) {}
+      setTimeout(function () {
+        var it = document.querySelectorAll('.o-autocomplete--dropdown-item');
+        var open = false;
+        for (var i = 0; i < it.length; i++) { if (it[i].getBoundingClientRect().height > 0) { open = true; break; } }
+        if (open) closePricelistDropdown(inp);
+      }, 1600);
       /* بنحفظ القيمة الحالية ونرجّعها لو الاختيار ماضبطش — ممنوع الخانة تفضل فاضية. */
       var keep = String(inp.value || '');
       inp.value = '';
@@ -15106,7 +15118,7 @@ if(__pcGate())KEEP.apply('payment');
           if (/\u0642\u0627\u0626\u0645\u0629 \u0623\u0633\u0639\u0627\u0631 \u0639\u0627\u0645/.test(items[i].textContent)) return items[i];
         }
         return null;
-      }, 15, function (item) { try { item.click(); } catch (e) {} });
+      }, 15, function (item) { try { item.click(); } catch (e) {} closePricelistDropdown(inp); });
     }
     function applyPricing() {
       if (!document.querySelector('.o_form_view')) return;
@@ -15758,7 +15770,6 @@ if(__pcGate())KEEP.apply('payment');
         try { a.blur(); } catch (e) {}
       }
       if (enterDown(ev)) return;
-      if (!addProductTarget()) return;
       ev.preventDefault(); ev.stopPropagation();
       addLineAndFocus();
     }
@@ -15771,15 +15782,6 @@ if(__pcGate())KEEP.apply('payment');
       if (!document.querySelector('.o_form_view')) return;
       if (document.querySelector('.modal.d-block, .modal.show')) return;
       if (dropdownOpen()) return;
-      var a0 = document.activeElement;
-      /* مرجع المورّد: Tab منه = سطر جديد والمؤشر على المنتج، حتى لو فيه سطور. */
-      if (a0 && a0.closest && a0.closest('.o_field_widget[name="partner_ref"]')) {
-        if (!ensureLines()) return;
-        ev.preventDefault(); ev.stopPropagation();
-        try { a0.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
-        addLineAndFocus();
-        return;
-      }
       if (lineCount() > 0) return;
       var a = document.activeElement;
       if (a && a.closest && a.closest('.o_field_widget[name="partner_id"]')) return;
@@ -15800,8 +15802,7 @@ if(__pcGate())KEEP.apply('payment');
     function ensureLines() {
       if (addProductTarget()) return true;
       var t = linesTabLink();
-      if (!t) return false;
-      try { t.click(); } catch (e) { return false; }
+      if (t) { try { t.click(); } catch (e) {} }
       return !!addProductTarget();
     }
     /* المنتج في سطر جديد مش فيه input غير لما الخانة تتفتح. بنفتحها بالكليك وبعدين نركّز. */
@@ -15893,8 +15894,9 @@ if(__pcGate())KEEP.apply('payment');
       ev.preventDefault(); ev.stopPropagation();
       try { b.click(); } catch (e) {}
     }
-    function installTabAny() { window.addEventListener('keydown', onEnterAny, true); window.addEventListener('keydown', onTabFirstLine, true); window.addEventListener('keydown', onDeleteKey, true); window.addEventListener('keydown', onScanKey, true); }
-    function removeTabAny() { window.removeEventListener('keydown', onEnterAny, true); window.removeEventListener('keydown', onTabFirstLine, true); window.removeEventListener('keydown', onDeleteKey, true); window.removeEventListener('keydown', onScanKey, true); }
+    /* Tab بقى زي ما هو في أودو: مابنعملش بيه سطور خلاص — اللي بيعمل كده هو Enter. */
+    function installTabAny() { window.addEventListener('keydown', onEnterAny, true); window.addEventListener('keydown', onDeleteKey, true); }
+    function removeTabAny() { window.removeEventListener('keydown', onEnterAny, true); window.removeEventListener('keydown', onDeleteKey, true); }
     KEEP.register({ name: 'po.tabline', group: 'purchase', label: 'Tab \u0641\u064a \u0623\u064a \u062e\u0627\u0646\u0629 = \u0633\u0637\u0631 \u062c\u062f\u064a\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0646\u062a\u062c', install: installTabAny, remove: removeTabAny });
     KEEP.register({ name: 'po.disc', group: 'purchase', label: '\u062e\u0635\u0645 \u0623\u0641\u0627\u0642 \u0633\u062a\u0648\u0631 6.90% \u0639\u0644\u0649 \u0643\u0644 \u0633\u0637\u0631', install: installDisc, remove: removeDisc });
     KEEP.register({ name: 'po.chip', group: 'purchase', label: '\u0631\u0642\u0645 \u0627\u0644\u0646\u0633\u062e\u0629 \u0648\u0627\u0644\u062a\u0631\u0633 \u0639\u0644\u0649 \u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a', install: installChip, remove: removeChip });
