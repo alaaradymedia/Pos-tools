@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.359';
+    var VERSION = '1.9.366';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14488,22 +14488,36 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* بعد «جديد» الفورم بيتبني على مراحل، وأودو بترجّع التركيز على الزر بعد الرسم. فبنحط
        المؤشر على المورد كل 150 مللي لحد ما يثبت عليه، وبعد 2.5 ثانية بنبطّل. */
+    /* المؤشر بينزل على المورد مرة واحدة ويثبت. قبل كده كنا بنعيد التركيز 6 ثواني، فكان
+       بيتنقل وينزل ويرجع تاني — وده اللي كان بيبان على الشاشة. دلوقتي: محاولة، وبعدها تصحيح
+       واحد بس لو التركيز راح على صفحة/زر (مش على خانة تانية). */
+    var holdFocusUntil = 0, userClicked = false;
+    function onUserPointer() { userClicked = true; }
+    function guardPartnerFocus() {
+      if (userClicked || Date.now() > holdFocusUntil) return;
+      var a = document.activeElement;
+      if (!a || a.id !== 'partner_ref') return;
+      var p = document.getElementById('partner_id');
+      if (p) { try { p.focus(); } catch (e) {} }
+    }
     function focusPartnerSoon() {
-      var n = 0;
-      (function step() {
+      function tryFocus() {
         var el = inputOf('partner_id');
         var a = document.activeElement;
-        var aTag = a && a.tagName;
-        /* بنثبّت المؤشر على المورد 6 ثواني: أودو بعد الرسم بترجّع التركيز على الزر الافتراضي.
-           بنعيد التركيز بس لما يبقى المؤشر على صفحة أو زر أو فراغ — مش لما يبقى على خانة
-           تانية، عشان لو هو اتحرك بنفسه مانخطفش منه التركيز. */
-        if (el && aTag !== 'INPUT' && aTag !== 'TEXTAREA' && aTag !== 'SELECT') {
-          try { el.focus(); } catch (e) {}
-        }
-        if (++n >= 60) return;
-        if (el && document.activeElement === el && n > 20) { /* ثبت 2 ثانية: بنكمل لحد 6 ونقف */ }
-        setTimeout(step, 100);
-      })();
+        var tag = a && a.tagName;
+        if (!el) return false;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true; // فيه خانة متظبطة خلاص
+        try { el.focus(); } catch (e) {}
+        return document.activeElement === el;
+      }
+      /* أودو بعد ما الفورم يفتح بتنقل المؤشر على رقم الفاتورة لوحده. بنحط المؤشر على المورد
+         مرة واحدة، وبعدها بنمسك أي محاولة تنقله لرقم الفاتورة في نفس لحظة الحدث (قبل الرسم)،
+         فمفيش حركة بتتصوّر على الشاشة. أول ما هو يدوس بالماوس بنبطّل المسك فوراً. */
+      /* مؤشر واحد بس: بنحطه على المورد مرة واحدة. أودو بعدها بتنقله على رقم الفاتورة لوحدها،
+         وده سلوك النظام نفسه — مابنحاولش نرجّعه لأن كل رجوع بيبان كحركة على الشاشة. */
+      /* بنستنى شغل الفرع والتسعير يخلص (بيدور في أول ثانيتين) وبعدها بنحط المؤشر مرة واحدة،
+         عشان مفيش حاجة تلمس التركيز بعده. */
+      setTimeout(tryFocus, 2600);
     }
     function waitFor(fn, tries, done) {
       var n = 0;
@@ -14981,7 +14995,7 @@ if(__pcGate())KEEP.apply('payment');
     /* الاسم اللي اختاره بإيده بيظهر على طول وبيفضل ظاهر: أودو بتفضّي الخانة وهي مستنية رد
        الـonchange، فبنرجّع الاسم في نفس اللحظة ونثبّته لحد ما الرد يوصل (الرد بيحمل نفس الاسم،
        فمفيش حاجة بتقفز). لو هو بنفسه دخل الخانة يكتب، بنبطّل فوراً. */
-    var holdTimer = null;
+    var holdTimer = null, pickFocusTimer = null;
     function holdVendorName(name) {
       if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
       if (!name) return;
@@ -15000,6 +15014,18 @@ if(__pcGate())KEEP.apply('payment');
       if (t && t.id === 'partner_id' && t.value) {
         vCache = String(t.value).trim();
         holdVendorName(vCache);
+        /* بعد ما يختار المورد، المؤشر يروح لوحده على رقم الفاتورة (مرجع المورّد) — زي ما بيعمل
+           بإيده، بس من غير ما يدوس سهم تحت. بنستنى لحظة صغيرة لحد ما الرد يرجع، وبنسيبه لو
+           هو نفسه اتحرك لخانة تانية. */
+        if (pickFocusTimer) clearTimeout(pickFocusTimer);
+        pickFocusTimer = setTimeout(function () {
+          var a = document.activeElement;
+          var tag = a && a.tagName;
+          if (a && a.id && a.id !== 'partner_id') return;
+          if (tag && tag !== 'INPUT' && tag !== 'BODY') return;
+          var ref = document.getElementById('partner_ref');
+          if (ref) { try { ref.focus(); } catch (e) {} }
+        }, 450);
         /* أول ما يختار المورد بنظبط على طول بدل ما نستنى المؤقت. */
         try { applyPricing(); } catch (e) {}
         try { if (typeof branchTick === 'function') branchTick(); } catch (e) {}
