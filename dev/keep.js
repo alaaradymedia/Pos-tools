@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.379';
+    var VERSION = '1.9.384';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14493,6 +14493,9 @@ if(__pcGate())KEEP.apply('payment');
        واحد بس لو التركيز راح على صفحة/زر (مش على خانة تانية). */
     var holdFocusUntil = 0, userClicked = false, pinUntil = 0, userTouchedForm = false;
     function pinPartner() {
+      /* المسك على المورد بيقف أول ما هو يلمس الفورم أو يختار مورد — بعد كده ممنوع نرجّع
+         المؤشر للمورد، وإلا بنلغى نزوله على رقم الفاتورة. */
+      if (userTouchedForm || Date.now() > pinUntil) return;
       var el = inputOf('partner_id');
       if (!el) return;
       try { el.focus(); } catch (e) {}
@@ -14516,6 +14519,34 @@ if(__pcGate())KEEP.apply('payment');
       if (!a || a.id !== 'partner_ref') return;
       var p = document.getElementById('partner_id');
       if (p) { try { p.focus(); } catch (e) {} }
+    }
+    /* بعد تأكيد المورد المؤشر بينزل على «مرجع المورد» (رقم الفاتورة) — أي طريقة تأكيد:
+       اختيار من القايمة بالماوس، أو كتابة الاسم وEnter، أو Tab. بنحاول كذا مرة لأن أودو
+       بتعيد رسم الخانة بعد رد الـonchange وبترجّع التركيز عليها. بنوقف فوراً لو المؤشر
+       راح لخانة تانية بإيده. */
+    var refTimer = null, refTries = 0, refUntil = 0;
+    function refStep() {
+      refTimer = null;
+      if (Date.now() > refUntil) return;
+      var a = document.activeElement;
+      var id = a && a.id, tag = a && a.tagName;
+      if (id === 'partner_ref') return;
+      if (id && id !== 'partner_id') return;
+      if (tag && tag !== 'INPUT' && tag !== 'BODY') return;
+      /* القايمة مفتوحة؟ يبقى لسه بيختار — مانلمسش التركيز. */
+      if (document.querySelector('.o-autocomplete--dropdown-menu:not(.d-none)')) { refTimer = setTimeout(refStep, 200); return; }
+      var ref = document.getElementById('partner_ref');
+      if (ref) { try { ref.focus(); } catch (e) {} }
+      if (++refTries >= 10) return;
+      refTimer = setTimeout(refStep, 220);
+    }
+    function vendorConfirmed() {
+      pinUntil = 0;
+      userTouchedForm = true;
+      refUntil = Date.now() + 2500;
+      refTries = 0;
+      if (refTimer) clearTimeout(refTimer);
+      refTimer = setTimeout(refStep, 260);
     }
     function focusPartnerSoon() {
       function tryFocus() {
@@ -14840,6 +14871,100 @@ if(__pcGate())KEEP.apply('payment');
         return JSON.stringify(j);
       } catch (e) { return text; }
     }
+    /* ---- تعبئة الطلب قبل ما الفورم يتبني ----
+       بدل ما نعدّل رد أودو (ده اللي كسر الشاشة قبل كده)، بنعدّل الطلب نفسه: بنحط المخزن
+       والمفتاحين في القيم اللي رايحة للسيرفر، فالسيرفر بيرد بالفورم جاهز من أول رسمة.
+       لو أي حاجة مش مظبوطة بنبعت الطلب زي ما هو. */
+    var PREFILL_IDS = { picking: 0 };
+    var PREFILL_PAIR = null;
+    function prefillIds() {
+      if (PREFILL_IDS.picking) return PREFILL_IDS.picking;
+      try {
+        var raw = localStorage.getItem('posxpo.prefill.v1');
+        if (raw) { var o = JSON.parse(raw); if (o && o.picking) { PREFILL_IDS.picking = o.picking; if (o.pair) PREFILL_PAIR = o.pair; return o.picking; } }
+      } catch (e) {}
+      return 0;
+    }
+    function learnPrefillIds() {
+      if (prefillIds()) return;
+      try {
+        fetch('/web/dataset/call_kw/stock.picking.type/search_read', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: 'stock.picking.type', method: 'search_read', args: [[['code', '=', 'incoming']]], kwargs: { fields: ['id', 'display_name'], limit: 40 } } })
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          var rows = (j && j.result) || [];
+          for (var i = 0; i < rows.length; i++) {
+            if (/matafy|\u0645\u0637\u0627\u0641\u064a/i.test(String(rows[i].display_name || ''))) {
+              PREFILL_IDS.picking = rows[i].id;
+              PREFILL_PAIR = [rows[i].id, String(rows[i].display_name || '')];
+              try { localStorage.setItem('posxpo.prefill.v1', JSON.stringify({ picking: rows[i].id, pair: PREFILL_PAIR })); } catch (e) {}
+              return;
+            }
+          }
+        }).catch(function () {});
+      } catch (e) {}
+    }
+    /* بنجهّز رقم المخزن بدري أول ما السكربت يشتغل، عشان أول فاتورة يفتحها بعد التحديث
+       تكون مظبوطة هي كمان، مش تاني واحدة. */
+    setTimeout(function () { try { learnPrefillIds(); } catch (e) {} }, 400);
+    function prefillRequest(body) {
+      try {
+        if (typeof body !== 'string') return body;
+        if (body.indexOf('purchase.order') < 0) return body;
+        if (!KEEP.isOn('po.matafy')) return body;
+        var pid = prefillIds();
+        if (!pid) { learnPrefillIds(); return body; }
+        var j = JSON.parse(body);
+        var p = j && j.params;
+        if (!p || p.model !== 'purchase.order') return body;
+        var changed = false;
+        if (p.method === 'onchange' && p.args && p.args[0] && p.args[0].length === 0) {
+          var vals = p.args[1];
+          if (vals && typeof vals === 'object') {
+            if (vals.picking_type_id !== pid) { vals.picking_type_id = pid; changed = true; }
+            if (vals.update_product_card_sale_price !== true) { vals.update_product_card_sale_price = true; changed = true; }
+            if (vals.use_tax_for_bonus_qty !== true) { vals.use_tax_for_bonus_qty = true; changed = true; }
+          }
+        } else if (p.method === 'default_get') {
+          var ctx = p.kwargs && p.kwargs.context;
+          if (ctx && typeof ctx === 'object') {
+            if (ctx.default_picking_type_id !== pid) { ctx.default_picking_type_id = pid; changed = true; }
+            if (ctx.default_update_product_card_sale_price !== true) { ctx.default_update_product_card_sale_price = true; changed = true; }
+            if (ctx.default_use_tax_for_bonus_qty !== true) { ctx.default_use_tax_for_bonus_qty = true; changed = true; }
+          }
+        }
+        return changed ? JSON.stringify(j) : body;
+      } catch (e) { return body; }
+    }
+    /* بنحط المخزن والمفتاحين في رد أودو نفسه لفتح فاتورة جديدة — قبل ما الفورم يترسم خالص.
+       بس أول نداء للفاتورة الجديدة (args[0] فاضية)، وعشان كده تغيير الفرع بإيده بعد كده
+       بيفضل شغال. القيم هنا من السيرفر نفسه (نفس شكل [id, name])، مش مخترعة. */
+    function prefillReply(reqBody, text) {
+      try {
+        if (typeof text !== 'string' || text.indexOf('picking_type_id') < 0) return text;
+        if (!KEEP.isOn('po.matafy')) return text;
+        var pair = PREFILL_PAIR || (prefillIds() ? (PREFILL_PAIR = [PREFILL_IDS.picking, 'Matafy Branch: Receipts']) : null);
+        if (!pair || !pair[0]) return text;
+        var j = JSON.parse(reqBody);
+        var p = j && j.params;
+        if (!p || p.model !== 'purchase.order' || p.method !== 'onchange') return text;
+        if (!p.args || !p.args[0] || p.args[0].length !== 0) return text;
+        var jr = JSON.parse(text);
+        var v = jr && jr.result && jr.result.value;
+        if (!v || typeof v !== 'object') return text;
+        if (!Object.prototype.hasOwnProperty.call(v, 'picking_type_id')) return text;
+        v.picking_type_id = pair;
+        if (v.update_product_card_sale_price !== true) v.update_product_card_sale_price = true;
+        if (v.use_tax_for_bonus_qty !== true) v.use_tax_for_bonus_qty = true;
+        return JSON.stringify(jr);
+      } catch (e) { return text; }
+    }
+    function fixReply(reqBody, text) {
+      var t = text;
+      try { t = stripOurWarning(reqBody, t); } catch (e) {}
+      try { t = prefillReply(reqBody, t); } catch (e) {}
+      return t;
+    }
     function silenceOnchangeWarnings() {
       if (xhrSaved || !window.XMLHttpRequest) return;
       var P = XMLHttpRequest.prototype;
@@ -14848,11 +14973,12 @@ if(__pcGate())KEEP.apply('payment');
       var dResp = Object.getOwnPropertyDescriptor(P, 'response');
       P.open = function (m, u) { try { this.__posxU = u; } catch (e) {} return oOpen.apply(this, arguments); };
       P.send = function (body) {
+        try { body = prefillRequest(body); } catch (e) {}
         try {
-          if (typeof body === 'string' && body.indexOf('update_product_card_sale_price') >= 0 && body.indexOf('onchange') >= 0 && isOurOnchange(body)) {
+          if (typeof body === 'string' && body.indexOf('purchase.order') >= 0 && body.indexOf('onchange') >= 0) {
             var x = this, b = body;
-            if (dText && dText.get) Object.defineProperty(x, 'responseText', { configurable: true, get: function () { return stripOurWarning(b, dText.get.call(x)); } });
-            if (dResp && dResp.get) Object.defineProperty(x, 'response', { configurable: true, get: function () { var v = dResp.get.call(x); return (typeof v === 'string') ? stripOurWarning(b, v) : v; } });
+            if (dText && dText.get) Object.defineProperty(x, 'responseText', { configurable: true, get: function () { return fixReply(b, dText.get.call(x)); } });
+            if (dResp && dResp.get) Object.defineProperty(x, 'response', { configurable: true, get: function () { var v = dResp.get.call(x); return (typeof v === 'string') ? fixReply(b, v) : v; } });
           }
         } catch (e) {}
         return oSend.apply(this, arguments);
@@ -15137,7 +15263,16 @@ if(__pcGate())KEEP.apply('payment');
        فمفيش حاجة بتقفز). لو هو بنفسه دخل الخانة يكتب، بنبطّل فوراً. */
     var holdTimer = null, pickFocusTimer = null, lastKeyAt = 0;
     document.addEventListener('keydown', function (ev) {
-      if (ev && ev.target && ev.target.id === 'partner_id') lastKeyAt = Date.now();
+      if (!ev || !ev.target || ev.target.id !== 'partner_id') return;
+      lastKeyAt = Date.now();
+      /* تأكيد المورد بالكيبورد (Enter أو Tab): أودو بتنفّذ الاختيار وما بتبعتش change،
+         فبنستنى لحظة ونتأكد إن الخانة بقى فيها اسم، وبعدها ننزّل المؤشر على مرجع المورد. */
+      if (ev.key === 'Enter' || (ev.key === 'Tab' && !ev.shiftKey)) {
+        setTimeout(function () {
+          var p = document.getElementById('partner_id');
+          if (p && String(p.value || '').trim()) vendorConfirmed();
+        }, 200);
+      }
     }, true);
     function holdVendorName(name) {
       if (holdTimer) { clearInterval(holdTimer); holdTimer = null; }
@@ -15171,13 +15306,7 @@ if(__pcGate())KEEP.apply('payment');
       pinUntil = 0;
       try { applyPricing(); } catch (e) {}
       try { branchTick(); } catch (e) {}
-      if (pickFocusTimer) clearTimeout(pickFocusTimer);
-      pickFocusTimer = setTimeout(function () {
-        var a = document.activeElement;
-        if (a && a.id && a.id !== 'partner_id') return;
-        var ref = document.getElementById('partner_ref');
-        if (ref) { try { ref.focus(); } catch (e) {} }
-      }, 450);
+      vendorConfirmed();
     }
     function onPartnerInput(ev) {
       var t = ev && ev.target;
@@ -15189,15 +15318,7 @@ if(__pcGate())KEEP.apply('payment');
         /* بعد ما يختار المورد، المؤشر يروح لوحده على رقم الفاتورة (مرجع المورّد) — زي ما بيعمل
            بإيده، بس من غير ما يدوس سهم تحت. بنستنى لحظة صغيرة لحد ما الرد يرجع، وبنسيبه لو
            هو نفسه اتحرك لخانة تانية. */
-        if (pickFocusTimer) clearTimeout(pickFocusTimer);
-        pickFocusTimer = setTimeout(function () {
-          var a = document.activeElement;
-          var tag = a && a.tagName;
-          if (a && a.id && a.id !== 'partner_id') return;
-          if (tag && tag !== 'INPUT' && tag !== 'BODY') return;
-          var ref = document.getElementById('partner_ref');
-          if (ref) { try { ref.focus(); } catch (e) {} }
-        }, 450);
+        vendorConfirmed();
         /* أول ما يختار المورد بنظبط على طول بدل ما نستنى المؤقت. */
         try { applyPricing(); } catch (e) {}
         try { if (typeof branchTick === 'function') branchTick(); } catch (e) {}
