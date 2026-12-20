@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.370';
+    var VERSION = '1.9.379';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14728,6 +14728,91 @@ if(__pcGate())KEEP.apply('payment');
        بسبب علم «تحديث سعر البيع على بطاقة الصنف» اللي بنحطه إحنا. أي تحذير تاني — موديل تاني،
        خانة تانية، أو نص تاني — بيمشي زي ما هو. الرد بيتقرأ من XMLHttpRequest (أودو مش بتستخدم
        fetch هنا)، وبنرجّع البروتوتايب الأصلي بالكامل لما المفتاح يتقفل. */
+    /* أرقام المخازن وقائمة الأسعار: بنلقطها أول مرة من الطلب اللي أودو بتبعته بعد الاختيار،
+       وبنحفظها عشان المرة الجاية نحط القيمة الصح قبل ما الفورم يترسم أصلاً. */
+    var ID_KEY = 'posxpo.ids.v1';
+    var IDS = { branches: {}, pricelist: 0 };
+    var pendingBranch = '', pendingBranchName = '', pendingPricelist = false, pendingPricelistName = '';
+    function loadIds() {
+      try {
+        var m = JSON.parse(localStorage.getItem(ID_KEY) || '{}');
+        IDS.branches = m.branches || {};
+        IDS.pricelist = m.pricelist || 0;
+      } catch (e) {}
+    }
+    function saveIds() {
+      try { localStorage.setItem(ID_KEY, JSON.stringify(IDS)); } catch (e) {}
+    }
+    loadIds();
+
+    function enabledBranchKey() {
+      if (KEEP.isOn('po.oscar')) return 'po.oscar';
+      if (KEEP.isOn('po.suzan')) return 'po.suzan';
+      if (KEEP.isOn('po.matafy')) return 'po.matafy';
+      return '';
+    }
+
+    /* بنكتب القيم في رد السيرفر قبل ما أودو تبني السجل — فالفورم بيتولد صح من أول رسمة.
+       أي شكل غلط هنا بيكسر الشاشة، فكل خطوة داخل try، ولو حصل أي استثناء بنرجّع الرد زي ما هو. */
+    function rewritePurchase(reqBody, text) {
+      try {
+        if (typeof text !== 'string' || text.indexOf('"result"') < 0) return text;
+        var req = JSON.parse(reqBody);
+        var p = req && req.params;
+        if (!p || p.model !== 'purchase.order') return text;
+        if (p.method !== 'onchange' && p.method !== 'default_get') return text;
+        var j = JSON.parse(text);
+        var vals = (j.result && j.result.value) ? j.result.value : j.result;
+        if (!vals || typeof vals !== 'object') return text;
+        var touched = false;
+        if (KEEP.isOn('po.checks')) {
+          if ('update_product_card_sale_price' in vals && vals.update_product_card_sale_price !== true) { vals.update_product_card_sale_price = true; touched = true; }
+          if ('use_tax_for_bonus_qty' in vals && vals.use_tax_for_bonus_qty !== true) { vals.use_tax_for_bonus_qty = true; touched = true; }
+        }
+        var bk = enabledBranchKey();
+        if (bk && IDS.branches[bk] && 'picking_type_id' in vals) {
+          var pair = IDS.branches[bk];
+          if (!(Array.isArray(vals.picking_type_id) && vals.picking_type_id[0] === pair[0])) { vals.picking_type_id = pair; touched = true; }
+        }
+        if (KEEP.isOn('po.pricing') && vCache) {
+          var method = vendorMethod(vCache);
+          if (method) {
+            var want = (method === 'cost') ? 'cost' : 'pricelist';
+            if ('units_pricing' in vals && vals.units_pricing !== want) { vals.units_pricing = want; touched = true; }
+            if (method === 'pricelist' && IDS.pricelist && 'pricelist_id' in vals) {
+              var pl = IDS.pricelist;
+              if (!(Array.isArray(vals.pricelist_id) && vals.pricelist_id[0] === pl[0])) { vals.pricelist_id = pl; touched = true; }
+            }
+          }
+        }
+        if (!touched) return text;
+        return JSON.stringify(j);
+      } catch (e) { return text; }
+    }
+
+    /* بنلقط الأرقام من الطلبات الخارجة بعد اختياراتنا الصامتة. */
+    function captureIds(body) {
+      if (typeof body !== 'string' || body.indexOf('purchase.order') < 0) return;
+      try {
+        var j = JSON.parse(body);
+        var p = j && j.params;
+        if (!p || p.model !== 'purchase.order') return;
+        var vals = (p.args && p.args[1]) || {};
+        if (pendingBranch && typeof vals.picking_type_id === 'number' && pendingBranchName) {
+          IDS.branches[pendingBranch] = [vals.picking_type_id, pendingBranchName];
+          pendingBranch = '';
+          pendingBranchName = '';
+          saveIds();
+        }
+        if (pendingPricelist && typeof vals.pricelist_id === 'number' && pendingPricelistName) {
+          IDS.pricelist = [vals.pricelist_id, pendingPricelistName];
+          pendingPricelist = false;
+          pendingPricelistName = '';
+          saveIds();
+        }
+      } catch (e) {}
+    }
+
     var WARN_MARK = '\u0647\u0630\u0627 \u0627\u0644\u062a\u063a\u064a\u064a\u0631 \u0642\u062f \u064a\u0624\u062b\u0631 \u0639\u0644\u0649 \u0633\u0639\u0631 \u0627\u0644\u0628\u064a\u0639';
     var xhrSaved = null;
 
@@ -14764,7 +14849,6 @@ if(__pcGate())KEEP.apply('payment');
       P.open = function (m, u) { try { this.__posxU = u; } catch (e) {} return oOpen.apply(this, arguments); };
       P.send = function (body) {
         try {
-          /* بنحسب «ده طلبنا؟» مرة واحدة وقت الإرسال، مش مع كل قراءة للرد. */
           if (typeof body === 'string' && body.indexOf('update_product_card_sale_price') >= 0 && body.indexOf('onchange') >= 0 && isOurOnchange(body)) {
             var x = this, b = body;
             if (dText && dText.get) Object.defineProperty(x, 'responseText', { configurable: true, get: function () { return stripOurWarning(b, dText.get.call(x)); } });
@@ -14839,7 +14923,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* القايمة اللي تحت التسعير (pricelist_id) لازم تتظبط على أول اختيار: «قائمة أسعار عامة».
        بتظهر بس لما التسعير يبقى قوائم الأسعار. */
-    var plBusy = 0;
+    var plBusy = 0, plAttempts = 0;
     function ensurePricelist() {
       var sel = document.getElementById('units_pricing');
       if (!sel) return;
@@ -14849,13 +14933,19 @@ if(__pcGate())KEEP.apply('payment');
       if (!inp) return;
       if (String(inp.value || '').trim()) return;
       if (plBusy && Date.now() - plBusy < 3000) return;
+      if (plAttempts >= 8) return;
       plBusy = Date.now();
+      plAttempts++;
+      pendingPricelist = true;
+      pendingPricelistName = PRICELIST_LABEL;
       silently(inp, function () { pickPricelist(inp); });
     }
     function pickPricelist(inp) {
       inp = document.getElementById('pricelist_id');
       if (!inp) return;
       try { inp.focus(); } catch (e) {}
+      /* بنحفظ القيمة الحالية ونرجّعها لو الاختيار ماضبطش — ممنوع الخانة تفضل فاضية. */
+      var keep = String(inp.value || '');
       inp.value = '';
       fire(inp, 'input');
       try { inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); } catch (e) {}
@@ -14901,6 +14991,8 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     /* ---- 8) تلات مفاتيح مخزن: اللي يتفتح يظبط «التوصيل إلى» على فرعه ---- */
+    var BRANCH_LABEL = { 'po.oscar': 'Oscar Branch: Receipts', 'po.suzan': 'Suzan Shokry: \u0627\u0644\u0625\u064a\u0635\u0627\u0644\u0627\u062a', 'po.matafy': 'Matafy Branch: Receipts' };
+    var PRICELIST_LABEL = '';
     var BRANCH = {
       'po.oscar': /oscar|\u0623\u0648\u0633\u0643\u0627\u0631|\u0627\u0648\u0633\u0643\u0627\u0631/i,
       'po.suzan': /suzan|susan|\u0633\u0648\u0632\u0627\u0646/i,
@@ -14941,6 +15033,8 @@ if(__pcGate())KEEP.apply('payment');
       /* بنحفظ مكان المؤشر قبل ما نلمس الخانة، ونرجّعه بعد ما نختار — عشان المؤشر يفضل
          في المورد زي ما هو متوقع بعد Enter. */
       var prev = document.activeElement;
+      pendingBranch = name;
+      pendingBranchName = BRANCH_LABEL[name] || '';
       silently(inp, function () { openAndPick(name, prev); });
     }
     function openAndPick(name, prev) {
@@ -14959,6 +15053,7 @@ if(__pcGate())KEEP.apply('payment');
         }
         return null;
       }, 15, function (item) {
+        if (!item) { try { inp.value = keep; fire(inp, 'input'); } catch (e) {} return; }
         try { item.click(); } catch (e) {}
         setTimeout(function () {
           try {
@@ -14967,20 +15062,35 @@ if(__pcGate())KEEP.apply('payment');
           } catch (e) {}
         }, 60);
       });
+      /* حرس: الخانة ممنوع تفضل فاضية. بنفحص كذا مرة — بعد الاختيار على طول، وبعد ثانية،
+         وبعد 2.6 ثانية — ولو لقيناها فاضية بنرجّع القيمة القديمة. */
+      [400, 1200, 2600].forEach(function (ms) {
+        setTimeout(function () {
+          try {
+            var e2 = document.getElementById('picking_type_id');
+            if (e2 && !String(e2.value || '').trim()) { e2.value = keep; fire(e2, 'input'); }
+          } catch (e) {}
+        }, ms);
+      });
     }
     /* المفتاح بيفضل شغال طول ما هو مفتوح: كل فاتورة جديدة بتيجي بالمخزن الافتراضي بتاعه
        (سوزان)، فبنعيد الظبط على كل فاتورة — مش مرة واحدة وبس. */
     function makeBranch(name) {
-      var timer = null;
+      var timer = null, attempts = 0;
       function matches(s) { return BRANCH[name].test(String(s || '')); }
       function tick() {
         var inp = document.getElementById('picking_type_id');
         if (!inp) return;
-        if (matches(inp.value)) return;
+        if (matches(inp.value)) { attempts = 0; return; }
+        /* سقف للمحاولات: مفيش لوب بيفضل يفتح القايمة كل نص ثانية لو الحاجة مش موجودة.
+           ده اللي كان ممكن يعلّق الشاشة. */
+        if (attempts >= 8) { if (timer) { clearInterval(timer); timer = null; } return; }
+        attempts++;
         setBranch(name);
       }
       return {
         install: function () {
+          attempts = 0;
           tick();
           if (timer) clearInterval(timer);
           timer = setInterval(tick, 500);
