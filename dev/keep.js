@@ -1643,7 +1643,7 @@
      مفيش تخزين ومفيش اختصارات. لو شلت القسم ده، الرقم مش بيظهر خلاص.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.405';
+    var VERSION = '1.9.406';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15557,6 +15557,90 @@ if(__pcGate())KEEP.apply('payment');
     function installTax() { document.addEventListener('click', onTaxClick, true); document.addEventListener('mousedown', onTaxClick, true); }
     function removeTax() { document.removeEventListener('click', onTaxClick, true); document.removeEventListener('mousedown', onTaxClick, true); }
     KEEP.register({ name: 'po.tax', group: 'purchase', label: '\u0627\u0644\u0636\u0631\u064a\u0628\u0629 14 \u0623\u0648 \u0635\u0641\u0631 \u0648\u0627\u062d\u062f\u0629 \u0628\u0633', install: installTax, remove: removeTax });
+    /* ---- الصفر مابينزلش على السطر ----
+       صنف ضريبته صفر: السطر بينزل من غير أي ضريبة خالص — من السجل نفسه مش من الشاشة بس.
+       وصنف ضريبته 14 بينزل بـ14 زي ما هو. */
+    var ZERO_IDS = [7];
+    var tax0On = false, tax0Orig = null;
+    function zeroIdsFromCmd(cmds) {
+      var ids = [];
+      for (var i = 0; i < cmds.length; i++) {
+        var c = cmds[i];
+        if (!c) continue;
+        if (c[0] === 5) ids = [];
+        else if (c[0] === 4 || c[0] === 0) ids.push(c[1]);
+        else if (c[0] === 6) ids = (c[2] || []).slice();
+        else if (c[0] === 3) ids = ids.filter(function (x) { return x !== c[1]; });
+      }
+      return ids;
+    }
+    function loadZeroIds() {
+      try {
+        var x = new XMLHttpRequest();
+        x.open('POST', '/web/dataset/call_kw/account.tax/search_read', true);
+        x.setRequestHeader('Content-Type', 'application/json');
+        x.onload = function () {
+          try {
+            var d = JSON.parse(x.responseText), rows = d && d.result, ids = [];
+            if (rows && rows.length) for (var i = 0; i < rows.length; i++) { if (rows[i] && rows[i].id) ids.push(rows[i].id); }
+            if (ids.length) ZERO_IDS = ids;
+          } catch (e) {}
+        };
+        x.send(JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: 'account.tax', method: 'search_read', args: [[['amount', '=', 0], ['amount_type', '=', 'percent'], ['type_tax_use', 'in', ['purchase', 'all']]]], kwargs: { fields: ['id', 'name'], limit: 20 } } }));
+      } catch (e) {}
+    }
+    function rewriteTax(resp) {
+      var d;
+      try { d = JSON.parse(resp); } catch (e) { return resp; }
+      var v = d && d.result && d.result.value;
+      if (!v || !v.taxes_id || !v.taxes_id.length) return resp;
+      var ids = zeroIdsFromCmd(v.taxes_id);
+      if (ids.length !== 1 || ZERO_IDS.indexOf(ids[0]) < 0) return resp;
+      v.taxes_id = [[5, 0, 0]];
+      try { return JSON.stringify(d); } catch (e) { return resp; }
+    }
+    function patchXhr(x) {
+      try {
+        var t = rewriteTax(String(x.responseText || ''));
+        if (t !== x.responseText) {
+          try { Object.defineProperty(x, 'responseText', { value: t, configurable: true }); } catch (e) {}
+          try { Object.defineProperty(x, 'response', { value: t, configurable: true }); } catch (e) {}
+        }
+      } catch (e) {}
+    }
+    function installTax0() {
+      if (tax0On) return;
+      tax0On = true;
+      loadZeroIds();
+      var P = XMLHttpRequest.prototype;
+      tax0Orig = { open: P.open, send: P.send };
+      P.open = function (m, u) { this.__k0u = u; return tax0Orig.open.apply(this, arguments); };
+      P.send = function () {
+        var x = this, u = String(this.__k0u || '');
+        if (/purchase\.order\.line\/onchange/.test(u)) {
+          var f = x.onload;
+          x.onload = function () { patchXhr(x); if (f) return f.apply(this, arguments); };
+          var rsc = x.onreadystatechange;
+          x.onreadystatechange = function () { if (x.readyState === 4) patchXhr(x); if (rsc) return rsc.apply(this, arguments); };
+          var al = x.addEventListener;
+          x.addEventListener = function (type, fn, opt) {
+            if (type === 'load' || type === 'readystatechange') {
+              var g = fn;
+              fn = function () { if (type !== 'readystatechange' || x.readyState === 4) patchXhr(x); return g.apply(this, arguments); };
+            }
+            return al.call(this, type, fn, opt);
+          };
+        }
+        return tax0Orig.send.apply(this, arguments);
+      };
+    }
+    function removeTax0() {
+      if (!tax0On) return;
+      tax0On = false;
+      var P = XMLHttpRequest.prototype;
+      if (tax0Orig) { P.open = tax0Orig.open; P.send = tax0Orig.send; tax0Orig = null; }
+    }
+    KEEP.register({ name: 'po.tax0', group: 'purchase', label: '\u0634\u064a\u0644 \u0627\u0644\u0636\u0631\u064a\u0628\u0629 \u0635\u0641\u0631 \u0645\u0646 \u0627\u0644\u0633\u0637\u0631', install: installTax0, remove: removeTax0 });
     /* ---- قايمة الاختيار مفتوحة؟ (بنقيس الظهور مش الكلاس) ---- */
     function dropdownOpen() {
       var items = document.querySelectorAll('.o-autocomplete--dropdown-item');
@@ -15646,7 +15730,7 @@ if(__pcGate())KEEP.apply('payment');
          الجديدة بترجع لمخزنها الافتراضي (سوزان) — وده اللي حصل عنده. */
       /* بنشغّل كل اللي اتسجّل فعلاً، مش قائمة أسماء ثابتة — عشان أي مفتاح جديد يتشغّل
          من غير ما حد ينسى يضيفه هنا. */
-      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip', 'po.nofocus', 'po.oscar', 'po.suzan', 'po.matafy', 'po.tax', 'po.tabline'];
+      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip', 'po.nofocus', 'po.oscar', 'po.suzan', 'po.matafy', 'po.tax', 'po.tax0', 'po.tabline'];
       for (var i = 0; i < KEEP.entries.length; i++) {
         if (names.indexOf(KEEP.entries[i].name) < 0) names.push(KEEP.entries[i].name);
       }
