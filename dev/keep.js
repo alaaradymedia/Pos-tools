@@ -1643,7 +1643,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.446';
+    var VERSION = '1.9.447';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -3437,7 +3437,7 @@ if(__pcGate())KEEP.apply('payment');
        - \u0623\u0632\u0631\u0627\u0631 \u0627\u0644\u0648\u062d\u062f\u0627\u062a \u0627\u0644\u0644\u064a \u0627\u0644\u0635\u0646\u0641 \u0628\u064a\u062a\u0646\u0632\u0651\u0644 \u0628\u064a\u0647\u0627 (\u0634\u0631\u064a\u0637 / \u0639\u0644\u0628\u0629 / \u0648\u062d\u062f\u0629)\u060c \u0643\u0644 \u0632\u0631 \u0628\u0627\u0633\u0645 \u0627\u0644\u0648\u062d\u062f\u0629 \u0648\u0633\u0639\u0631\u0647\u0627.
        - \u0633\u0637\u0631 \u0627\u0644\u0643\u0645\u064a\u0629: \u0623\u0631\u0642\u0627\u0645 \u0645\u0646 1 \u0644\u062d\u062f \u0627\u0644\u0645\u062a\u0627\u062d \u0644\u0648 \u0627\u0644\u0645\u062a\u0627\u062d 10 \u0623\u0648 \u0623\u0642\u0644\u060c \u0648\u0625\u0644\u0627 \u0633\u0627\u0644\u0628/\u0632\u0627\u0626\u062f \u0648\u0645\u0631\u0628\u0639 \u0643\u0645\u064a\u0629
          \u0648\u0632\u0631 "\u0627\u0644\u0643\u0644".
-       - \u0633\u0637\u0631 \u0645\u0639\u0644\u0648\u0645\u0627\u062a: \u0627\u0644\u0645\u062a\u0627\u062d \u0644\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f\u060c \u0648\u0627\u0644\u0645\u0637\u0644\u0648\u0628\u060c \u0648\u0627\u0644\u0642\u064a\u0645\u0629 \u0628\u0627\u0644\u062c\u0646\u064a\u0647\u060c \u0648\u0632\u0631 "\u062a\u0646\u0641\u064a\u0630 \u0627\u0644\u0645\u0631\u062a\u062c\u0639".
+       - \u0633\u0637\u0631 \u0645\u0639\u0644\u0648\u0645\u0627\u062a: \u0627\u0644\u0645\u062a\u0627\u062d \u0644\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f\u060c \u0648\u0627\u0644\u0645\u0637\u0644\u0648\u0628\u060c \u0648\u0627\u0644\u0642\u064a\u0645\u0629 \u0628\u0627\u0644\u062c\u0646\u064a\u0647.
 
      \u0625\u0632\u0627\u064a \u0628\u064a\u0634\u062a\u063a\u0644: \u0627\u0644\u062a\u064a\u0644 \u0628\u064a\u062d\u0633\u0628 \u062a\u0641\u0635\u064a\u0644\u0629 \u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f \u0644\u0643\u0644 \u0633\u0637\u0631 \u0641\u064a pos.toRefundLines\u060c \u0648\u0628\u064a\u0639\u0631\u0636\u0647\u0627 \u0645\u0646
      screen._getToRefundDetail(line). \u0627\u0644\u0635\u0646\u062f\u0648\u0642 \u062f\u0647 \u0628\u064a\u0643\u062a\u0628 qty \u0641\u064a \u0646\u0641\u0633 \u0627\u0644\u062a\u0641\u0635\u064a\u0644\u0629\u060c \u0648\u0628\u064a\u0636\u0628\u0637
@@ -3799,16 +3799,6 @@ if(__pcGate())KEEP.apply('payment');
       }
       text.textContent = msg;
       info.appendChild(text);
-      var go = document.createElement('button');
-      go.type = 'button';
-      go.className = 'pu-go';
-      go.textContent = '\u062a\u0646\u0641\u064a\u0630 \u0627\u0644\u0645\u0631\u062a\u062c\u0639';
-      go.disabled = !(qty > 0);
-      go.addEventListener('click', function (ev) {
-        ev.preventDefault(); ev.stopPropagation();
-        runRefund(screen, ctx);
-      });
-      info.appendChild(go);
       info.appendChild(clear);
       box.appendChild(info);
 
@@ -3848,9 +3838,7 @@ if(__pcGate())KEEP.apply('payment');
         '#posx-unit-box .pu-n button.sel{background:#337ab7;color:#fff;border-color:#337ab7}' +
         '#posx-unit-box .pu-n .pu-q{flex:1.4 1 0;min-width:0;box-sizing:border-box;height:100%;margin:0;padding:0 4px;text-align:center;font:inherit;font-size:16px;font-weight:bold;color:inherit;background:#fff;border:1px solid #cfcfcf;border-radius:4px;outline:none;direction:ltr}' +
         '#posx-unit-box .pu-i{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;height:28px;font-size:12px;line-height:1.3}' +
-        '#posx-unit-box .pu-it{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-        '#posx-unit-box .pu-go{flex:none;padding:2px 10px;height:26px;border:1px solid #337ab7;border-radius:4px;background:#337ab7;color:#fff;font:inherit;font-size:12px;cursor:pointer}' +
-        '#posx-unit-box .pu-go:disabled{opacity:.4;cursor:default;background:#f0eeee;color:#6c6c6c;border-color:#cfcfcf}';
+        '#posx-unit-box .pu-it{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
       document.head.appendChild(style);
     }
 
