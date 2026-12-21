@@ -1458,8 +1458,9 @@ function applyTypedQty(){
  var before=0; try{ before=l.get_quantity(); }catch(e){ before=0; }
  var lots=[]; try{ lots=lotsOn(l)||[]; }catch(e){ lots=[]; }
  busy=true;
- try{ l.set_quantity(v,'keep price'); }catch(e){ busy=false; seqBuf=''; return true; }
+ var wrote=writeQty(l,v);
  busy=false;
+ if(!wrote){ seqBuf=''; return true; }
  /* 2.14.118: the number is read back. a write the till refused, which leaves the row at zero,
     is put back to the number the row had, so the cart is exactly as it was. */
  var after=0; try{ after=l.get_quantity(); }catch(e){ after=0; }
@@ -1896,6 +1897,39 @@ window.addEventListener('keydown',function(ev){
 
 var ticks=0;
 var lastCount=0;
+/* 2.16.7: a cart line at zero is never wanted. the till can leave one behind when a lot-tracked
+   product is added and its lot is not on the line yet, and that row is what made the total read a
+   step behind the quantity. the line gets the one unit a tap always gives, or goes when the
+   product holds nothing at all. only lines that have been in the cart for a moment are touched,
+   and never while this file itself is writing. */
+var ZEROSEEN={};
+function zeroLineGuard(pos){
+ try{
+  if(busy||restoring||restoreDepth>0||!on())return;
+  var o=(pos&&pos.get_order)?pos.get_order():null;
+  if(!o)return;
+  var ls=o.get_orderlines()||[];
+  var now=Date.now();
+  for(var i=0;i<ls.length;i++){
+   var l=ls[i],q=-1;
+   try{q=l.get_quantity();}catch(e){continue;}
+   if(q!==0)continue;
+   var k=null;try{k=String(l.cid||l.id||'');}catch(e){k=null;}
+   if(!k)continue;
+   if(!ZEROSEEN[k]){ZEROSEEN[k]=now;continue;}
+   if(now-ZEROSEEN[k]<700)continue;
+   var p=null;try{p=l.product;}catch(e){p=null;}
+   if(!p)continue;
+   busy=true;
+   try{
+    if(stockAll(p)>0){ l.set_quantity(1,'keep price'); }
+    else { o.remove_orderline(l); }
+   }catch(e){}
+   busy=false;
+   delete ZEROSEEN[k];
+  }
+ }catch(e){}
+}
 function tick(){
  try{
   if(!on())return;
@@ -1907,6 +1941,7 @@ function tick(){
   var pos=findPos();
   if(!pos)return;
   curPos=pos;
+  zeroLineGuard(pos);
   /* 2.14.138: when an older copy is already running it has the model patched. this copy leaves
      the cart, the lots and the order alone and only owns the keyboard, so nothing is patched
      twice and a lot is never written by two copies. */
@@ -2370,10 +2405,21 @@ function paintSel(){
 function writeQty(line,q){
  try{
   if(!(q>0))return false;
-  try{ line.set_quantity(q,'keep price'); }catch(e){}
+  try{ line.set_quantity(q,'keep price'); }catch(e){ return false; }
   var got=0; try{ got=line.get_quantity(); }catch(e){ got=0; }
-  if(got===q)return true;
-  try{ line.quantity=q; line.quantityStr=String(q); return true; }catch(e){ return false; }
+  /* 2.16.7: a raw field write is gone. it skipped the till's own rounding and left the cart with a
+     number the order did not know about, which is what made the total read one step behind. */
+  if(got!==q)return false;
+  /* 2.16.7: the same two steps the till runs when it changes a quantity itself. 'keep price' holds
+     the unit price, and these put the line's price and its tax-included price back in step with
+     the new quantity, so the total is never a step behind. */
+  try{
+   if(!(line.price_manually_set||line.price_automatically_set)){
+    line.set_unit_price(line.product.get_price(line.order.pricelist,line.get_quantity(),line.get_price_extra()));
+   }
+  }catch(e){}
+  try{ line.order.fix_tax_included_price(line); }catch(e){}
+  return true;
  }catch(e){ return false; }
 }
 function cartLineEl(){
