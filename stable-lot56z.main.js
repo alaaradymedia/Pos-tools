@@ -151,6 +151,9 @@ function locName(){
   });
  }).catch(function(){LOCN='';LOCNT=Date.now();return '';});
 }
+function warnForeign(lotName){
+ toast('اللوط '+lotName+' مش من مخزن الجلسة — اختار لوط من المخزن');
+}
 function toast(msg){
  try{
   var id='__posxLotToast', old=document.getElementById(id);
@@ -896,6 +899,22 @@ function patch(line){
   var p=null;
   try{p=this.product;}catch(e){p=null;}
   if(!p||(p.tracking!=='lot'&&p.tracking!=='serial')||p.to_weight)return orig.apply(this,arguments);
+  /* 2.16.6: a lot that is not in the session warehouse (a MATAFY lot on an OSCAR line, say) is
+     refused here with our own note. the number is not written and the till never gets a chance
+     to answer with its vague stock message. the cashier's own lot choice is never changed: the
+     line keeps its lot and only the quantity write is held back. */
+  try{
+   var ll=[];try{this.pack_lot_lines.forEach(function(x){if(x&&x.lot_name)ll.push(x.lot_name);});}catch(e){}
+   if(ll.length&&SLOC>0){
+    var known=null;
+    try{if(SLOTS[p.id]&&Date.now()-SLOTS[p.id].t<15000)known=SLOTS[p.id].v;}catch(e){known=null;}
+    if(known&&known.length){
+     var okLot=false;
+     for(var i2=0;i2<known.length;i2++){if(ll.indexOf(known[i2].name)>=0){okLot=true;break;}}
+     if(!okLot){ busy=false; warnForeign(ll[0]); return false; }
+    }
+   }
+  }catch(e){}
   /* a number above what the lots actually hold is never written, not even for a moment: the
      number is clamped to the stock before it is written, so the excess never appears on the
      line, and a red note says why. a line is never left at zero by this path. */
@@ -1357,6 +1376,10 @@ function holdQty(ms){
    switch on the keystroke, before the POS reads the key. the quantity itself is not written
    here, and search, barcode, lot allocation and the cart display are untouched. */
 var GAP=1200;
+/* 2.16.6: the pause reset below only runs when this flag is set, and it was never set by any
+   file, so the till's own number buffer kept the old digits and "4" then "2" became 42.
+   it is armed here, in this file, so it never depends on another module. */
+try{window.__posxDigitOn=1;}catch(e){}
 var lastDigitAt=0;
 var curPos=null;
 /* the switch for this one behaviour, in the same shape as the other tools: an attribute on
@@ -1418,10 +1441,14 @@ function passScan(code){
 }
 function applyTypedQty(){
  var pos=curPos||findPos();
- if(!pos||pos.numpadMode!=='quantity')return false;
+ if(!pos)return false;
  var l=null;
  try{l=pos.get_order().get_selected_orderline();}catch(e){l=null;}
  if(!l)return false;
+ /* 2.16.6: the number is written when a line is selected and digits were typed, whatever mode the
+    till's numpad happens to be in. the mode alone used to decide this, so a number typed after a
+    keyboard selection was dropped here and went to the till's own buffer instead. */
+ if(pos.numpadMode!=='quantity'&&!seqBuf)return false;
  var v=parseFloat(seqBuf);
  if(!isFinite(v))return false;
  /* 2.14.118: zero is not a quantity. a 0 typed on the pad and Entered used to be written on
@@ -1802,9 +1829,15 @@ window.addEventListener('keydown',function(ev){
    var dt=ev.target;
    var inField=!!(dt&&(dt.tagName==='INPUT'||dt.tagName==='TEXTAREA'||dt.isContentEditable));
    if(!inField){
-    noteDigit(k);digitKey(k);
     var pos=curPos||findPos();
-    if(pos&&pos.numpadMode==='quantity'&&reader()&&pos.get_order&&pos.get_order().get_selected_orderline()){
+    var sel=null;
+    try{ sel=(pos&&pos.get_order&&pos.get_order().get_selected_orderline)?pos.get_order().get_selected_orderline():null; }catch(e){ sel=null; }
+    /* 2.16.6: a line selected from the keyboard leaves the till's numpad on another mode, and the
+       mouse click is what used to put it on the quantity. the same call the click path makes is
+       made here, on the first digit, so the number lands on the line without a mouse. */
+    if(sel&&pos.numpadMode!=='quantity'){ try{ qtyMode(); }catch(e){} }
+    noteDigit(k);digitKey(k);
+    if(pos&&pos.numpadMode==='quantity'&&sel){
      ev.preventDefault();ev.stopPropagation();ev.stopImmediatePropagation();
     }
    }
