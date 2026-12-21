@@ -125,12 +125,63 @@ function srpc(model,method,args,kw){
 function sessionLoc(){
  if(SLOC!==null&&Date.now()-SLOCT<60000)return Promise.resolve(SLOC);
  var cfg=null; try{cfg=curPos&&curPos.config?curPos.config:(findPos()&&findPos().config);}catch(e){cfg=null;}
- var pt=cfg&&cfg.picking_type_id?(cfg.picking_type_id.id||cfg.picking_type_id):null;
+ /* picking_type_id بتيجي زوج [id, name]، وكانت .id بتطلع undefined فيتبعت الزوج كله
+    للسيرفر فيرجع خطأ وتفضل المخزن فاضي ومفيش فلتر مخزن خالص. */
+ var raw=cfg&&cfg.picking_type_id;
+ var pt=Array.isArray(raw)?raw[0]:((raw&&raw.id)?raw.id:(raw||null));
  if(!pt){SLOC=0;SLOCT=Date.now();return Promise.resolve(0);}
  return srpc('stock.picking.type','read',[[pt],['default_location_src_id']]).then(function(r){
   var loc=(r&&r[0]&&r[0].default_location_src_id)?r[0].default_location_src_id[0]:0;
   SLOC=loc||0; SLOCT=Date.now(); return SLOC;
  }).catch(function(){SLOC=0;SLOCT=Date.now();return 0;});
+}
+/* ---------- صفر لوت = رسالة واضحة، مش لوت صفر ----------
+   لو الصنف ملوش أي لوت فيه رصيد في مخزن الجلسة، التل كان بيثبّت لوت رصيده صفر
+   وبيطلّع «الكمية غير متاحة». بدل كده: رسالة من عندنا باسم المخزن، والسطر
+   مايتضافش أصلاً. الرسالة بتطلع بس لما السيرفر قال إن مفيش ولا لوت برصيد،
+   مش لما القائمة لسه ماتحمّلتش. */
+var LOCN=null, LOCNT=0;
+function locName(){
+ if(LOCN&&Date.now()-LOCNT<60000)return Promise.resolve(LOCN);
+ return sessionLoc().then(function(loc){
+  if(!loc){LOCN='';LOCNT=Date.now();return '';}
+  return srpc('stock.location','read',[[loc],['display_name']]).then(function(r){
+   LOCN=(r&&r[0]&&r[0].display_name)?String(r[0].display_name):'';
+   LOCNT=Date.now();return LOCN;
+  });
+ }).catch(function(){LOCN='';LOCNT=Date.now();return '';});
+}
+function toast(msg){
+ try{
+  var id='__posxLotToast', old=document.getElementById(id);
+  if(old&&old.parentNode)old.parentNode.removeChild(old);
+  var d=document.createElement('div');
+  d.id=id; d.textContent=msg;
+  d.style.cssText='position:fixed;z-index:2147483000;top:16px;left:50%;transform:translateX(-50%);background:#b3261e;color:#fff;font:600 15px/1.55 system-ui,Tahoma,Arial;padding:10px 18px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.35);max-width:78vw;text-align:center;direction:rtl;';
+  (document.body||document.documentElement).appendChild(d);
+  var kill=function(){try{if(d.parentNode)d.parentNode.removeChild(d);}catch(e){}
+   try{window.removeEventListener('keydown',kill,true);window.removeEventListener('pointerdown',kill,true);window.removeEventListener('input',kill,true);}catch(e){}};
+  setTimeout(function(){try{window.addEventListener('keydown',kill,true);window.addEventListener('pointerdown',kill,true);window.addEventListener('input',kill,true);}catch(e){}},400);
+ }catch(e){}
+}
+/* السيرفر قال بالفعل إن مفيش لوت برصيد في المخزن ده (cached empty answer) */
+function knownEmptyLots(id){
+ try{
+  if(id&&SLOTS[id]&&SLOTS[id].v&&SLOTS[id].v.length===0)return true;
+  if(id&&cache[id]&&cache[id].v&&cache[id].v.length===0)return true;
+ }catch(e){}
+ return false;
+}
+function noStockWarn(p,line,order){
+ try{
+  if(!line||line.__posxNoStock)return;
+  line.__posxNoStock=1;
+  var nm=String((p&&p.display_name)||'').slice(0,48);
+  locName().then(function(n){
+   toast('الصنف «'+nm+'» ملوش رصيد في المخزن: '+(n||'المخزن الحالي'));
+  });
+  try{order.remove_orderline(line);}catch(e){}
+ }catch(e){}
 }
 function fetchServerLots(product){
  var id=product&&product.id; if(!id)return;
@@ -150,7 +201,8 @@ function fetchServerLots(product){
   return srpc('stock.lot','read',[lids,['name','expiration_date']]).then(function(ls){
    var ex={}; if(ls)for(var j=0;j<ls.length;j++)ex[ls[j].id]=ls[j].expiration_date||null;
    var out=[];
-   for(var k in by){ if(!by.hasOwnProperty(k))continue; var b=by[k]; if(!(b.qty>0))continue;
+   var lz=lotZeroOn();
+   for(var k in by){ if(!by.hasOwnProperty(k))continue; var b=by[k]; if(lz&&!(b.qty>0))continue;
     var e=ex[b.id]?new Date(String(ex[b.id])).getTime()||0:0;
     out.push({name:b.name,qty:Math.floor(b.qty),exp:e||1e15}); }
    out.sort(function(a,b2){return a.exp-b2.exp;});
@@ -160,6 +212,15 @@ function fetchServerLots(product){
 }
 function lotsFor(product){
  var id=product&&product.id;
+ /* القائمة اللي التل بيعرضها من الصنف نفسه مش محدودة بمخزن الجلسة، وكانت بتخلّي
+    لوط من مخزن تاني (مثلاً MATAFY) يتثبّت على سطر مخزن تاني. لما نعرف مخزن
+    الجلسة بنستنى القائمة المفلترة من السيرفر ومانخدش القائمة العامة. */
+ /* مفيش مخزن جلسة معروف → مفيش اختيار تلقائي خالص، ومفيش لوط من مخزن تاني. */
+ if(SLOC<=0)return [];
+ if(!(id&&SLOTS[id]&&Date.now()-SLOTS[id].t<15000)){
+  if(id)fetchServerLots(product);
+  return [];
+ }
  if(id&&cache[id]&&cache[id].t&&Date.now()-cache[id].t<15000)return cache[id].v;
  /* the server's answer for this product, once it has one: the only list trusted for a hand */
  if(id&&SLOTS[id]){
@@ -178,7 +239,7 @@ function lotsForClient(product){
  for(var i=0;i<lots.length;i++){
   var l=lots[i],q=0,ex=0;
   try{q=l.quantity;}catch(e){continue;}
-  if(!(q>0))continue;
+  if(lotZeroOn()&&!(q>0))continue;
   try{ex=new Date(String(l.expiration_date)).getTime()||0;}catch(e){ex=0;}
   out.push({name:l.name,qty:Math.floor(q),exp:ex||1e15});
  }
@@ -198,6 +259,15 @@ function lotsForClient(product){
    quantity at that lot's stock. the choice is his, not this file's: switch with
    data-posx-lotcap on <html> or localStorage posx-lotcap. */
 var CAPATTR='data-posx-lotcap',CAPKEY='posx-lotcap';
+/* a lot with nothing available is never picked by this file: it is the lot the POS then refuses
+   with «الكمية غير متاحة» while the cashier never chose it. switch with
+   data-posx-lotzero on <html> or localStorage posx-lotzero; off = the old behaviour, zero lots allowed. */
+var LZATTR='data-posx-lotzero',LZKEY='posx-lotzero';
+function lotZeroOn(){
+ try{var a=H.getAttribute(LZATTR);if(a==='off')return false;if(a==='on')return true;}catch(e){}
+ try{var v=localStorage.getItem(LZKEY);if(v==='off')return false;if(v==='on')return true;}catch(e){}
+ return true;
+}
 function capMode(){
  try{var a=H.getAttribute(CAPATTR);if(a==='cap'||a==='keep')return a;}catch(e){}
  try{var v=localStorage.getItem(CAPKEY);if(v==='cap'||v==='keep')return v;}catch(e){}
@@ -586,6 +656,8 @@ function reconcile(order,p,gid,plan){
    var l=ls[i];
    var cur=[];try{l.pack_lot_lines.forEach(function(x){cur.push(x.lot_name);});}catch(e){}
    var wroteLot=false;
+   /* لو السطر عليه لوط بالفعل مانكتبش فوقه */
+   if(cur.length){ if(plan[i].qty>0&&l.get_quantity()!==plan[i].qty)writeQty(l,plan[i].qty); continue; }
    if(cur.length!==1||cur[0]!==plan[i].lot){
     l.setPackLotLines({modifiedPackLotLines:{},newPackLotLines:[{lot_name:plan[i].lot}]});
     wroteLot=true;
@@ -630,16 +702,55 @@ function groupPass(order,p,line){
  if(!pv||pv.v!==want){pend[gid]={v:want,t:Date.now()};return null;}
  if(Date.now()-pv.t<SETTLE)return null;
  var lots=lotsFor(p);
- if(!lots.length)return null;
+ if(lots.length&&overLimit(line,want,lots))return null;
+ if(!lots.length){
+  /* مفيش ولا لوت برصيد في مخزن الجلسة: رسالة واضحة ومنع السطر، مش لوت صفر */
+  if(lotZeroOn()&&knownEmptyLots(p&&p.id))noStockWarn(p,line,order);
+  return null;
+ }
  var plan=planDist(want,lots,p.tracking);
  if(!plan.length)return null;
  delete pend[gid];
  return reconcile(order,p,gid,plan)?true:null;
 }
 
+var LASTOK={};
+/* الحد الأعلى = رصيد اللوط المختار في مخزن الجلسة. رقم أكبر منه مايتكتبش،
+   والسطر بيرجع لآخر رقم سليم، ورسالة حمرا بتقول السبب. */
+function lotStockOf(product,lots,name){
+ /* قائمة التل نفسه أولاً: هي اللي بتعرض رصيد كل لوط في مخزن الجلسة،
+    وهي اللي الكاشير شايفها قدامه. */
+ try{
+  var pl=product&&product.get_product_lots?product.get_product_lots():null;
+  if(pl)for(var k=0;k<pl.length;k++){ if(String(pl[k].name)===String(name))return Math.floor(Number(pl[k].quantity)||0); }
+ }catch(e){}
+ for(var i=0;i<lots.length;i++){ if(String(lots[i].name)===String(name)) return lots[i].qty; }
+ return null;
+}
+function overLimit(product,line,want,lots){
+ try{
+  if(!line||!(want>0))return false;
+  var pinned=lotsOn(line);
+  if(!pinned.length)return false;
+  var have=lotStockOf(product,lots,pinned[0]);
+  if(have===null)return false;
+  if(want<=have){ LASTOK[line.cid||line.id]=want; return false; }
+  var back=LASTOK[line.cid||line.id];
+  if(!(back>0))back=have;
+  busy=true;
+  try{ line.set_quantity(back); }catch(e){}
+  busy=false;
+  toast('الكمية '+want+' أكبر من رصيد الدفعة '+pinned[0]+' في مخزن الجلسة ('+have+')');
+  return true;
+ }catch(e){ return false; }
+}
 function handle(line,want){
  var order=line&&line.order,p=line&&line.product;
  if(!order||!p)return null;
+ /* الحد الأعلى بيتحسب قبل أي حاجة تانية، حتى لو اللوط اختيار الكاشير بنفسه. */
+ if(overLimit(p,line,want,lotsFor(p)))return null;
+ /* اللوط اللي الكاشير اختاره بنفسه مايتغيّرش أبداً. */
+ if(lotsOn(line).length)return null;
  /* the switch off is the switch off: nothing is written on any line, whichever path asks. */
  if(!on())return null;
  /* a line that came back from \u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 keeps the shape the order was saved in. */
@@ -1245,7 +1356,7 @@ function holdQty(ms){
    number buffer and already has a switch for starting a new number; this only flips that
    switch on the keystroke, before the POS reads the key. the quantity itself is not written
    here, and search, barcode, lot allocation and the cart display are untouched. */
-var GAP=3000;
+var GAP=1200;
 var lastDigitAt=0;
 var curPos=null;
 /* the switch for this one behaviour, in the same shape as the other tools: an attribute on
