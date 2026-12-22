@@ -1691,7 +1691,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.498';
+    var VERSION = '1.9.499';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -9691,8 +9691,8 @@ if(__pcGate())KEEP.apply('payment');
           selId = null;
           mark(null);
         } else {
-          frameWanted = false;
-          try { cartFrameOff(); } catch (e) {}
+          frameWanted = !!framePin;
+          if (!framePin) { try { cartFrameOff(); } catch (e) {} }
           var want = lastFrame || lastChosen;
           if (want) {
             var list = items();
@@ -9983,6 +9983,9 @@ if(__pcGate())KEEP.apply('payment');
          \u0627\u062a\u062f\u0641\u0639 \u0648\u0627\u062a\u0627\u062e\u062a\u0627\u0631 \u0644\u0647 \u062f\u0641\u0639\u0629\u060c \u0623\u0648 \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u0646\u0642\u0631 \u0633\u0637\u0631) \u0627\u0644\u0625\u0637\u0627\u0631 \u064a\u062a\u0631\u0633\u0645 \u0639\u0644\u0649 \u0637\u0648\u0644. \u0643\u0644 \u062f\u0647 \u0641\u064a \u0641\u062d\u0635
          \u0645\u062d\u0644\u064a \u0633\u0631\u064a\u0639 \u0643\u0644 \u0661\u0662\u0660 \u0645\u0644\u0644\u064a \u2014 \u0645\u0641\u064a\u0634 \u0623\u064a \u0646\u062f\u0627\u0621 \u0644\u0644\u0633\u064a\u0631\u0641\u0631 \u0648\u0645\u0641\u064a\u0634 \u0623\u064a \u062d\u0627\u062c\u0629 \u0628\u062a\u062a\u0628\u0639\u062a \u0644\u0644\u062a\u0644. */
       var frameFeatureOn = false, frameWanted = false, frameCid = null, framePoll = null;
+      /* 1.9.499 - the line the cashier picked with the mouse: its frame stays put, even while he
+         types the next product in the search box, until the till selects a different line. */
+      var framePin = '';
       function frameSelCid(o) {
         try {
           var sel = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
@@ -9998,12 +10001,15 @@ if(__pcGate())KEEP.apply('payment');
           var cid = frameSelCid(o);
           if (!ls.length || !cid) {
             if (frameWanted) { frameWanted = false; cartFrameOff(); }
+            if (!cid) framePin = '';
             frameCid = cid;
             return;
           }
           /* \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u0645\u062d\u062f\u062f \u0627\u062a\u063a\u064a\u0651\u0631 \u0645\u0646 \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647: \u0627\u0644\u0625\u0637\u0627\u0631 \u064a\u0638\u0647\u0631 \u0641\u064a \u0646\u0641\u0633 \u0627\u0644\u0644\u062d\u0638\u0629\u060c \u0645\u0634 \u0628\u0639\u062f \u0636\u063a\u0637\u0629 */
+          if (framePin && framePin !== cid) framePin = '';
           if (cid !== frameCid) frameWanted = true;
           frameCid = cid;
+          if (framePin) frameWanted = true;
           if (!frameWanted) return;
           cartFrame();
         } catch (e) {}
@@ -10387,8 +10393,7 @@ if(__pcGate())KEEP.apply('payment');
           /* \u0631\u062c\u0639 \u0644\u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b \u0628\u0627\u0644\u062a\u0627\u0628: \u0633\u0627\u0628 \u0627\u0644\u0633\u0644\u0629\u060c \u0641\u0625\u0637\u0627\u0631 \u0627\u0644\u0633\u0644\u0629 \u064a\u062a\u0634\u0627\u0644. \u0625\u0637\u0627\u0631 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0623\u0635\u0646\u0627\u0641
              \u0628\u064a\u0641\u0636\u0644 \u0632\u064a \u0645\u0627 \u0647\u0648 \u2014 \u0627\u0644\u0634\u064a\u0644 \u0647\u0646\u0627 \u0644\u0644\u0633\u0644\u0629 \u0628\u0633. */
           if (isProdSearch(ev.target) || isCustSearch(ev.target)) {
-            frameWanted = false;
-            try { cartFrameOff(); } catch (e) {}
+            if (!framePin) { frameWanted = false; try { cartFrameOff(); } catch (e) {} }
             return;
           }
           if (!isCustSearch(ev.target)) return;
@@ -10431,8 +10436,37 @@ if(__pcGate())KEEP.apply('payment');
           logEv('enter-keyup-swallowed');
         } catch (e) {}
       }
+      /* 1.9.499 - a real mouse click on a cart line must land exactly where the keyboard lands:
+         that line selected in the order, the same blue frame, the cursor in the cart, and the
+         arrows continuing from that line. Before this a click only moved the till's own
+         selection: the zone stayed on the product list, so Up/Down did nothing in the cart, and
+         the frame went out the moment the search box took focus again. */
+      var cartClick = null;
+      function onCartRowClick(ev) {
+        try {
+          var t = ev.target;
+          if (!t || !t.closest) return;
+          if (t.closest('.span_delete_icon')) return;
+          var row = t.closest('.orderline');
+          if (!row) return;
+          if (!(row.closest('.orderlines') || row.closest('.order-container'))) return;
+          var o = cartOrder();
+          var ls = o && o.get_orderlines ? o.get_orderlines() : [];
+          var rows = cartRows();
+          var i = rows.indexOf(row);
+          if (i < 0 || i >= ls.length) return;
+          var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
+          if (sel !== ls[i] && o.select_orderline) o.select_orderline(ls[i]);
+          /* the frame belongs to the line he clicked and stays on it while he types in the search */
+          framePin = frameSelCid(o);
+          frameWanted = true;
+          try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
+          try { cartFrame(); } catch (e) {}
+        } catch (e) {}
+      }
       function start() {
         css();
+        if (!cartClick) { cartClick = onCartRowClick; document.addEventListener('pointerdown', cartClick, true); }
         if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
         if (!enterUpKey) { enterUpKey = onEnterUp; document.addEventListener('keyup', enterUpKey, true); }
         if (!arrowUpKey) { arrowUpKey = onArrowUp; document.addEventListener('keyup', arrowUpKey, true); }
@@ -10447,6 +10481,7 @@ if(__pcGate())KEEP.apply('payment');
         if (frameFeatureOn) frameStart();
       }
       function stop() {
+        if (cartClick) { document.removeEventListener('pointerdown', cartClick, true); cartClick = null; }
         if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
         if (arrowUpKey) { document.removeEventListener('keyup', arrowUpKey, true); arrowUpKey = null; swallowKey = null; }
         if (enterUpKey) { document.removeEventListener('keyup', enterUpKey, true); enterUpKey = null; enterUpAt = 0; }
