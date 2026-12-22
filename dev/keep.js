@@ -1643,7 +1643,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.451';
+    var VERSION = '1.9.452';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13961,19 +13961,27 @@ if(__pcGate())KEEP.apply('payment');
         return (after > 0 && Math.abs(after - q) <= 0.0001);
       } catch (e) { return false; }
     }
-    function clearSession() { buf = ''; line = null; lastAt = 0; if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; } }
+    function clearSession() { buf = ''; lastAt = 0; if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; } }
+    /* the line is looked up fresh every time: the till replaces the order line object when it
+       redraws, so a remembered one goes stale and the writes land on nothing. */
+    function liveLine() {
+      var o = selected();
+      if (o) return o;
+      var ls = lines();
+      return ls.length ? ls[ls.length - 1] : null;
+    }
     function commit() {
       if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; }
-      if (!buf || !line) { clearSession(); return; }
+      if (!buf) return;
       var v = parseFloat(buf);
-      var ln = line, was = startQty;
+      var ln = liveLine();
+      var was = startQty;
       clearSession();
-      if (!isFinite(v) || !(v > 0)) { try { if (ln && was > 0) ln.set_quantity(was); } catch (e) {} return; }
+      if (!ln) return;
+      if (!isFinite(v) || !(v > 0)) { try { if (was > 0) ln.set_quantity(was); } catch (e) {} return; }
       if (!writeQty(ln, v)) {
-        /* over the limit: nothing is written, the line keeps what it had, and the till's own
-           "quantity not available for lot" dialog is closed instead of left in his face. */
-        try { if (ln && was > 0 && Math.abs(qtyOf(ln) - was) > 0.0001) ln.set_quantity(was); } catch (e) {}
-        setTimeout(dismissLotError, 400); setTimeout(dismissLotError, 900);
+        try { if (was > 0 && Math.abs(qtyOf(ln) - was) > 0.0001) ln.set_quantity(was); } catch (e) {}
+        setTimeout(dismissLotError, 300); setTimeout(dismissLotError, 800);
       }
     }
     function dismissLotError() {
@@ -13985,7 +13993,16 @@ if(__pcGate())KEEP.apply('payment');
           if (ps[i].getBoundingClientRect().height < 10) continue;
           var bs = ps[i].querySelectorAll('button, .button, .cancel');
           for (var j = 0; j < bs.length; j++) {
-            if (/\u062a\u0623\u0643\u064a\u062f|\u0645\u0648\u0627\u0641\u0642/.test(String(bs[j].textContent || ''))) { bs[j].click(); return; }
+            if (/\u062a\u0623\u0643\u064a\u062f|\u0645\u0648\u0627\u0641\u0642/.test(String(bs[j].textContent || ''))) {
+              var el = bs[j];
+              try {
+                var r = el.getBoundingClientRect();
+                ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (tp) {
+                  el.dispatchEvent(new MouseEvent(tp, { bubbles: true, cancelable: true, clientX: r.x + 2, clientY: r.y + 2, button: 0 }));
+                });
+              } catch (e) { try { el.click(); } catch (e2) {} }
+              return;
+            }
           }
         }
       } catch (e) {}
@@ -14012,19 +14029,26 @@ if(__pcGate())KEEP.apply('payment');
       if (isInput && !inProd) { clearSession(); return; }
       var take = (ls.length > 0) && (inProd ? empty : !isInput);
       if (!take) { if (insertInto(box, k)) stop(ev); return; }
-      var cur = selected() || (line && ls.indexOf(line) >= 0 ? line : null) || (ls.length ? ls[ls.length - 1] : null);
       var now = Date.now();
-      if (!buf || cur !== line || now - lastAt > GAP) {
-        line = cur;
-        startQty = qtyOf(cur);
-        buf = '';
-      }
+      if (!buf || now - lastAt > GAP) { startQty = qtyOf(liveLine()); buf = ''; }
       buf += k;
       if (buf.length > 6) buf = buf.slice(-6);
       lastAt = now;
+      stop(ev);
+      /* the number goes on the line as it is typed, so the line never shows the till's own
+         number and the till's write is overwritten at once instead of raising a lot dialog. */
+      var ln = liveLine();
+      var vNow = parseFloat(buf);
+      if (ln && isFinite(vNow) && vNow > 0) {
+        if (!writeQty(ln, vNow)) {
+          try { if (startQty > 0 && Math.abs(qtyOf(ln) - startQty) > 0.0001) ln.set_quantity(startQty); } catch (e) {}
+        }
+      }
+      /* the till's own numpad writes the digit too and raises its lot dialog when that number
+         does not fit, even though this section's number does. the dialog is closed either way. */
+      setTimeout(dismissLotError, 150); setTimeout(dismissLotError, 500);
       if (timer) { try { clearTimeout(timer); } catch (e) {} }
       timer = setTimeout(commit, IDLE);
-      stop(ev);
     }
     function start() {
       on = true;
