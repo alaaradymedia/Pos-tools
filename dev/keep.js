@@ -1530,6 +1530,8 @@
         } catch (e) { return null; }
       }
       function strictHits(db, categoryId, query) {
+        /* a space works exactly like %: it stands for the letters he does not know */
+        try { query = String(query == null ? '' : query).replace(/\s+/g, '%'); } catch (e) {}
         var q = parseQuery(query);
         if (!q) return null;                       /* \u062e\u0627\u0646\u0629 \u0641\u0627\u0636\u064a\u0629 \u0623\u0648 \u0631\u0645\u0648\u0632 \u0628\u0633: \u0627\u0644\u062a\u0644 \u064a\u062a\u0635\u0631\u0641 */
         var ids = db.product_by_category_id && db.product_by_category_id[categoryId];
@@ -1643,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.455';
+    var VERSION = '1.9.456';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
