@@ -1643,7 +1643,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.454';
+    var VERSION = '1.9.455';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13908,7 +13908,9 @@ if(__pcGate())KEEP.apply('payment');
     var GAP = 1200;         /* the pause that ends one number and starts the next */
     var on = false, keyFn = null;
     var buf = '', lastAt = 0, line = null, startQty = 0, timer = null;
-    var refusedLine = null, refusedVal = 0;
+    var refusedLine = null, refusedVal = 0, refusedMax = 0, overTimer = null;
+    var HOLD = 400;   /* how long his number stays on the line before the lot message */
+    var maxCache = {}, maxBusy = {};
 
     function pos() { try { return KEEP.pos && KEEP.pos(); } catch (e) { return null; } }
     function order() { try { var p = pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
@@ -13953,7 +13955,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       return false;
     }
-    /* 1.9.454: the till's own numpad keeps a buffer and glues a leftover number onto the next one
+    /* 1.9.455: the till's own numpad keeps a buffer and glues a leftover number onto the next one
        (9 then 2 became 92, refused, and the till fell back to the lot maximum). a real click on the
        line resets that numpad - which is why a click always made typing work - so the same click is
        sent to the row after every write. nothing else changes. */
@@ -14001,15 +14003,136 @@ if(__pcGate())KEEP.apply('payment');
       clearSession();
       if (!ln) return;
       if (!isFinite(v) || !(v > 0)) { try { if (was > 0) ln.set_quantity(was); } catch (e) {} return; }
-      if (refusedLine === ln && Math.abs(refusedVal - v) < 0.0001) {
-        try { if (was > 0 && Math.abs(qtyOf(ln) - was) > 0.0001) ln.set_quantity(was); } catch (e) {}
-        return;
-      }
+      if (refusedLine === ln && Math.abs(refusedVal - v) < 0.0001) return;
+      var cmx = maxCache[lotNameOf(ln)];
+      if (typeof cmx === 'number' && v > cmx) { overLimit(ln, v, cmx); return; }
       if (writeQty(ln, v)) { reselect(ln); refusedLine = null; }
       else {
-        refusedLine = ln; refusedVal = v;
-        try { if (was > 0 && Math.abs(qtyOf(ln) - was) > 0.0001) ln.set_quantity(was); } catch (e) {}
+        refusedLine = ln; refusedVal = v; refusedMax = cmx || 0;
+        showQty(ln, v);
+        fetchMax(ln, function (q) { if (refusedLine === ln) refusedMax = q; });
       }
+    }
+    function lotNameOf(ln) {
+      try {
+        var pl = ln && ln.pack_lot_lines ? Array.from(ln.pack_lot_lines) : [];
+        return pl.length ? String(pl[0].lot_name || '') : '';
+      } catch (e) { return ''; }
+    }
+    function fetchMax(ln, cb) {
+      var name = lotNameOf(ln);
+      if (!name) { if (cb) cb(0); return; }
+      if (maxCache[name] !== undefined) { if (cb) cb(maxCache[name]); return; }
+      if (maxBusy[name]) { if (cb) setTimeout(function () { cb(maxCache[name] || 0); }, 300); return; }
+      maxBusy[name] = true;
+      try {
+        var pp = pos();
+        pp.env.services.rpc({ model: 'stock.lot', method: 'search_read', args: [[['name', '=', name]], ['name', 'product_qty']] })
+          .then(function (r) {
+            var q = (r && r[0] && typeof r[0].product_qty === 'number') ? r[0].product_qty : 0;
+            maxCache[name] = q; maxBusy[name] = false;
+            if (cb) cb(q);
+          })
+          .catch(function () { maxBusy[name] = false; if (cb) cb(0); });
+      } catch (e) { maxBusy[name] = false; if (cb) cb(0); }
+    }
+    function showQty(ln, v) {
+      try {
+        ln.quantity = v;
+        ln.quantityStr = (Math.round(v * 100) / 100).toFixed(2);
+      } catch (e) {}
+    }
+    /* his number goes on the line and stays there long enough to read, then the till's own lot
+       message is raised once, and when it is dismissed the line holds the lot maximum. */
+    function rowText(el) {
+      try { return String((el && (el.textContent || el.innerText)) || '').replace(/\s+/g, ' '); } catch (e) { return ''; }
+    }
+    function rowOf(ln) {
+      try {
+        var name = '';
+        try { name = String((ln.get_product && ln.get_product().display_name) || ''); } catch (e) {}
+        var ls = Array.prototype.slice.call(document.querySelectorAll('.orderline'));
+        if (name) {
+          for (var i = 0; i < ls.length; i++) {
+            if (rowText(ls[i]).indexOf(name.slice(0, 18)) >= 0) return ls[i];
+          }
+        }
+        var idx = lines().indexOf(ln);
+        return idx >= 0 ? ls[idx] : null;
+      } catch (e) { return null; }
+    }
+    function whenPainted(ln, v, cb) {
+      var t0 = Date.now();
+      window.__paintLog = window.__paintLog || [];
+      (function poll() {
+        var ok = false, txt = '';
+        try {
+          var el = rowOf(ln);
+          if (el) {
+            txt = rowText(el).slice(0, 120);
+            var m = txt.match(/([0-9.]+) \(of/);
+            ok = !!(m && Math.abs(parseFloat(m[1]) - v) < 0.005);
+          }
+        } catch (e) {}
+        if (ok || Date.now() - t0 > 2500) {
+          window.__paintLog.push({v: v, ms: Date.now() - t0, ok: ok, txt: txt});
+          cb(Date.now() - t0, ok); return;
+        }
+        setTimeout(poll, 30);
+      })();
+    }
+    function showQtySoon(ln, v) {
+      showQty(ln, v);
+      setTimeout(function () { showQty(ln, v); }, 140);
+      setTimeout(function () { showQty(ln, v); }, 340);
+    }
+    function overLimit(ln, v, mx) {
+      refusedLine = ln; refusedVal = v; refusedMax = mx || 0;
+      showQty(ln, v);
+      if (overTimer) { try { clearTimeout(overTimer); } catch (e) {} }
+      overTimer = setTimeout(function () {
+        overTimer = null;
+        whenPainted(ln, v, function () {
+          setTimeout(function () {
+            try { writeQty(ln, v); } catch (e) {}
+            showQtySoon(ln, v);
+            if (!refusedMax) fetchMax(ln, function (q) { if (refusedLine === ln) refusedMax = q; });
+          }, HOLD);
+        });
+      }, 20);
+    }
+    function fallbackMax() {
+      var ln = refusedLine, m = refusedMax;
+      refusedLine = null; refusedVal = 0; refusedMax = 0;
+      if (!ln) return;
+      try { var ls = lines(); if (ls.indexOf(ln) < 0) ln = liveLine(); } catch (e) {}
+      var apply = function (mx) {
+        if (!(mx > 0)) { try { mx = Number(ln.product_id && ln.product_id.qty_available) || 0; } catch (e) { mx = 0; } }
+        if (!(mx > 0)) return;
+        var target = mx;
+        showQty(ln, target);
+        setTimeout(function () { showQty(ln, target); }, 150);
+        setTimeout(function () {
+          if (writeQty(ln, target)) reselect(ln); else showQty(ln, target);
+        }, 60);
+        setTimeout(function () { showQty(ln, target); }, 600);
+      };
+      if (m > 0) apply(m); else fetchMax(ln, apply);
+    }
+    var sawErr = false;
+    var warmBusy = {};
+    var decSeq = 0;
+    function watchLotError() {
+      if (watchLotError.on) return;
+      watchLotError.on = true;
+      try {
+        var obs = new MutationObserver(function () {
+          if (!refusedLine) { sawErr = false; return; }
+          if (lotErrorUp()) { sawErr = true; return; }
+          if (sawErr) { sawErr = false; fallbackMax(); }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+      } catch (e) {}
     }
     function lotErrorUp() {
       try {
@@ -14052,7 +14175,7 @@ if(__pcGate())KEEP.apply('payment');
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       var k = ev.key || '';
       if (k === 'Enter') {
-        if (lotErrorUp()) { dismissLotError(); stop(ev); return; }
+        if (lotErrorUp()) { dismissLotError(); fallbackMax(); stop(ev); return; }
         if (buf) { commit(); stop(ev); }
         return;
       }
@@ -14070,6 +14193,7 @@ if(__pcGate())KEEP.apply('payment');
       var now = Date.now();
       if (!buf || now - lastAt > GAP) { startQty = qtyOf(liveLine()); buf = ''; }
       buf += k;
+      decSeq++;
       if (buf.length > 6) buf = buf.slice(-6);
       lastAt = now;
       stop(ev);
@@ -14078,10 +14202,39 @@ if(__pcGate())KEEP.apply('payment');
       var ln = liveLine();
       var vNow = parseFloat(buf);
       if (ln && isFinite(vNow) && vNow > 0) {
-        if (writeQty(ln, vNow)) { reselect(ln); refusedLine = null; }
-        else {
-          refusedLine = ln; refusedVal = vNow;
-          try { if (startQty > 0 && Math.abs(qtyOf(ln) - startQty) > 0.0001) ln.set_quantity(startQty); } catch (e) {}
+        var mx = maxCache[lotNameOf(ln)];
+        if (typeof mx === 'number' && vNow > mx) {
+          overLimit(ln, vNow, mx);
+        } else if (writeQty(ln, vNow)) {
+          reselect(ln); refusedLine = null;
+          fetchMax(ln, function () {});
+        } else {
+          /* the lot maximum is not known yet: his number goes on the line at once and the
+             till's write waits until the maximum is known (or HOLD), so the number is always
+             readable before any message. */
+          var mySeq = ++decSeq;
+          var lotNow = lotNameOf(ln);
+          refusedLine = ln; refusedVal = vNow; refusedMax = mx || 0;
+          showQty(ln, vNow);
+          var decided = false;
+          var shownAt = Date.now();
+          var doWrite = function () {
+            if (decided || mySeq !== decSeq) return;
+            decided = true;
+            try { writeQty(ln, vNow); } catch (e) {}
+            showQtySoon(ln, vNow);
+            if (!refusedMax) fetchMax(ln, function (q) { if (refusedLine === ln) refusedMax = q; });
+          };
+          var holdThen = function () {
+            whenPainted(ln, vNow, function () { setTimeout(doWrite, HOLD); });
+          };
+          var decide = function (m) {
+            if (decided || mySeq !== decSeq) return;
+            if (typeof m === 'number' && m > 0) { refusedMax = m; holdThen(); }
+          };
+          fetchMax(ln, decide);
+          setTimeout(function () { if (typeof maxCache[lotNow] === 'number') decide(maxCache[lotNow]); }, HOLD);
+          setTimeout(function () { doWrite(); }, 1600);
         }
       }
       /* the till's own numpad writes the digit too and raises its lot dialog when that number
@@ -14092,6 +14245,21 @@ if(__pcGate())KEEP.apply('payment');
     function start() {
       on = true;
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
+      try { watchLotError(); } catch (e) {}
+      try {
+        if (!start.warm) {
+          start.warm = setInterval(function () {
+            if (!on || !saleScreen()) return;
+            var ln = liveLine();
+            if (!ln) return;
+            var lot = lotNameOf(ln);
+            if (!lot || typeof maxCache[lot] === 'number') return;
+            if (warmBusy[lot]) return;
+            warmBusy[lot] = 1;
+            fetchMax(ln, function (q) { if (!(q > 0)) delete warmBusy[lot]; });
+          }, 500);
+        }
+      } catch (e) {}
     }
     function stopAll() {
       on = false;
