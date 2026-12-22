@@ -184,7 +184,33 @@
   };
   /* \u0627\u0644\u0644\u064a \u0628\u064a\u062a\u0646\u0627\u062f\u0649 \u0648\u0642\u062a \u0641\u062a\u062d \u0627\u0644\u0635\u0641\u062d\u0629: \u0627\u0644\u0645\u0642\u0641\u0648\u0644 \u0645\u0627\u0628\u064a\u062a\u062d\u0645\u0651\u0644\u0634 \u062e\u0627\u0644\u0635\u060c \u0648\u0627\u0644\u0644\u064a \u0644\u064a\u0647 startsOff \u0648\u0645\u062d\u062f\u0634 \u0641\u062a\u062d\u0647
      \u0645\u0627\u0628\u064a\u062a\u062d\u0645\u0651\u0644\u0634 \u0643\u0645\u0627\u0646. \u0623\u064a \u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u062a\u062e\u0632\u0646 \u0628\u064a\u063a\u0644\u0628 \u0627\u0644\u0623\u0635\u0644 \u0641\u064a \u0627\u0644\u062d\u0627\u0644\u062a\u064a\u0646\u060c \u0648\u0645\u0627\u0628\u0646\u0643\u062a\u0628\u0634 \u062d\u0627\u062c\u0629 \u0639\u0644\u0649 \u0627\u0644\u062a\u064a\u0644 \u0647\u0646\u0627. */
+  /* 1.9.498 - the cleanup of an old stored "off" runs ONCE, ever, and is stamped in the store
+     (posx.migrated). After that every choice the cashier makes stays: no later version wipes it,
+     and a switch whose default is off but which he turned on stays on. */
+  var __storeResetDone = false;
+  function resetStoredOnce() {
+    if (__storeResetDone) return;
+    __storeResetDone = true;
+    try {
+      var MKEY = 'posx.migrated', SK = 'posxkeep.v1';
+      if (localStorage.getItem(MKEY)) return;
+      var KEEP_OFF = { 'po.oscar': 1, 'po.suzan': 1, 'po.matafy': 1, 'print.auto': 1 };
+      var m = {};
+      try { m = JSON.parse(localStorage.getItem(SK) || '{}') || {}; } catch (e) { m = {}; }
+      var changed = false;
+      Object.keys(m).forEach(function (k) { if (!KEEP_OFF[k]) { delete m[k]; changed = true; } });
+      if (changed) { try { localStorage.setItem(SK, JSON.stringify(m)); } catch (e) {} }
+      try { localStorage.setItem(MKEY, String(KEEP.version || 'migrated')); } catch (e) {}
+      for (var i = 0; i < KEEP.entries.length; i++) {
+        var en = KEEP.entries[i];
+        if (!en || en.on || KEEP_OFF[en.name] || en.startsOff) continue;
+        if (m[en.name] === 'off') continue;
+        try { KEEP.install(en.name); } catch (err) {}
+      }
+    } catch (e) {}
+  }
   KEEP.apply = function (name) {
+    resetStoredOnce();
     var e = findEntry(name);
     if (!e) return false;
     var state = storedState(name);
@@ -369,6 +395,7 @@
     }
     function row(entry) {
       var r = el('div', entry.on ? 'pk-r on' : 'pk-r');
+      try { r.setAttribute('data-pk', entry.name); } catch (e) {}
       var lw = el('div', 'pk-lw');
       lw.appendChild(el('div', 'pk-l', entry.label));
       if (entry.note) lw.appendChild(el('div', 'pk-n', entry.note));
@@ -406,6 +433,23 @@
     function onKey(ev) {
       if (ev && (ev.key === 'Escape' || ev.key === 'Esc')) { ev.stopPropagation(); closePanel(); }
     }
+    /* 1.9.497 - the panel used to show the state it found when it was opened, and a switch that
+       finished installing a second later kept showing as off. It now follows the real state of
+       every switch while it is open. */
+    var panelTimer = null;
+    function refresh() {
+      try {
+        if (!box) return;
+        var rows = box.querySelectorAll('.pk-r');
+        for (var i = 0; i < rows.length; i++) {
+          var n = rows[i].getAttribute('data-pk'), en = null;
+          for (var k = 0; k < KEEP.entries.length; k++) { if (KEEP.entries[k].name === n) { en = KEEP.entries[k]; break; } }
+          if (!en) continue;
+          var want = en.on ? 'pk-r on' : 'pk-r';
+          if (rows[i].className !== want) rows[i].className = want;
+        }
+      } catch (e) {}
+    }
     function openPanel() {
       if (box) return;
       box = el('div');
@@ -422,9 +466,12 @@
       box.appendChild(el('div', 'pk-body'));
       document.body.appendChild(box);
       render();
+      refresh();
+      if (!panelTimer) panelTimer = setInterval(refresh, 400);
       if (!listening) { document.addEventListener('keydown', onKey, true); listening = true; }
     }
     function closePanel() {
+      if (panelTimer) { try { clearInterval(panelTimer); } catch (e) {} panelTimer = null; }
       if (listening) { document.removeEventListener('keydown', onKey, true); listening = false; }
       try { if (box && box.parentNode) box.parentNode.removeChild(box); } catch (e) {}
       box = null;
@@ -1450,7 +1497,6 @@
     KEEP.register({
       name: 'search.match2',
       group: 'search',
-      startsOff: true,
       label: '\u0627\u0644\u0628\u062d\u062b: \u0645\u0637\u0627\u0628\u0642\u0629 \u0628\u0627\u0644\u0627\u0633\u0645 \u0648\u0627\u0644\u0643\u0648\u062f (\u0645\u062a\u0639\u062f\u062f \u0627\u0644\u0643\u0644\u0645\u0627\u062a + \u0634\u064a\u0644 \u0643\u0644\u0645\u0627\u062a \u0627\u0644\u0639\u0644\u0628\u0629)',
       install: startFeature,
       remove: stopFeature
@@ -1645,7 +1691,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.495';
+    var VERSION = '1.9.498';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10863,7 +10909,6 @@ if(__pcGate())KEEP.apply('payment');
         name: 'scan.route',
         group: 'nav',
         label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u064a\u062f\u062e\u0644 \u0627\u0644\u0628\u062d\u062b \u0645\u0647\u0645\u0627 \u0643\u0627\u0646 \u0627\u0644\u0645\u0624\u0634\u0631',
-        startsOff: true,
         install: start,
         remove: stop
       });
@@ -16634,7 +16679,7 @@ if(__pcGate())KEEP.apply('payment');
       var P = XMLHttpRequest.prototype;
       if (tax0Orig) { P.open = tax0Orig.open; P.send = tax0Orig.send; tax0Orig = null; }
     }
-    KEEP.register({ name: 'po.tax0', group: 'purchase', startsOff: true, label: '\u0634\u064a\u0644 \u0627\u0644\u0636\u0631\u064a\u0628\u0629 \u0635\u0641\u0631 \u0645\u0646 \u0627\u0644\u0633\u0637\u0631', install: installTax0, remove: removeTax0 });
+    KEEP.register({ name: 'po.tax0', group: 'purchase', label: '\u0634\u064a\u0644 \u0627\u0644\u0636\u0631\u064a\u0628\u0629 \u0635\u0641\u0631 \u0645\u0646 \u0627\u0644\u0633\u0637\u0631', install: installTax0, remove: removeTax0 });
     /* ---- \u0642\u0627\u064a\u0645\u0629 \u0627\u0644\u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u0641\u062a\u0648\u062d\u0629\u061f (\u0628\u0646\u0642\u064a\u0633 \u0627\u0644\u0638\u0647\u0648\u0631 \u0645\u0634 \u0627\u0644\u0643\u0644\u0627\u0633) ---- */
     function dropdownOpen() {
       var items = document.querySelectorAll('.o-autocomplete--dropdown-item');
@@ -17485,6 +17530,7 @@ if(__pcGate())KEEP.apply('payment');
   K.register({
     name: 'print.auto',
     group: 'print',
+    startsOff: true,
     label: '\u0627\u0644\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u062a\u0644\u0642\u0627\u0626\u064a\u0629 \u0628\u0639\u062f \u0627\u0644\u062d\u0641\u0638',
     install: start,
     remove: stop
@@ -17860,4 +17906,6 @@ if(__pcGate())KEEP.apply('payment');
       return out;
     } catch (e) { return null; }
   };
+
+
 })();
