@@ -1643,7 +1643,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.453';
+    var VERSION = '1.9.454';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13908,6 +13908,7 @@ if(__pcGate())KEEP.apply('payment');
     var GAP = 1200;         /* the pause that ends one number and starts the next */
     var on = false, keyFn = null;
     var buf = '', lastAt = 0, line = null, startQty = 0, timer = null;
+    var refusedLine = null, refusedVal = 0;
 
     function pos() { try { return KEEP.pos && KEEP.pos(); } catch (e) { return null; } }
     function order() { try { var p = pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
@@ -13952,7 +13953,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       return false;
     }
-    /* 1.9.453: the till's own numpad keeps a buffer and glues a leftover number onto the next one
+    /* 1.9.454: the till's own numpad keeps a buffer and glues a leftover number onto the next one
        (9 then 2 became 92, refused, and the till fell back to the lot maximum). a real click on the
        line resets that numpad - which is why a click always made typing work - so the same click is
        sent to the row after every write. nothing else changes. */
@@ -14000,11 +14001,25 @@ if(__pcGate())KEEP.apply('payment');
       clearSession();
       if (!ln) return;
       if (!isFinite(v) || !(v > 0)) { try { if (was > 0) ln.set_quantity(was); } catch (e) {} return; }
-      if (writeQty(ln, v)) { reselect(ln); }
-      if (!writeQty(ln, v)) {
+      if (refusedLine === ln && Math.abs(refusedVal - v) < 0.0001) {
         try { if (was > 0 && Math.abs(qtyOf(ln) - was) > 0.0001) ln.set_quantity(was); } catch (e) {}
-        setTimeout(dismissLotError, 300); setTimeout(dismissLotError, 800);
+        return;
       }
+      if (writeQty(ln, v)) { reselect(ln); refusedLine = null; }
+      else {
+        refusedLine = ln; refusedVal = v;
+        try { if (was > 0 && Math.abs(qtyOf(ln) - was) > 0.0001) ln.set_quantity(was); } catch (e) {}
+      }
+    }
+    function lotErrorUp() {
+      try {
+        var ps = document.querySelectorAll('.popup, .modal');
+        for (var i = 0; i < ps.length; i++) {
+          if (ps[i].getBoundingClientRect().height < 10) continue;
+          if (/\u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629/.test(String(ps[i].innerText || ''))) return true;
+        }
+      } catch (e) {}
+      return false;
     }
     function dismissLotError() {
       try {
@@ -14037,6 +14052,7 @@ if(__pcGate())KEEP.apply('payment');
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       var k = ev.key || '';
       if (k === 'Enter') {
+        if (lotErrorUp()) { dismissLotError(); stop(ev); return; }
         if (buf) { commit(); stop(ev); }
         return;
       }
@@ -14062,14 +14078,14 @@ if(__pcGate())KEEP.apply('payment');
       var ln = liveLine();
       var vNow = parseFloat(buf);
       if (ln && isFinite(vNow) && vNow > 0) {
-        if (writeQty(ln, vNow)) { reselect(ln); }
-        if (!writeQty(ln, vNow)) {
+        if (writeQty(ln, vNow)) { reselect(ln); refusedLine = null; }
+        else {
+          refusedLine = ln; refusedVal = vNow;
           try { if (startQty > 0 && Math.abs(qtyOf(ln) - startQty) > 0.0001) ln.set_quantity(startQty); } catch (e) {}
         }
       }
       /* the till's own numpad writes the digit too and raises its lot dialog when that number
          does not fit, even though this section's number does. the dialog is closed either way. */
-      setTimeout(dismissLotError, 150); setTimeout(dismissLotError, 500);
       if (timer) { try { clearTimeout(timer); } catch (e) {} }
       timer = setTimeout(commit, IDLE);
     }
