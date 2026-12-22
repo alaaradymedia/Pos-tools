@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.494';
+    var VERSION = '1.9.495';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13468,6 +13468,93 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('keys.customer');
+
+    /* =====================================================================================
+       1.9.495 - choosing a customer must never change a quantity. The till's own set_partner
+       path (pricelist / rewards recalculation) can rewrite the lines, so we snapshot every
+       line's quantity before the call and put it back after, by uid and then by index.
+       ===================================================================================== */
+    (function qtyOnPartner() {
+      var P = null, t = null, tries = 0, orig = null, own = false, wrap = null;
+
+      function find() {
+        try {
+          var m = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
+          if (!m) return null;
+          var R = m['point_of_sale.Registries'], M = m['point_of_sale.models'];
+          if (!R || !M || !R.Model || !R.Model.isFrozen || !M.Order) return null;
+          var C = R.Model.get(M.Order);
+          return C && C.prototype ? C.prototype : null;
+        } catch (e) { return null; }
+      }
+      function snap(o) {
+        var out = [];
+        try {
+          var ls = o && o.get_orderlines ? o.get_orderlines() : [];
+          for (var i = 0; i < ls.length; i++) {
+            var q = 0;
+            try { q = ls[i].get_quantity(); } catch (e) { q = 0; }
+            out.push({ uid: ls[i].uid, i: i, q: q, line: ls[i] });
+          }
+        } catch (e) {}
+        return out;
+      }
+      function restore(o, before) {
+        try {
+          var ls = o && o.get_orderlines ? o.get_orderlines() : [];
+          for (var k = 0; k < before.length; k++) {
+            var b = before[k], ln = null;
+            for (var i = 0; i < ls.length; i++) { if (ls[i].uid === b.uid) { ln = ls[i]; break; } }
+            if (!ln && ls[b.i]) ln = ls[b.i];
+            if (!ln) continue;
+            var now = 0;
+            try { now = ln.get_quantity(); } catch (e) { now = 0; }
+            if (Math.abs(now - b.q) > 0.0001) { try { ln.set_quantity(b.q); } catch (e) {} }
+          }
+        } catch (e) {}
+      }
+      function wrapIt() {
+        if (P) return true;
+        var p = find();
+        if (!p || typeof p.set_partner !== 'function') return false;
+        orig = p.set_partner;
+        own = Object.prototype.hasOwnProperty.call(p, 'set_partner');
+        wrap = function () {
+          var self = this, before = snap(self), r;
+          try { r = orig.apply(self, arguments); } catch (e) { restore(self, before); throw e; }
+          restore(self, before);
+          setTimeout(function () { restore(self, before); }, 120);
+          setTimeout(function () { restore(self, before); }, 420);
+          try { if (r && r.then) r.then(function (v) { restore(self, before); return v; }, function (e2) { restore(self, before); throw e2; }); } catch (e) {}
+          return r;
+        };
+        p.set_partner = wrap;
+        P = p;
+        return true;
+      }
+      function loop() {
+        t = null;
+        if (P) return;
+        if (wrapIt()) return;
+        if (++tries < 960) t = setTimeout(loop, 250);
+      }
+      function start() { if (P || t) return; tries = 0; loop(); }
+      function stop() {
+        if (t) { clearTimeout(t); t = null; }
+        if (P && wrap && P.set_partner === wrap) {
+          if (own) P.set_partner = orig; else { try { delete P.set_partner; } catch (e) {} }
+        }
+        P = null; orig = null; wrap = null;
+      }
+      KEEP.register({
+        name: 'cart.partnerqty',
+        group: 'cart',
+        label: '\u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0644\u0639\u0645\u064a\u0644 \u0645\u0627\u064a\u063a\u064a\u0631\u0634 \u0627\u0644\u0643\u0645\u064a\u0629',
+        install: start,
+        remove: stop
+      });
+      KEEP.apply('cart.partnerqty');
+    })();
   })();
 
   /* =====================================================================================
@@ -13846,9 +13933,24 @@ if(__pcGate())KEEP.apply('payment');
       if (ev.keyCode >= 96 && ev.keyCode <= 105) return String.fromCharCode(ev.keyCode - 48);
       return '';
     }
+    /* 1.9.495 - a digit typed anywhere but the cart must never become a quantity. The cashier's
+       customer search (and any other field) takes its digits itself; before this guard the first
+       digit typed in "بحث عن عميل" was written onto the selected line, which is how 3 became 1. */
+    function typingElsewhere(ev) {
+      try {
+        var t = (ev && ev.target) || document.activeElement;
+        if (!t || !t.tagName) return false;
+        var tag = String(t.tagName).toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+        if (t.isContentEditable) return true;
+        if (t.closest && t.closest('.customer-search-box-container, .partnerlist-screen, .search-bar-container, .products-widget-control, .modal, .popup')) return true;
+      } catch (e) {}
+      return false;
+    }
     function onKey(ev) {
       if (!on) return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (typingElsewhere(ev)) { buf = ''; line = null; return; }
       if (isDigitKey(ev)) { digit(digitOf(ev)); return; }
       buf = ''; line = null;
     }
