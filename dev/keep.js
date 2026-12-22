@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.491';
+    var VERSION = '1.9.492';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13451,39 +13451,9 @@ if(__pcGate())KEEP.apply('payment');
       try { inp.focus(); } catch (e) {}
       try { inp.select(); } catch (e) {}
     }
-    /* 1.9.490 - his rule: the number he types is the number that is saved. The idle timer and
-       Enter were the only commits, so leaving the line (customer, payment, any click elsewhere)
-       before the timer left the line at 1. Now any way out of the line commits first. */
-    function flush() {
-      if (!buf) return;
-      try { commit(); } catch (e) {}
-    }
-    function onLeave(ev) {
-      try {
-        if (!on || !buf) return;
-        var t = ev && ev.target;
-        if (t && t.closest && (t.closest('.orderline') || t.closest('.order-container'))) return;
-        var box = prodBox();
-        if (box && t === box) return;
-        flush();
-      } catch (e) {}
-    }
-    function hookScreen() {
-      try {
-        var p = pos();
-        if (!p || typeof p.showScreen !== 'function' || p.__posxQtyScreenHooked) return;
-        var orig = p.showScreen;
-        p.showScreen = function () { try { flush(); } catch (e) {} return orig.apply(p, arguments); };
-        p.__posxQtyScreenHooked = true;
-      } catch (e) {}
-    }
     function start() {
       on = true;
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
-      try { document.addEventListener('pointerdown', onLeave, true); } catch (e) {}
-      try { hookScreen(); } catch (e) {}
-      try { hookPush(); } catch (e) {}
-      try { if (!start.hookTimer) start.hookTimer = setInterval(function () { hookScreen(); hookPush(); }, 1500); } catch (e) {}
     }
     function stop() {
       on = false;
@@ -14049,6 +14019,32 @@ if(__pcGate())KEEP.apply('payment');
         p.__posxQtyPushHooked = true;
       } catch (e) {}
     }
+    /* 1.9.492 - these three live in the same closure as buf / commit / hookPush. In 1.9.491
+       they were written into the neighbouring keys.customer closure, which has no buf, no
+       commit and no hookPush, so the 1.5 s timer threw "hookPush is not defined" every tick. */
+    function flush() {
+      if (!buf) return;
+      try { commit(); } catch (e) {}
+    }
+    function onLeave(ev) {
+      try {
+        if (!on || !buf) return;
+        var t = ev && ev.target;
+        if (t && t.closest && (t.closest('.orderline') || t.closest('.order-container'))) return;
+        var box = prodBox();
+        if (box && t === box) return;
+        flush();
+      } catch (e) {}
+    }
+    function hookScreen() {
+      try {
+        var p = pos();
+        if (!p || typeof p.showScreen !== 'function' || p.__posxQtyScreenHooked) return;
+        var orig = p.showScreen;
+        p.showScreen = function () { try { flush(); } catch (e) {} return orig.apply(p, arguments); };
+        p.__posxQtyScreenHooked = true;
+      } catch (e) {}
+    }
     function writeQty(l, q) {
       try {
         if (!l || !(q > 0)) return false;
@@ -14319,6 +14315,17 @@ if(__pcGate())KEEP.apply('payment');
     function start() {
       on = true;
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
+      try { document.addEventListener('pointerdown', onLeave, true); } catch (e) {}
+      try { hookScreen(); } catch (e) {}
+      try { hookPush(); } catch (e) {}
+      try {
+        if (!start.hookTimer) {
+          start.hookTimer = setInterval(function () {
+            try { hookScreen(); } catch (e) {}
+            try { hookPush(); } catch (e) {}
+          }, 1500);
+        }
+      } catch (e) {}
       try { watchLotError(); } catch (e) {}
       try {
         if (!start.warm) {
@@ -14337,6 +14344,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     function stopAll() {
       try { document.removeEventListener('pointerdown', onLeave, true); } catch (e) {}
+      if (start.hookTimer) { try { clearInterval(start.hookTimer); } catch (e) {} start.hookTimer = null; }
       on = false;
       clearSession();
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
