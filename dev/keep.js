@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.471';
+    var VERSION = '1.9.480';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15282,6 +15282,12 @@ if(__pcGate())KEEP.apply('payment');
           if ('update_product_card_sale_price' in vals && vals.update_product_card_sale_price !== true) { vals.update_product_card_sale_price = true; touched = true; }
           if ('use_tax_for_bonus_qty' in vals && vals.use_tax_for_bonus_qty !== true) { vals.use_tax_for_bonus_qty = true; touched = true; }
         }
+
+        var bk = enabledBranchKey();
+        if (bk && PICK[bk] && 'picking_type_id' in vals) {
+          var pair = PICK[bk];
+          if (!(Array.isArray(vals.picking_type_id) && vals.picking_type_id[0] === pair[0])) { vals.picking_type_id = pair; touched = true; try { window.__posxRewriteHits = (window.__posxRewriteHits || 0) + 1; } catch (e) {} }
+        }
         if (KEEP.isOn('po.pricing') && vCache) {
           var method = vendorMethod(vCache);
           if (method) {
@@ -15384,9 +15390,10 @@ if(__pcGate())KEEP.apply('payment');
       try {
         if (typeof body !== 'string') return body;
         if (body.indexOf('purchase.order') < 0) return body;
-        if (!KEEP.isOn('po.matafy')) return body;
-        var pid = prefillIds();
-        if (!pid) { learnPrefillIds(); return body; }
+        var bkq = enabledBranchKey();
+        var pickq = bkq ? PICK[bkq] : null;
+        if (!pickq || !pickq[0]) { try { resolvePicks(); } catch (e) {} return body; }
+        var pid = pickq[0];
         var j = JSON.parse(body);
         var p = j && j.params;
         if (!p || p.model !== 'purchase.order') return body;
@@ -15415,9 +15422,9 @@ if(__pcGate())KEEP.apply('payment');
     function prefillReply(reqBody, text) {
       try {
         if (typeof text !== 'string' || text.indexOf('picking_type_id') < 0) return text;
-        if (!KEEP.isOn('po.matafy')) return text;
-        var pair = PREFILL_PAIR || (prefillIds() ? (PREFILL_PAIR = [PREFILL_IDS.picking, 'Matafy Branch: Receipts']) : null);
-        if (!pair || !pair[0]) return text;
+        var bkr = enabledBranchKey();
+        var pair = bkr ? PICK[bkr] : null;
+        if (!pair || !pair[0]) { try { resolvePicks(); } catch (e) {} return text; }
         var j = JSON.parse(reqBody);
         var p = j && j.params;
         if (!p || p.model !== 'purchase.order' || p.method !== 'onchange') return text;
@@ -15675,6 +15682,45 @@ if(__pcGate())KEEP.apply('payment');
       'po.suzan': /suzan|susan|\u0633\u0648\u0632\u0627\u0646/i,
       'po.matafy': /matafy|\u0645\u0637\u0627\u0641\u064a|\u0645\u0637\u0641\u0649/i
     };
+
+    /* 1.9.472 - the branch is resolved once from the server (by warehouse name) and the invoice is
+       painted with it. Nothing is typed into the field and its dropdown is never opened. */
+    var PICK = {};
+    var pickP = null;
+    function resolvePicks() {
+      if (pickP) return pickP;
+      pickP = fetch('/web/dataset/call_kw/stock.picking.type/search_read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: 'stock.picking.type', method: 'search_read',
+          args: [[['code', '=', 'incoming']], ['name', 'warehouse_id', 'display_name']], kwargs: { context: { active_test: false, lang: (function () {
+          try { return odoo.__WOWL_DEBUG__.root.env.services.user.lang; } catch (e) {}
+          try { var m = document.cookie.match(/frontend_lang=([^;]+)/); if (m) return m[1]; } catch (e) {}
+          return 'en_US';
+        })() } } } })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) throw new Error('rpc');
+        return j.result;
+      })
+        .then(function (rows) {
+          (rows || []).forEach(function (r) {
+            var wh = r.warehouse_id ? String(r.warehouse_id[1] || '') : '';
+            var label = String(r.display_name || (wh + ': ' + String(r.name || '')));
+            for (var k in BRANCH) {
+              if (!Object.prototype.hasOwnProperty.call(BRANCH, k)) continue;
+              if (BRANCH[k].test(wh) && !PICK[k]) PICK[k] = [r.id, label];
+            }
+          });
+          return PICK;
+        })
+        .catch(function () { return PICK; });
+      return pickP;
+    }
+    try { resolvePicks(); } catch (e) {}
+    try {
+      window.__posxPickDebug = function () { return { pick: PICK, ready: !!pickP, hits: window.__posxRewriteHits || 0 }; };
+    } catch (e) {}
     /* \u062a\u0646\u0641\u064a\u0630 \u062e\u0637\u0648\u0627\u062a \u0627\u0644\u0645\u0641\u0627\u062a\u064a\u062d \u0645\u0646 \u063a\u064a\u0631 \u0645\u0627 \u062a\u062a\u0634\u0627\u0641: \u0628\u0646\u062e\u0641\u064a \u0627\u0644\u062e\u0627\u0646\u0629 \u0648\u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0627\u0644\u0644\u064a \u0628\u062a\u062a\u0641\u062a\u062d \u0644\u062d\u0638\u0629 \u0627\u0644\u062a\u0646\u0641\u064a\u0630\u060c
        \u0648\u0628\u0639\u062f \u0645\u0627 \u0646\u062e\u0644\u0635 \u0628\u0646\u0631\u062c\u0651\u0639 \u0643\u0644 \u062d\u0627\u062c\u0629 \u0632\u064a \u0645\u0627 \u0643\u0627\u0646\u062a. \u0627\u0644\u0641\u0648\u0631\u0645 \u0628\u064a\u0648\u0635\u0644 \u0644\u0644\u062d\u0627\u0644\u0629 \u0627\u0644\u0635\u062d \u0645\u0646 \u063a\u064a\u0631 \u062e\u0637\u0648\u0627\u062a \u0638\u0627\u0647\u0631\u0629. */
     var quietTimer = null;
@@ -15835,71 +15881,72 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* \u0627\u0644\u0645\u0641\u062a\u0627\u062d \u0628\u064a\u0641\u0636\u0644 \u0634\u063a\u0627\u0644 \u0637\u0648\u0644 \u0645\u0627 \u0647\u0648 \u0645\u0641\u062a\u0648\u062d: \u0643\u0644 \u0641\u0627\u062a\u0648\u0631\u0629 \u062c\u062f\u064a\u062f\u0629 \u0628\u062a\u064a\u062c\u064a \u0628\u0627\u0644\u0645\u062e\u0632\u0646 \u0627\u0644\u0627\u0641\u062a\u0631\u0627\u0636\u064a \u0628\u062a\u0627\u0639\u0647
        (\u0633\u0648\u0632\u0627\u0646)\u060c \u0641\u0628\u0646\u0639\u064a\u062f \u0627\u0644\u0638\u0628\u0637 \u0639\u0644\u0649 \u0643\u0644 \u0641\u0627\u062a\u0648\u0631\u0629 \u2014 \u0645\u0634 \u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629 \u0648\u0628\u0633. */
-    function makeBranch(name) {
-      var timer = null, attempts = 0;
-      function matches(s) { return BRANCH[name].test(String(s || '')); }
-      function otherBranch(s) {
-        for (var k in BRANCH) { if (Object.prototype.hasOwnProperty.call(BRANCH, k) && BRANCH[k].test(String(s || ''))) return true; }
-        return false;
-      }
-      function tick() {
-        var st = brState();
-        if (!st) { attempts = 0; return; }
-        /* \u0647\u0648 \u0644\u0645\u0633 \u0627\u0644\u062e\u0627\u0646\u0629 \u0628\u0625\u064a\u062f\u0647: \u062e\u0644\u0627\u0635\u060c \u0627\u0644\u062e\u0627\u0646\u0629 \u0644\u0647. \u0645\u0641\u064a\u0634 \u0643\u062a\u0627\u0628\u0629 \u062a\u0627\u0646\u064a\u0629 \u0639\u0644\u0649 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u062f\u064a. */
-        if (st.locked) { attempts = 0; return; }
-        if (st.done === name) {
-          attempts = 0;
-          /* \u0625\u062d\u0646\u0627 \u0638\u0628\u0637\u0646\u0627\u0647\u0627 \u0645\u0631\u0629\u060c \u0648\u0647\u064a \u062f\u0644\u0648\u0642\u062a\u064a \u0639\u0644\u0649 \u0641\u0631\u0639 \u062a\u0627\u0646\u064a: \u064a\u0639\u0646\u064a \u0647\u0648 \u063a\u064a\u0651\u0631\u0647\u0627 \u0628\u0625\u064a\u062f\u0647. \u0628\u0646\u0633\u064a\u0628\u0647\u0627.
-             (\u0627\u0644\u062e\u0627\u0646\u0629 \u0627\u0644\u0641\u0627\u0636\u064a\u0629 \u0623\u0648 \u00ab\u062c\u0627\u0631 \u0627\u0644\u062a\u062d\u0645\u064a\u0644\u00bb \u0645\u0634 \u062a\u063a\u064a\u064a\u0631 \u0645\u0646\u0647\u060c \u0641\u0645\u0627\u0628\u0646\u0642\u0641\u0644\u0634 \u0639\u0644\u064a\u0647\u0627.) */
-          var cur0 = document.getElementById('picking_type_id');
-          var v0 = cur0 ? String(cur0.value || '').trim() : '';
-          void(v0);
-          return;
+    /* 1.9.479 - the open invoice follows the switch without typing: we set the value on the record itself,
+       so the field repaints once with the right name, no autocomplete, no dropdown, no RPC. */
+    function purchaseRecord() {
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        if (!root) return null;
+        var ctl = null;
+        try { ctl = root.env && root.env.services && root.env.services.action && root.env.services.action.currentController; } catch (e) {}
+        var rec = ctl && ctl.model && ctl.model.root;
+        if (rec && rec.resModel === 'purchase.order' && typeof rec.update === 'function') return rec;
+        var found = null;
+        function walk(n, depth) {
+          if (!n || found || depth > 40) return;
+          var c = n.component;
+          if (c) {
+            var r = (c.props && c.props.record) || (c.model && c.model.root) || null;
+            if (r && r.resModel === 'purchase.order' && typeof r.update === 'function') { found = r; return; }
+          }
+          var ch = n.children || {};
+          for (var k in ch) walk(ch[k], depth + 1);
         }
-        /* \u0641\u0627\u062a\u0648\u0631\u0629 \u0627\u062a\u0641\u062a\u062d\u062a \u0648\u0641\u064a\u0647\u0627 \u0645\u0648\u0631\u062f \u0645\u0646 \u0627\u0644\u0623\u0648\u0644: \u0627\u0644\u0642\u0631\u0627\u0631 \u0644\u0633\u0647 \u0645\u0627\u062a\u0627\u062e\u062f\u0634\u060c \u0641\u0628\u0646\u062a\u062e\u062f\u0647 \u062f\u0644\u0648\u0642\u062a\u064a. */
-        if (!st.vendor) armBranch(vendorName());
-        /* \u0628\u0631\u0647 \u0644\u062d\u0638\u0629 \u0627\u0644\u0642\u0631\u0627\u0631 \u0645\u0641\u064a\u0634 \u0643\u062a\u0627\u0628\u0629 \u062e\u0627\u0644\u0635. */
-        /* 1.9.467 - while the switch is on, the branch keeps being enforced (a form re-render wipes the armed window). */
-        if (!KEEP.isOn(name) && Date.now() > st.armedUntil) { attempts = 0; return; }
-        /* \u0627\u0644\u0642\u0631\u0627\u0631 \u0648\u0627\u062d\u062f: \u0627\u0644\u0641\u0631\u0639 \u0628\u062a\u0627\u0639 \u0627\u0644\u0645\u0648\u0631\u062f \u0627\u0644\u0644\u064a \u0639\u0644\u0649 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0628\u0633 \u0647\u0648 \u0627\u0644\u0644\u064a \u0628\u064a\u062a\u0643\u0644\u0645. \u0642\u0628\u0644 \u0643\u062f\u0647 \u0643\u0644
-           \u0645\u0648\u062f\u064a\u0648\u0644 \u0643\u0627\u0646 \u0628\u064a\u062d\u0627\u0648\u0644 \u064a\u0638\u0628\u0637 \u0627\u0644\u062e\u0627\u0646\u0629 \u0639\u0644\u0649 \u0641\u0631\u0639\u0647 \u0647\u0648\u060c \u0641\u0627\u0644\u062a\u0644\u0627\u062a\u0629 \u0643\u0627\u0646\u0648\u0627 \u0628\u064a\u062a\u062e\u0627\u0646\u0642\u0648\u0627 \u0639\u0644\u0649 \u00ab\u0627\u0644\u062a\u0648\u0635\u064a\u0644 \u0625\u0644\u0649\u00bb
-           \u0648\u0647\u0648 \u0644\u0633\u0647 \u0645\u0641\u064a\u0634 \u0645\u0648\u0631\u062f \u0623\u0635\u0644\u0627\u064b\u060c \u0648\u0627\u0644\u062e\u0627\u0646\u0629 \u0643\u0627\u0646\u062a \u0628\u062a\u062a\u0646\u0642\u0644 \u0644\u0648\u062d\u062f\u0647\u0627 \u0648\u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u062a\u0641\u0636\u0644 \u0645\u0641\u062a\u0648\u062d\u0629. */
-        var bfv = branchForVendor();
-        if (bfv && bfv !== name) { attempts = 0; return; }
-        /* \u0627\u0644\u0627\u0633\u0645 \u0627\u0644\u0645\u062d\u0641\u0648\u0638 \u0645\u0645\u0643\u0646 \u064a\u0643\u0648\u0646 \u0644\u0633\u0647 \u0627\u0633\u0645 \u0627\u0644\u0645\u0648\u0631\u062f \u0627\u0644\u0642\u062f\u064a\u0645 \u0644\u062d\u0638\u0629 \u0627\u0644\u062a\u063a\u064a\u064a\u0631\u060c \u0641\u0628\u0646\u0634\u0648\u0641 \u0627\u0644\u0644\u064a \u0645\u0643\u062a\u0648\u0628 \u0641\u064a
-           \u0627\u0644\u062e\u0627\u0646\u0629 \u062f\u0644\u0648\u0642\u062a\u064a: \u0644\u0648 \u0628\u064a\u0642\u0648\u0644 \u0645\u0648\u0631\u062f \u062a\u0627\u0646\u064a\u060c \u0627\u0644\u0642\u0633\u0645 \u062f\u0647 \u0645\u0627\u0628\u064a\u0643\u062a\u0628\u0634 \u062d\u0627\u062c\u0629 \u062e\u0627\u0644\u0635. */
-        var pInp = document.getElementById('partner_id');
-        var liveName = pInp ? String(pInp.value || '').trim() : '';
-        if (liveName && !matches(liveName)) { attempts = 0; return; }
-        var inp = document.getElementById('picking_type_id');
-        if (!inp) return;
-        if (matches(inp.value)) { attempts = 0; st.done = name; return; }
-        /* \u0633\u0642\u0641 \u0644\u0644\u0645\u062d\u0627\u0648\u0644\u0627\u062a: \u0645\u0641\u064a\u0634 \u0644\u0648\u0628 \u0628\u064a\u0641\u0636\u0644 \u064a\u0641\u062a\u062d \u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0643\u0644 \u0646\u0635 \u062b\u0627\u0646\u064a\u0629 \u0644\u0648 \u0627\u0644\u062d\u0627\u062c\u0629 \u0645\u0634 \u0645\u0648\u062c\u0648\u062f\u0629.
-           \u062f\u0647 \u0627\u0644\u0644\u064a \u0643\u0627\u0646 \u0645\u0645\u0643\u0646 \u064a\u0639\u0644\u0651\u0642 \u0627\u0644\u0634\u0627\u0634\u0629. */
-        if (attempts >= 8) { if (timer) { clearInterval(timer); timer = null; } closeBranchDropdown(); return; }
-        attempts++;
-        setBranch(name);
-      }
+        walk(root.__owl__ || root, 0);
+        return found;
+      } catch (e) { return null; }
+    }
+    function applyPickToOpenForm(bk) {
+      try {
+        if (!bk) return false;
+        if (!document.querySelector('.o_form_view')) return false;
+        if (!document.getElementById('picking_type_id')) return false;
+        var pair = PICK[bk];
+        if (!pair || !pair[0]) return false;
+        var rec = purchaseRecord();
+        if (!rec) return false;
+        var cur = rec.data && rec.data.picking_type_id;
+        var curId = cur ? (Array.isArray(cur) ? cur[0] : (cur.id || 0)) : 0;
+        if (curId === pair[0]) return true;
+        rec.update({ picking_type_id: [pair[0], pair[1]] });
+        window.__posxPickApply = (window.__posxPickApply || 0) + 1;
+        return true;
+      } catch (e) { return false; }
+    }
+    /* the pick map arrives from one RPC; if the switch is flipped before it lands, retry a few times */
+    function applyPickSoon(bk) {
+      var n = 0;
+      (function attempt() {
+        var k = bk || enabledBranchKey();
+        if (!k) return;
+        if (!PICK[k] || !PICK[k][0]) { try { resolvePicks(); } catch (e) {} }
+        if (applyPickToOpenForm(k)) return;
+        if (++n < 20) setTimeout(attempt, 100);
+      })();
+    }
+    function makeBranch(name) {
+      /* 1.9.472 - no typing, no dropdown: the branch is resolved once and the invoice is painted with it. */
       return {
         install: function () {
-          attempts = 0;
-          /* 1.9.465 - the switch alone decides the destination: arm this branch for a short window even
-             when no vendor is on the invoice yet, so the destination follows the switch that is on. */
-          try {
-            var st0 = brState();
-            if (st0 && !st0.locked) { st0.vendor = name; st0.done = ''; st0.armedUntil = Date.now() + 8000; }
-          } catch (e) {}
-          tick();
-          if (timer) clearInterval(timer);
-          timer = setInterval(tick, 500);
+          try { resolvePicks(); } catch (e) {}
+          try { silenceOnchangeWarnings(); } catch (e) {}
+          applyPickSoon(name);
         },
         remove: function () {
-          if (timer) { clearInterval(timer); timer = null; }
-          closeBranchDropdown();
+          applyPickSoon(enabledBranchKey());
         }
       };
     }
-    /* \u0642\u0627\u064a\u0645\u0629 \u00ab\u0627\u0644\u062a\u0648\u0635\u064a\u0644 \u0625\u0644\u0649\u00bb \u0645\u0645\u0646\u0648\u0639 \u062a\u0641\u0636\u0644 \u0645\u0641\u062a\u0648\u062d\u0629 \u0628\u0639\u062f \u0645\u0627 \u0627\u0644\u0641\u0631\u0639 \u0627\u062a\u0642\u0631\u0631. */
     function closeBranchDropdown() {
       try {
         var inp = document.getElementById('picking_type_id');
