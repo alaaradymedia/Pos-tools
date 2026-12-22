@@ -1691,7 +1691,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.499';
+    var VERSION = '1.9.500';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10441,7 +10441,7 @@ if(__pcGate())KEEP.apply('payment');
          arrows continuing from that line. Before this a click only moved the till's own
          selection: the zone stayed on the product list, so Up/Down did nothing in the cart, and
          the frame went out the moment the search box took focus again. */
-      var cartClick = null;
+      var cartClick = null, gridClick = null;
       function onCartRowClick(ev) {
         try {
           var t = ev.target;
@@ -10457,6 +10457,9 @@ if(__pcGate())KEEP.apply('payment');
           if (i < 0 || i >= ls.length) return;
           var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
           if (sel !== ls[i] && o.select_orderline) o.select_orderline(ls[i]);
+          /* 1.9.500 - one selection only: the row he clicked in the cart takes the selection, and
+             the row that was lit in the product list goes out, exactly like the arrows do. */
+          try { selId = null; mark(null); } catch (e) {}
           /* the frame belongs to the line he clicked and stays on it while he types in the search */
           framePin = frameSelCid(o);
           frameWanted = true;
@@ -10464,9 +10467,23 @@ if(__pcGate())KEEP.apply('payment');
           try { cartFrame(); } catch (e) {}
         } catch (e) {}
       }
+      /* 1.9.500 - and the other way round: a click on a row in the product list takes the selection
+         there, and the frame on the cart line goes out. Same rule as the arrows, both directions. */
+      function onGridRowClick(ev) {
+        try {
+          var t = ev.target;
+          if (!t || !t.closest) return;
+          var row = t.closest('.product');
+          if (!row) return;
+          framePin = '';
+          frameWanted = false;
+          try { cartFrameOff(); } catch (e) {}
+        } catch (e) {}
+      }
       function start() {
         css();
         if (!cartClick) { cartClick = onCartRowClick; document.addEventListener('pointerdown', cartClick, true); }
+        if (!gridClick) { gridClick = onGridRowClick; document.addEventListener('pointerdown', gridClick, true); }
         if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
         if (!enterUpKey) { enterUpKey = onEnterUp; document.addEventListener('keyup', enterUpKey, true); }
         if (!arrowUpKey) { arrowUpKey = onArrowUp; document.addEventListener('keyup', arrowUpKey, true); }
@@ -10482,6 +10499,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       function stop() {
         if (cartClick) { document.removeEventListener('pointerdown', cartClick, true); cartClick = null; }
+        if (gridClick) { document.removeEventListener('pointerdown', gridClick, true); gridClick = null; }
         if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
         if (arrowUpKey) { document.removeEventListener('keyup', arrowUpKey, true); arrowUpKey = null; swallowKey = null; }
         if (enterUpKey) { document.removeEventListener('keyup', enterUpKey, true); enterUpKey = null; enterUpAt = 0; }
