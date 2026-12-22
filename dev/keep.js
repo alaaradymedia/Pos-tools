@@ -1691,7 +1691,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.502';
+    var VERSION = '1.9.503';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -17795,6 +17795,7 @@ if(__pcGate())KEEP.apply('payment');
 (function () {
   if (window.__posxRefundLot) return;
   window.__posxRefundLot = true;
+  var KEEP = window.__posxKeep || (window.__posxKeep = {});   /* 1.9.503: this block sits outside section 0's scope, so bind KEEP here */
 
   var collapseTimer = null;
 
