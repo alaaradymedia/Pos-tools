@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.492';
+    var VERSION = '1.9.493';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14053,6 +14053,64 @@ if(__pcGate())KEEP.apply('payment');
         return (after > 0 && Math.abs(after - q) <= 0.0001);
       } catch (e) { return false; }
     }
+
+    /* 1.9.493 - his number goes on the MODEL, never on the screen only. If the line's lot cannot
+       take it, pick the lot that can (or spread it over the lots that have stock, nearest expiry
+       first), and when the lots together cannot cover it say so in Arabic and leave the number at
+       what the lots can actually give. Nothing is ever swapped silently. */
+    function lotsNow(prod) {
+      try {
+        var out = (prod.get_product_lots() || []).filter(function (l) { return l && l.name && Number(l.quantity) > 0; });
+        out.sort(function (a, b) {
+          var ea = new Date(String(a.expiration_date)).getTime() || 1e15;
+          var eb = new Date(String(b.expiration_date)).getTime() || 1e15;
+          return ea - eb;
+        });
+        return out;
+      } catch (e) { return []; }
+    }
+    function sayQty(msg) {
+      try {
+        var p = pos();
+        if (p && p.gui && p.gui.show_popup) p.gui.show_popup('error', { title: '\u0627\u0644\u0643\u0645\u064a\u0629', body: msg });
+      } catch (e) {}
+    }
+    function applyQty(ln, v) {
+      if (!ln || !(v > 0)) return false;
+      if (writeQty(ln, v)) { try { reselect(ln); } catch (e) {} remember(ln, v); return true; }
+      var prod = null;
+      try { prod = ln.get_product ? ln.get_product() : null; } catch (e) { prod = null; }
+      if (!prod) return false;
+      var lots = lotsNow(prod), total = 0, i;
+      for (i = 0; i < lots.length; i++) total += Number(lots[i].quantity) || 0;
+      if (!(total > 0)) return false;
+      if (total < v) {
+        sayQty('\u0627\u0644\u0645\u062a\u0627\u062d \u0641\u064a \u0627\u0644\u062f\u0641\u0639\u0627\u062a ' + total + ' \u0641\u0642\u0637\u060c \u0627\u0643\u062a\u0628 \u0631\u0642\u0645\u064b\u0627 \u0641\u064a \u062d\u062f\u0648\u062f \u0627\u0644\u0645\u062a\u0627\u062d.');
+        if (writeQty(ln, total)) { try { reselect(ln); } catch (e) {} remember(ln, total); }
+        return true;
+      }
+      var one = null;
+      for (i = 0; i < lots.length; i++) { if ((Number(lots[i].quantity) || 0) >= v) { one = lots[i]; break; } }
+      if (one) {
+        try { ln.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: one.name }] }); } catch (e) {}
+        if (writeQty(ln, v)) { try { reselect(ln); } catch (e) {} remember(ln, v); return true; }
+      }
+      var o = order(), left = v, first = true;
+      for (i = 0; i < lots.length && left > 0; i++) {
+        var take = Math.min(left, Number(lots[i].quantity) || 0);
+        if (!(take > 0)) continue;
+        if (first) {
+          try { ln.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: lots[i].name }] }); } catch (e) {}
+          if (writeQty(ln, take)) remember(ln, take);
+          first = false;
+        } else if (o && o.add_product) {
+          try { o.add_product(prod, { quantity: take, draftPackLotLines: { modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: lots[i].name }] } }); } catch (e) {}
+        }
+        left -= take;
+      }
+      try { if (o && o.recalculate) o.recalculate(); } catch (e) {}
+      return true;
+    }
     function clearSession() { buf = ''; lastAt = 0; if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; } }
     /* the line is looked up fresh every time: the till replaces the order line object when it
        redraws, so a remembered one goes stale and the writes land on nothing. */
@@ -14162,7 +14220,7 @@ if(__pcGate())KEEP.apply('payment');
         overTimer = null;
         whenPainted(ln, v, function () {
           setTimeout(function () {
-            try { writeQty(ln, v); } catch (e) {}
+            try { applyQty(ln, v); } catch (e) {}
             showQtySoon(ln, v);
             if (!refusedMax) fetchMax(ln, function (q) { if (refusedLine === ln) refusedMax = q; });
           }, HOLD);
@@ -14174,18 +14232,12 @@ if(__pcGate())KEEP.apply('payment');
       refusedLine = null; refusedVal = 0; refusedMax = 0;
       if (!ln) return;
       try { var ls = lines(); if (ls.indexOf(ln) < 0) ln = liveLine(); } catch (e) {}
-      var apply = function (mx) {
-        if (!(mx > 0)) { try { mx = Number(ln.product_id && ln.product_id.qty_available) || 0; } catch (e) { mx = 0; } }
-        if (!(mx > 0)) return;
-        var target = mx;
-        showQty(ln, target);
-        setTimeout(function () { showQty(ln, target); }, 150);
-        setTimeout(function () {
-          if (writeQty(ln, target)) reselect(ln); else showQty(ln, target);
-        }, 60);
-        setTimeout(function () { showQty(ln, target); }, 600);
-      };
-      if (m > 0) apply(m); else fetchMax(ln, apply);
+      /* 1.9.493 - the till's lot message no longer rewrites his number. The number he typed is
+         applied through applyQty, which finds a lot that can hold it or spreads it, and only
+         speaks when the lots together cannot cover it. */
+      var typed = Number(want[ln && ln.uid]) || 0;
+      if (typed > 0) { try { applyQty(ln, typed); } catch (e) {} }
+      void m;
     }
     var sawErr = false;
     var warmBusy = {};
@@ -14291,7 +14343,7 @@ if(__pcGate())KEEP.apply('payment');
             decided = true;
             var target = ln;
             try { if (lines().indexOf(ln) < 0) target = liveLine(); } catch (e) {}
-            try { writeQty(target, vNow); } catch (e) {}
+            try { applyQty(target, vNow); } catch (e) {}
             showQtySoon(ln, vNow);
             if (!refusedMax) fetchMax(ln, function (q) { if (refusedLine === ln) refusedMax = q; });
           };
