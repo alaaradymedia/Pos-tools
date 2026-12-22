@@ -1643,7 +1643,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.452';
+    var VERSION = '1.9.453';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13952,6 +13952,27 @@ if(__pcGate())KEEP.apply('payment');
       }
       return false;
     }
+    /* 1.9.453: the till's own numpad keeps a buffer and glues a leftover number onto the next one
+       (9 then 2 became 92, refused, and the till fell back to the lot maximum). a real click on the
+       line resets that numpad - which is why a click always made typing work - so the same click is
+       sent to the row after every write. nothing else changes. */
+    function reselect(ln) {
+      try {
+        var o = order();
+        if (!o || !o.select_orderline) return;
+        o.select_orderline(ln);
+        var ls = lines();
+        var i = ls.indexOf(ln);
+        if (i < 0) return;
+        var rows = document.querySelectorAll('.order-container .orderline');
+        var el = rows[i];
+        if (!el) return;
+        var r = el.getBoundingClientRect();
+        ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (tp) {
+          el.dispatchEvent(new MouseEvent(tp, { bubbles: true, cancelable: true, clientX: r.x + 5, clientY: r.y + 5, button: 0 }));
+        });
+      } catch (e) {}
+    }
     function qtyOf(l) { try { return Number(l && l.get_quantity ? l.get_quantity() : 0); } catch (e) { return 0; } }
     function writeQty(l, q) {
       try {
@@ -13979,6 +14000,7 @@ if(__pcGate())KEEP.apply('payment');
       clearSession();
       if (!ln) return;
       if (!isFinite(v) || !(v > 0)) { try { if (was > 0) ln.set_quantity(was); } catch (e) {} return; }
+      if (writeQty(ln, v)) { reselect(ln); }
       if (!writeQty(ln, v)) {
         try { if (was > 0 && Math.abs(qtyOf(ln) - was) > 0.0001) ln.set_quantity(was); } catch (e) {}
         setTimeout(dismissLotError, 300); setTimeout(dismissLotError, 800);
@@ -14040,6 +14062,7 @@ if(__pcGate())KEEP.apply('payment');
       var ln = liveLine();
       var vNow = parseFloat(buf);
       if (ln && isFinite(vNow) && vNow > 0) {
+        if (writeQty(ln, vNow)) { reselect(ln); }
         if (!writeQty(ln, vNow)) {
           try { if (startQty > 0 && Math.abs(qtyOf(ln) - startQty) > 0.0001) ln.set_quantity(startQty); } catch (e) {}
         }
