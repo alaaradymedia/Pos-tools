@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.456';
+    var VERSION = '1.9.457';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16941,4 +16941,45 @@ if(__pcGate())KEEP.apply('payment');
   })();
 
 
+})();
+
+/* posx-rows: a scrolled item list lands on a whole row, never half under the
+   sticky blue header. The list snaps to row starts and reserves the header
+   height, so what sits under the blue is a whole row. Nothing else about the
+   list, the columns or the row heights changes. */
+(function () {
+  if (window.__posxRowSnap) return;
+  window.__posxRowSnap = true;
+  function box() {
+    var t = document.querySelector('table:has(tr[data-product-id])');
+    if (!t) return null;
+    var el = t.parentElement;
+    while (el && el !== document.body) {
+      var cs = getComputedStyle(el);
+      if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 5) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function style() {
+    var st = document.getElementById('posxRowSnapCss');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'posxRowSnapCss';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    st.textContent = 'table:has(tr[data-product-id]) tr[data-product-id]{scroll-snap-align:start}';
+  }
+  function apply() {
+    var b = box();
+    if (!b) return;
+    var head = b.querySelector('thead');
+    var h = head ? Math.round(head.getBoundingClientRect().height) : 45;
+    var want = (h + 1) + 'px';
+    if (b.style.scrollPaddingTop !== want) b.style.scrollPaddingTop = want;
+    if (b.style.scrollSnapType !== 'y proximity') b.style.scrollSnapType = 'y proximity';
+  }
+  style();
+  setInterval(apply, 400);
+  apply();
 })();
