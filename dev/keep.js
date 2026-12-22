@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.489';
+    var VERSION = '1.9.491';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13451,9 +13451,39 @@ if(__pcGate())KEEP.apply('payment');
       try { inp.focus(); } catch (e) {}
       try { inp.select(); } catch (e) {}
     }
+    /* 1.9.490 - his rule: the number he types is the number that is saved. The idle timer and
+       Enter were the only commits, so leaving the line (customer, payment, any click elsewhere)
+       before the timer left the line at 1. Now any way out of the line commits first. */
+    function flush() {
+      if (!buf) return;
+      try { commit(); } catch (e) {}
+    }
+    function onLeave(ev) {
+      try {
+        if (!on || !buf) return;
+        var t = ev && ev.target;
+        if (t && t.closest && (t.closest('.orderline') || t.closest('.order-container'))) return;
+        var box = prodBox();
+        if (box && t === box) return;
+        flush();
+      } catch (e) {}
+    }
+    function hookScreen() {
+      try {
+        var p = pos();
+        if (!p || typeof p.showScreen !== 'function' || p.__posxQtyScreenHooked) return;
+        var orig = p.showScreen;
+        p.showScreen = function () { try { flush(); } catch (e) {} return orig.apply(p, arguments); };
+        p.__posxQtyScreenHooked = true;
+      } catch (e) {}
+    }
     function start() {
       on = true;
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
+      try { document.addEventListener('pointerdown', onLeave, true); } catch (e) {}
+      try { hookScreen(); } catch (e) {}
+      try { hookPush(); } catch (e) {}
+      try { if (!start.hookTimer) start.hookTimer = setInterval(function () { hookScreen(); hookPush(); }, 1500); } catch (e) {}
     }
     function stop() {
       on = false;
@@ -13983,6 +14013,42 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     function qtyOf(l) { try { return Number(l && l.get_quantity ? l.get_quantity() : 0); } catch (e) { return 0; } }
+    /* 1.9.491 - the guarantee he asked for: the number he types is the number that is saved.
+       Every line we write is remembered by uid, and the remembered number is enforced on the
+       order right before it is pushed, whatever the screens did to the line in between. */
+    var want = {};
+    function remember(l, q) {
+      try { if (l && l.uid && q > 0) want[l.uid] = q; } catch (e) {}
+    }
+    function enforce() {
+      try {
+        var o = order();
+        if (!o || !o.get_orderlines) return 0;
+        var ls = o.get_orderlines() || [], n = 0;
+        for (var i = 0; i < ls.length; i++) {
+          var l = ls[i], w = want[l.uid];
+          if (!(w > 0)) continue;
+          var cur = qtyOf(l);
+          if (Math.abs(cur - w) > 0.0001) { try { l.set_quantity(w); n++; } catch (e) {} }
+        }
+        return n;
+      } catch (e) { return 0; }
+    }
+    function hookPush() {
+      try {
+        var p = pos();
+        if (!p || p.__posxQtyPushHooked) return;
+        if (typeof p.push_single_order === 'function') {
+          var a = p.push_single_order;
+          p.push_single_order = function (o) { try { enforce(); } catch (e) {} return a.apply(p, arguments); };
+        }
+        if (typeof p.push_orders === 'function') {
+          var b = p.push_orders;
+          p.push_orders = function () { try { enforce(); } catch (e) {} return b.apply(p, arguments); };
+        }
+        p.__posxQtyPushHooked = true;
+      } catch (e) {}
+    }
     function writeQty(l, q) {
       try {
         if (!l || !(q > 0)) return false;
@@ -14012,7 +14078,7 @@ if(__pcGate())KEEP.apply('payment');
       if (refusedLine === ln && Math.abs(refusedVal - v) < 0.0001) return;
       var cmx = maxCache[lotNameOf(ln)];
       if (typeof cmx === 'number' && v > cmx) { overLimit(ln, v, cmx); return; }
-      if (writeQty(ln, v)) { reselect(ln); refusedLine = null; }
+      if (writeQty(ln, v)) { reselect(ln); refusedLine = null; remember(ln, v); }
       else {
         refusedLine = ln; refusedVal = v; refusedMax = cmx || 0;
         showQty(ln, v);
@@ -14212,7 +14278,7 @@ if(__pcGate())KEEP.apply('payment');
         if (typeof mx === 'number' && vNow > mx) {
           overLimit(ln, vNow, mx);
         } else if (writeQty(ln, vNow)) {
-          reselect(ln); refusedLine = null;
+          reselect(ln); refusedLine = null; remember(ln, vNow);
           fetchMax(ln, function () {});
         } else {
           /* the lot maximum is not known yet: his number goes on the line at once and the
@@ -14227,7 +14293,9 @@ if(__pcGate())KEEP.apply('payment');
           var doWrite = function () {
             if (decided || mySeq !== decSeq) return;
             decided = true;
-            try { writeQty(ln, vNow); } catch (e) {}
+            var target = ln;
+            try { if (lines().indexOf(ln) < 0) target = liveLine(); } catch (e) {}
+            try { writeQty(target, vNow); } catch (e) {}
             showQtySoon(ln, vNow);
             if (!refusedMax) fetchMax(ln, function (q) { if (refusedLine === ln) refusedMax = q; });
           };
@@ -14268,6 +14336,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     function stopAll() {
+      try { document.removeEventListener('pointerdown', onLeave, true); } catch (e) {}
       on = false;
       clearSession();
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
