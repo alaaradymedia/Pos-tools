@@ -1691,7 +1691,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.503';
+    var VERSION = '1.9.504';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -6652,7 +6652,7 @@ if(__pcGate())KEEP.apply('payment');
         lastSkipAt = now;
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        press(btn);
+        escBack(btn);
       } catch (e) {}
     }
     function startSkipKey() {
@@ -7448,7 +7448,7 @@ if(__pcGate())KEEP.apply('payment');
           if (!btn) return;
           ev.preventDefault();
           if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-          realPress(btn);
+          escBack(btn);
           return;
         }
         /* \u0641\u0648\u0642/\u062a\u062d\u062a \u0628\u064a\u0646 \u0623\u0633\u0645\u0627\u0621 \u0627\u0644\u0639\u0645\u0644\u0627\u0621\u060c \u0648Enter \u064a\u062e\u062a\u0627\u0631 \u0627\u0644\u0644\u064a \u0648\u0627\u0642\u0641 \u0639\u0644\u064a\u0647. \u0627\u0644\u0623\u0633\u0647\u0645 \u0628\u062a\u062a\u0642\u0641\u0644 \u0647\u0646\u0627 \u0639\u0634\u0627\u0646
@@ -7858,7 +7858,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!back) return;
         ev.preventDefault();
         ev.stopPropagation();
-        click(back);
+        escBack(back);
       }
     }
     /* \u0627\u0644\u0645\u0624\u0634\u0631 \u0628\u064a\u0637\u0644\u0639 \u0645\u0646 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b \u0628\u0623\u0648\u0644 \u062f\u0648\u0633\u0629 \u0633\u0647\u0645: \u0627\u0644\u0643\u062a\u0627\u0628\u0629 \u0628\u0639\u062f\u0647\u0627 \u0645\u0634 \u0628\u062a\u0631\u0648\u062d \u0644\u0644\u0628\u062d\u062b\u060c \u0648Tab
@@ -8974,6 +8974,62 @@ if(__pcGate())KEEP.apply('payment');
       }
       return null;
     }
+    /* ---- 1.9.504: Esc = رجوع على طول، من غير سؤال «هل أنت متأكد؟» ----
+       زر الرجوع بيفتح رسالة تأكيد قبل ما يرجع (حذف طرق الدفع). على مسار Esc بس بنمسك الرسالة
+       أول ما تتضاف للصفحة: بنخفيها ونضغط «موافق» في نفس اللحظة (MutationObserver بيشتغل قبل
+       الرسم)، فالرسالة ما بتظهرش ولا ربع فريم. زر الرجوع اليدوي ما اتغيرش: هو مش بيمر على escBack. */
+    var escBackUntil = 0, escBackObs = null;
+    function escConfirmBox() {
+      var pops = document.querySelectorAll('.popup, .modal, .o_dialog, .modal-dialog');
+      for (var i = 0; i < pops.length; i++) {
+        var p = pops[i];
+        if (!isShown(p)) continue;
+        if (!/هل أنت متأكد|Are you sure/i.test(p.innerText || '')) continue;
+        return p;
+      }
+      return null;
+    }
+    function escConfirmOk(p) {
+      var bs = p.querySelectorAll('.button.confirm, button.confirm, .footer .button.highlight, .footer .button, .button');
+      var fallback = null;
+      for (var i = 0; i < bs.length; i++) {
+        var t = (bs[i].innerText || '');
+        if (/موافق|نعم|تأكيد|حسناً|حسنا|OK|Yes|Confirm/i.test(t)) return bs[i];
+        if (!fallback && !/إلغاء|الغاء|رجوع|Cancel/i.test(t)) fallback = bs[i];
+      }
+      return fallback;
+    }
+    function escBackStop() {
+      if (escBackObs) { try { escBackObs.disconnect(); } catch (e) {} escBackObs = null; }
+      escBackUntil = 0;
+    }
+    function escBackSweep() {
+      try {
+        if (!escBackUntil || Date.now() > escBackUntil) { escBackStop(); return; }
+        var p = escConfirmBox();
+        if (!p) return;
+        var ok = escConfirmOk(p);
+        try { p.style.visibility = 'hidden'; p.style.opacity = '0'; } catch (e) {}   /* مخفي بس محتفظ بمكانه، عشان الضغط يوصح على نفس الزرار */
+        if (ok) { try { realPress(ok); } catch (e) {} }
+      } catch (e) {}
+    }
+    function escBack(btn) {
+      if (!btn) return false;
+      if (!KEEP.isOn || !KEEP.isOn('keys.escback')) { try { realPress(btn); } catch (e) {} return true; }
+      escBackUntil = Date.now() + 800;
+      if (!escBackObs) {
+        escBackObs = new MutationObserver(function () { escBackSweep(); });
+        try { escBackObs.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+      }
+      try { realPress(btn); } catch (e) {}
+      escBackSweep();
+      try { requestAnimationFrame(escBackSweep); } catch (e) {}
+      setTimeout(escBackSweep, 30);
+      setTimeout(escBackSweep, 120);
+      setTimeout(function () { escBackSweep(); escBackStop(); }, 800);
+      return true;
+    }
+
     function onSadad(ev) {
       try {
         if (!ev || !ev.key) return;
@@ -8999,7 +9055,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!btn) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        realPress(btn.querySelector('a') || btn);
+        escBack(btn.querySelector('a') || btn);
       } catch (e) {}
     }
     /* Enter \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u062f\u0641\u0639: \u0628\u064a\u062f\u0648\u0633 \u0632\u0631\u0627\u0631 \u0627\u0644\u062a\u0623\u0643\u064a\u062f \u0627\u0644\u0644\u064a \u062a\u062d\u062a \u062c\u0646\u0628 \u062e\u0627\u0646\u0629 \u0627\u0644\u0645\u0644\u0627\u062d\u0638\u0629 (\u0633\u062f\u0627\u062f)\u060c
@@ -9097,6 +9153,16 @@ if(__pcGate())KEEP.apply('payment');
       remove: stopSadadKey
     });
     KEEP.apply('keys.sadad');
+
+    /* 1.9.504 - مفتاح مسار Esc: الرجوع على طول من غير رسالة التأكيد. */
+    KEEP.register({
+      name: 'keys.escback',
+      group: 'keys',
+      label: 'Esc — رجوع من غير سؤال التأكيد',
+      install: function () {},
+      remove: function () { escBackStop(); }
+    });
+    KEEP.apply('keys.escback');
 
     KEEP.register({
       name: 'keys.journal',
