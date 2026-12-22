@@ -1691,7 +1691,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.500';
+    var VERSION = '1.9.501';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -17959,6 +17959,128 @@ if(__pcGate())KEEP.apply('payment');
       return out;
     } catch (e) { return null; }
   };
+
+
+
+  /* =====================================================================================
+     1.9.501 - \u0627\u0644\u0644\u0648\u0637 \u0641\u064a \u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f: \u0645\u0641\u064a\u0634 \u0644\u062d\u0637\u0629 \u064a\u0638\u0647\u0631 \u0641\u064a\u0647\u0627 \u0633\u0637\u0631 \u0645\u0631\u062a\u062c\u0639 \u0645\u0646 \u063a\u064a\u0631 \u0644\u0648\u0637\u0647.
+     \u0623\u064a \u0633\u0637\u0631 \u0641\u064a\u0647 refunded_orderline_id \u0648\u0645\u0627\u0644\u0648\u0634 \u0644\u0648\u0637: \u0628\u0646\u0627\u062e\u062f \u0627\u0644\u0644\u0648\u0637 \u0645\u0646 \u0633\u0637\u0631 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0627\u0644\u0623\u0635\u0644\u064a\u0629
+     \u0627\u0644\u0645\u062d\u0645\u0651\u0644 \u0641\u064a \u0627\u0644\u0645\u0648\u062f\u064a\u0644 \u0648\u0646\u0643\u062a\u0628\u0647 \u0641\u064a \u0646\u0641\u0633 \u0627\u0644\u0644\u062d\u0637\u0629 \u0642\u0628\u0644 \u0623\u064a \u0646\u062f\u0627\u0621 \u0633\u064a\u0631\u0641\u0631\u060c \u0648\u0644\u0648 \u0645\u0634 \u0645\u0648\u062c\u0648\u062f
+     \u0628\u0646\u062c\u064a\u0628\u0647 \u0628\u0646\u062f\u0627\u0621 \u0648\u0627\u062d\u062f \u0648\u0646\u062d\u0637\u0647 \u0623\u0648\u0644 \u0645\u0627 \u064a\u0648\u0635\u0644\u060c \u0648\u0627\u0644\u0639\u0644\u0627\u0645\u0629 \u0627\u0644\u062d\u0645\u0631\u0627 \u0645\u0627\u062a\u0638\u0647\u0631\u0634 \u062e\u0627\u0644\u0635 \u0641\u064a \u0627\u0644\u0646\u0635 \u062f\u0647.
+     ===================================================================================== */
+  (function refundLotGuard() {
+    var CSS_ID = '__posxKeepRefundLotCss';
+    var CLS = 'posx-refund-nolot';
+    var poll = null, mo = null, busy = {};
+
+    function P() { try { return (KEEP.pos && KEEP.pos()) || window.posmodel || null; } catch (e) { return null; } }
+    function order() { try { var p = P(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
+    function lines() { try { var o = order(); return o && o.get_orderlines ? o.get_orderlines() : []; } catch (e) { return []; } }
+    function packArray(pack) { try { return pack && pack.toArray ? pack.toArray() : Array.prototype.slice.call(pack || []); } catch (e) { return []; } }
+    function lotNames(line) {
+      var out = [], pa = packArray(line && line.pack_lot_lines);
+      for (var i = 0; i < pa.length; i++) { if (pa[i] && pa[i].lot_name) out.push(String(pa[i].lot_name)); }
+      return out;
+    }
+    function sourceLine(p, id) {
+      try { var det = p.toRefundLines && p.toRefundLines[id]; if (det && det.orderline) return det.orderline; } catch (e) {}
+      try {
+        var list = p.get_order_list ? p.get_order_list() : [];
+        for (var i = 0; i < list.length; i++) {
+          var ls = list[i] && list[i].get_orderlines ? list[i].get_orderlines() : [];
+          for (var j = 0; j < ls.length; j++) { if (String(ls[j].id) === String(id)) return ls[j]; }
+        }
+      } catch (e) {}
+      return null;
+    }
+    function sourceLotName(p, id) {
+      var src = sourceLine(p, id);
+      if (!src) return null;
+      var names = lotNames(src);
+      if (names.length) return names[0];
+      try { var v = src.get_valid_lots ? src.get_valid_lots() : []; if (v && v.length && v[0] && v[0].lot_name) return String(v[0].lot_name); } catch (e) {}
+      try { var ids = src.pack_lot_ids || []; for (var i = 0; i < ids.length; i++) { if (ids[i] && ids[i].lot_name) return String(ids[i].lot_name); } } catch (e) {}
+      return null;
+    }
+    function fetchLot(p, id, line) {
+      if (busy[id] || !p || !p.rpc) return;
+      busy[id] = 1;
+      try {
+        p.rpc({ model: 'pos.order.line', method: 'read', args: [[Number(id)], ['pack_lot_ids']] }).then(function (res) {
+          try {
+            var ids = (res && res[0] && res[0].pack_lot_ids) || [];
+            if (!ids.length) { delete busy[id]; return; }
+            p.rpc({ model: 'pos.pack.operation.lot', method: 'read', args: [ids, ['lot_name']] }).then(function (lots) {
+              try {
+                var name = lots && lots[0] && lots[0].lot_name;
+                if (name && line && !lotNames(line).length && line.setPackLotLines) {
+                  line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: String(name) }] });
+                }
+              } catch (e) {}
+              delete busy[id];
+            });
+          } catch (e) { delete busy[id]; }
+        });
+      } catch (e) { delete busy[id]; }
+    }
+    function css() {
+      try {
+        if (document.getElementById(CSS_ID)) return;
+        var st = document.createElement('style');
+        st.id = CSS_ID;
+        st.textContent = '.orderline.' + CLS + ' i.fa-exclamation-triangle,.orderline.' + CLS +
+          ' .fa-exclamation-triangle,.orderline.' + CLS + ' .line-warning,.orderline.' + CLS + ' .warning{display:none!important}';
+        (document.head || document.documentElement).appendChild(st);
+      } catch (e) {}
+    }
+    function paint() {
+      try {
+        var p = P(), ls = lines();
+        if (!p || !ls.length) return;
+        var rows = document.querySelectorAll('.orderline');
+        for (var i = 0; i < ls.length; i++) {
+          var l = ls[i];
+          if (!l || !l.refunded_orderline_id || !l.has_product_lot) continue;
+          var row = rows[i];
+          if (lotNames(l).length) { if (row && row.classList.contains(CLS)) row.classList.remove(CLS); continue; }
+          var name = sourceLotName(p, l.refunded_orderline_id);
+          if (name) {
+            try { l.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: String(name) }] }); } catch (e) {}
+            if (row && row.classList.contains(CLS)) row.classList.remove(CLS);
+          } else {
+            fetchLot(p, l.refunded_orderline_id, l);
+            if (row) row.classList.add(CLS);
+          }
+        }
+      } catch (e) {}
+    }
+    function start() {
+      css();
+      if (!poll) poll = setInterval(paint, 40);
+      if (!mo) {
+        mo = new MutationObserver(function () { paint(); });
+        try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+      }
+      paint();
+    }
+    function stop() {
+      if (poll) { clearInterval(poll); poll = null; }
+      if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
+      busy = {};
+      var cf = document.querySelectorAll('.' + CLS);
+      for (var i = 0; i < cf.length; i++) cf[i].classList.remove(CLS);
+      var st = document.getElementById(CSS_ID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+    KEEP.register({
+      name: 'refund.lotguard',
+      group: 'refund',
+      label: '\u0627\u0644\u0644\u0648\u0637 \u064a\u062a\u0643\u062a\u0628 \u0639\u0644\u0649 \u0633\u0637\u0631 \u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f \u0641\u064a \u0646\u0641\u0633 \u0627\u0644\u0644\u062d\u0637\u0629',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('refund.lotguard');
+  })();
 
 
 })();
