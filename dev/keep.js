@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.457';
+    var VERSION = '1.9.458';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -4373,18 +4373,22 @@ if(__pcGate())KEEP.apply('payment');
         if (!(d > 0)) return null;
         var shown = Number(line.get_display_price ? line.get_display_price() : 0);
         if (!isFinite(shown)) return null;
+        /* refund lines carry negative amounts: compare and show magnitudes, so a
+           refund line gets the same discount / original price line as a sale line */
+        var sign = shown < 0 ? -1 : 1;
+        shown = Math.abs(shown);
         var all = null;
         try { all = line.get_all_prices ? line.get_all_prices() : null; } catch (e) { all = null; }
         var orig = null;
         if (all) {
-          if (typeof all.priceWithTaxBeforeDiscount === 'number' && typeof all.priceWithTax === 'number' && Math.abs(all.priceWithTax - shown) < 0.005) orig = all.priceWithTaxBeforeDiscount;
-          else if (typeof all.priceWithoutTaxBeforeDiscount === 'number' && typeof all.priceWithoutTax === 'number' && Math.abs(all.priceWithoutTax - shown) < 0.005) orig = all.priceWithoutTaxBeforeDiscount;
+          if (typeof all.priceWithTaxBeforeDiscount === 'number' && typeof all.priceWithTax === 'number' && Math.abs(Math.abs(all.priceWithTax) - shown) < 0.005) orig = Math.abs(all.priceWithTaxBeforeDiscount);
+          else if (typeof all.priceWithoutTaxBeforeDiscount === 'number' && typeof all.priceWithoutTax === 'number' && Math.abs(Math.abs(all.priceWithoutTax) - shown) < 0.005) orig = Math.abs(all.priceWithoutTaxBeforeDiscount);
         }
         if (orig === null && d < 100) orig = shown / (1 - d / 100);
         if (orig === null || !isFinite(orig)) return null;
         var off = orig - shown;
         if (!(off > 0.004)) return null;
-        return { orig: orig, off: off, pct: d };
+        return { orig: orig, off: off, pct: d, sign: sign };
       } catch (e) { return null; }
     }
 
