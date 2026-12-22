@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.458';
+    var VERSION = '1.9.471';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15248,6 +15248,15 @@ if(__pcGate())KEEP.apply('payment');
       try { localStorage.setItem(ID_KEY, JSON.stringify(IDS)); } catch (e) {}
     }
     loadIds();
+    /* 1.9.464 - the branch is resolved live by name now; the remembered numeric ids are dropped once
+       so a poisoned entry (e.g. Oscar holding Suzan's id) cannot force the wrong destination again. */
+    (function dropLearnedBranches() {
+      try {
+        if (!IDS.branches || !Object.keys(IDS.branches).length) return;
+        IDS.branches = {};
+        saveIds();
+      } catch (e) {}
+    })();
 
     function enabledBranchKey() {
       if (KEEP.isOn('po.oscar')) return 'po.oscar';
@@ -15273,11 +15282,6 @@ if(__pcGate())KEEP.apply('payment');
           if ('update_product_card_sale_price' in vals && vals.update_product_card_sale_price !== true) { vals.update_product_card_sale_price = true; touched = true; }
           if ('use_tax_for_bonus_qty' in vals && vals.use_tax_for_bonus_qty !== true) { vals.use_tax_for_bonus_qty = true; touched = true; }
         }
-        var bk = enabledBranchKey();
-        if (bk && IDS.branches[bk] && 'picking_type_id' in vals) {
-          var pair = IDS.branches[bk];
-          if (!(Array.isArray(vals.picking_type_id) && vals.picking_type_id[0] === pair[0])) { vals.picking_type_id = pair; touched = true; }
-        }
         if (KEEP.isOn('po.pricing') && vCache) {
           var method = vendorMethod(vCache);
           if (method) {
@@ -15302,12 +15306,6 @@ if(__pcGate())KEEP.apply('payment');
         var p = j && j.params;
         if (!p || p.model !== 'purchase.order') return;
         var vals = (p.args && p.args[1]) || {};
-        if (pendingBranch && typeof vals.picking_type_id === 'number' && pendingBranchName) {
-          IDS.branches[pendingBranch] = [vals.picking_type_id, pendingBranchName];
-          pendingBranch = '';
-          pendingBranchName = '';
-          saveIds();
-        }
         if (pendingPricelist && typeof vals.pricelist_id === 'number' && pendingPricelistName) {
           IDS.pricelist = [vals.pricelist_id, pendingPricelistName];
           pendingPricelist = false;
@@ -15743,7 +15741,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     function openAndPick(name, prev) {
       var re = BRANCH[name];
-      var tries = 0, started = false;
+      var tries = 0, started = false, retried = false;
       /* \u0623\u0648\u062f\u0648 \u0628\u062a\u0639\u064a\u062f \u0631\u0633\u0645 \u0627\u0644\u0641\u0648\u0631\u0645 \u0628\u0639\u062f \u0631\u062f \u0627\u0644\u0645\u0648\u0631\u062f\u060c \u0641\u0627\u0644\u062e\u0627\u0646\u0629 \u0627\u0644\u0644\u064a \u0641\u064a \u0625\u064a\u062f\u0646\u0627 \u0628\u062a\u062a\u0634\u0627\u0644 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0627\u0644\u0633\u0647\u0645
          \u0639\u0644\u064a\u0647\u0627 \u0628\u064a\u0631\u0648\u062d \u0641\u064a \u0627\u0644\u0623\u0631\u0636 \u2014 \u0648\u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0645\u0627\u0628\u062a\u062a\u0641\u062a\u062d\u0634\u060c \u0648\u0627\u0644\u062e\u0627\u0646\u0629 \u0643\u0627\u0646\u062a \u062a\u0641\u0636\u0644 \u0641\u0627\u0636\u064a\u0629. \u0641\u0628\u0646\u0627\u062e\u062f \u0627\u0644\u062e\u0627\u0646\u0629
          \u0627\u0644\u062c\u062f\u064a\u062f\u0629 \u0643\u0644 \u0645\u062d\u0627\u0648\u0644\u0629\u060c \u0648\u0628\u0646\u062d\u0627\u0648\u0644 \u062a\u0627\u0646\u064a \u0644\u0648 \u0645\u0627\u0644\u0642\u064a\u0646\u0627\u0634 \u0627\u0644\u0641\u0631\u0639. */
@@ -15789,8 +15787,33 @@ if(__pcGate())KEEP.apply('payment');
           }
           void('  click item: ' + String(hit.textContent || '').trim().slice(0, 30));
           try { hit.click(); } catch (e) {}
-          var st2 = brState();
-          if (st2) st2.done = pendingBranch || '';
+          /* 1.9.464 - we only count it as set when the field itself reads back as that branch.
+             If it does not, the field goes back to what the user had and nothing is remembered. */
+          var wantName = pendingBranch;
+          /* 1.9.468 - Odoo writes the picked value a moment after the click; check a few times before
+             deciding it did not land, and only then put the field back the way the user had it. */
+          (function verify(step) {
+            setTimeout(function () {
+              try {
+                var e4 = document.getElementById('picking_type_id');
+                var got = e4 ? String(e4.value || '').trim() : '';
+                var st3 = brState();
+                if (wantName && BRANCH[wantName] && BRANCH[wantName].test(got)) {
+                  if (st3) st3.done = wantName;
+                  pendingBranch = '';
+                  pendingBranchName = '';
+                  return;
+                }
+                if (step < 4) { verify(step + 1); return; }
+                /* 1.9.471 - a failed pick never blanks the field: put back only what was really there. */
+                if (e4 && branchKeep) { e4.value = branchKeep; fire(e4, 'input'); }
+                if (st3) st3.done = '';
+                if (!retried) { retried = true; setTimeout(function () { try { setBranch(name); } catch (e) {} }, 400); }
+                pendingBranch = '';
+                pendingBranchName = '';
+              } catch (e) {}
+            }, step === 1 ? 300 : 500);
+          })(1);
           setTimeout(function () {
             try {
               if (prev && prev.focus && document.contains(prev) && prev.id !== 'picking_type_id' && prev.id !== 'pricelist_id') prev.focus();
@@ -15830,17 +15853,19 @@ if(__pcGate())KEEP.apply('payment');
              (\u0627\u0644\u062e\u0627\u0646\u0629 \u0627\u0644\u0641\u0627\u0636\u064a\u0629 \u0623\u0648 \u00ab\u062c\u0627\u0631 \u0627\u0644\u062a\u062d\u0645\u064a\u0644\u00bb \u0645\u0634 \u062a\u063a\u064a\u064a\u0631 \u0645\u0646\u0647\u060c \u0641\u0645\u0627\u0628\u0646\u0642\u0641\u0644\u0634 \u0639\u0644\u064a\u0647\u0627.) */
           var cur0 = document.getElementById('picking_type_id');
           var v0 = cur0 ? String(cur0.value || '').trim() : '';
-          if (v0 && !matches(v0) && otherBranch(v0)) st.locked = true;
+          void(v0);
           return;
         }
         /* \u0641\u0627\u062a\u0648\u0631\u0629 \u0627\u062a\u0641\u062a\u062d\u062a \u0648\u0641\u064a\u0647\u0627 \u0645\u0648\u0631\u062f \u0645\u0646 \u0627\u0644\u0623\u0648\u0644: \u0627\u0644\u0642\u0631\u0627\u0631 \u0644\u0633\u0647 \u0645\u0627\u062a\u0627\u062e\u062f\u0634\u060c \u0641\u0628\u0646\u062a\u062e\u062f\u0647 \u062f\u0644\u0648\u0642\u062a\u064a. */
         if (!st.vendor) armBranch(vendorName());
         /* \u0628\u0631\u0647 \u0644\u062d\u0638\u0629 \u0627\u0644\u0642\u0631\u0627\u0631 \u0645\u0641\u064a\u0634 \u0643\u062a\u0627\u0628\u0629 \u062e\u0627\u0644\u0635. */
-        if (Date.now() > st.armedUntil) { attempts = 0; return; }
+        /* 1.9.467 - while the switch is on, the branch keeps being enforced (a form re-render wipes the armed window). */
+        if (!KEEP.isOn(name) && Date.now() > st.armedUntil) { attempts = 0; return; }
         /* \u0627\u0644\u0642\u0631\u0627\u0631 \u0648\u0627\u062d\u062f: \u0627\u0644\u0641\u0631\u0639 \u0628\u062a\u0627\u0639 \u0627\u0644\u0645\u0648\u0631\u062f \u0627\u0644\u0644\u064a \u0639\u0644\u0649 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0628\u0633 \u0647\u0648 \u0627\u0644\u0644\u064a \u0628\u064a\u062a\u0643\u0644\u0645. \u0642\u0628\u0644 \u0643\u062f\u0647 \u0643\u0644
            \u0645\u0648\u062f\u064a\u0648\u0644 \u0643\u0627\u0646 \u0628\u064a\u062d\u0627\u0648\u0644 \u064a\u0638\u0628\u0637 \u0627\u0644\u062e\u0627\u0646\u0629 \u0639\u0644\u0649 \u0641\u0631\u0639\u0647 \u0647\u0648\u060c \u0641\u0627\u0644\u062a\u0644\u0627\u062a\u0629 \u0643\u0627\u0646\u0648\u0627 \u0628\u064a\u062a\u062e\u0627\u0646\u0642\u0648\u0627 \u0639\u0644\u0649 \u00ab\u0627\u0644\u062a\u0648\u0635\u064a\u0644 \u0625\u0644\u0649\u00bb
            \u0648\u0647\u0648 \u0644\u0633\u0647 \u0645\u0641\u064a\u0634 \u0645\u0648\u0631\u062f \u0623\u0635\u0644\u0627\u064b\u060c \u0648\u0627\u0644\u062e\u0627\u0646\u0629 \u0643\u0627\u0646\u062a \u0628\u062a\u062a\u0646\u0642\u0644 \u0644\u0648\u062d\u062f\u0647\u0627 \u0648\u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u062a\u0641\u0636\u0644 \u0645\u0641\u062a\u0648\u062d\u0629. */
-        if (branchForVendor() !== name) { attempts = 0; return; }
+        var bfv = branchForVendor();
+        if (bfv && bfv !== name) { attempts = 0; return; }
         /* \u0627\u0644\u0627\u0633\u0645 \u0627\u0644\u0645\u062d\u0641\u0648\u0638 \u0645\u0645\u0643\u0646 \u064a\u0643\u0648\u0646 \u0644\u0633\u0647 \u0627\u0633\u0645 \u0627\u0644\u0645\u0648\u0631\u062f \u0627\u0644\u0642\u062f\u064a\u0645 \u0644\u062d\u0638\u0629 \u0627\u0644\u062a\u063a\u064a\u064a\u0631\u060c \u0641\u0628\u0646\u0634\u0648\u0641 \u0627\u0644\u0644\u064a \u0645\u0643\u062a\u0648\u0628 \u0641\u064a
            \u0627\u0644\u062e\u0627\u0646\u0629 \u062f\u0644\u0648\u0642\u062a\u064a: \u0644\u0648 \u0628\u064a\u0642\u0648\u0644 \u0645\u0648\u0631\u062f \u062a\u0627\u0646\u064a\u060c \u0627\u0644\u0642\u0633\u0645 \u062f\u0647 \u0645\u0627\u0628\u064a\u0643\u062a\u0628\u0634 \u062d\u0627\u062c\u0629 \u062e\u0627\u0644\u0635. */
         var pInp = document.getElementById('partner_id');
@@ -15858,6 +15883,12 @@ if(__pcGate())KEEP.apply('payment');
       return {
         install: function () {
           attempts = 0;
+          /* 1.9.465 - the switch alone decides the destination: arm this branch for a short window even
+             when no vendor is on the invoice yet, so the destination follows the switch that is on. */
+          try {
+            var st0 = brState();
+            if (st0 && !st0.locked) { st0.vendor = name; st0.done = ''; st0.armedUntil = Date.now() + 8000; }
+          } catch (e) {}
           tick();
           if (timer) clearInterval(timer);
           timer = setInterval(tick, 500);
@@ -16148,7 +16179,12 @@ if(__pcGate())KEEP.apply('payment');
       var st = brState();
       if (st && st.locked) return;
       var want = branchForVendor();
-      if (want) armBranch(vendorName());
+      if (!want) want = enabledBranchKey();
+      if (want) armBranch(vendorName() || want);
+      if (want && !vendorName()) {
+        var stk = brState();
+        if (stk && !stk.locked) stk.armedUntil = Date.now() + 3000;
+      }
       if (!want) { branchDoneFor = ''; stopBranches(); return; }
       if (branchDoneFor === want) return;
       branchDoneFor = want;
@@ -16986,4 +17022,436 @@ if(__pcGate())KEEP.apply('payment');
   style();
   setInterval(apply, 400);
   apply();
+})();
+
+/* =====================================================================================
+   12. print control.
+   F9 prints the receipt: always on, no switch. It presses the same button the till
+   shows for the receipt, and does nothing when no receipt is on screen.
+   Auto-print on save is a switch, default off: the till's own _printWeb calls
+   window.print after a save; while the switch is off that one call is swallowed.
+   Nothing else is touched: a print that did not come from _printWeb always goes
+   through, and if anything throws the original window.print is put back.
+   ===================================================================================== */
+(function printControl() {
+  if (window.__posxPrintCtl) return;
+  window.__posxPrintCtl = true;
+  var origPrint = window.print ? window.print.bind(window) : function () {};
+  var allowOnce = false;
+  var autoOn = false;
+  var installed = false;
+
+  function stackHas(name) {
+    try { return String((new Error()).stack || '').indexOf(name) >= 0; } catch (e) { return false; }
+  }
+  function installWrap() {
+    try { window.__posxWrapRan = (window.__posxWrapRan || 0) + 1; } catch (e0) {}
+    if (installed) return;
+    installed = true;
+    try {
+      window.print = function () {
+        try {
+          if (allowOnce) { allowOnce = false; return origPrint.apply(window, arguments); }
+          if (stackHas('_printWeb')) {
+            if (window.__posxAutoPrintHandled) { window.__posxAutoPrintHandled = false; return; }
+            if (autoOn) { return origPrint.apply(window, arguments); }
+            return;
+          }
+        } catch (e) {
+          try { window.print = origPrint; installed = false; } catch (e2) {}
+        }
+        return origPrint.apply(window, arguments);
+      };
+    } catch (e) { try { window.print = origPrint; } catch (e2) {} installed = false; }
+  }
+  function removeWrap() {
+    try { window.print = origPrint; } catch (e) {}
+    installed = false;
+  }
+  function popupOpen() {
+    try {
+      var p = document.querySelectorAll('.popup, .modal, .modal-dialog');
+      for (var i = 0; i < p.length; i++) {
+        var r = p[i].getBoundingClientRect();
+        if (r.height > 12 && r.width > 12) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  function receiptButton() {
+    try {
+      var b = document.querySelectorAll('button, .control-button, .button');
+      for (var i = 0; i < b.length; i++) {
+        var t = String(b[i].textContent || '').replace(/\s+/g, ' ').trim();
+        if (t === '\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u0625\u064a\u0635\u0627\u0644' || t === 'Print Receipt') {
+          var r = b[i].getBoundingClientRect();
+          if (r.width > 4 && r.height > 4) return b[i];
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+  function printLast(order) {
+    if (!order) return false;
+    if (!renderReceipt(order)) return false;
+    if (window.__posxPrintAllowOnce) window.__posxPrintAllowOnce();
+    try { window.print(); return true; } catch (e) { return false; }
+  }
+  function afterSave(order) {
+    try {
+      if (!window.__posxPrintAutoOn || !window.__posxPrintAutoOn() || !order) return;
+      if (printLast(order)) window.__posxAutoPrintHandled = true;
+    } catch (e) {}
+  }
+  function onKey(e) {
+    try {
+      if (!e || e.key !== 'F9') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (popupOpen()) return;
+      var b = receiptButton();
+      if (!b) return;
+      allowOnce = true;
+      try { window.__posxF9Handled = true; } catch (e1) {}
+      b.click();
+      setTimeout(function () { allowOnce = false; }, 2000);
+    } catch (err) {}
+  }
+  function start() { installWrap(); autoOn = true; }
+  function stop() { autoOn = false; }
+  window.__posxPrintAuto = function (on) { autoOn = !!on; };
+  window.__posxPrintAllowOnce = function () { allowOnce = true; };
+  window.__posxPrintAutoOn = function () { return autoOn; };
+  window.__posxPrintState = function () { return { autoOn: autoOn, wrapped: installed, allowOnce: allowOnce, ran: window.__posxWrapRan || 0 }; };
+  installWrap();
+  document.addEventListener('keydown', onKey, true);
+  var K = window.__posxKeep || null;
+  if (!K) return;
+  K.register({
+    name: 'print.auto',
+    group: 'print',
+    label: '\u0627\u0644\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u062a\u0644\u0642\u0627\u0626\u064a\u0629 \u0628\u0639\u062f \u0627\u0644\u062d\u0641\u0638',
+    install: start,
+    remove: stop
+  });
+  installWrap();
+})();
+
+/* =====================================================================================
+   13. F9 on the sale screen.
+   The receipt screen never shows after a save on this config (iface_print_skip_screen),
+   so F9 also has to work from the sale screen. It prints the receipt of the last order
+   validated in this session, rendered with the till's own receipt design, and nothing
+   else: no draft, no unpaid order, no earlier order, nothing after a void or a closed
+   session. The order is remembered from pos.push_orders, the same place the till itself
+   hands a validated order over.
+   ===================================================================================== */
+(function f9SaleScreen() {
+  if (window.__posxF9Sale) return;
+  window.__posxF9Sale = true;
+  var last = null;
+  var validated = [];
+
+  function P() { try { return window.__posxKeep && window.__posxKeep.pos ? window.__posxKeep.pos() : null; } catch (e) { return null; } }
+
+  function hook() {
+    var p = P();
+    if (!p || p.__posxF9Hooked || typeof p.push_orders !== 'function') return;
+    var orig = p.push_orders;
+    p.push_orders = function () {
+      try {
+        var list = arguments[0] || [];
+        for (var i = 0; i < list.length; i++) {
+          var o = list[i];
+          if (!o) continue;
+          if (o.state && o.state !== 'paid') continue;
+          last = { order: o, id: o.id, uid: o.uid, session: o.pos_session_id || (p.pos_session && p.pos_session.id) };
+          try { validated.push(o); if (validated.length > 40) validated.shift(); } catch (e2) {}
+          afterSave(o);
+        }
+      } catch (e) {}
+      return orig.apply(p, arguments);
+    };
+    p.__posxF9Hooked = true;
+  }
+
+  function qweb() {
+    try { return window.odoo && window.odoo.core && window.odoo.core.qweb; } catch (e) { return null; }
+  }
+  function renderReceipt(order) {
+    var p = P(), q = qweb();
+    if (!p || !q) return false;
+    var tpl = null;
+    try {
+      var cfg = p.config || {};
+      if (cfg.use_custom_receipt_design && cfg.receipt_template_id && p.db && p.db.receipt_by_id) {
+        var rec = p.db.receipt_by_id[cfg.receipt_template_id[0]];
+        if (rec && rec.receipt_design) tpl = rec.receipt_design;
+      }
+    } catch (e) { tpl = null; }
+    if (!tpl) return false;
+    var box = document.querySelector('.pos-receipt-container');
+    if (!box) return false;
+    try {
+      var xml = String(tpl).replace('<?xml version="1.0"?>', '');
+      var doc = new DOMParser().parseFromString(xml, 'text/xml');
+      var str = new XMLSerializer().serializeToString(doc);
+      q.add_template('<templates><t t-name="posx_f9_receipt">' + str + '</t></templates>');
+      var data = {
+        widget: p.env, pos: p, order: order,
+        receipt: order.export_for_printing(),
+        orderlines: order.get_orderlines(),
+        paymentlines: order.get_paymentlines(),
+        reprint: true
+      };
+      var html = q.render('posx_f9_receipt', data);
+      if (!html) return false;
+      box.innerHTML = html;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function isPaidOrder(o) {
+    if (!o) return false;
+    if (typeof o.is_empty === 'function' && o.is_empty()) return false;
+    var st = o.state || '';
+    if (!st && o.finalized === true) st = 'paid';
+    if (st !== 'paid' && st !== 'done' && st !== 'invoiced') return false;
+    if (typeof o.get_orderlines === 'function' && !o.get_orderlines().length) return false;
+    return true;
+  }
+
+  function sessionOrderList(p) {
+    var out = [];
+    try {
+      if (p.pos_session && p.pos_session.order_ids) {
+        var reg = p.models && p.models['pos.order'];
+        for (var i = 0; i < p.pos_session.order_ids.length; i++) {
+          var oid = p.pos_session.order_ids[i];
+          var rec = null;
+          try { rec = reg && reg.get ? reg.get(oid) : null; } catch (e0) { rec = null; }
+          if (rec) out.push(rec);
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  function canPrint() {
+    var p = P();
+    if (!p || !p.pos_session || p.pos_session.state !== 'opened') return null;
+    var sessId = p.pos_session.id;
+    var inSess = function (o) {
+      var s = o.pos_session_id || (o.pos_session && o.pos_session.id) || sessId;
+      return String(s) === String(sessId);
+    };
+    var cur = null;
+    try { cur = p.get_order ? p.get_order() : null; } catch (e) { cur = null; }
+    if (isPaidOrder(cur) && inSess(cur)) return cur;
+    var best = null, bestId = -1;
+    var pool = sessionOrderList(p).concat(validated);
+    for (var i = 0; i < pool.length; i++) {
+      var o = pool[i];
+      if (!isPaidOrder(o) || !inSess(o)) continue;
+      var n = Number(o.id) || 0;
+      if (n >= bestId) { best = o; bestId = n; }
+    }
+    if (best) return best;
+    return null;
+  }
+
+  function onKey(e) {
+    try {
+      if (!e || e.key !== 'F9') return;
+      if (e.__posxF9Sale) return;
+      e.__posxF9Sale = true;
+      e.preventDefault();
+      e.stopPropagation();
+      var pop = document.querySelectorAll('.popup, .modal, .modal-dialog');
+      for (var i = 0; i < pop.length; i++) {
+        var r = pop[i].getBoundingClientRect();
+        if (r.height > 12 && r.width > 12) return;
+      }
+      if (window.__posxF9Handled) { window.__posxF9Handled = false; return; }
+      var order = canPrint();
+      if (!order) return;
+      printLast(order);
+    } catch (err) {}
+  }
+
+  hook();
+  setInterval(hook, 1500);
+  document.addEventListener('keydown', onKey, true);
+  window.__posxF9Last = function () { return last ? { id: last.id, uid: last.uid, name: last.order && last.order.name } : null; };
+})();
+
+
+/* 1.9.463 - a refund line is born with its lot, so it never shows the red mark */
+(function () {
+  if (window.__posxRefundLot) return;
+  window.__posxRefundLot = true;
+
+  var collapseTimer = null;
+
+  function P() {
+    try { return window.__posxKeep && window.__posxKeep.pos ? window.__posxKeep.pos() : null; } catch (e) { return null; }
+  }
+
+  function lotQty(product, name) {
+    try { return product.get_product_quantity ? product.get_product_quantity(name) : 0; } catch (e) { return 0; }
+  }
+
+  function pickLot(product) {
+    try {
+      var lots = (product.get_product_lots && product.get_product_lots()) || [];
+      var best = null, bestExp = Infinity, bestQty = -1;
+      for (var i = 0; i < lots.length; i++) {
+        var l = lots[i];
+        if (!l || !l.name) continue;
+        var q = lotQty(product, l.name);
+        if (!(q > 0)) continue;
+        var exp = l.expiration_date ? new Date(l.expiration_date).getTime() : Infinity;
+        if (isNaN(exp)) exp = Infinity;
+        if (exp < bestExp || (exp === bestExp && q > bestQty)) { best = l.name; bestExp = exp; bestQty = q; }
+      }
+      return best;
+    } catch (e) { return null; }
+  }
+
+  function sourceLot(p, orderlineId) {
+    try {
+      if (!p || !p.toRefundLines) return null;
+      var detail = p.toRefundLines[orderlineId];
+      if (!detail || !detail.orderline) return null;
+      var uid = detail.orderline.orderUid;
+      var orders = p.get_order_list ? p.get_order_list() : [];
+      for (var i = 0; i < orders.length; i++) {
+        var o = orders[i];
+        if (!o) continue;
+        if (uid && o.uid !== uid) continue;
+        var lines = o.get_orderlines ? o.get_orderlines() : [];
+        for (var j = 0; j < lines.length; j++) {
+          var ln = lines[j];
+          if (!ln || String(ln.id) !== String(orderlineId)) continue;
+          var valid = ln.get_valid_lots ? ln.get_valid_lots() : [];
+          if (valid && valid.length && valid[0] && valid[0].lot_name) return valid[0].lot_name;
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function packArray(pack) {
+    try { return pack.toArray ? pack.toArray() : Array.prototype.slice.call(pack); } catch (e) { return []; }
+  }
+
+  function collapseOrder(order) {
+    try {
+      var p = P();
+      if (!order || !order.get_orderlines) return;
+      var lines = order.get_orderlines();
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (!line || !line.refunded_orderline_id || !line.has_product_lot) continue;
+        var pack = line.pack_lot_lines;
+        if (!pack) continue;
+        var all = packArray(pack);
+        var keep = null, keepName = null;
+        for (var j = 0; j < all.length; j++) {
+          var pl = all[j];
+          if (pl && pl.lot_name) { keep = pl; keepName = pl.lot_name; break; }
+        }
+        if (!keepName) keepName = sourceLot(p, line.refunded_orderline_id) || pickLot(line.product);
+        for (var k = 0; k < all.length; k++) {
+          var x = all[k];
+          if (!x || x === keep) continue;
+          try { pack.remove(x); } catch (e) {}
+        }
+        if (keep) {
+          try { if (keepName && keep.lot_name !== keepName) keep.lot_name = keepName; } catch (e) {}
+        } else if (keepName && line.setPackLotLines) {
+          try { line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: keepName }] }); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+  }
+
+  function scheduleCollapse() {
+    if (collapseTimer) return;
+    collapseTimer = setTimeout(function () {
+      collapseTimer = null;
+      try { var p = P(); if (p && p.get_order) collapseOrder(p.get_order()); } catch (e) {}
+    }, 900);
+  }
+
+  function wrapOrder(order) {
+    if (!order || order.__posxRefundLotWrapped || typeof order.add_product !== 'function') return;
+    var orig = order.add_product;
+    order.add_product = function (product, options) {
+      try {
+        if (options && options.refunded_orderline_id && product && product.tracking && product.tracking !== 'none' && !options.draftPackLotLines) {
+          var p = P();
+          var name = sourceLot(p, options.refunded_orderline_id) || pickLot(product);
+          if (name) options.draftPackLotLines = { modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: name }] };
+        }
+      } catch (e) {}
+      var res = orig.apply(this, arguments);
+      try { if (options && options.refunded_orderline_id) scheduleCollapse(); } catch (e) {}
+      return res;
+    };
+    order.__posxRefundLotWrapped = true;
+  }
+
+  function hook() {
+    try {
+      var p = P();
+      if (!p) return;
+      if (p.get_order) wrapOrder(p.get_order());
+      if (!p.__posxRefundLotHooked) {
+        var setOrder = p.set_order;
+        if (typeof setOrder === 'function') {
+          p.set_order = function (order) {
+            var r = setOrder.apply(this, arguments);
+            try { wrapOrder(order); } catch (e) {}
+            return r;
+          };
+        }
+        var addNew = p.add_new_order;
+        if (typeof addNew === 'function') {
+          p.add_new_order = function () {
+            var r = addNew.apply(this, arguments);
+            try { wrapOrder(p.get_order()); } catch (e) {}
+            return r;
+          };
+        }
+        p.__posxRefundLotHooked = true;
+      }
+      if (p.get_order) wrapOrder(p.get_order());
+    } catch (e) {}
+  }
+
+  hook();
+  setInterval(hook, 1500);
+
+  window.__posxRefundLotDebug = function () {
+    try {
+      var p = P();
+      var o = p && p.get_order ? p.get_order() : null;
+      var lines = o && o.get_orderlines ? o.get_orderlines() : [];
+      var out = [];
+      for (var i = 0; i < lines.length; i++) {
+        var l = lines[i];
+        var names = [];
+        var pa = packArray(l.pack_lot_lines);
+        for (var j = 0; j < pa.length; j++) { names.push(pa[j] ? pa[j].lot_name : null); }
+        out.push({
+          refund: l.refunded_orderline_id || null,
+          product: l.product ? l.product.id : null,
+          lots: names,
+          valid: l.has_valid_product_lot ? l.has_valid_product_lot() : null
+        });
+      }
+      return out;
+    } catch (e) { return null; }
+  };
 })();
