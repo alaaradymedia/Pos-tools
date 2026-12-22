@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.480';
+    var VERSION = '1.9.489';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -17138,18 +17138,74 @@ if(__pcGate())KEEP.apply('payment');
     } catch (e) {}
     return null;
   }
+  function tillPrint(order) {
+    /* last resort: let the till print it, the way its own receipt button does */
+    try {
+      var b = receiptButton();
+      if (b) { allowOnce = true; b.click(); setTimeout(function () { allowOnce = false; }, 2000); return true; }
+    } catch (e) {}
+    try {
+      if (window.__posxPrintFail) return false;
+      window.__posxPrintFail = 'no-path';
+    } catch (e) {}
+    return false;
+  }
   function printLast(order) {
     if (!order) return false;
-    if (!renderReceipt(order)) return false;
+    /* 1.9.486 - renderReceipt lives in the sale-screen module's closure; use the published one */
+    var rend = window.__posxRenderReceipt || (typeof renderReceipt === 'function' ? renderReceipt : null);
+    if (!rend || !rend(order)) return tillPrint(order);
     if (window.__posxPrintAllowOnce) window.__posxPrintAllowOnce();
     try { window.print(); return true; } catch (e) { return false; }
   }
+  var pendingOrder = null, watcher = null, fallbackTimer = null;
+  function receiptLen() {
+    var box = null;
+    try { box = document.querySelector('.pos-receipt-print') || document.querySelector('.pos-receipt-container'); } catch (e) {}
+    return box ? String(box.innerHTML || '').length : 0;
+  }
+  function firePending() {
+    if (!pendingOrder) return;
+    if (receiptLen() <= 40) return;
+    var ord = pendingOrder;
+    pendingOrder = null;
+    if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+    try { window.__posxAfterSave.result = 'printed-observer'; window.__posxAfterSave.tPrint = Math.round(performance.now()); } catch (e) {}
+    if (window.__posxPrintAllowOnce) window.__posxPrintAllowOnce();
+    try { window.print(); window.__posxAutoPrintHandled = true; } catch (e) {}
+  }
+  function armWatch() {
+    if (watcher) return;
+    try {
+      watcher = new MutationObserver(function () { try { firePending(); } catch (e) {} });
+      watcher.observe(document.body, { childList: true, subtree: true, characterData: true });
+    } catch (e) { watcher = null; }
+  }
   function afterSave(order) {
     try {
+      window.__posxAfterSave = { called: (window.__posxAfterSave && window.__posxAfterSave.called || 0) + 1,
+        autoOn: window.__posxPrintAutoOn ? !!window.__posxPrintAutoOn() : null, hasOrder: !!order,
+        t: Math.round(performance.now()) };
       if (!window.__posxPrintAutoOn || !window.__posxPrintAutoOn() || !order) return;
-      if (printLast(order)) window.__posxAutoPrintHandled = true;
-    } catch (e) {}
+      /* 1.9.489 - no polling: an observer is already watching the receipt container (armed at
+         install, before the save), so the print happens on the mutation that lands the receipt.
+         The timeout is only a safety net. */
+      pendingOrder = order;
+      if (!watcher) armWatch();
+      try { window.__posxAfterSave.result = 'pending'; window.__posxAfterSave.tPrint = Math.round(performance.now()); } catch (e) {}
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      fallbackTimer = setTimeout(function () {
+        if (!pendingOrder) return;
+        var r = printLast(pendingOrder);
+        pendingOrder = null;
+        try { window.__posxAfterSave.result = 'fallback:' + r; window.__posxAfterSave.tPrint = Math.round(performance.now()); } catch (e) {}
+        if (r) window.__posxAutoPrintHandled = true;
+      }, 1500);
+    } catch (e) { try { window.__posxAfterSave.err = String(e).slice(0, 120); } catch (e2) {} }
   }
+  /* 1.9.484 - the sale-screen module lives in another closure and cannot see afterSave,
+     so its call threw and was swallowed. Publish it. */
+  window.__posxAutoPrintAfterSave = afterSave;
   function onKey(e) {
     try {
       if (!e || e.key !== 'F9') return;
@@ -17203,31 +17259,69 @@ if(__pcGate())KEEP.apply('payment');
 
   function hook() {
     var p = P();
-    if (!p || p.__posxF9Hooked || typeof p.push_orders !== 'function') return;
-    var orig = p.push_orders;
-    p.push_orders = function () {
-      try {
-        var list = arguments[0] || [];
-        for (var i = 0; i < list.length; i++) {
-          var o = list[i];
-          if (!o) continue;
-          if (o.state && o.state !== 'paid') continue;
-          last = { order: o, id: o.id, uid: o.uid, session: o.pos_session_id || (p.pos_session && p.pos_session.id) };
-          try { validated.push(o); if (validated.length > 40) validated.shift(); } catch (e2) {}
-          afterSave(o);
-        }
-      } catch (e) {}
-      return orig.apply(p, arguments);
-    };
+    if (!p || p.__posxF9Hooked) return;
+    /* 1.9.483 - this build validates through push_single_order (PaymentScreen.validateOrder),
+       not only push_orders, so both are wrapped. */
+    function note(o) {
+      if (!o) return;
+      if (o.state && o.state !== 'paid' && o.state !== 'done') return;
+      last = { order: o, id: o.id, uid: o.uid, session: o.pos_session_id || (p.pos_session && p.pos_session.id) };
+      try { validated.push(o); if (validated.length > 40) validated.shift(); } catch (e2) {}
+      try { if (window.__posxAutoPrintAfterSave) window.__posxAutoPrintAfterSave(o); } catch (e3) {}
+    }
+    if (typeof p.push_single_order === 'function') {
+      var origSingle = p.push_single_order;
+      p.push_single_order = function (order) {
+        try { note(order); } catch (e) {}
+        return origSingle.apply(p, arguments);
+      };
+    }
+    if (typeof p.push_orders === 'function') {
+      var orig = p.push_orders;
+      p.push_orders = function () {
+        try {
+          var list = arguments[0] || [];
+          for (var i = 0; i < list.length; i++) note(list[i]);
+        } catch (e) {}
+        return orig.apply(p, arguments);
+      };
+    }
     p.__posxF9Hooked = true;
   }
 
   function qweb() {
-    try { return window.odoo && window.odoo.core && window.odoo.core.qweb; } catch (e) { return null; }
+    /* 1.9.487 - this build has no odoo.core.qweb; try every place the engine lives */
+    var cands = [];
+    try { if (window.odoo && window.odoo.core && window.odoo.core.qweb) cands.push(window.odoo.core.qweb); } catch (e) {}
+    try { var r = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root; if (r && r.env && r.env.qweb) cands.push(r.env.qweb); } catch (e) {}
+    try { var p = P(); if (p && p.env && p.env.qweb) cands.push(p.env.qweb); } catch (e) {}
+    try { if (window.__posxQweb) cands.push(window.__posxQweb); } catch (e) {}
+    for (var i = 0; i < cands.length; i++) {
+      try { if (cands[i] && typeof cands[i].render === 'function') return cands[i]; } catch (e) {}
+    }
+    try { window.__posxPrintFail = 'no-qweb'; } catch (e) {}
+    return null;
+  }
+  function receiptBox() {
+    var names = ['.pos-receipt-print', '.pos-receipt-container', '.receipt-print', '.pos-receipt'];
+    for (var i = 0; i < names.length; i++) {
+      try {
+        var el = document.querySelector(names[i]);
+        if (el) return el;
+      } catch (e) {}
+    }
+    try {
+      var host = document.querySelector('.pos-content') || document.querySelector('#pos-app') || document.body;
+      if (!host) return null;
+      var d = document.createElement('div');
+      d.className = 'pos-receipt-print';
+      host.appendChild(d);
+      return d;
+    } catch (e) { return null; }
   }
   function renderReceipt(order) {
     var p = P(), q = qweb();
-    if (!p || !q) return false;
+    if (!p || !q) { try { if (!window.__posxPrintFail) window.__posxPrintFail = 'no-engine'; } catch (e) {} return false; }
     var tpl = null;
     try {
       var cfg = p.config || {};
@@ -17236,28 +17330,41 @@ if(__pcGate())KEEP.apply('payment');
         if (rec && rec.receipt_design) tpl = rec.receipt_design;
       }
     } catch (e) { tpl = null; }
-    if (!tpl) return false;
-    var box = document.querySelector('.pos-receipt-container');
-    if (!box) return false;
-    try {
-      var xml = String(tpl).replace('<?xml version="1.0"?>', '');
-      var doc = new DOMParser().parseFromString(xml, 'text/xml');
-      var str = new XMLSerializer().serializeToString(doc);
-      q.add_template('<templates><t t-name="posx_f9_receipt">' + str + '</t></templates>');
-      var data = {
-        widget: p.env, pos: p, order: order,
-        receipt: order.export_for_printing(),
-        orderlines: order.get_orderlines(),
-        paymentlines: order.get_paymentlines(),
-        reprint: true
-      };
-      var html = q.render('posx_f9_receipt', data);
-      if (!html) return false;
-      box.innerHTML = html;
-      return true;
-    } catch (e) { return false; }
+    /* 1.9.481 - never a silent no-op: probe the container this build actually has, try the
+       custom design, then the till's own receipt templates, and if every render path fails
+       say so on window.__posxPrintFail instead of returning quietly. */
+    var box = receiptBox();
+    if (!box) { try { window.__posxPrintFail = 'no-container'; } catch (e) {} return false; }
+    var data = {
+      widget: p.env, pos: p, order: order,
+      receipt: order.export_for_printing(),
+      orderlines: order.get_orderlines(),
+      paymentlines: order.get_paymentlines(),
+      reprint: true
+    };
+    var names = [];
+    if (tpl) {
+      try {
+        var xml = String(tpl).replace('<?xml version="1.0"?>', '');
+        var doc = new DOMParser().parseFromString(xml, 'text/xml');
+        var str = new XMLSerializer().serializeToString(doc);
+        q.add_template('<templates><t t-name="posx_f9_receipt">' + str + '</t></templates>');
+        names.push('posx_f9_receipt');
+      } catch (e) {}
+    }
+    names.push('receipt_design');
+    names.push('point_of_sale.OrderReceipt');
+    for (var ni = 0; ni < names.length; ni++) {
+      try {
+        var out = q.render(names[ni], data);
+        if (out && String(out).length > 20) { box.innerHTML = out; return true; }
+      } catch (e2) {}
+    }
+    try { window.__posxPrintFail = 'no-template'; } catch (e) {}
+    return false;
   }
 
+  try { window.__posxRenderReceipt = renderReceipt; } catch (e) {}
   function isPaidOrder(o) {
     if (!o) return false;
     if (typeof o.is_empty === 'function' && o.is_empty()) return false;
