@@ -1643,7 +1643,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.449';
+    var VERSION = '1.9.451';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13900,13 +13900,14 @@ if(__pcGate())KEEP.apply('payment');
      \u0644\u0648 \u0627\u062a\u0634\u0627\u0644: \u0627\u0644\u062a\u0644 \u064a\u0631\u062c\u0639 \u0632\u064a \u0645\u0627 \u0643\u0627\u0646\u060c \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0628\u062a\u0631\u0648\u062d \u0644\u0644\u0635\u0646\u062f\u0648\u0642 \u0648\u0627\u0644\u062a\u0644 \u064a\u0639\u0645\u0644 \u0627\u0644\u0644\u064a \u0628\u064a\u0639\u0645\u0644\u0647.
      ===================================================================================== */
   (function typedQty() {
-    var GAP = 700;              /* \u0623\u0643\u0628\u0631 \u0641\u062c\u0648\u0629 \u0628\u064a\u0646 \u0631\u0642\u0645\u064a\u0646 \u064a\u0641\u0636\u0644\u0648\u0627 \u0646\u0641\u0633 \u0627\u0644\u0631\u0642\u0645 */
+    /* 1.9.451: what he types replaces the line's quantity. digits typed in sequence build one
+       number (2 then 3 = 23), and about a second after he stops typing the number commits on its
+       own; Enter commits at once. over the available limit nothing is written and the line keeps
+       the quantity it had. a new digit after a commit starts a new number. */
+    var IDLE = 1100;        /* the pause after which the number commits by itself */
+    var GAP = 1200;         /* the pause that ends one number and starts the next */
     var on = false, keyFn = null;
-    var buf = '', lastAt = 0, fast = 0;
-    /* 1.9.449: after the first number the till redraws the line and drops the focus, so the next
-       number found no line and went nowhere. the line that was written is kept here and the cart
-       focus is put back, so the keyboard keeps writing on the same line until he picks another. */
-    var target = null;
+    var buf = '', lastAt = 0, line = null, startQty = 0, timer = null;
 
     function pos() { try { return KEEP.pos && KEEP.pos(); } catch (e) { return null; } }
     function order() { try { var p = pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
@@ -13951,97 +13952,78 @@ if(__pcGate())KEEP.apply('payment');
       }
       return false;
     }
-    function scanShaped() { return buf.length >= 6 || fast >= 3; }
+    function qtyOf(l) { try { return Number(l && l.get_quantity ? l.get_quantity() : 0); } catch (e) { return 0; } }
+    function writeQty(l, q) {
+      try {
+        if (!l || !(q > 0)) return false;
+        try { l.set_quantity(q); } catch (e) { return false; }
+        var after = qtyOf(l);
+        return (after > 0 && Math.abs(after - q) <= 0.0001);
+      } catch (e) { return false; }
+    }
+    function clearSession() { buf = ''; line = null; lastAt = 0; if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; } }
+    function commit() {
+      if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; }
+      if (!buf || !line) { clearSession(); return; }
+      var v = parseFloat(buf);
+      var ln = line, was = startQty;
+      clearSession();
+      if (!isFinite(v) || !(v > 0)) { try { if (ln && was > 0) ln.set_quantity(was); } catch (e) {} return; }
+      if (!writeQty(ln, v)) {
+        /* over the limit: nothing is written, the line keeps what it had, and the till's own
+           "quantity not available for lot" dialog is closed instead of left in his face. */
+        try { if (ln && was > 0 && Math.abs(qtyOf(ln) - was) > 0.0001) ln.set_quantity(was); } catch (e) {}
+        setTimeout(dismissLotError, 400); setTimeout(dismissLotError, 900);
+      }
+    }
+    function dismissLotError() {
+      try {
+        var ps = document.querySelectorAll('.popup, .modal');
+        for (var i = 0; i < ps.length; i++) {
+          var t = String(ps[i].innerText || '');
+          if (!/\u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629/.test(t)) continue;
+          if (ps[i].getBoundingClientRect().height < 10) continue;
+          var bs = ps[i].querySelectorAll('button, .button, .cancel');
+          for (var j = 0; j < bs.length; j++) {
+            if (/\u062a\u0623\u0643\u064a\u062f|\u0645\u0648\u0627\u0641\u0642/.test(String(bs[j].textContent || ''))) { bs[j].click(); return; }
+          }
+        }
+      } catch (e) {}
+    }
     function stop(ev) {
       try { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); } catch (e) {}
-    }
-    function writeQty(line, q) {
-      try {
-        if (!line || !(q > 0)) return false;
-        var before = 0; try { before = Number(line.get_quantity ? line.get_quantity() : 0); } catch (e) { before = 0; }
-        try { line.set_quantity(q); } catch (e) { return false; }
-        var after = 0; try { after = Number(line.get_quantity ? line.get_quantity() : 0); } catch (e) { after = 0; }
-        if (!(after > 0) || Math.abs(after - q) > 0.0001) {
-          /* \u0627\u0644\u062a\u0644 \u0631\u0641\u0636 \u0627\u0644\u0631\u0642\u0645 (\u062f\u0641\u0639\u0629 \u0645\u0634 \u0643\u0641\u0627\u064a\u0629 \u0645\u062b\u0644\u064b\u0627): \u0628\u0646\u0631\u062c\u0651\u0639 \u0627\u0644\u0633\u0637\u0631 \u0632\u064a \u0645\u0627 \u0643\u0627\u0646 \u0648\u0628\u0646\u0642\u0648\u0644 \u0644\u0644\u0645\u0633\u062a\u062e\u062f\u0645 */
-          try { if (before > 0) line.set_quantity(before); } catch (e) {}
-          try { if (KEEP.toast) KEEP.toast('\u0627\u0644\u0643\u0645\u064a\u0629 ' + q + ' \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629', 'err'); } catch (e) {}
-          return false;
-        }
-        return true;
-      } catch (e) { return false; }
     }
     function onKey(ev) {
       if (!on) return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
       var k = ev.key || '';
-      if (k === 'Enter') { onEnter(ev); return; }
-      if (!/^[0-9]$/.test(k)) { buf = ''; return; }
+      if (k === 'Enter') {
+        if (buf) { commit(); stop(ev); }
+        return;
+      }
+      if (!/^[0-9]$/.test(k)) { return; }
       if (!saleScreen()) return;
-
       var box = prodBox();
       var t = ev.target;
       var isInput = !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
       var inProd = !!(box && t === box);
       var empty = !!(box && String(box.value || '') === '');
       var ls = lines();
-      var curSel = selected();
-      if (curSel && curSel !== target) target = curSel;
-      var tgt = (target && ls.indexOf(target) >= 0) ? target : null;
-      var cursor = !!curSel || inCart() || !!tgt;
-
-      /* \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u0628\u064a\u0643\u062a\u0628 \u0641\u064a \u0635\u0646\u062f\u0648\u0642 \u062a\u0627\u0646\u064a (\u0628\u062d\u062b \u0627\u0644\u0639\u0645\u064a\u0644 \u0645\u062b\u0644\u064b\u0627): \u0625\u062d\u0646\u0627 \u0645\u0627\u0644\u0646\u0627 \u062f\u0639\u0648\u0629. */
-      if (isInput && !inProd) { buf = ''; return; }
-
-      var take = (ls.length > 0) && cursor && (inProd ? empty : (inCart() || !isInput));
-      if (take) {
-        var now = Date.now();
-        if (!buf || now - lastAt > GAP) { buf = k; fast = 0; }
-        else { buf += k; if (now - lastAt < 30) fast++; }
-        lastAt = now;
-        if (buf.length > 16) buf = buf.slice(-16);
-        stop(ev);
-        return;
+      if (isInput && !inProd) { clearSession(); return; }
+      var take = (ls.length > 0) && (inProd ? empty : !isInput);
+      if (!take) { if (insertInto(box, k)) stop(ev); return; }
+      var cur = selected() || (line && ls.indexOf(line) >= 0 ? line : null) || (ls.length ? ls[ls.length - 1] : null);
+      var now = Date.now();
+      if (!buf || cur !== line || now - lastAt > GAP) {
+        line = cur;
+        startQty = qtyOf(cur);
+        buf = '';
       }
-      /* \u0623\u064a \u062d\u0627\u0644\u0629 \u062a\u0627\u0646\u064a\u0629: \u0627\u0644\u0631\u0642\u0645 \u0644\u0627\u0632\u0645 \u064a\u0628\u0627\u0646 \u0641\u064a \u0627\u0644\u0635\u0646\u062f\u0648\u0642. */
-      if (insertInto(box, k)) { stop(ev); }
-    }
-    function onEnter(ev) {
-      if (!on) return;
-      if (!buf || Date.now() - lastAt > 1500) { buf = ''; return; }
-      var code = buf; buf = '';
-      var box = prodBox();
-      if (scanShaped()) {
-        /* \u0628\u0627\u0631\u0643\u0648\u062f: \u0628\u064a\u062a\u062d\u0637 \u0641\u064a \u0627\u0644\u0635\u0646\u062f\u0648\u0642 \u0632\u064a \u0645\u0627 \u0627\u0644\u0645\u0627\u0633\u062d \u0628\u064a\u0633\u064a\u0628\u0647\u060c \u0648\u0645\u0627\u0628\u0646\u0644\u0645\u0633\u0634 \u0627\u0644\u0643\u0645\u064a\u0629. */
-        var n0 = lines().length;
-        try {
-          if (box && String(box.value || '') === '') {
-            var setV = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-            setV.call(box, code);
-            try { box.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
-          }
-        } catch (e) {}
-        /* \u0644\u0648 \u0627\u0644\u062a\u0644 \u0645\u0627\u062e\u062f\u0634 \u0627\u0644\u0643\u0648\u062f \u0645\u0646 \u0627\u0644\u0635\u0646\u062f\u0648\u0642\u060c \u0628\u0646\u062f\u064a\u0647 \u0644\u0642\u0627\u0631\u0626 \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0628\u062a\u0627\u0639 \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647. */
-        setTimeout(function () {
-          try {
-            if (lines().length !== n0) return;
-            var p = pos();
-            var rd = p && p.env && p.env.barcode_reader;
-            if (rd && typeof rd.scan === 'function') rd.scan(code);
-          } catch (e) {}
-        }, 500);
-        return;
-      }
-      var v = parseFloat(code);
-      if (!isFinite(v) || !(v > 0)) { stop(ev); return; }
-      var l = selected();
-      if (!l && target && lines().indexOf(target) >= 0) l = target;
-      if (!l) { var ls = lines(); l = ls.length ? ls[ls.length - 1] : null; }
-      if (!l) return;
-      if (writeQty(l, v)) {
-        target = l;
-        try { var o2 = order(); if (o2 && o2.select_orderline) o2.select_orderline(l); } catch (e) {}
-        try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
-      }
+      buf += k;
+      if (buf.length > 6) buf = buf.slice(-6);
+      lastAt = now;
+      if (timer) { try { clearTimeout(timer); } catch (e) {} }
+      timer = setTimeout(commit, IDLE);
       stop(ev);
     }
     function start() {
@@ -14049,13 +14031,14 @@ if(__pcGate())KEEP.apply('payment');
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
     }
     function stopAll() {
-      on = false; buf = '';
+      on = false;
+      clearSession();
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
     }
     KEEP.register({
       name: 'cart.qty_typed',
       group: 'cart',
-      label: '\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0644\u064a \u0628\u064a\u062a\u0643\u062a\u0628 \u0628\u064a\u0628\u0642\u0649 \u0643\u0645\u064a\u0629 \u0627\u0644\u0633\u0637\u0631 \u0645\u0646 \u063a\u064a\u0631 \u062f\u0648\u0633\u0629\u060c \u0648\u0641\u064a \u0623\u064a \u062d\u0627\u0644\u0629 \u062a\u0627\u0646\u064a\u0629 \u0628\u064a\u062a\u0643\u062a\u0628 \u0641\u064a \u0635\u0646\u062f\u0648\u0642 \u0627\u0644\u0628\u062d\u062b (\u0645\u0627\u064a\u0636\u064a\u0639\u0634)',
+      label: '\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0644\u064a \u0628\u064a\u062a\u0643\u062a\u0628 \u0628\u064a\u0628\u0642\u0649 \u0643\u0645\u064a\u0629 \u0627\u0644\u0633\u0637\u0631 \u0648\u0628\u064a\u062a\u0623\u0643\u062f \u0644\u0648\u062d\u062f\u0647 \u0628\u0639\u062f \u0648\u0642\u0641\u0629\u060c \u0648\u0641\u064a \u0623\u064a \u062d\u0627\u0644\u0629 \u062a\u0627\u0646\u064a\u0629 \u0628\u064a\u062a\u0643\u062a\u0628 \u0641\u064a \u0635\u0646\u062f\u0648\u0642 \u0627\u0644\u0628\u062d\u062b',
       install: start,
       remove: stopAll
     });
