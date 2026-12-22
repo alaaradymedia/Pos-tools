@@ -1645,7 +1645,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.493';
+    var VERSION = '1.9.494';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14069,48 +14069,84 @@ if(__pcGate())KEEP.apply('payment');
         return out;
       } catch (e) { return []; }
     }
+    /* 1.9.494 - this build has no pos.gui.show_popup, so the message is our own small box, styled like
+       the till's own alerts, shown in place of the red lot error we clear. */
     function sayQty(msg) {
       try {
-        var p = pos();
-        if (p && p.gui && p.gui.show_popup) p.gui.show_popup('error', { title: '\u0627\u0644\u0643\u0645\u064a\u0629', body: msg });
+        var id = '__posxKeepQtyMsg';
+        var old = document.getElementById(id);
+        if (old && old.parentNode) old.parentNode.removeChild(old);
+        var d = document.createElement('div');
+        d.id = id;
+        d.setAttribute('dir', 'rtl');
+        d.textContent = msg;
+        d.style.cssText = 'position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:100000;' +
+          'background:#fff;color:#b3261e;border:1px solid #b3261e;border-radius:6px;padding:10px 18px;' +
+          'font:16px/1.4 inherit;box-shadow:0 2px 10px rgba(0,0,0,.18);pointer-events:none;';
+        (document.body || document.documentElement).appendChild(d);
+        setTimeout(function () { try { if (d.parentNode) d.parentNode.removeChild(d); } catch (e) {} }, 2600);
       } catch (e) {}
+    }
+    /* 1.9.494 - no automatic split, ever: our code never adds a line to the order. The typed number
+       is capped at what the line's own lot holds; when it is capped, one Arabic message gives the
+       maximum, and the line is set to that maximum through set_quantity, so the screen and the
+       invoice always carry the same number. */
+    function lotAvail(ln, prod) {
+      var name = lotNameOf(ln), lots = lotsNow(prod), i, t = 0;
+      if (!name) { for (i = 0; i < lots.length; i++) t += Number(lots[i].quantity) || 0; return t; }
+      for (i = 0; i < lots.length; i++) if (String(lots[i].name) === name) return Number(lots[i].quantity) || 0;
+      if (typeof maxCache[name] === 'number') return maxCache[name];
+      return 0;
+    }
+    /* 1.9.494 - the till writes the typed number itself and raises its own red lot error before our
+       cap runs. We clear that popup the moment it appears, and our Arabic message takes its place. */
+    var lotKillTimer = null;
+    function killLotError() {
+      var ps = [].slice.call(document.querySelectorAll('.popup.popup-error'));
+      var killed = 0;
+      for (var i = 0; i < ps.length; i++) {
+        var p = ps[i], st;
+        try { st = getComputedStyle(p); } catch (e) { continue; }
+        if (st.visibility !== 'visible') continue;
+        try { if (p.getBoundingClientRect().height <= 10) continue; } catch (e) { continue; }
+        var txt = String(p.innerText || '');
+        if (txt.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') < 0) continue;   /* الكمية غير متاحة */
+        var b = [].slice.call(p.querySelectorAll('div,button,.button')).filter(function (e) { return (e.innerText || '').trim() === '\u062a\u0623\u0643\u064a\u062f'; }).pop();
+        if (b) { try { b.click(); killed++; } catch (e) {} }
+      }
+      return killed;
+    }
+    function armLotKill() {
+      if (lotKillTimer) return;
+      lotKillTimer = setInterval(killLotError, 120);
     }
     function applyQty(ln, v) {
       if (!ln || !(v > 0)) return false;
-      if (writeQty(ln, v)) { try { reselect(ln); } catch (e) {} remember(ln, v); return true; }
       var prod = null;
       try { prod = ln.get_product ? ln.get_product() : null; } catch (e) { prod = null; }
-      if (!prod) return false;
-      var lots = lotsNow(prod), total = 0, i;
-      for (i = 0; i < lots.length; i++) total += Number(lots[i].quantity) || 0;
-      if (!(total > 0)) return false;
-      if (total < v) {
-        sayQty('\u0627\u0644\u0645\u062a\u0627\u062d \u0641\u064a \u0627\u0644\u062f\u0641\u0639\u0627\u062a ' + total + ' \u0641\u0642\u0637\u060c \u0627\u0643\u062a\u0628 \u0631\u0642\u0645\u064b\u0627 \u0641\u064a \u062d\u062f\u0648\u062f \u0627\u0644\u0645\u062a\u0627\u062d.');
-        if (writeQty(ln, total)) { try { reselect(ln); } catch (e) {} remember(ln, total); }
-        return true;
+      var tracks = false;
+      try { var tr = String(prod && prod.tracking || ''); tracks = (tr === 'lot' || tr === 'serial'); } catch (e) { tracks = false; }
+      if (!tracks) {   /* مش متتبع بدفعات: مفيش سقف لوط */
+        var okN = writeQty(ln, v);
+        if (okN) { try { reselect(ln); } catch (e) {} remember(ln, v); }
+        return okN;
       }
-      var one = null;
-      for (i = 0; i < lots.length; i++) { if ((Number(lots[i].quantity) || 0) >= v) { one = lots[i]; break; } }
-      if (one) {
-        try { ln.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: one.name }] }); } catch (e) {}
-        if (writeQty(ln, v)) { try { reselect(ln); } catch (e) {} remember(ln, v); return true; }
+      var avail = lotAvail(ln, prod);
+      if (!(avail > 0)) {
+        sayQty('\u0644\u0627 \u064a\u0648\u062c\u062f \u0645\u062e\u0632\u0648\u0646 \u0645\u062a\u0627\u062d \u0644\u0647\u0630\u0627 \u0627\u0644\u0635\u0646\u0641');
+        return false;
       }
-      var o = order(), left = v, first = true;
-      for (i = 0; i < lots.length && left > 0; i++) {
-        var take = Math.min(left, Number(lots[i].quantity) || 0);
-        if (!(take > 0)) continue;
-        if (first) {
-          try { ln.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: lots[i].name }] }); } catch (e) {}
-          if (writeQty(ln, take)) remember(ln, take);
-          first = false;
-        } else if (o && o.add_product) {
-          try { o.add_product(prod, { quantity: take, draftPackLotLines: { modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: lots[i].name }] } }); } catch (e) {}
-        }
-        left -= take;
+      var want2 = v;
+      if (v > avail) {
+        want2 = avail;
+        sayQty('\u0627\u0644\u0623\u0642\u0635\u0649 \u0627\u0644\u0645\u062a\u0627\u062d \u0641\u064a \u0647\u0630\u0647 \u0627\u0644\u062f\u0641\u0639\u0629 ' + avail);
       }
-      try { if (o && o.recalculate) o.recalculate(); } catch (e) {}
-      return true;
+      var ok = writeQty(ln, want2);
+      if (!ok) { try { ln.set_quantity(want2); } catch (e) {} ok = writeQty(ln, want2); }
+      if (ok) { try { reselect(ln); } catch (e) {} remember(ln, want2); }
+      return ok;
     }
+    try { armLotKill(); } catch (e) {}
     function clearSession() { buf = ''; lastAt = 0; if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; } }
     /* the line is looked up fresh every time: the till replaces the order line object when it
        redraws, so a remembered one goes stale and the writes land on nothing. */
@@ -14130,14 +14166,10 @@ if(__pcGate())KEEP.apply('payment');
       if (!ln) return;
       if (!isFinite(v) || !(v > 0)) { try { if (was > 0) ln.set_quantity(was); } catch (e) {} return; }
       if (refusedLine === ln && Math.abs(refusedVal - v) < 0.0001) return;
-      var cmx = maxCache[lotNameOf(ln)];
-      if (typeof cmx === 'number' && v > cmx) { overLimit(ln, v, cmx); return; }
-      if (writeQty(ln, v)) { reselect(ln); refusedLine = null; remember(ln, v); }
-      else {
-        refusedLine = ln; refusedVal = v; refusedMax = cmx || 0;
-        showQty(ln, v);
-        fetchMax(ln, function (q) { if (refusedLine === ln) refusedMax = q; });
-      }
+      /* 1.9.494 - the cap is worked out BEFORE anything is written, so the till never raises its own
+         lot error: one Arabic message with the maximum, and the line is set to that number. */
+      refusedLine = null; refusedVal = 0; refusedMax = 0;
+      try { applyQty(ln, v); } catch (e) {}
     }
     function lotNameOf(ln) {
       try {
@@ -14162,11 +14194,10 @@ if(__pcGate())KEEP.apply('payment');
           .catch(function () { maxBusy[name] = false; if (cb) cb(0); });
       } catch (e) { maxBusy[name] = false; if (cb) cb(0); }
     }
+    /* 1.9.494 - nothing is ever shown on the line without going through set_quantity: the number on
+       the screen is the number on the invoice. */
     function showQty(ln, v) {
-      try {
-        ln.quantity = v;
-        ln.quantityStr = (Math.round(v * 100) / 100).toFixed(2);
-      } catch (e) {}
+      try { ln.set_quantity(v); } catch (e) {}
     }
     /* his number goes on the line and stays there long enough to read, then the till's own lot
        message is raised once, and when it is dismissed the line holds the lot maximum. */
@@ -14214,18 +14245,8 @@ if(__pcGate())KEEP.apply('payment');
     }
     function overLimit(ln, v, mx) {
       refusedLine = ln; refusedVal = v; refusedMax = mx || 0;
-      showQty(ln, v);
-      if (overTimer) { try { clearTimeout(overTimer); } catch (e) {} }
-      overTimer = setTimeout(function () {
-        overTimer = null;
-        whenPainted(ln, v, function () {
-          setTimeout(function () {
-            try { applyQty(ln, v); } catch (e) {}
-            showQtySoon(ln, v);
-            if (!refusedMax) fetchMax(ln, function (q) { if (refusedLine === ln) refusedMax = q; });
-          }, HOLD);
-        });
-      }, 20);
+      if (overTimer) { try { clearTimeout(overTimer); } catch (e) {} overTimer = null; }
+      try { applyQty(ln, v); } catch (e) {}
     }
     function fallbackMax() {
       var ln = refusedLine, m = refusedMax;
