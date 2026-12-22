@@ -1643,7 +1643,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.448';
+    var VERSION = '1.9.449';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -13903,6 +13903,10 @@ if(__pcGate())KEEP.apply('payment');
     var GAP = 700;              /* \u0623\u0643\u0628\u0631 \u0641\u062c\u0648\u0629 \u0628\u064a\u0646 \u0631\u0642\u0645\u064a\u0646 \u064a\u0641\u0636\u0644\u0648\u0627 \u0646\u0641\u0633 \u0627\u0644\u0631\u0642\u0645 */
     var on = false, keyFn = null;
     var buf = '', lastAt = 0, fast = 0;
+    /* 1.9.449: after the first number the till redraws the line and drops the focus, so the next
+       number found no line and went nowhere. the line that was written is kept here and the cart
+       focus is put back, so the keyboard keeps writing on the same line until he picks another. */
+    var target = null;
 
     function pos() { try { return KEEP.pos && KEEP.pos(); } catch (e) { return null; } }
     function order() { try { var p = pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
@@ -13980,7 +13984,10 @@ if(__pcGate())KEEP.apply('payment');
       var inProd = !!(box && t === box);
       var empty = !!(box && String(box.value || '') === '');
       var ls = lines();
-      var cursor = !!selected() || inCart();
+      var curSel = selected();
+      if (curSel && curSel !== target) target = curSel;
+      var tgt = (target && ls.indexOf(target) >= 0) ? target : null;
+      var cursor = !!curSel || inCart() || !!tgt;
 
       /* \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u0628\u064a\u0643\u062a\u0628 \u0641\u064a \u0635\u0646\u062f\u0648\u0642 \u062a\u0627\u0646\u064a (\u0628\u062d\u062b \u0627\u0644\u0639\u0645\u064a\u0644 \u0645\u062b\u0644\u064b\u0627): \u0625\u062d\u0646\u0627 \u0645\u0627\u0644\u0646\u0627 \u062f\u0639\u0648\u0629. */
       if (isInput && !inProd) { buf = ''; return; }
@@ -14027,9 +14034,14 @@ if(__pcGate())KEEP.apply('payment');
       var v = parseFloat(code);
       if (!isFinite(v) || !(v > 0)) { stop(ev); return; }
       var l = selected();
+      if (!l && target && lines().indexOf(target) >= 0) l = target;
       if (!l) { var ls = lines(); l = ls.length ? ls[ls.length - 1] : null; }
       if (!l) return;
-      writeQty(l, v);
+      if (writeQty(l, v)) {
+        target = l;
+        try { var o2 = order(); if (o2 && o2.select_orderline) o2.select_orderline(l); } catch (e) {}
+        try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
+      }
       stop(ev);
     }
     function start() {
