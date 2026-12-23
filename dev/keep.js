@@ -1705,7 +1705,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.508';
+    var VERSION = '1.9.510';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -2235,6 +2235,30 @@
     var state = { busy: false, last: Date.now(), button: null, observer: null, observerTimer: null, toast: null, toastTimer: null };
     var cssAdded = false;
 
+    /* 1.9.509 - a loading screen (refund and the like) and the product refresh used to
+       hammer the server at the same time: the refund list waited ~25s instead of ~4s.
+       The refresh now waits for the screen to finish, then runs exactly as before.
+       Toggle off = the old behaviour, nothing else changes. */
+    function screenLoading() {
+      try {
+        /* the till shows this spinner while any screen loads (refund, orders, ...) */
+        if (document.querySelector('.o_loading_indicator')) return true;
+        if (document.querySelector('.o_blockUI, .loading-screen, .pos-loading')) return true;
+        var t = ((document.body && document.body.innerText) || '').replace(/\s+/g, ' ').trim();
+        if (t === '\u062a\u062d\u0645\u064a\u0644') return true;
+        return /\u062c\u0627\u0631 \u0627\u0644\u062a\u062d\u0645\u064a\u0644|\u062c\u0627\u0631\u064d \u0627\u0644\u062a\u062d\u0645\u064a\u0644/.test(t);
+      } catch (e) { return false; }
+    }
+    try { window.__posxKeepScreenLoading = screenLoading; } catch (e) {}
+    async function waitScreenIdle(limitMs) {
+      var t0 = Date.now();
+      while (Date.now() - t0 < limitMs) {
+        if (!screenLoading()) return true;
+        await new Promise(function (r) { setTimeout(r, 200); });
+      }
+      return false;
+    }
+
     /* \u0628\u064a\u0626\u0629 \u0627\u0644\u062a\u064a\u0644: \u0643\u0627\u0626\u0646 \u0627\u0644\u0640pos \u0648\u062e\u062f\u0645\u0629 \u0627\u0644\u0640rpc \u0628\u062a\u0627\u0639\u062a\u0647. \u0628\u062a\u062a\u0642\u0631\u064a \u0645\u0646 \u062c\u0630\u0631 \u0627\u0644\u0648\u0627\u062c\u0647\u0629 \u0627\u0644\u0634\u063a\u0627\u0644\u060c \u0632\u064a \u0645\u0627 \u0627\u0644\u0623\u0635\u0644
        \u0628\u064a\u0639\u0645\u0644. \u0643\u0627\u0626\u0646 \u0627\u0644\u0640pos \u0644\u0648\u062d\u062f\u0647 \u0645\u0634 \u0643\u0641\u0627\u064a\u0629\u060c \u0644\u0623\u0646 \u0627\u0644\u062a\u062d\u062f\u064a\u062b \u0645\u062d\u062a\u0627\u062c \u062e\u062f\u0645\u0629 \u0627\u0644\u0640rpc. */
     function environment() {
@@ -2385,6 +2409,12 @@
       toast('\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u062d\u062f\u064a\u062b...', 'busy');
       var startedAt = performance.now();
       var info = { calls: [], newItems: 0, changed: 0, quants: 0 };
+      var gateWaitMs = 0;
+      if (KEEP.isOn('refresh.defer') && screenLoading()) {
+        var gw0 = Date.now();
+        await waitScreenIdle(120000);
+        gateWaitMs += Date.now() - gw0;
+      }
       try {
         var pos = env.pos;
         var rpc = (env.services && env.services.rpc) || rpcCall;
@@ -2462,6 +2492,13 @@
         var wantedIds = Object.keys(wanted).map(Number);
         info.newItems = brandNew;
         info.changed = wantedIds.length - brandNew;
+
+        if (KEEP.isOn('refresh.defer') && screenLoading()) {
+          var gw1 = Date.now();
+          await waitScreenIdle(120000);
+          gateWaitMs += Date.now() - gw1;
+        }
+        info.waitedMs = gateWaitMs;
 
         var freshProducts = [], freshQuants = [];
         if (wantedIds.length) {
@@ -10737,6 +10774,68 @@ if(__pcGate())KEEP.apply('payment');
       remove: function () { }
     });
     KEEP.apply('basket.del.mouse');
+    /* 1.9.509 - toggle: the product refresh waits for a loading screen to finish
+       (refund screen etc.) so the two do not compete for the server. */
+    KEEP.register({
+      name: 'refresh.defer',
+      group: 'keys',
+      label: '\u062a\u062d\u062f\u064a\u062b \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u064a\u0633\u062a\u0646\u0649 \u0627\u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0644\u064a \u0628\u062a\u062d\u0645\u0651\u0644 \u0642\u0628\u0644 \u0645\u0627 \u064a\u0628\u062f\u0623',
+      install: function () { return true; },
+      remove: function () { }
+    });
+    KEEP.apply('refresh.defer');
+
+    /* 1.9.510 - refund screen: the spinner used to stay up until every background
+       fetch finished, seconds after the order list was already drawn. Once the list
+       has rows we hide the spinner with a CSS class and keep it hidden while we stay
+       on that screen. Loading itself is untouched - only what the eye sees. */
+    (function refundSpinner() {
+      var timer = null, running = false;
+      function refundScreen() {
+        try { return !!document.querySelector('.refund_order_screen'); } catch (e) { return false; }
+      }
+      function rowCount() {
+        try { return document.querySelectorAll('.order-table tr').length; } catch (e) { return 0; }
+      }
+      function tick() {
+        try {
+          var ready = refundScreen() && rowCount() > 0;
+          var has = document.body.classList.contains('posx-refund-ready');
+          if (ready && !has) document.body.classList.add('posx-refund-ready');
+          else if (!ready && has) document.body.classList.remove('posx-refund-ready');
+        } catch (e) {}
+      }
+      function addCss() {
+        try {
+          if (document.getElementById('posx-refund-ready-css')) return;
+          var st = document.createElement('style');
+          st.id = 'posx-refund-ready-css';
+          st.textContent = 'body.posx-refund-ready .o_loading_indicator{display:none !important}';
+          (document.head || document.documentElement).appendChild(st);
+        } catch (e) {}
+      }
+      function start() {
+        if (running) return true;
+        running = true;
+        addCss();
+        timer = setInterval(tick, 120);
+        return true;
+      }
+      function stop() {
+        running = false;
+        if (timer) { clearInterval(timer); timer = null; }
+        try { document.body.classList.remove('posx-refund-ready'); } catch (e) {}
+        return true;
+      }
+      KEEP.register({
+        name: 'refund.spinner',
+        group: 'keys',
+        label: '\u0634\u0627\u0634\u0629 \u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f: \u0639\u0644\u0627\u0645\u0629 \u0627\u0644\u062a\u062d\u0645\u064a\u0644 \u062a\u062a\u0634\u0627\u0644 \u0623\u0648\u0644 \u0645\u0627 \u0627\u0644\u0635\u0641\u0648\u0641 \u062a\u0638\u0647\u0631',
+        install: start,
+        remove: stop
+      });
+      KEEP.apply('refund.spinner');
+    })();
 
       /* \u0645\u0641\u062a\u0627\u062d \u0644\u0648\u062d\u062f\u0647 \u0644\u0644\u0625\u0637\u0627\u0631: \u064a\u0638\u0647\u0631 \u0641\u064a \u0646\u0641\u0633 \u0644\u062d\u0638\u0629 \u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0644\u0633\u0637\u0631 (\u0645\u0639 \u0627\u0644\u0645\u0644\u0621 \u0627\u0644\u0623\u0632\u0631\u0642) \u0648\u0628\u064a\u062a\u062d\u0631\u0643 \u0645\u0639 \u0627\u0644\u0633\u0647\u0645 */
       KEEP.register({
