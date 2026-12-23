@@ -187,27 +187,40 @@
   /* 1.9.498 - the cleanup of an old stored "off" runs ONCE, ever, and is stamped in the store
      (posx.migrated). After that every choice the cashier makes stays: no later version wipes it,
      and a switch whose default is off but which he turned on stays on. */
-  var __storeResetDone = false;
+  var __storeResetDone = false, __defaultsDone = false;
+  /* 1.9.515 - a key that is not in the saved settings is ON by its default on EVERY load,
+     not only the first one. A profile whose settings were saved before the key existed must
+     behave exactly like a new one: only an explicit stored "off" turns a key off. */
+  function applyDefaults() {
+    if (__defaultsDone) return;
+    __defaultsDone = true;
+    try {
+      var m2 = {};
+      try { m2 = JSON.parse(localStorage.getItem('posxkeep.v1') || '{}') || {}; } catch (e) { m2 = {}; }
+      for (var j = 0; j < KEEP.entries.length; j++) {
+        var en2 = KEEP.entries[j];
+        if (!en2 || en2.on || en2.startsOff) continue;
+        if (m2[en2.name] === 'off') continue;
+        try { KEEP.install(en2.name); } catch (err) {}
+      }
+    } catch (e) {}
+  }
   function resetStoredOnce() {
-    if (__storeResetDone) return;
+    if (__storeResetDone) { applyDefaults(); return; }
     __storeResetDone = true;
     try {
       var MKEY = 'posx.migrated', SK = 'posxkeep.v1';
-      if (localStorage.getItem(MKEY)) return;
-      var KEEP_OFF = { 'po.oscar': 1, 'po.suzan': 1, 'po.matafy': 1, 'print.auto': 1 };
-      var m = {};
-      try { m = JSON.parse(localStorage.getItem(SK) || '{}') || {}; } catch (e) { m = {}; }
-      var changed = false;
-      Object.keys(m).forEach(function (k) { if (!KEEP_OFF[k]) { delete m[k]; changed = true; } });
-      if (changed) { try { localStorage.setItem(SK, JSON.stringify(m)); } catch (e) {} }
-      try { localStorage.setItem(MKEY, String(KEEP.version || 'migrated')); } catch (e) {}
-      for (var i = 0; i < KEEP.entries.length; i++) {
-        var en = KEEP.entries[i];
-        if (!en || en.on || KEEP_OFF[en.name] || en.startsOff) continue;
-        if (m[en.name] === 'off') continue;
-        try { KEEP.install(en.name); } catch (err) {}
+      if (!localStorage.getItem(MKEY)) {
+        var KEEP_OFF = { 'po.oscar': 1, 'po.suzan': 1, 'po.matafy': 1, 'print.auto': 1 };
+        var m = {};
+        try { m = JSON.parse(localStorage.getItem(SK) || '{}') || {}; } catch (e) { m = {}; }
+        var changed = false;
+        Object.keys(m).forEach(function (k) { if (!KEEP_OFF[k]) { delete m[k]; changed = true; } });
+        if (changed) { try { localStorage.setItem(SK, JSON.stringify(m)); } catch (e) {} }
+        try { localStorage.setItem(MKEY, String(KEEP.version || 'migrated')); } catch (e) {}
       }
     } catch (e) {}
+    applyDefaults();
   }
   KEEP.apply = function (name) {
     resetStoredOnce();
@@ -1722,7 +1735,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.514';
+    var VERSION = '1.9.515';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -12635,6 +12648,78 @@ if(__pcGate())KEEP.apply('payment');
         return found;
       } catch (e) { return null; }
     }
+    /* 1.9.515 - coming back to a cart (an empty basket was removed) must leave its LAST line
+       selected, whichever way the cashier did it: the Delete key or the \u2212 button. The old
+       code set the model's selection and stopped there; the till had already painted the rows
+       without it, so nothing looked selected. Now we watch for 3.5s and, while the last row is
+       not painted as selected, click it the way the cashier does - and stop the moment it is. */
+    var backTimer = null, backUntil = 0;
+    function rowSelected(el) {
+      try { return !!(el && /(^|\s)selected(\s|$)/.test(String(el.className || ''))); } catch (e) { return false; }
+    }
+    function pressRow(el) {
+      if (!el) return false;
+      var x = 0, y = 0;
+      try { var r = el.getBoundingClientRect(); x = Math.round(r.left + r.width / 2); y = Math.round(r.top + Math.min(r.height / 2, 18)); } catch (e) {}
+      var seq = [['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+                 ['mousedown', window.MouseEvent, { buttons: 1 }],
+                 ['pointerup', window.PointerEvent, { buttons: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+                 ['mouseup', window.MouseEvent, { buttons: 0 }],
+                 ['click', window.MouseEvent, { buttons: 0 }]];
+      for (var i = 0; i < seq.length; i++) {
+        if (!seq[i][1]) continue;
+        var ev = null;
+        try {
+          ev = new seq[i][1](seq[i][0], { bubbles: true, cancelable: true, composed: true, view: window,
+            clientX: x, clientY: y, screenX: x, screenY: y, button: 0, detail: 1 });
+        } catch (e) { ev = null; }
+        if (ev) { try { el.dispatchEvent(ev); } catch (e2) {} }
+      }
+      return true;
+    }
+    function armBackSelect() {
+      try { if (!KEEP.isOn('basket.back.select')) return; } catch (e) { return; }
+      backUntil = Date.now() + 3500;
+      if (backTimer) return;
+      backTimer = setInterval(function () {
+        var stop = false;
+        try {
+          var oB = (KEEP.order && KEEP.order()) || null;
+          var ls = oB && oB.get_orderlines ? oB.get_orderlines() : [];
+          var rows = [].slice.call(document.querySelectorAll('.order-container .orderline, .orderlines .orderline, .orderline')).filter(function (el) {
+            var rr = el.getBoundingClientRect(); return rr.height > 6 && rr.width > 6;
+          });
+          if (!ls.length || !rows.length) {
+            if (Date.now() > backUntil) stop = true;
+          } else {
+            var lastRow = rows[rows.length - 1];
+            if (rowSelected(lastRow)) {
+              stop = true;                       /* the till painted it: nothing to do */
+            } else {
+              pressRow(lastRow);
+              try {
+                var sel = oB.get_selected_orderline ? oB.get_selected_orderline() : null;
+                if (sel !== ls[ls.length - 1] && typeof oB.select_orderline === 'function') oB.select_orderline(ls[ls.length - 1]);
+              } catch (e) {}
+            }
+          }
+        } catch (e) {}
+        if (stop) { clearInterval(backTimer); backTimer = null; }
+      }, 200);
+    }
+    /* the − button in the top bar is the same action with the mouse: arm the same watch */
+    function onMinusClick(ev) {
+      try {
+        var t = ev && ev.target;
+        if (!t || !t.closest) return;
+        var btn = t.closest('.remove-order-button, .delete-order-button, .order-remove');
+        if (!btn) return;
+        var oC = KEEP.order && KEEP.order();
+        var wasEmpty = !!(oC && oC.get_orderlines && oC.get_orderlines().length === 0);
+        if (wasEmpty) setTimeout(armBackSelect, 120);
+      } catch (e) {}
+    }
+    try { document.addEventListener('click', onMinusClick, true); } catch (e) {}
     function onPlus(ev) {
       try {
         if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
@@ -12696,19 +12781,7 @@ if(__pcGate())KEEP.apply('payment');
           wasEmpty = !!(oEmpty && oEmpty.get_orderlines && oEmpty.get_orderlines().length === 0);
         } catch (e) {}
         realPress(b);
-        if (wasEmpty && KEEP.isOn('basket.back.select')) {
-          var tries = 0;
-          var iv = setInterval(function () {
-            tries++;
-            var done = false;
-            try {
-              var oB = KEEP.order && KEEP.order();
-              var ls = oB && oB.get_orderlines ? oB.get_orderlines() : [];
-              if (ls.length) { done = !!(KEEP.selectLastCartLine && KEEP.selectLastCartLine()); }
-            } catch (e) {}
-            if (done || tries > 40) clearInterval(iv);
-          }, 150);
-        }
+        if (wasEmpty) armBackSelect();
       } catch (e) {}
     }
     /* \u0627\u0644\u062a\u064a\u0644 \u0639\u0646\u062f\u0647 NumberBuffer \u0633\u0627\u0645\u0639 keyup \u0639\u0644\u0649 window\u060c \u0648\u00abDelete\u00bb \u0639\u0646\u062f\u0647 \u0641\u064a \u0645\u0641\u0627\u062a\u064a\u062d\u0647: \u0628\u064a\u0641\u0631\u0651\u063a \u0627\u0644\u0628\u0627\u0641\u0631
