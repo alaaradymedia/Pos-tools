@@ -1459,9 +1459,24 @@
       allowed = { key: m, set: set };
       return set;
     }
+    /* 1.9.518 - \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u0645\u0627\u062a\u0646\u0637\u0651\u0634 \u0648\u0642\u062a \u0627\u0644\u0641\u0644\u062a\u0631\u0629: \u0628\u0646\u0642\u0641\u0644 \u0645\u0648\u0636\u0639 \u0627\u0644\u0633\u0643\u0631\u0648\u0644 \u0642\u0628\u0644 \u0627\u0644\u0625\u062e\u0641\u0627\u0621 \u0648\u0628\u0646\u0631\u062c\u0651\u0639\u0647 \u0628\u0639\u062f\u0647
+       (\u0627\u0644\u0625\u062e\u0641\u0627\u0621 \u0628\u064a\u0642\u0635\u0651\u0631 \u0627\u0644\u062c\u062f\u0648\u0644 \u0641\u0627\u0644\u0645\u062a\u0635\u0641\u0651\u062d \u0628\u064a\u0632\u062d\u0644\u0642 \u0644\u0648\u062d\u062f\u0647 = \u0627\u0644\u0646\u0637\u0629). */
+    function listScroller() {
+      try {
+        var all = document.querySelectorAll('.product-list, .products-widget .product_list, .products-widget');
+        for (var i = 0; i < all.length; i++) {
+          if (all[i].scrollHeight > all[i].clientHeight + 4) return all[i];
+        }
+      } catch (e) {}
+      return null;
+    }
     function applyRows() {
       rowTimer = null;
+      var box = listScroller(), top = box ? box.scrollTop : null;
       try { return applyRowsBody(); } catch (e) { window.__posxRowsErr = String(e && e.message || e); }
+      finally {
+        if (box && top !== null && box.scrollTop !== top) { try { box.scrollTop = top; } catch (e) {} }
+      }
     }
     function applyRowsBody() {
       if (!rowObs) return;
@@ -1735,7 +1750,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.516';
+    var VERSION = '1.9.528';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -4295,10 +4310,27 @@ if(__pcGate())KEEP.apply('payment');
     function totalHost() {
       return document.querySelector('.ticket-screen.refund_order_screen .entry.total');
     }
+    /* 1.9.523 - \u0645\u0641\u064a\u0634 \u0625\u0632\u0627\u0644\u0629 \u0648\u0625\u0639\u0627\u062f\u0629 \u0625\u062f\u062e\u0627\u0644 \u0644\u062d\u0637\u0629 \u0627\u0644\u062a\u0644 \u0628\u064a\u0639\u064a\u062f \u0627\u0644\u0631\u0633\u0645:
+       \u0644\u0648 \u0627\u0644\u0633\u0637\u0631 \u0628\u0642\u0649 \u0644\u062d\u0637\u0629 \u0645\u0646 \u063a\u064a\u0631 \u062e\u0635\u0645 (\u0648\u0633\u0637 \u0627\u0644\u0631\u0633\u0645) \u0645\u0627\u0646\u0634\u064a\u0644\u0648\u0634 \u0641\u0648\u0631\u0627\u064b \u2014 \u0628\u0646\u0633\u062a\u0646\u0649 \u0644\u062d\u062f \u0645\u0627
+       \u064a\u062a\u0623\u0643\u062f \u0625\u0646 \u0627\u0644\u062e\u0635\u0645 \u0631\u0627\u062d \u0628\u0627\u0644\u0641\u0639\u0644\u060c \u0641\u0645\u0641\u064a\u0634 \u0631\u0641\u0629 \u0648\u0644\u0627 \u062e\u062a\u0641\u0627\u0621. */
+    function pendDrop(el) {
+      if (!el || !el.parentNode || el.__posxPend) return;
+      el.__posxPend = Date.now();
+      setTimeout(function () {
+        if (!el.__posxPend || !el.parentNode) return;
+        if (Date.now() - el.__posxPend < 380) return;
+        try { el.parentNode.removeChild(el); } catch (e) {}
+      }, 420);
+    }
+    function unpend(el) { if (el) el.__posxPend = 0; }
     function drawTotal(p, list) {
       var box = totalHost();
       var line = document.getElementById(BOX_ID);
-      if (!box || !list.length) { if (line && line.parentNode) line.parentNode.removeChild(line); return; }
+      /* 1.9.517 - \u0627\u0644\u0634\u0627\u0634\u0629 \u0628\u062a\u0639\u064a\u062f \u0627\u0644\u0631\u0633\u0645 \u0648\u0627\u0644\u0640box \u0628\u064a\u063a\u064a\u0628 \u0644\u062d\u0637\u0629: \u0645\u0627\u0646\u0634\u064a\u0644\u0647\u0648\u0634 \u0641\u064a \u0627\u0644\u0644\u062d\u0637\u0629 \u062f\u064a
+         \u0639\u0634\u0627\u0646 \u0645\u0627\u064a\u0628\u0642\u0649\u0634 \u0638\u0647\u0648\u0631 \u0648\u0627\u062e\u062a\u0641\u0627\u0621. \u0628\u0646\u0634\u064a\u0644\u0647 \u0628\u0633 \u0644\u0645\u0627 \u0645\u0641\u064a\u0634 \u0633\u0637\u0648\u0631 \u0645\u062e\u062a\u0627\u0631\u0629 \u062e\u0627\u0644\u0635. */
+      if (!list.length) { pendDrop(line); return; }
+      if (!box) return;
+      unpend(line);
       var total = 0, i;
       for (i = 0; i < list.length; i++) total += list[i].amount;
       total = num(total);
@@ -4316,9 +4348,9 @@ if(__pcGate())KEEP.apply('payment');
       var bv = box.querySelector('.badge');
       if (bv) { var cs = getComputedStyle(bv); line.style.fontSize = cs.fontSize; line.style.fontWeight = cs.fontWeight; }
       var tax = box.querySelector('.subentry');
+      /* 1.9.517 - insertBefore \u0628\u064a\u0646\u0642\u0644 \u0627\u0644\u0639\u0646\u0635\u0631 \u0628\u0646\u0641\u0633\u0647 \u0645\u0646 \u063a\u064a\u0631 \u0625\u0632\u0627\u0644\u0629 \u0648\u0625\u0639\u0627\u062f\u0629 \u0625\u062f\u062e\u0627\u0644 (\u0643\u0627\u0646\u062a \u0628\u062a\u0639\u0645\u0644 \u0631\u0641\u0629) */
       if (line.parentNode !== box || (tax && line.nextElementSibling !== tax)) {
-        if (line.parentNode) line.parentNode.removeChild(line);
-        if (tax) box.insertBefore(line, tax); else box.appendChild(line);
+        if (tax && tax.parentNode === box) box.insertBefore(line, tax); else box.appendChild(line);
       }
       var val = line.querySelector('.value');
       if (val && val.textContent !== txt) val.textContent = txt;
@@ -4550,6 +4582,19 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
 
+    /* 1.9.523 - \u0645\u0641\u064a\u0634 \u0625\u0632\u0627\u0644\u0629 \u0648\u0625\u0639\u0627\u062f\u0629 \u0625\u062f\u062e\u0627\u0644 \u0644\u062d\u0637\u0629 \u0627\u0644\u062a\u0644 \u0628\u064a\u0639\u064a\u062f \u0627\u0644\u0631\u0633\u0645:
+       \u0644\u0648 \u0627\u0644\u0633\u0637\u0631 \u0628\u0642\u0649 \u0644\u062d\u0637\u0629 \u0645\u0646 \u063a\u064a\u0631 \u062e\u0635\u0645 (\u0648\u0633\u0637 \u0627\u0644\u0631\u0633\u0645) \u0645\u0627\u0646\u0634\u064a\u0644\u0648\u0634 \u0641\u0648\u0631\u0627\u064b \u2014 \u0628\u0646\u0633\u062a\u0646\u0649 \u0644\u062d\u062f \u0645\u0627
+       \u064a\u062a\u0623\u0643\u062f \u0625\u0646 \u0627\u0644\u062e\u0635\u0645 \u0631\u0627\u062d \u0628\u0627\u0644\u0641\u0639\u0644\u060c \u0641\u0645\u0641\u064a\u0634 \u0631\u0641\u0629 \u0648\u0644\u0627 \u062e\u062a\u0641\u0627\u0621. */
+    function pendDrop(el) {
+      if (!el || !el.parentNode || el.__posxPend) return;
+      el.__posxPend = Date.now();
+      setTimeout(function () {
+        if (!el.__posxPend || !el.parentNode) return;
+        if (Date.now() - el.__posxPend < 380) return;
+        try { el.parentNode.removeChild(el); } catch (e) {}
+      }, 420);
+    }
+    function unpend(el) { if (el) el.__posxPend = 0; }
     function drawCart(p) {
       var order = p.get_order ? p.get_order() : null;
       var lines = (order && order.get_orderlines) ? order.get_orderlines() : [];
@@ -4558,9 +4603,10 @@ if(__pcGate())KEEP.apply('payment');
       if (lines.length !== lis.length) return;
       for (var i = 0; i < lis.length; i++) {
         var li = lis[i], a = amounts(lines[i]), old = li.querySelector('.' + CLS);
-        if (!a) { drop(old); clearRowCls(li); continue; }
+        if (!a) { pendDrop(old); clearRowCls(li); continue; }
         var row = discRow(li);
-        if (!row) { drop(old); continue; }
+        if (!row) { pendDrop(old); continue; }
+        unpend(old);
         /* \u0627\u0644\u0646\u0635 \u0628\u062a\u0627\u0639\u0646\u0627 \u062c\u0648\u0647 \u0633\u0637\u0631 \u0627\u0644\u0646\u0633\u0628\u0629 \u0628\u062a\u0627\u0639 \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 (\u0641\u0648\u0642 \u0633\u0637\u0631 \u00ab\u0628\u064a \u0625\u0646\u00bb)\u060c \u0648\u0627\u0644\u0633\u0637\u0631 \u0645\u0633\u0645\u0648\u062d \u0644\u0647
            \u064a\u0643\u0628\u0631 \u0648\u064a\u0644\u062a\u0641 \u0641\u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u0644\u064a \u062a\u062d\u062a\u0647 \u0628\u064a\u0646\u0632\u0644 \u0645\u0639\u0627\u0647 \u0628\u062f\u0644 \u0645\u0627 \u0646\u0635\u0646\u0627 \u064a\u0631\u0643\u0628 \u0639\u0644\u064a\u0647. */
         row.classList.add(ROWCLS);
@@ -4600,7 +4646,8 @@ if(__pcGate())KEEP.apply('payment');
       for (var i = 0; i < lis.length; i++) {
         var li = lis[i], a = amounts(lines[i]), old = li.querySelector('li.' + CLS);
         var ul = li.querySelector('ul.info-list');
-        if (!a || !ul) { drop(old); continue; }
+        if (!a || !ul) { pendDrop(old); continue; }
+        unpend(old);
         if (!old) { old = document.createElement('li'); old.className = CLS + ' info'; ul.appendChild(old); }
         var t = text(a, true);
         if (old.textContent !== t) old.textContent = t;
@@ -11358,6 +11405,51 @@ if(__pcGate())KEEP.apply('payment');
           return true;
         } catch (e) { return false; }
       }
+      /* 1.9.518 - \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0628\u0631\u0651\u0647 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b: \u0627\u0644\u062a\u064a\u0644 \u0628\u064a\u0636\u064a\u0641 \u0627\u0644\u0633\u0637\u0631 \u0628\u0646\u0641\u0633\u0647 (\u0632\u064a \u0627\u0644\u0623\u0635\u0644
+         \u0628\u0627\u0644\u0638\u0628\u0637)\u060c \u0641\u0645\u0627\u0646\u062a\u062f\u062e\u0644\u0634 \u062e\u0627\u0644\u0635. \u0628\u0646\u0642\u0641\u0644 \u0628\u0633 \u0644\u0645\u0627 \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u064a\u0643\u0648\u0646 \u0628\u064a\u0643\u062a\u0628 \u062c\u0648\u0647 \u062e\u0627\u0646\u0629 \u0643\u0645\u064a\u0629\u060c
+         \u0644\u0623\u0646 \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u062f\u064a \u0643\u0627\u0646\u062a \u0647\u062a\u062a\u0643\u062a\u0628 \u0639\u0644\u0649 \u0627\u0644\u0643\u0645\u064a\u0629. */
+      function inEditable(el) {
+        try {
+          if (!el || !el.tagName) return false;
+          var tag = el.tagName.toLowerCase();
+          if (el.isContentEditable) return true;
+          if (tag !== 'input' && tag !== 'textarea') return false;
+          var t = (el.getAttribute('type') || 'text').toLowerCase();
+          return t !== 'button' && t !== 'submit' && t !== 'checkbox' && t !== 'radio';
+        } catch (e) { return false; }
+      }
+      /* \u0627\u0644\u0625\u0636\u0627\u0641\u0629 \u0645\u0646 \u0646\u0641\u0633 \u0645\u0633\u0627\u0631 \u0627\u0644\u062a\u0644: \u0628\u0646\u062f\u0648\u0631 \u0639\u0644\u0649 \u0627\u0644\u0635\u0646\u0641 \u0628\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0641\u064a \u0642\u0627\u0639\u062f\u0629 \u0627\u0644\u062a\u064a\u0644 \u0648\u0628\u0646\u0636\u064a\u0641\u0647
+         \u0628\u0646\u0641\u0633 \u062f\u0627\u0644\u0629 \u0627\u0644\u0625\u0636\u0627\u0641\u0629 (\u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0623\u0643\u0628\u0631 \u062a\u0644\u0642\u0627\u0626\u064a\u0627\u064b\u060c \u0648\u0634\u0627\u0634\u0629 \u0627\u0644\u0644\u0648\u0637 \u0628\u062a\u062c\u064a \u0645\u0646 \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647). */
+      function findProduct(txt) {
+        try {
+          var p = KEEP.pos && KEEP.pos();
+          if (!p || !p.db) return null;
+          var by = p.db.product_by_barcode;
+          if (by && by[txt] != null) {
+            var v = by[txt];
+            var prod = (typeof v === 'object' && v) ? v : p.db.product_by_id[v];
+            if (prod) return prod;
+          }
+          var all = p.db.product_by_id;
+          for (var id in all) {
+            var q = all[id];
+            if (q && String(q.barcode || '') === txt) return q;
+          }
+        } catch (e) {}
+        return null;
+      }
+      function addByBarcode(txt) {
+        try {
+          var p = KEEP.pos && KEEP.pos();
+          var prod = findProduct(txt);
+          if (!prod) return false;
+          var o = p && p.get_order ? p.get_order() : null;
+          if (!o || !o.add_product) return false;
+          o.add_product(prod, { quantity: 1 });
+          window.__posxBcAdd = (window.__posxBcAdd || 0) + 1;
+          return true;
+        } catch (e) { window.__posxBcErr = String(e && e.message || e); return false; }
+      }
       function onKey(ev) {
         try {
           if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
@@ -11365,14 +11457,22 @@ if(__pcGate())KEEP.apply('payment');
           if (typeof k !== 'string' || k.length !== 1) { if (k === 'Enter' || k === 'Tab') burst = null; return; }
           if (isSearchField(ev.target)) { burst = null; return; }
           var now = Date.now();
-          if (!burst || now - burst.last > 60) { burst = { t: k, start: now, last: now, snap: snapshot() }; return; }
+          window.__posxBcBurst = now;   /* \u0639\u0644\u0645 \u0644\u0628\u0627\u0642\u064a \u0627\u0644\u0645\u0641\u0627\u062a\u064a\u062d: \u062f\u0647 \u0628\u0627\u0631\u0643\u0648\u062f \u0628\u064a\u062a\u0643\u062a\u0628\u060c \u0645\u062a\u0644\u0645\u0633\u0647\u0648\u0634 \u0639\u0644\u0649 \u0627\u0644\u0643\u0645\u064a\u0629 */
+          if (!burst || now - burst.last > 260) { burst = { t: k, start: now, last: now, snap: snapshot() }; return; }
           burst.t += k;
           burst.last = now;
           if (burst.t.length < 6) return;
-          if (now - burst.start > 350) { burst = { t: k, start: now, last: now, snap: snapshot() }; return; }
+          if (now - burst.start > 1600) { burst = { t: k, start: now, last: now, snap: snapshot() }; return; }
           /* \u062f\u0647 \u0628\u0627\u0631\u0643\u0648\u062f: \u0628\u0646\u0631\u062c\u0651\u0639 \u0627\u0644\u0643\u0645\u064a\u0629 \u0648\u0628\u0646\u062d\u0648\u0651\u0644 \u0627\u0644\u0646\u0635 \u0644\u0644\u0628\u062d\u062b */
           var snap = burst.snap, txt = burst.t;
           restore(snap);
+          /* 1.9.526 - \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0628\u0631\u0651\u0647 \u0627\u0644\u0628\u062d\u062b \u0644\u0627\u0632\u0645 \u064a\u0636\u064a\u0641 \u0627\u0644\u0635\u0646\u0641 \u0632\u064a \u0627\u0644\u0623\u0635\u0644 (\u0642\u064a\u0627\u0633 \u0639\u0644\u0649 \u0627\u0644\u062a\u0644:
+           \u0627\u0644\u0623\u0635\u0644 \u0628\u064a\u0636\u064a\u0641 \u0627\u0644\u0633\u0637\u0631 \u0628\u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0623\u0643\u0628\u0631 \u0648\u0645\u0627\u0628\u064a\u0643\u062a\u0628\u0634 \u0639\u0644\u0649 \u0627\u0644\u0643\u0645\u064a\u0629 \u0648\u0644\u0627 \u0641\u064a \u0627\u0644\u0628\u062d\u062b). */
+          if (addByBarcode(txt)) {
+            setTimeout(function () { restore(snap); }, 220);
+            burst = null;
+            return;
+          }
           if (toSearch(txt)) {
             setTimeout(function () { restore(snap); }, 220);
             burst = null;
@@ -15033,6 +15133,9 @@ if(__pcGate())KEEP.apply('payment');
         return;
       }
       if (!/^[0-9]$/.test(k)) { return; }
+      /* 1.9.526 - \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0633\u0631\u064a\u0639\u0629 = \u0628\u0627\u0631\u0643\u0648\u062f: \u0645\u0627\u0646\u0627\u062e\u062f\u0647\u0627\u0634 \u0643\u0645\u064a\u0629 \u0648\u0645\u0627\u0646\u0648\u0642\u0641\u0634 \u0627\u0644\u062d\u062f\u062b\u060c \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 \u0628\u064a\u0645\u0633\u0643\u0647\u0627 \u0648\u064a\u0636\u064a\u0641
+         \u0627\u0644\u0635\u0646\u0641 (\u0632\u064a \u0627\u0644\u0623\u0635\u0644 \u0628\u0627\u0644\u0638\u0628\u0637). \u0627\u0644\u0643\u062a\u0627\u0628\u0629 \u0627\u0644\u064a\u062f\u0648\u064a\u0629 (\u0641\u0627\u0635\u0644 \u0623\u0643\u0628\u0631 \u0645\u0646 250 \u0645\u0644\u0644\u064a) \u0628\u062a\u0641\u0636\u0644 \u0639\u0644\u0649 \u0645\u0633\u0627\u0631\u0646\u0627 \u0632\u064a \u0645\u0627 \u0647\u0648. */
+      if (Date.now() - (window.__posxBcBurst || 0) < 250) return;
       if (!saleScreen()) return;
       var box = prodBox();
       var t = ev.target;
@@ -18545,8 +18648,23 @@ if(__pcGate())KEEP.apply('payment');
         var st = document.createElement('style');
         st.id = CSS_ID;
         st.textContent = '.orderline.' + CLS + ' i.fa-exclamation-triangle,.orderline.' + CLS +
-          ' .fa-exclamation-triangle,.orderline.' + CLS + ' .line-warning,.orderline.' + CLS + ' .warning{display:none!important}';
+          ' .fa-exclamation-triangle,.orderline.' + CLS + ' .line-warning,.orderline.' + CLS + ' .warning{display:none!important}' +
+          '.orderline[data-posx-lot="1"] i.fa-exclamation-triangle,.orderline[data-posx-lot="1"] .fa-exclamation-triangle,' +
+          '.orderline[data-posx-lot="1"] .line-warning,.orderline[data-posx-lot="1"] .warning{display:none!important}';
         (document.head || document.documentElement).appendChild(st);
+      } catch (e) {}
+    }
+    /* 1.9.527 - \u0627\u0644\u0644\u0648\u0637 \u064a\u062a\u0643\u062a\u0628 \u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629 \u0648\u064a\u0641\u0636\u0644 \u062b\u0627\u0628\u062a (\u0637\u0644\u0628 \u0639\u0644\u0627\u0621: \u0645\u0641\u064a\u0634 \u0648\u0645\u064a\u0636 \u0648\u0644\u0627 \u0627\u062e\u062a\u0641\u0627\u0621).
+       \u0642\u0628\u0644 \u0643\u062f\u0647 \u0643\u0627\u0646 \u0628\u064a\u0639\u064a\u062f \u0643\u062a\u0627\u0628\u0629 \u0627\u0644\u0644\u0648\u0637 \u0641\u064a \u0643\u0644 \u0645\u0631\u0629 \u0627\u0644\u062a\u0644 \u0641\u064a\u0647\u0627 \u0628\u064a\u0639\u064a\u062f \u0631\u0633\u0645 \u0627\u0644\u0633\u0637\u0631\u060c
+       \u0641\u0627\u0644\u0646\u0635 \u0643\u0627\u0646 \u064a\u0638\u0647\u0631 \u0648\u064a\u062e\u062a\u0641\u064a. \u0628\u0642\u0649: \u0643\u0644 \u0633\u0637\u0631 \u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629 \u0628\u0633\u060c \u0648\u0627\u0644\u0639\u0644\u0627\u0645\u0629 \u0627\u0644\u062d\u0645\u0631\u0627 \u0628\u062a\u062a\u062e\u0641\u0649
+       \u0628\u0623\u062a\u0631\u0628\u064a\u0648\u062a \u062b\u0627\u0628\u062a \u0639\u0644\u0649 \u0627\u0644\u0635\u0641 (\u0645\u0634 \u0643\u0644\u0627\u0633 \u0628\u064a\u062a\u0634\u0627\u0644 \u0648\u064a\u062a\u062d\u0637). */
+    var written = {};
+    /* 1.9.528 - \u0644\u0648 \u0627\u0644\u0635\u0641 \u0645\u0639\u0644\u0651\u0645 \u0628\u0627\u0644\u0641\u0639\u0644 \u0645\u0627\u0646\u0644\u0645\u0633\u0647\u0648\u0634 \u062e\u0627\u0644\u0635 (\u0645\u0641\u064a\u0634 \u0623\u064a \u062a\u063a\u064a\u064a\u0631 \u0641\u064a \u0627\u0644\u0640DOM \u064a\u0639\u0645\u0644 \u0625\u0639\u0627\u062f\u0629 \u0631\u0633\u0645 \u0644\u0644\u0633\u0637\u0631). */
+    function markRow(row) {
+      try {
+        if (!row) return;
+        if (row.getAttribute('data-posx-lot') !== '1') row.setAttribute('data-posx-lot', '1');
+        if (row.classList.contains(CLS)) row.classList.remove(CLS);
       } catch (e) {}
     }
     function paint() {
@@ -18558,14 +18676,22 @@ if(__pcGate())KEEP.apply('payment');
           var l = ls[i];
           if (!l || !l.refunded_orderline_id || !l.has_product_lot) continue;
           var row = rows[i];
-          if (lotNames(l).length) { if (row && row.classList.contains(CLS)) row.classList.remove(CLS); continue; }
+          var has = lotNames(l).length > 0;
+          if (has) {
+            written[l.id] = 1;
+            markRow(row);
+            continue;
+          }
+          /* اتكتب مرة: مفيش إعادة كتابة ولا لمس للصف خالص حتى لو التل أعاد رسم السطر */
+          if (written[l.id]) { markRow(row); continue; }
           var name = sourceLotName(p, l.refunded_orderline_id);
           if (name) {
             try { l.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: String(name) }] }); } catch (e) {}
-            if (row && row.classList.contains(CLS)) row.classList.remove(CLS);
+            written[l.id] = 1;
+            markRow(row);
           } else {
             fetchLot(p, l.refunded_orderline_id, l);
-            if (row) row.classList.add(CLS);
+            if (row && !row.classList.contains(CLS)) row.classList.add(CLS);
           }
         }
       } catch (e) {}
