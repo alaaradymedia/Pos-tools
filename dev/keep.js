@@ -1705,7 +1705,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.510';
+    var VERSION = '1.9.511';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10428,18 +10428,30 @@ if(__pcGate())KEEP.apply('payment');
                when empty, left takes him back to the list instead of trapping him there. */
             if (inCustL && String(tL.value || '').length) return;
             if (!inCustL && isProdSearch(tL)) return;
-            if (zone !== 'cart' && !lastChosen && !inCustL) return;
+            /* 1.9.511 - the arrow-right unit switch returns before it sets the zone, so the
+               zone can still say grid while a cart line is selected. A selected line is
+               enough reason for left to clear it. */
+            var hasSelL = false;
+            try {
+              var oH = cartOrder();
+              hasSelL = !!(oH && ((oH.get_selected_orderline && oH.get_selected_orderline()) || oH.selected_orderline));
+            } catch (e) {}
+            if (zone !== 'cart' && !lastChosen && !inCustL && !hasSelL) return;
             ev.preventDefault(); ev.stopImmediatePropagation();
             /* 1.9.506 - \u0627\u0644\u0634\u0645\u0627\u0644 \u0645\u0646 \u0627\u0644\u0633\u0644\u0629 \u0644\u0644\u0633\u062a\u0629: \u0627\u0644\u062a\u062d\u062f\u064a\u062f \u0628\u064a\u062a\u0634\u0627\u0644 \u0645\u0646 \u0633\u0637\u0631 \u0627\u0644\u0633\u0644\u0629 (\u0646\u0641\u0633 \u0642\u0627\u0639\u062f\u0629 1.9.500: \u062a\u062d\u062f\u064a\u062f \u0648\u0627\u062d\u062f \u0628\u0633). */
             if (KEEP.isOn('nav.leftclear')) {
               try { framePin = ''; frameWanted = false; cartFrameOff(); } catch (e) {}
               try {
                 var oL = cartOrder();
-                var sL = oL && oL.get_selected_orderline ? oL.get_selected_orderline() : null;
+                var sL = oL ? (oL.get_selected_orderline ? oL.get_selected_orderline() : oL.selected_orderline) : null;
                 if (sL) {
                   if (typeof oL.select_orderline === 'function') oL.select_orderline(null);
-                  else if (typeof oL._setSelectedOrderline === 'function') oL._setSelectedOrderline(null);
+                  try { oL.selected_orderline = null; } catch (e) {}
                 }
+                /* 1.9.511 - the till leaves the blue "selected" class on the row after the
+                   model lets go, so the cart still looked selected. Drop it from the DOM. */
+                var selEls = [].slice.call(document.querySelectorAll('.order-container li.orderline.selected, li.orderline.selected'));
+                for (var si = 0; si < selEls.length; si++) { try { selEls[si].classList.remove('selected'); } catch (e) {} }
               } catch (e) {}
             }
             /* \u0627\u0644\u0625\u0637\u0627\u0631 \u064a\u0631\u062c\u0639 \u0639\u0644\u0649 \u0646\u0641\u0633 \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u0644\u064a \u0643\u0627\u0646 \u0639\u0644\u064a\u0647 \u2014 \u0648\u0645\u0641\u064a\u0634 \u0623\u064a focus \u0639\u0644\u0649 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b.
