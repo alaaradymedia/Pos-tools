@@ -1705,7 +1705,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.511';
+    var VERSION = '1.9.512';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10847,6 +10847,54 @@ if(__pcGate())KEEP.apply('payment');
         remove: stop
       });
       KEEP.apply('refund.spinner');
+    })();
+
+    /* 1.9.512 - ESC on the F2 order-history screen does nothing today; the "ignore"
+       (تجاهل) button is the way out. Make ESC press that same button. */
+    (function histEsc() {
+      function backBtn() {
+        try {
+          var scr = document.querySelector('.templateproductlist-screen');
+          if (!scr || !scr.offsetParent) return null;
+          /* only the F2 history screen carries the Sync Orders button */
+          if (!/Sync Orders/.test(scr.innerText || '')) return null;
+          var list = scr.querySelectorAll('.top-content .button.back');
+          for (var i = 0; i < list.length; i++) {
+            if ((list[i].innerText || '').trim() === 'Sync Orders') continue;
+            return list[i];
+          }
+          return null;
+        } catch (e) { return null; }
+      }
+      function popupUp() {
+        try {
+          var ps = [].slice.call(document.querySelectorAll('.popup'));
+          for (var i = 0; i < ps.length; i++) if (ps[i].offsetParent) return true;
+        } catch (e) {}
+        return false;
+      }
+      function onKey(ev) {
+        try {
+          if (!KEEP.isOn('hist.escignore')) return;
+          if (!ev || (ev.key !== 'Escape' && ev.key !== 'Esc')) return;
+          if (popupUp()) return;
+          var b = backBtn();
+          if (!b) return;
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          b.click();
+        } catch (e) {}
+      }
+      /* window capture runs before the other ESC handlers on document, which stop propagation */
+      window.addEventListener('keydown', onKey, true);
+      KEEP.register({
+        name: 'hist.escignore',
+        group: 'keys',
+        label: 'ESC \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0633\u062c\u0644 \u0627\u0644\u0637\u0644\u0628\u0627\u062a = \u062a\u062c\u0627\u0647\u0644',
+        install: function () { return true; },
+        remove: function () { }
+      });
+      KEEP.apply('hist.escignore');
     })();
 
       /* \u0645\u0641\u062a\u0627\u062d \u0644\u0648\u062d\u062f\u0647 \u0644\u0644\u0625\u0637\u0627\u0631: \u064a\u0638\u0647\u0631 \u0641\u064a \u0646\u0641\u0633 \u0644\u062d\u0638\u0629 \u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0644\u0633\u0637\u0631 (\u0645\u0639 \u0627\u0644\u0645\u0644\u0621 \u0627\u0644\u0623\u0632\u0631\u0642) \u0648\u0628\u064a\u062a\u062d\u0631\u0643 \u0645\u0639 \u0627\u0644\u0633\u0647\u0645 */
