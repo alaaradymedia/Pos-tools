@@ -536,6 +536,10 @@
 
     /* ---- \u0627\u0644\u0627\u0633\u062a\u0639\u0644\u0627\u0645: \u0643\u0644\u0645\u0627\u062a \u0645\u0641\u0635\u0648\u0644\u0629 \u0628\u0640* \u0623\u0648 %\u060c \u0648\u0627\u0644\u0646\u062c\u0645\u0629 \u0641\u064a \u0627\u0644\u0623\u0648\u0644 \u0645\u0639\u0646\u0627\u0647\u0627 "\u0641\u064a \u0623\u064a \u0645\u0643\u0627\u0646 \u0641\u064a \u0627\u0644\u0627\u0633\u0645". */
     function parseQuery(q) {
+      q = String(q == null ? '' : q);
+      /* 1.9.505 - المسافة في خانة البحث بتعمل شغل % بالظبط: نفس النتايج ونفس الترتيب.
+         قبل normalize عشان المسافة اللي في الآخر ما تتشالش بالـtrim. المفتاح: search.space. */
+      try { if (KEEP.isOn('search.space')) q = q.replace(/\s+/g, '%'); } catch (e) {}
       q = stripPackWords(normalize(q));
       if (!q || q.replace(/[*%]/g, '') === '') return null;
       return { parts: q.split(/[*%]/).filter(Boolean), anywhere: /^[*%]/.test(q), raw: q };
@@ -1502,6 +1506,16 @@
       remove: stopFeature
     });
     KEEP.apply('search.match2');
+    /* 1.9.505 - المسافة = % في خانة البحث (طلب علاء). مفتاح لوحده في مجموعة search، شغال افتراضي.
+       لما يتقفل، المسافة ترجع زي الأصل بالظبط (بتتشال بالـtrim ومش بتعمل wildcard). */
+    KEEP.register({
+      name: 'search.space',
+      group: 'search',
+      label: 'البحث: المسافة تعمل زي %',
+      install: function () { try { var i = searchInput(); if (i) i.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {} return true; },
+      remove: function () { try { var i = searchInput(); if (i) i.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {} }
+    });
+    KEEP.apply('search.space');
     KEEP.register({
       name: 'search.rows',
       group: 'search',
@@ -1691,7 +1705,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.504';
+    var VERSION = '1.9.505';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
