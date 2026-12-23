@@ -1705,7 +1705,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.512';
+    var VERSION = '1.9.513';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10181,6 +10181,26 @@ if(__pcGate())KEEP.apply('payment');
         frameFeatureOn = !!v;
         if (frameFeatureOn) frameStart(); else frameStop();
       }
+      /* 1.9.513 - after Delete brings back the previous cart, select its last line. */
+      KEEP.selectLastCartLine = function () {
+        try {
+          var o = cartOrder();
+          if (!o || !o.get_orderlines) return false;
+          var ls = o.get_orderlines();
+          if (!ls.length) return false;
+          var last = ls[ls.length - 1];
+          var sel = o.get_selected_orderline ? o.get_selected_orderline() : o.selected_orderline;
+          if (sel !== last) {
+            if (typeof o.select_orderline === 'function') o.select_orderline(last);
+            try { o.selected_orderline = last; } catch (e) {}
+          }
+          frameWanted = true;
+          var idx = ls.length - 1;
+          if (window.requestAnimationFrame) requestAnimationFrame(function () { revealCartLine(idx); cartFrame(); });
+          else { revealCartLine(idx); cartFrame(); }
+          return true;
+        } catch (e) { return false; }
+      };
       function moveCart(dir) {
         try {
           var o = cartOrder();
@@ -10786,6 +10806,15 @@ if(__pcGate())KEEP.apply('payment');
       remove: function () { }
     });
     KEEP.apply('basket.del.mouse');
+    /* 1.9.513 - toggle: coming back from an empty cart with Delete keeps the last line selected. */
+    KEEP.register({
+      name: 'basket.back.select',
+      group: 'keys',
+      label: '\u0627\u0644\u0631\u062c\u0648\u0639 \u0645\u0646 \u0633\u0644\u0629 \u0641\u0627\u0636\u064a\u0629: \u0622\u062e\u0631 \u0635\u0646\u0641 \u064a\u0641\u0636\u0644 \u0645\u062a\u0639\u0644\u0645',
+      install: function () { return true; },
+      remove: function () { }
+    });
+    KEEP.apply('basket.back.select');
     /* 1.9.509 - toggle: the product refresh waits for a loading screen to finish
        (refund screen etc.) so the two do not compete for the server. */
     KEEP.register({
@@ -12642,7 +12671,27 @@ if(__pcGate())KEEP.apply('payment');
         if (b.classList && (b.classList.contains('disabled') || b.classList.contains('oe_hidden'))) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
+        /* 1.9.513 - Delete on an empty cart returns to the previous cart; the till
+           leaves nothing selected there. Select its last line once it is back. */
+        var wasEmpty = false;
+        try {
+          var oEmpty = KEEP.order && KEEP.order();
+          wasEmpty = !!(oEmpty && oEmpty.get_orderlines && oEmpty.get_orderlines().length === 0);
+        } catch (e) {}
         realPress(b);
+        if (wasEmpty && KEEP.isOn('basket.back.select')) {
+          var tries = 0;
+          var iv = setInterval(function () {
+            tries++;
+            var done = false;
+            try {
+              var oB = KEEP.order && KEEP.order();
+              var ls = oB && oB.get_orderlines ? oB.get_orderlines() : [];
+              if (ls.length) { done = !!(KEEP.selectLastCartLine && KEEP.selectLastCartLine()); }
+            } catch (e) {}
+            if (done || tries > 40) clearInterval(iv);
+          }, 150);
+        }
       } catch (e) {}
     }
     /* \u0627\u0644\u062a\u064a\u0644 \u0639\u0646\u062f\u0647 NumberBuffer \u0633\u0627\u0645\u0639 keyup \u0639\u0644\u0649 window\u060c \u0648\u00abDelete\u00bb \u0639\u0646\u062f\u0647 \u0641\u064a \u0645\u0641\u0627\u062a\u064a\u062d\u0647: \u0628\u064a\u0641\u0631\u0651\u063a \u0627\u0644\u0628\u0627\u0641\u0631
