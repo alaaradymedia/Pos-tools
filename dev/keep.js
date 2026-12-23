@@ -112,7 +112,50 @@
      \u0627\u0644\u0645\u0642\u0641\u0648\u0644 \u062d\u0642\u064a\u0642\u064a: \u0627\u0644\u0625\u0637\u0641\u0627\u0621 \u0628\u064a\u0631\u062c\u0651\u0639 \u062f\u0627\u0644\u0629 \u0623\u0648\u062f\u0648 \u0627\u0644\u0623\u0635\u0644\u064a\u0629\u060c \u0648\u0628\u064a\u0634\u064a\u0644 \u0639\u0646\u0627\u0635\u0631 \u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u0644\u064a \u062d\u0637\u0651\u0647\u0627 \u0627\u0644\u0645\u0644\u0641 \u062f\u0647\u060c
      \u0648\u0628\u064a\u0648\u0642\u0641 \u0643\u0644 \u0645\u0624\u0642\u062a \u0634\u063a\u0651\u0644\u0647. \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 \u0647\u0646\u0627 \u0634\u0643\u0644\u064a\u0629.
      ===================================================================================== */
-  if (KEEP.installed) return;            // same page, second click: do nothing at all
+  /* ---- 1.9.529 — \u0627\u0644\u062d\u0627\u0631\u0633 \u0628\u0642\u0649 \u0628\u064a\u0642\u0627\u0631\u0646 \u0627\u0644\u0646\u0633\u062e ----
+     \u0627\u0644\u0636\u063a\u0637 \u0627\u0644\u062a\u0627\u0646\u064a \u0639\u0644\u0649 \u0627\u0644\u0628\u0648\u0643\u0645\u0627\u0631\u0643 \u0643\u0627\u0646 \u0628\u064a\u0631\u062c\u0639 \u0641\u0648\u0631\u064b\u0627 \u0645\u0646 \u063a\u064a\u0631 \u0645\u0627 \u064a\u0642\u0648\u0644 \u062d\u0627\u062c\u0629\u060c
+     \u0641\u0627\u0644\u0646\u0633\u062e\u0629 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u062a\u0641\u0636\u0644 \u0634\u063a\u0651\u0627\u0644\u0629 \u0645\u0647\u0645\u0627 \u0643\u0627\u0646 \u0627\u0644\u0645\u0644\u0641 \u0627\u0644\u062c\u062f\u064a\u062f. \u062f\u0644\u0648\u0642\u062a\u064a:
+       \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
+       \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
+       \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
+  var NEWVER = '1.9.529';
+  function _vnum(v) {
+    var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
+    var n = 0;
+    for (var i = 0; i < 3; i++) { n = n * 1000 + (parseInt(p[i], 10) || 0); }
+    return n;
+  }
+  /* \u0627\u0644\u062a\u0641\u0643\u064a\u0643 \u0628\u064a\u0645\u0634\u064a \u0639\u0644\u0649 \u0643\u0644 \u0642\u0633\u0645 \u0645\u0633\u062c\u0651\u0644 \u0648\u0634\u063a\u0651\u0627\u0644 \u0648\u064a\u0646\u0627\u062f\u064a remove \u0628\u062a\u0627\u0639\u0647\u060c \u0648\u0628\u0639\u062f\u064a\u0646 \u064a\u0634\u064a\u0644 \u0639\u0646\u0627\u0635\u0631\u0646\u0627 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629. */
+  function _uninstallOld() {
+    try {
+      var es = KEEP.entries || [];
+      for (var i = 0; i < es.length; i++) {
+        var e = es[i];
+        if (e && e.on) { try { e.remove(); } catch (err) {} e.on = false; }
+      }
+    } catch (err) {}
+    try { KEEP.entries = []; } catch (err) {}
+    /* الأقسام التلاتة اللي فيها علامة «مايتنفّذش مرتين»: نشيل العلامة عشان يتسجّلوا تاني مع النسخة الجديدة */
+    try { window.__posxPrintCtl = false; } catch (err) {}
+    try { window.__posxRefundLot = false; } catch (err) {}
+    var ids = ['__posxKeepPanel', '__posxKeepBtn', '__posxKeepVer', '__posxKeepCss'];
+    for (var j = 0; j < ids.length; j++) {
+      try { var el = document.getElementById(ids[j]); if (el && el.parentNode) el.parentNode.removeChild(el); } catch (err) {}
+    }
+    try {
+      var d = document.documentElement;
+      d.removeAttribute('data-posx-keep');
+      d.removeAttribute('data-posx-keep-ver');
+      d.removeAttribute('data-posx-keep-standdown');
+    } catch (err) {}
+    KEEP.installed = false;
+  }
+  if (KEEP.installed) {
+    var RUNVER = '';
+    try { RUNVER = KEEP.version || window.__posxKeepVer || ''; } catch (err) {}
+    if (!(_vnum(NEWVER) > _vnum(RUNVER))) return;   /* \u0646\u0641\u0633 \u0627\u0644\u0646\u0633\u062e\u0629 \u0623\u0648 \u0623\u0642\u062f\u0645: \u0632\u064a \u0627\u0644\u0623\u0648\u0644 */
+    _uninstallOld();
+  }
   KEEP.installed = true;
 
   KEEP.entries = [];
@@ -382,6 +425,17 @@
         }
         /* \u0627\u0644\u0632\u0631 \u0623\u0648\u0644 \u0639\u0646\u0635\u0631 \u0641\u064a \u0627\u0644\u0635\u0641\u060c \u0642\u0628\u0644 \u0631\u0642\u0645 \u0627\u0644\u0646\u0633\u062e\u0629: \u0645\u0644\u0632\u0648\u0642 \u0641\u064a\u0647 \u0648\u0648\u0633\u0637 \u0627\u0644\u0635\u0646\u062f\u0648\u0642 \u0645\u0639\u0627\u0647 */
         if (btn.parentNode !== ver || ver.firstChild !== btn) ver.insertBefore(btn, ver.firstChild);
+        /* 1.9.529 - بعد تبديل النسخة ممكن يفضل زر قديم من النسخة اللي اتشالت: بنشيل أي زر مش بتاعنا */
+        try {
+          var dups = document.querySelectorAll('#__posxKeepBtn');
+          for (var di = 0; di < dups.length; di++) {
+            if (dups[di] !== btn && dups[di].parentNode) dups[di].parentNode.removeChild(dups[di]);
+          }
+          var labs = document.querySelectorAll('#__posxKeepVer');
+          for (var li = 0; li < labs.length; li++) {
+            if (labs[li] !== label && labs[li].parentNode) labs[li].parentNode.removeChild(labs[li]);
+          }
+        } catch (e) {}
         return true;
       } catch (e) { return false; }
     }
@@ -1750,7 +1804,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.528';
+    var VERSION = '1.9.529';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -11365,135 +11419,67 @@ if(__pcGate())KEEP.apply('payment');
      \u0627\u0644\u0643\u062a\u0627\u0628\u0629 \u0627\u0644\u064a\u062f\u0648\u064a\u0629 \u0627\u0644\u0628\u0637\u064a\u0626\u0629 \u0641\u064a \u0627\u0644\u0633\u0644\u0629 \u0628\u062a\u0641\u0636\u0644 \u062a\u0639\u062f\u064a\u0644 \u0643\u0645\u064a\u0629 \u0632\u064a \u0645\u0627 \u0647\u064a.
      ===================================================================================== */
     (function scanRoute() {
-      var keyDown = null;
-      var burst = null;
+      var inputH = null, lastVal = '', lastT = 0, fixing = false;
 
-      function order() {
-        try { var p = KEEP.pos && KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; }
-      }
-      function snapshot() {
+      /* 1.9.529 - الباركود زي الأصل بالحرف: مفيش أي تدخّل في المسار، لا إرجاع كمية ولا تحويل للبحث.
+         الاستثناء الوحيد اللي علاء طلبه: المؤشر واقف في خانة بحث المنتجات وفيها باركود قديم كامل
+         (أرقام بس، ٦ أرقام أو أكتر) ⇒ أول رقم في مسحة جديدة بيمسح القديم، فالباركود الجديد يبقى لوحده.
+         التل بياكل keydown/beforeinput على الخانة دي (stopImmediatePropagation)، فبنسمع على input
+         اللي بيوصل: بنقارن القيمة الجديدة بالقديمة وبالفاصل الزمني، وبنعرف أول رقم في مسحة جديدة. */
+      function productSearch() {
         try {
-          var o = order();
-          var l = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
-          return l ? { line: l, qty: l.quantity } : null;
-        } catch (e) { return null; }
-      }
-      function restore(snap) {
-        try { if (snap && snap.line) snap.line.set_quantity(snap.qty); } catch (e) {}
-      }
-      function isSearchField(el) {
-        try {
-          return !!(el && el.tagName === 'INPUT' && el.closest && el.closest('.pos-search-bar') &&
-            !el.closest('.customer-search-box-container'));
-        } catch (e) { return false; }
-      }
-      function toSearch(txt) {
-        try {
-          KEEP._noSearchFocusUntil = 0;
-          var inp = document.querySelector('.products-widget-control .pos-search-bar input');
-          if (!inp) {
-            var all = document.querySelectorAll('.pos-search-bar input');
-            for (var i = 0; i < all.length; i++) {
-              if (!(all[i].closest && all[i].closest('.customer-search-box-container'))) { inp = all[i]; break; }
-            }
-          }
-          if (!inp) return false;
-          inp.focus();
-          var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-          setter.call(inp, txt);
-          inp.dispatchEvent(new Event('input', { bubbles: true }));
-          return true;
-        } catch (e) { return false; }
-      }
-      /* 1.9.518 - \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0628\u0631\u0651\u0647 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b: \u0627\u0644\u062a\u064a\u0644 \u0628\u064a\u0636\u064a\u0641 \u0627\u0644\u0633\u0637\u0631 \u0628\u0646\u0641\u0633\u0647 (\u0632\u064a \u0627\u0644\u0623\u0635\u0644
-         \u0628\u0627\u0644\u0638\u0628\u0637)\u060c \u0641\u0645\u0627\u0646\u062a\u062f\u062e\u0644\u0634 \u062e\u0627\u0644\u0635. \u0628\u0646\u0642\u0641\u0644 \u0628\u0633 \u0644\u0645\u0627 \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u064a\u0643\u0648\u0646 \u0628\u064a\u0643\u062a\u0628 \u062c\u0648\u0647 \u062e\u0627\u0646\u0629 \u0643\u0645\u064a\u0629\u060c
-         \u0644\u0623\u0646 \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u062f\u064a \u0643\u0627\u0646\u062a \u0647\u062a\u062a\u0643\u062a\u0628 \u0639\u0644\u0649 \u0627\u0644\u0643\u0645\u064a\u0629. */
-      function inEditable(el) {
-        try {
-          if (!el || !el.tagName) return false;
-          var tag = el.tagName.toLowerCase();
-          if (el.isContentEditable) return true;
-          if (tag !== 'input' && tag !== 'textarea') return false;
-          var t = (el.getAttribute('type') || 'text').toLowerCase();
-          return t !== 'button' && t !== 'submit' && t !== 'checkbox' && t !== 'radio';
-        } catch (e) { return false; }
-      }
-      /* \u0627\u0644\u0625\u0636\u0627\u0641\u0629 \u0645\u0646 \u0646\u0641\u0633 \u0645\u0633\u0627\u0631 \u0627\u0644\u062a\u0644: \u0628\u0646\u062f\u0648\u0631 \u0639\u0644\u0649 \u0627\u0644\u0635\u0646\u0641 \u0628\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0641\u064a \u0642\u0627\u0639\u062f\u0629 \u0627\u0644\u062a\u064a\u0644 \u0648\u0628\u0646\u0636\u064a\u0641\u0647
-         \u0628\u0646\u0641\u0633 \u062f\u0627\u0644\u0629 \u0627\u0644\u0625\u0636\u0627\u0641\u0629 (\u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0623\u0643\u0628\u0631 \u062a\u0644\u0642\u0627\u0626\u064a\u0627\u064b\u060c \u0648\u0634\u0627\u0634\u0629 \u0627\u0644\u0644\u0648\u0637 \u0628\u062a\u062c\u064a \u0645\u0646 \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647). */
-      function findProduct(txt) {
-        try {
-          var p = KEEP.pos && KEEP.pos();
-          if (!p || !p.db) return null;
-          var by = p.db.product_by_barcode;
-          if (by && by[txt] != null) {
-            var v = by[txt];
-            var prod = (typeof v === 'object' && v) ? v : p.db.product_by_id[v];
-            if (prod) return prod;
-          }
-          var all = p.db.product_by_id;
-          for (var id in all) {
-            var q = all[id];
-            if (q && String(q.barcode || '') === txt) return q;
+          var all = document.querySelectorAll('.pos-search-bar input');
+          for (var i = 0; i < all.length; i++) {
+            if (/\u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a/.test(String(all[i].placeholder || ''))) return all[i];
           }
         } catch (e) {}
         return null;
       }
-      function addByBarcode(txt) {
+      function setVal(inp, v) {
         try {
-          var p = KEEP.pos && KEEP.pos();
-          var prod = findProduct(txt);
-          if (!prod) return false;
-          var o = p && p.get_order ? p.get_order() : null;
-          if (!o || !o.add_product) return false;
-          o.add_product(prod, { quantity: 1 });
-          window.__posxBcAdd = (window.__posxBcAdd || 0) + 1;
-          return true;
-        } catch (e) { window.__posxBcErr = String(e && e.message || e); return false; }
+          var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+          setter.call(inp, v);
+        } catch (e) { try { inp.value = v; } catch (e2) {} }
       }
-      function onKey(ev) {
+      function onInput(ev) {
         try {
-          if (!ev || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-          var k = ev.key;
-          if (typeof k !== 'string' || k.length !== 1) { if (k === 'Enter' || k === 'Tab') burst = null; return; }
-          if (isSearchField(ev.target)) { burst = null; return; }
+          var t = ev && ev.target;
+          if (!t || t.tagName !== 'INPUT') return;
+          var inp = productSearch();
+          if (!inp || t !== inp) return;
           var now = Date.now();
-          window.__posxBcBurst = now;   /* \u0639\u0644\u0645 \u0644\u0628\u0627\u0642\u064a \u0627\u0644\u0645\u0641\u0627\u062a\u064a\u062d: \u062f\u0647 \u0628\u0627\u0631\u0643\u0648\u062f \u0628\u064a\u062a\u0643\u062a\u0628\u060c \u0645\u062a\u0644\u0645\u0633\u0647\u0648\u0634 \u0639\u0644\u0649 \u0627\u0644\u0643\u0645\u064a\u0629 */
-          if (!burst || now - burst.last > 260) { burst = { t: k, start: now, last: now, snap: snapshot() }; return; }
-          burst.t += k;
-          burst.last = now;
-          if (burst.t.length < 6) return;
-          if (now - burst.start > 1600) { burst = { t: k, start: now, last: now, snap: snapshot() }; return; }
-          /* \u062f\u0647 \u0628\u0627\u0631\u0643\u0648\u062f: \u0628\u0646\u0631\u062c\u0651\u0639 \u0627\u0644\u0643\u0645\u064a\u0629 \u0648\u0628\u0646\u062d\u0648\u0651\u0644 \u0627\u0644\u0646\u0635 \u0644\u0644\u0628\u062d\u062b */
-          var snap = burst.snap, txt = burst.t;
-          restore(snap);
-          /* 1.9.526 - \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0628\u0631\u0651\u0647 \u0627\u0644\u0628\u062d\u062b \u0644\u0627\u0632\u0645 \u064a\u0636\u064a\u0641 \u0627\u0644\u0635\u0646\u0641 \u0632\u064a \u0627\u0644\u0623\u0635\u0644 (\u0642\u064a\u0627\u0633 \u0639\u0644\u0649 \u0627\u0644\u062a\u0644:
-           \u0627\u0644\u0623\u0635\u0644 \u0628\u064a\u0636\u064a\u0641 \u0627\u0644\u0633\u0637\u0631 \u0628\u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0623\u0643\u0628\u0631 \u0648\u0645\u0627\u0628\u064a\u0643\u062a\u0628\u0634 \u0639\u0644\u0649 \u0627\u0644\u0643\u0645\u064a\u0629 \u0648\u0644\u0627 \u0641\u064a \u0627\u0644\u0628\u062d\u062b). */
-          if (addByBarcode(txt)) {
-            setTimeout(function () { restore(snap); }, 220);
-            burst = null;
-            return;
-          }
-          if (toSearch(txt)) {
-            setTimeout(function () { restore(snap); }, 220);
-            burst = null;
-          }
+          var v = String(inp.value || '');
+          var prev = lastVal, gap = now - lastT;
+          lastVal = v; lastT = now;
+          if (fixing) return;
+          if (gap < 250) return;                       /* وسط مسحة أو كتابة متصلة: مفيش تدخّل */
+          if (!/^[0-9]{6,}$/.test(prev)) return;        /* اللي كان في الخانة مش باركود كامل */
+          if (v.length !== prev.length + 1 || v.indexOf(prev) !== 0) return;
+          var fresh = v.slice(prev.length);
+          if (!/^[0-9]$/.test(fresh)) return;
+          fixing = true;
+          setVal(inp, fresh);
+          try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (e1) {}
+          lastVal = fresh; lastT = Date.now();
+          fixing = false;
         } catch (e) {}
       }
       function start() {
-        if (keyDown) return;
-        keyDown = onKey;
-        document.addEventListener('keydown', keyDown, true);
+        if (inputH) return;
+        inputH = onInput;
+        document.addEventListener('input', inputH, true);
+        lastVal = ''; lastT = 0;
       }
       function stop() {
-        if (!keyDown) return;
-        document.removeEventListener('keydown', keyDown, true);
-        keyDown = null;
-        burst = null;
+        if (!inputH) return;
+        document.removeEventListener('input', inputH, true);
+        inputH = null;
+        lastVal = ''; lastT = 0;
       }
       KEEP.register({
         name: 'scan.route',
         group: 'nav',
-        label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u064a\u062f\u062e\u0644 \u0627\u0644\u0628\u062d\u062b \u0645\u0647\u0645\u0627 \u0643\u0627\u0646 \u0627\u0644\u0645\u0624\u0634\u0631',
+        label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0632\u064a \u0627\u0644\u0623\u0635\u0644\u060c \u0648\u064a\u0641\u0636\u0651\u064a \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0627\u0644\u0642\u062f\u064a\u0645 \u0645\u0646 \u0627\u0644\u0628\u062d\u062b',
         install: start,
         remove: stop
       });
@@ -18191,8 +18177,11 @@ if(__pcGate())KEEP.apply('payment');
   window.__posxPrintAllowOnce = function () { allowOnce = true; };
   window.__posxPrintAutoOn = function () { return autoOn; };
   window.__posxPrintState = function () { return { autoOn: autoOn, wrapped: installed, allowOnce: allowOnce, ran: window.__posxWrapRan || 0 }; };
-  installWrap();
-  document.addEventListener('keydown', onKey, true);
+  if (!window.__posxPrintBound) {          /* إعادة التشغيل ماتزودش نسخة تانية من الليسنر */
+    window.__posxPrintBound = 1;
+    installWrap();
+    document.addEventListener('keydown', onKey, true);
+  }
   var K = window.__posxKeep || null;
   if (!K) return;
   K.register({
@@ -18399,9 +18388,12 @@ if(__pcGate())KEEP.apply('payment');
     } catch (err) {}
   }
 
-  hook();
-  setInterval(hook, 1500);
-  document.addEventListener('keydown', onKey, true);
+  if (!window.__posxF9Bound) {
+    window.__posxF9Bound = 1;
+    hook();
+    setInterval(hook, 1500);
+    document.addEventListener('keydown', onKey, true);
+  }
   window.__posxF9Last = function () { return last ? { id: last.id, uid: last.uid, name: last.order && last.order.name } : null; };
 })();
 
