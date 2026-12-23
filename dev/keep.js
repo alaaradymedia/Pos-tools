@@ -1705,7 +1705,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.505';
+    var VERSION = '1.9.508';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -8640,6 +8640,43 @@ if(__pcGate())KEEP.apply('payment');
       closeKey = null;
     }
 
+    /* 1.9.507 - \u0625\u063a\u0644\u0627\u0642 \u0627\u0644\u062c\u0644\u0633\u0629 \u0628\u0627\u0644\u0645\u0627\u0648\u0633: \u0646\u0641\u0633 \u0627\u0644\u0644\u064a \u0628\u064a\u0639\u0645\u0644\u0647 ESC \u0628\u0627\u0644\u0638\u0628\u0637 \u2014 \u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u062e\u0627\u0646\u0629 \u0627\u0644\u0643\u0627\u0634 \u0641\u064a \u0623\u0648\u0644 \u0633\u0637\u0631.
+       \u0628\u0646\u0631\u0627\u0642\u0628 \u0638\u0647\u0648\u0631 \u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u0648\u0628\u0646\u0643\u0631\u0631 \u0646\u0641\u0633 \u0627\u0644\u0646\u062f\u0627\u0621\u0627\u062a \u0628\u062a\u0627\u0639\u0629 ESC (0/400/1400 \u0645\u0644\u0644\u064a). \u0645\u0641\u064a\u0634 \u0623\u064a \u062a\u063a\u064a\u064a\u0631 \u0641\u064a \u0645\u0633\u0627\u0631 ESC \u0646\u0641\u0633\u0647. */
+    var closeFocusTimer = null, closeFocusMo = null, closeFocusSeen = false;
+    function closeFocusTick() {
+      try {
+        var pop = find('.close-pos-popup');
+        if (!pop) { closeFocusSeen = false; return; }
+        if (closeFocusSeen) return;
+        closeFocusSeen = true;
+        focusCashCounted();
+        setTimeout(focusCashCounted, 400);
+        setTimeout(focusCashCounted, 1400);
+      } catch (e) {}
+    }
+    function startCloseFocus() {
+      if (!closeFocusTimer) closeFocusTimer = setInterval(closeFocusTick, 200);
+      if (!closeFocusMo && window.MutationObserver && document.body) {
+        try {
+          closeFocusMo = new MutationObserver(closeFocusTick);
+          closeFocusMo.observe(document.body, { childList: true, subtree: true });
+        } catch (e) { closeFocusMo = null; }
+      }
+    }
+    function stopCloseFocus() {
+      if (closeFocusTimer) { clearInterval(closeFocusTimer); closeFocusTimer = null; }
+      if (closeFocusMo) { try { closeFocusMo.disconnect(); } catch (e) {} closeFocusMo = null; }
+      closeFocusSeen = false;
+    }
+    KEEP.register({
+      name: 'close.focus',
+      group: 'keys',
+      label: '\u0625\u063a\u0644\u0627\u0642 \u0627\u0644\u062c\u0644\u0633\u0629 \u0628\u0627\u0644\u0645\u0627\u0648\u0633: \u0627\u0644\u062a\u0631\u0643\u064a\u0632 \u0639\u0644\u0649 \u062e\u0627\u0646\u0629 \u0627\u0644\u0643\u0627\u0634 \u0632\u064a ESC',
+      install: function () { startCloseFocus(); return true; },
+      remove: stopCloseFocus
+    });
+    KEEP.apply('close.focus');
+
     /* ---- Q: \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628\u060c \u0648 Enter: \u064a\u0628\u0639\u062a \u0627\u0644\u062c\u0644\u0633\u0629 ----
        \u0637\u0644\u0628 \u0639\u0644\u0627\u0621: Q \u0644\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0637\u0644\u0628\u060c \u0648 Enter \u062c\u0648\u0651\u0647 \u0646\u0627\u0641\u0630\u0629 \u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0644\u062c\u0644\u0633\u0629 \u0628\u064a\u0639\u0645\u0644 \u0646\u0641\u0633 \u0627\u0644\u0644\u064a \u0628\u064a\u0639\u0645\u0644\u0647
        \u0627\u0644\u0645\u0627\u0648\u0633 \u0639\u0644\u0649 \u0627\u0644\u0643\u0644\u0645\u0629 \u0627\u0644\u0644\u064a \u0628\u062a\u0628\u0639\u062a. \u0641\u0645\u0641\u064a\u0634 \u0623\u064a \u062f\u0648\u0633\u0629 \u0635\u0646\u0627\u0639\u064a\u0629 \u0639\u0644\u0649 \u0635\u0641 \u0648\u0644\u0627 \u0646\u062f\u0627\u0621 \u0644\u062f\u0648\u0627\u0644 \u0627\u0644\u0645\u0648\u062f\u064a\u0648\u0644:
@@ -10225,6 +10262,12 @@ if(__pcGate())KEEP.apply('payment');
           return mo;
         } catch (e) { return null; }
       }
+      var activeSwitchTimer = null;
+      /* 1.9.508 - \u0644\u0648 \u0627\u0644\u0633\u0637\u0631 \u0627\u062a\u0634\u0627\u0644 \u0648\u0627\u062d\u0646\u0627 \u0644\u0633\u0647 \u0641\u064a \u0646\u0635 \u0627\u0644\u062a\u0628\u062f\u064a\u0644: \u0646\u0642\u0641\u0644 \u0627\u0644\u0645\u0631\u0627\u0642\u0628\u0629 \u0639\u0644\u0634\u0627\u0646 \u0645\u0627\u062a\u0631\u062c\u0651\u0639\u0634 \u062d\u0627\u062c\u0629. */
+      window.__posxKeepCancelSwitch = function () {
+        try { if (activeSwitchTimer) { clearInterval(activeSwitchTimer); activeSwitchTimer = null; } } catch (e) {}
+        try { switchBusy = false; } catch (e) {}
+      };
       function switchUnitNow() {
         try {
           if (switchBusy) { logEv('unit-switch-busy'); return true; }
@@ -10254,7 +10297,7 @@ if(__pcGate())KEEP.apply('payment');
                    200 \u0645\u0644\u0644\u064a \u0642\u0628\u0644 \u0645\u0627 \u0646\u0644\u0645\u0633 \u0627\u0644\u0633\u0637\u0631 \u0623\u0648 \u0646\u0631\u062c\u0651\u0639\u0647 \u0644\u0645\u0643\u0627\u0646\u0647. */
                 if (!seenAt) { seenAt = now; return; }
                 if (now - seenAt >= 200) {
-                  clearInterval(iv); switchBusy = false;
+                  clearInterval(iv); activeSwitchTimer = null; switchBusy = false;
                   fixLinePlace(o2, s2, idx);
                   fixLineLot(s2);
                   logEv('unit-switch-ok');
@@ -10350,6 +10393,18 @@ if(__pcGate())KEEP.apply('payment');
             if (!inCustL && isProdSearch(tL)) return;
             if (zone !== 'cart' && !lastChosen && !inCustL) return;
             ev.preventDefault(); ev.stopImmediatePropagation();
+            /* 1.9.506 - \u0627\u0644\u0634\u0645\u0627\u0644 \u0645\u0646 \u0627\u0644\u0633\u0644\u0629 \u0644\u0644\u0633\u062a\u0629: \u0627\u0644\u062a\u062d\u062f\u064a\u062f \u0628\u064a\u062a\u0634\u0627\u0644 \u0645\u0646 \u0633\u0637\u0631 \u0627\u0644\u0633\u0644\u0629 (\u0646\u0641\u0633 \u0642\u0627\u0639\u062f\u0629 1.9.500: \u062a\u062d\u062f\u064a\u062f \u0648\u0627\u062d\u062f \u0628\u0633). */
+            if (KEEP.isOn('nav.leftclear')) {
+              try { framePin = ''; frameWanted = false; cartFrameOff(); } catch (e) {}
+              try {
+                var oL = cartOrder();
+                var sL = oL && oL.get_selected_orderline ? oL.get_selected_orderline() : null;
+                if (sL) {
+                  if (typeof oL.select_orderline === 'function') oL.select_orderline(null);
+                  else if (typeof oL._setSelectedOrderline === 'function') oL._setSelectedOrderline(null);
+                }
+              } catch (e) {}
+            }
             /* \u0627\u0644\u0625\u0637\u0627\u0631 \u064a\u0631\u062c\u0639 \u0639\u0644\u0649 \u0646\u0641\u0633 \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u0644\u064a \u0643\u0627\u0646 \u0639\u0644\u064a\u0647 \u2014 \u0648\u0645\u0641\u064a\u0634 \u0623\u064a focus \u0639\u0644\u0649 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b.
                \u0627\u0644\u0628\u062d\u062b \u0628\u064a\u062a\u0628\u0644\u063a \u0628\u0640Tab \u0628\u0633 (\u0637\u0644\u0628 \u0639\u0644\u0627\u0621). */
             setZone('grid');
@@ -10560,10 +10615,38 @@ if(__pcGate())KEEP.apply('payment');
           try { cartFrameOff(); } catch (e) {}
         } catch (e) {}
       }
+      /* 1.9.508 - \u0632\u0631 \u0627\u0644\u062d\u0630\u0641 (\u0633\u0644\u0629 \u0627\u0644\u0645\u0647\u0645\u0644\u0627\u062a) \u0639\u0644\u0649 \u0627\u0644\u0633\u0637\u0631: \u0628\u064a\u0634\u064a\u0644 \u0627\u0644\u0633\u0637\u0631 \u0639\u0644\u0649 \u0637\u0648\u0644 \u0648\u0645\u0627\u0628\u064a\u062f\u062e\u0644\u0634 \u0641\u064a \u0645\u0633\u0627\u0631 \u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u0628\u062a\u0627\u0639 \u0627\u0644\u062a\u0644.
+         \u0642\u0628\u0644 \u0643\u062f\u0647\u060c \u0628\u0639\u062f \u062a\u0628\u062f\u064a\u0644 \u0648\u062d\u062f\u0629\u060c \u0627\u0644\u062f\u0648\u0633\u0629 \u0643\u0627\u0646\u062a \u0628\u062a\u0634\u064a\u0644 \u0627\u0644\u0633\u0637\u0631 \u0648\u062a\u0631\u062c\u0651\u0639\u0647 \u0628\u0635\u0646\u0641 \u062a\u0627\u0646\u064a. */
+      var trashClick = null;
+      function onTrashClick(ev) {
+        try {
+          if (!KEEP.isOn || !KEEP.isOn('basket.del.mouse')) return;
+          var t = ev && ev.target;
+          if (!t || !t.closest) return;
+          if (!t.closest('.span_delete_icon')) return;
+          var row = t.closest('.orderline');
+          if (!row) return;
+          var o = cartOrder();
+          if (!o || !o.get_orderlines) return;
+          var rows = cartRows();
+          var ls = o.get_orderlines();
+          var i = rows.indexOf(row);
+          var line = (i >= 0 && i < ls.length) ? ls[i] : (o.get_selected_orderline ? o.get_selected_orderline() : null);
+          if (!line) return;
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          if (ev.stopPropagation) ev.stopPropagation();
+          try { if (window.__posxKeepCancelSwitch) window.__posxKeepCancelSwitch(); } catch (e) {}
+          try { if (window.__posxKeepDisarm) window.__posxKeepDisarm(); } catch (e) {}
+          o.remove_orderline(line);
+          try { selId = null; mark(null); } catch (e) {}
+        } catch (e) {}
+      }
       function start() {
         css();
         if (!cartClick) { cartClick = onCartRowClick; document.addEventListener('pointerdown', cartClick, true); }
         if (!gridClick) { gridClick = onGridRowClick; document.addEventListener('pointerdown', gridClick, true); }
+        if (!trashClick) { trashClick = onTrashClick; document.addEventListener('pointerdown', trashClick, true); }
         if (!keyDown) { keyDown = onKey; document.addEventListener('keydown', keyDown, true); }
         if (!enterUpKey) { enterUpKey = onEnterUp; document.addEventListener('keyup', enterUpKey, true); }
         if (!arrowUpKey) { arrowUpKey = onArrowUp; document.addEventListener('keyup', arrowUpKey, true); }
@@ -10580,6 +10663,7 @@ if(__pcGate())KEEP.apply('payment');
       function stop() {
         if (cartClick) { document.removeEventListener('pointerdown', cartClick, true); cartClick = null; }
         if (gridClick) { document.removeEventListener('pointerdown', gridClick, true); gridClick = null; }
+        if (trashClick) { document.removeEventListener('pointerdown', trashClick, true); trashClick = null; }
         if (keyDown) { document.removeEventListener('keydown', keyDown, true); keyDown = null; }
         if (arrowUpKey) { document.removeEventListener('keyup', arrowUpKey, true); arrowUpKey = null; swallowKey = null; }
         if (enterUpKey) { document.removeEventListener('keyup', enterUpKey, true); enterUpKey = null; enterUpAt = 0; }
@@ -10635,6 +10719,24 @@ if(__pcGate())KEEP.apply('payment');
         remove: stop
       });
       KEEP.apply('nav.grid');
+    /* 1.9.506 - \u0645\u0641\u062a\u0627\u062d \u0644\u0648\u062d\u062f\u0647: \u0627\u0644\u0634\u0645\u0627\u0644 \u0645\u0646 \u0633\u0637\u0631 \u0627\u0644\u0633\u0644\u0629 \u0644\u0644\u0633\u062a\u0629 \u0628\u064a\u0634\u064a\u0644 \u0627\u0644\u062a\u062d\u062f\u064a\u062f \u0645\u0646 \u0627\u0644\u0633\u0644\u0629. */
+    KEEP.register({
+      name: 'nav.leftclear',
+      group: 'nav',
+      label: '\u0627\u0644\u0634\u0645\u0627\u0644 \u0645\u0646 \u0627\u0644\u0633\u0644\u0629 \u0644\u0644\u0633\u062a\u0629: \u0627\u0644\u062a\u062d\u062f\u064a\u062f \u064a\u062a\u0634\u0627\u0644 \u0645\u0646 \u0627\u0644\u0633\u0637\u0631',
+      install: function () { return true; },
+      remove: function () { try { framePin = ''; frameWanted = false; } catch (e) {} }
+    });
+    KEEP.apply('nav.leftclear');
+    /* 1.9.508 - \u0645\u0641\u062a\u0627\u062d \u0644\u0648\u062d\u062f\u0647: \u0632\u0631 \u0627\u0644\u062d\u0630\u0641 \u0641\u064a \u0627\u0644\u0633\u0644\u0629 \u0628\u064a\u0634\u064a\u0644 \u0627\u0644\u0633\u0637\u0631 \u0645\u0647\u0645\u0627 \u0643\u0627\u0646\u062a \u062d\u0627\u0644\u062a\u0647 (\u0645\u0646 \u063a\u064a\u0631 \u0645\u0627 \u064a\u062f\u062e\u0644 \u0641\u064a \u0645\u0633\u0627\u0631 \u062a\u0628\u062f\u064a\u0644 \u0627\u0644\u0648\u062d\u062f\u0629). */
+    KEEP.register({
+      name: 'basket.del.mouse',
+      group: 'keys',
+      label: '\u0632\u0631 \u0627\u0644\u062d\u0630\u0641 \u0641\u064a \u0627\u0644\u0633\u0644\u0629: \u064a\u0634\u064a\u0644 \u0627\u0644\u0633\u0637\u0631 \u062f\u0627\u064a\u0645\u0627\u064b',
+      install: function () { return true; },
+      remove: function () { }
+    });
+    KEEP.apply('basket.del.mouse');
 
       /* \u0645\u0641\u062a\u0627\u062d \u0644\u0648\u062d\u062f\u0647 \u0644\u0644\u0625\u0637\u0627\u0631: \u064a\u0638\u0647\u0631 \u0641\u064a \u0646\u0641\u0633 \u0644\u062d\u0638\u0629 \u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0644\u0633\u0637\u0631 (\u0645\u0639 \u0627\u0644\u0645\u0644\u0621 \u0627\u0644\u0623\u0632\u0631\u0642) \u0648\u0628\u064a\u062a\u062d\u0631\u0643 \u0645\u0639 \u0627\u0644\u0633\u0647\u0645 */
       KEEP.register({
