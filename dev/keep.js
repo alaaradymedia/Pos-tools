@@ -11419,13 +11419,13 @@ if(__pcGate())KEEP.apply('payment');
      \u0627\u0644\u0643\u062a\u0627\u0628\u0629 \u0627\u0644\u064a\u062f\u0648\u064a\u0629 \u0627\u0644\u0628\u0637\u064a\u0626\u0629 \u0641\u064a \u0627\u0644\u0633\u0644\u0629 \u0628\u062a\u0641\u0636\u0644 \u062a\u0639\u062f\u064a\u0644 \u0643\u0645\u064a\u0629 \u0632\u064a \u0645\u0627 \u0647\u064a.
      ===================================================================================== */
     (function scanRoute() {
-      var inputH = null, lastVal = '', lastT = 0, fixing = false;
+      var inputH = null, lastVal = '', lastT = 0, burst = '', burstStart = 0, fixing = false, timer = null;
 
-      /* 1.9.529 - الباركود زي الأصل بالحرف: مفيش أي تدخّل في المسار، لا إرجاع كمية ولا تحويل للبحث.
-         الاستثناء الوحيد اللي علاء طلبه: المؤشر واقف في خانة بحث المنتجات وفيها باركود قديم كامل
-         (أرقام بس، ٦ أرقام أو أكتر) ⇒ أول رقم في مسحة جديدة بيمسح القديم، فالباركود الجديد يبقى لوحده.
-         التل بياكل keydown/beforeinput على الخانة دي (stopImmediatePropagation)، فبنسمع على input
-         اللي بيوصل: بنقارن القيمة الجديدة بالقديمة وبالفاصل الزمني، وبنعرف أول رقم في مسحة جديدة. */
+      /* 1.9.529 - \u0627\u0644\u0645\u0633\u062d\u0629 \u0632\u064a \u0627\u0644\u0623\u0635\u0644 \u0628\u0627\u0644\u062d\u0631\u0641:
+         \u0627\u0644\u0645\u0624\u0634\u0631 \u0628\u0631\u0651\u0647 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b \u21d2 \u0645\u0641\u064a\u0634 \u0623\u064a \u062a\u062f\u062e\u0651\u0644 \u0645\u0646\u0646\u0627\u060c \u0627\u0644\u062a\u0644 \u0628\u064a\u0636\u064a\u0641 \u0627\u0644\u0635\u0646\u0641 \u0628\u0646\u0641\u0633\u0647.
+         \u0627\u0644\u0645\u0624\u0634\u0631 \u062c\u0648\u0651\u0647 \u0627\u0644\u062e\u0627\u0646\u0629 \u21d2 \u0627\u0644\u0623\u0635\u0644 \u0628\u064a\u0643\u062a\u0628 \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0641\u064a \u0627\u0644\u0628\u062d\u062b \u0648\u0645\u0627\u0628\u064a\u0636\u064a\u0641\u0634 \u0634\u064a\u0621 (\u0642\u0650\u0633 \u0639\u0644\u0649 \u0627\u0644\u062a\u0644).
+         \u0648\u0644\u0643\u0646 \u0637\u0644\u0628 \u0639\u0644\u0627\u0621 \u0625\u0646 \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0645\u0627\u064a\u0641\u0636\u0644\u0634 \u0641\u064a \u0627\u0644\u062e\u0627\u0646\u0629 \u0623\u0635\u0644\u0627\u064b: \u0641\u0644\u0648 \u0627\u062a\u0643\u062a\u0628\u062a \u0633\u0631\u064a\u0639\u0629 (\u0645\u0633\u062d\u0629\u060c 6+ \u0623\u0631\u0642\u0627\u0645 \u0641\u064a \u0623\u0642\u0644 \u0645\u0646 1600 \u0645\u0644\u0644\u064a)
+         \u0628\u0646\u0641\u0636\u0651\u064a \u0627\u0644\u062e\u0627\u0646\u0629 \u0648\u0628\u0646\u0636\u064a\u0641 \u0627\u0644\u0635\u0646\u0641 \u0628\u0646\u0641\u0633 \u0637\u0631\u064a\u0642 \u0627\u0644\u062a\u0644 (add_product \u0628\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f\u060c \u0648\u0627\u0644\u0644\u0648\u0637 \u0628\u064a\u0641\u062a\u062d \u0644\u0648\u062d\u062a\u0647 \u0632\u064a \u0627\u0644\u0623\u0635\u0644). */
       function productSearch() {
         try {
           var all = document.querySelectorAll('.pos-search-bar input');
@@ -11441,6 +11441,53 @@ if(__pcGate())KEEP.apply('payment');
           setter.call(inp, v);
         } catch (e) { try { inp.value = v; } catch (e2) {} }
       }
+      function addByBarcode(code) {
+        try {
+          var p = KEEP.pos && KEEP.pos();
+          if (!p || !p.db || !p.db.get_product_by_barcode) return false;
+          var prod = p.db.get_product_by_barcode(code);
+          if (!prod) return false;
+          var o = p.get_order ? p.get_order() : null;
+          if (!o || !o.add_product) return false;
+          o.add_product(prod, { quantity: 1 });
+          /* 1.9.529 - الصنف اللي محتاج لوط: بنفتح شاشة اللوط بتاعة التل نفسها
+             (أيقونة .line-lot-icon على السطر) — نفس النافذة اللي بتطلع في الأصل. مفيش أي شاشة من عندنا. */
+          /* 1.9.529 - قرار شاشة اللوط من البيانات مش من الأيقونة:
+             أكتر من لوط ⇒ نفتح شاشة اللوط بتاعة التل · لوط واحد أو صفر ⇒ سطر بس، زي الأصل. */
+          try {
+            var needLot = prod && prod.tracking && prod.tracking !== 'none';
+            if (needLot) {
+              var line = o.get_orderlines()[o.get_orderlines().length - 1];
+              var openLot = function () {
+                try {
+                  var els = document.querySelectorAll('.orderline');
+                  var target = null;
+                  for (var i = 0; i < els.length; i++) {
+                    var lid = els[i].getAttribute('data-line-id') || els[i].getAttribute('data-id');
+                    if (line && lid && String(lid) === String(line.id)) { target = els[i]; break; }
+                  }
+                  if (!target) target = els[els.length - 1];
+                  var ic = target && target.querySelector('.line-lot-icon');
+                  if (ic) ic.click();
+                } catch (e2) {}
+              };
+              fetch('/web/dataset/call_kw/stock.lot/search_count', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  jsonrpc: '2.0', method: 'call',
+                  params: { model: 'stock.lot', method: 'search_count',
+                    args: [[['product_id', '=', prod.id]]], kwargs: {} }
+                })
+              }).then(function (r) { return r.json(); }).then(function (j) {
+                var n = j && j.result;
+                if (typeof n === 'number' && n > 1) setTimeout(openLot, 150);
+              }).catch(function () {});
+            }
+          } catch (e1) {}
+          return true;
+        } catch (e) { return false; }
+      }
       function onInput(ev) {
         try {
           var t = ev && ev.target;
@@ -11452,34 +11499,45 @@ if(__pcGate())KEEP.apply('payment');
           var prev = lastVal, gap = now - lastT;
           lastVal = v; lastT = now;
           if (fixing) return;
-          if (gap < 250) return;                       /* وسط مسحة أو كتابة متصلة: مفيش تدخّل */
-          if (!/^[0-9]{6,}$/.test(prev)) return;        /* اللي كان في الخانة مش باركود كامل */
-          if (v.length !== prev.length + 1 || v.indexOf(prev) !== 0) return;
-          var fresh = v.slice(prev.length);
-          if (!/^[0-9]$/.test(fresh)) return;
-          fixing = true;
-          setVal(inp, fresh);
-          try { inp.dispatchEvent(new Event('input', { bubbles: true })); } catch (e1) {}
-          lastVal = fresh; lastT = Date.now();
-          fixing = false;
+          if (v === prev) return;
+          var added = v.indexOf(prev) === 0 ? v.slice(prev.length) : v;
+          if (gap > 250) { burst = ''; burstStart = now; }
+          burst += added;
+          if (!/^[0-9]+$/.test(burst)) { burst = ''; if (timer) { clearTimeout(timer); timer = null; } return; }   /* الباركود أرقام بس: كتابة اسم صنف بسرعة ماتتلغبطش */
+          if (timer) { clearTimeout(timer); timer = null; }
+          if (burst.length >= 6) {
+            /* \u062f\u0647 \u0628\u0627\u0631\u0643\u0648\u062f: \u0627\u0644\u062e\u0627\u0646\u0629 \u062a\u0641\u0636\u0649 \u0641\u0648\u0631\u0627\u064b\u060c \u0648\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u062a\u0643\u0645\u0644 \u0641\u064a \u0627\u0644\u0645\u062a\u063a\u064a\u0631 \u0644\u062d\u062f \u0645\u0627 \u0627\u0644\u0645\u0633\u062d\u0629 \u062a\u062e\u0644\u0635 */
+            fixing = true;
+            setVal(inp, '');
+            lastVal = '';
+            fixing = false;
+          }
+          if (burst.length >= 6) {
+            timer = setTimeout(function () {
+              timer = null;
+              var code = burst;
+              burst = '';
+              if (code.length >= 6) addByBarcode(code);
+            }, 250);
+          }
         } catch (e) {}
       }
       function start() {
         if (inputH) return;
         inputH = onInput;
         document.addEventListener('input', inputH, true);
-        lastVal = ''; lastT = 0;
+        lastVal = ''; lastT = 0; burst = ''; burstStart = 0;
       }
       function stop() {
         if (!inputH) return;
         document.removeEventListener('input', inputH, true);
         inputH = null;
-        lastVal = ''; lastT = 0;
+        lastVal = ''; lastT = 0; burst = ''; burstStart = 0;
       }
       KEEP.register({
         name: 'scan.route',
         group: 'nav',
-        label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0632\u064a \u0627\u0644\u0623\u0635\u0644\u060c \u0648\u064a\u0641\u0636\u0651\u064a \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0627\u0644\u0642\u062f\u064a\u0645 \u0645\u0646 \u0627\u0644\u0628\u062d\u062b',
+        label: '\u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0632\u064a \u0627\u0644\u0623\u0635\u0644\u060c \u0648\u0645\u0627\u064a\u0641\u0636\u0644\u0634 \u0641\u064a \u0627\u0644\u0628\u062d\u062b',
         install: start,
         remove: stop
       });
