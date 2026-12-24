@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.533';
+  var NEWVER = '1.9.534';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -745,11 +745,12 @@
         /* \u0628\u0639\u062f \u0627\u0644\u0631\u0633\u0645: \u0627\u0644\u0625\u0637\u0627\u0631 \u064a\u0631\u062c\u0639 \u0639\u0644\u0649 \u0646\u0641\u0633 \u0627\u0644\u0635\u0646\u0641 \u0644\u0648 \u0644\u0633\u0647 \u0641\u064a \u0627\u0644\u062a\u0627\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u060c \u0648\u0625\u0644\u0627 \u0627\u0644\u062a\u0645\u0631\u064a\u0631 \u064a\u0641\u0636\u0644 \u0645\u0643\u0627\u0646\u0647 */
         setTimeout(function () {
           try {
+            /* 1.9.534 - بطلب علاء: تغيير الفلتر يرجّع الليستة لأولها من فوق */
+            var sc1 = (KEEP.listScroller && KEEP.listScroller()) || null;
+            if (sc1) { try { sc1.scrollTop = 0; } catch (e) {} }
+            setTimeout(function () { var s2 = (KEEP.listScroller && KEEP.listScroller()) || null; if (s2) { try { s2.scrollTop = 0; } catch (e) {} } }, 90);
+            setTimeout(function () { var s3 = (KEEP.listScroller && KEEP.listScroller()) || null; if (s3) { try { s3.scrollTop = 0; } catch (e) {} } }, 260);
             if (keepId && KEEP.gridSelect && KEEP.gridSelect(keepId)) return;
-            if (keepTop !== null) {
-              var sc1 = (KEEP.listScroller && KEEP.listScroller()) || null;
-              if (sc1 && Math.abs(sc1.scrollTop - keepTop) > 1) sc1.scrollTop = keepTop;
-            }
           } catch (e) {}
         }, 60);
         setTimeout(function () { try { pinColumns(false); } catch (e) {} }, 120);
@@ -1835,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.533';
+    var VERSION = '1.9.534';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15880,6 +15881,73 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('refund.pname');
+  })();
+
+  /* =====================================================================================
+     القسم 32 — أول نتيجة فوق: أي تغيير في نص البحث (كتابة حرف، مسح حرف، مسح الكل) بيرجّع
+     الليستة لأولها على طول، والسطر الأول يبان كامل تحت الهيدر.
+
+     التل بيسيب مكان التمرير زي ما هو لما الليستة تتغيّر، فالكاشير بيلاقي نفسه واقف في نص
+     الليستة وأول نتيجة مدخّلة تحت الهيدر. إحنا بنصفّر التمرير بعد كل تغيير، وبعد الرسم كمان
+     (التل بيرسم الليستة بعد الحدث بشوية).
+
+     بيستخدم: مفتاحه search.scrolltop، مجموعة search.
+     لو اتشال: التمرير يفضل مكانه زي ما كان.
+     ===================================================================================== */
+  (function searchScrollTop() {
+    var on = false, inputH = null, timers = [];
+
+    function searchBox() {
+      try {
+        var a = document.querySelectorAll('input');
+        for (var i = 0; i < a.length; i++) {
+          if (/\u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a/.test(String(a[i].placeholder || ''))) return a[i];
+        }
+      } catch (e) {}
+      return null;
+    }
+    function isSearchInput(t) {
+      try {
+        if (!t || String(t.tagName).toUpperCase() !== 'INPUT') return false;
+        if (/\u0627\u0644\u0645\u0646\u062a\u062c\u0627\u062a/.test(String(t.placeholder || ''))) return true;
+        return t === searchBox();
+      } catch (e) { return false; }
+    }
+    function reset() {
+      try {
+        var s = (KEEP.listScroller && KEEP.listScroller()) || null;
+        if (s && s.scrollTop !== 0) s.scrollTop = 0;
+      } catch (e) {}
+    }
+    function schedule() {
+      reset();
+      [16, 60, 140, 260, 500].forEach(function (ms) {
+        timers.push(setTimeout(function () { reset(); }, ms));
+      });
+    }
+    function onInput(ev) {
+      if (!on) return;
+      if (!isSearchInput(ev && ev.target)) return;
+      schedule();
+    }
+    function start() {
+      on = true;
+      if (!inputH) { inputH = onInput; document.addEventListener('input', inputH, true); }
+    }
+    function stop() {
+      on = false;
+      if (inputH) { document.removeEventListener('input', inputH, true); inputH = null; }
+      for (var i = 0; i < timers.length; i++) { try { clearTimeout(timers[i]); } catch (e) {} }
+      timers = [];
+    }
+    KEEP.register({
+      name: 'search.scrolltop',
+      group: 'search',
+      label: '\u0623\u0648\u0644 \u0646\u062a\u064a\u062c\u0629 \u0641\u0648\u0642: \u0623\u064a \u062a\u063a\u064a\u064a\u0631 \u0641\u064a \u0627\u0644\u0628\u062d\u062b \u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0644\u064a\u0633\u062a\u0629 \u0644\u0623\u0648\u0644\u0647\u0627',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('search.scrolltop');
   })();
 
   /* =====================================================================================
