@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.538';
+  var NEWVER = '1.9.539';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.538';
+    var VERSION = '1.9.539';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15881,6 +15881,150 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('refund.pname');
+  })();
+
+  /* =====================================================================================
+     القسم 34 — سوزان: حرف T يحوّل الفاتورة لعميل «تامين صحى» (1395) + دفع Customer Account
+     + حفظ + طباعة. مقفول افتراضيًا، وبيتفعّل من اللوحة على الجهاز اللي علاء عايزه.
+
+     - مفيش أي رسالة ولا تنبيه ولا ومضة: صامت تمامًا.
+     - لو مفيش أصناف في السلة: T مايعملش حاجة.
+     - كل الشروط بتتأكد قبل أي خطوة (العميل موجود، طريقة الدفع موجودة، زر السداد موجود).
+       لو أي شرط ناقص: مفيش أي حاجة بتتنفذ — الفاتورة بتفضل زي ما هي.
+     - لو الحفظ نفسه فشل، التل بيرجع لشاشة الدفع والفاتورة بتفضل موجودة (مفيش حذف ولا تعديل).
+
+     بيستخدم: مفتاحه suzan.auto، مجموعة keys.
+     ===================================================================================== */
+  (function suzanKey() {
+    var on = false, keyFn = null, busy = false, printed = false;
+
+    function pos() { try { return KEEP.pos && KEEP.pos(); } catch (e) { return null; } }
+    function order() { try { var p = pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
+
+    function partner1395() {
+      try {
+        var p = pos(), db = p && p.db;
+        var pt = db && db.partner_by_id && db.partner_by_id[1395];
+        return pt || null;
+      } catch (e) { return null; }
+    }
+    function methodCA() {
+      try {
+        var p = pos();
+        var arr = (p && (p.payment_methods || p.paymentMethods)) || [];
+        for (var i = 0; i < arr.length; i++) { if (Number(arr[i] && arr[i].id) === 3) return arr[i]; }
+      } catch (e) {}
+      return null;
+    }
+    function visible(sel) {
+      try { var e = document.querySelector(sel); return !!(e && e.getBoundingClientRect().height > 10); } catch (e) { return false; }
+    }
+    function press(el) {
+      if (!el) return false;
+      try {
+        var r = el.getBoundingClientRect();
+        ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (tp) {
+          el.dispatchEvent(new MouseEvent(tp, { bubbles: true, cancelable: true, clientX: r.x + 3, clientY: r.y + 3, button: 0 }));
+        });
+        return true;
+      } catch (e) { try { el.click(); return true; } catch (e2) { return false; } }
+    }
+    function payButton() {
+      return document.querySelector('.product-screen .button.pay') || document.querySelector('.button.pay');
+    }
+    function saveButton() {
+      return document.querySelector('.payment-screen .button.next') || document.querySelector('.payment-screen .button.highlight');
+    }
+
+    function run() {
+      if (busy) return false;
+      var o = order();
+      if (!o || !o.get_orderlines) return false;
+      var lines = o.get_orderlines() || [];
+      if (!lines.length) return false;                 /* مفيش أصناف: مفيش أي حاجة */
+      var pt = partner1395();
+      var m = methodCA();
+      var b = payButton();
+      if (!pt || !m || !b) return false;               /* شرط ناقص: مفيش أي حاجة */
+      busy = true;
+      printed = false;
+      try {
+        o.set_partner(pt);
+        press(b);
+        var tries = 0;
+        var t = setInterval(function () {
+          tries++;
+          try {
+            if (document.querySelector('.payment-screen') && saveButton()) {
+              clearInterval(t);
+              try { o.add_paymentline(m); } catch (e) {}
+              setTimeout(function () {
+                var v = saveButton();
+                if (v) press(v);
+                busy = false;
+              }, 250);
+            } else if (tries > 25) {
+              clearInterval(t);
+              busy = false;
+            }
+          } catch (e) { clearInterval(t); busy = false; }
+        }, 150);
+      } catch (e) { busy = false; }
+      return true;
+    }
+
+    /* الطباعة بعد الحفظ بالظبط: بنراقب push_single_order ونطبع مرة واحدة */
+    function hookPrint() {
+      try {
+        var p = pos();
+        if (!p || p.__posxSuzanHooked) return;
+        if (typeof p.push_single_order === 'function') {
+          var orig = p.push_single_order;
+          p.push_single_order = function (ord) {
+            var r = orig.apply(p, arguments);
+            try {
+              if (window.__posxSuzanPrint) {
+                window.__posxSuzanPrint = false;
+                setTimeout(function () { try { window.print(); } catch (e) {} }, 400);
+              }
+            } catch (e) {}
+            return r;
+          };
+          p.__posxSuzanHooked = true;
+        }
+      } catch (e) {}
+    }
+
+    function onKey(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
+      try {
+        if (!on || !ev) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        var k = ev.key;
+        if (!(k === 'T' || k === 't' || ev.code === 'KeyT')) return;
+        if (ev.repeat) return;
+        var t = ev.target;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+        hookPrint();
+        window.__posxSuzanPrint = true;
+        var started = run();
+        if (!started) window.__posxSuzanPrint = false;
+        if (started) { try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {} }
+      } catch (e) {}
+    }
+    function start() { on = true; if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); } }
+    function stop() {
+      on = false;
+      if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
+      window.__posxSuzanPrint = false;
+    }
+    KEEP.register({
+      name: 'suzan.auto',
+      group: 'keys',
+      label: '\u0633\u0648\u0632\u0627\u0646 (T) \u2014 \u062a\u0623\u0645\u064a\u0646 \u0635\u062d\u0649 + Customer Account + \u062d\u0641\u0638 + \u0637\u0628\u0639',
+      startsOff: true,
+      install: start,
+      remove: stop
+    });
   })();
 
   /* =====================================================================================
