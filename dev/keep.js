@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.531';
+  var NEWVER = '1.9.533';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1835,7 +1835,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.531';
+    var VERSION = '1.9.533';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15361,9 +15361,31 @@ if(__pcGate())KEEP.apply('payment');
       if (timer) { try { clearTimeout(timer); } catch (e) {} }
       timer = setTimeout(commit, IDLE);
     }
+    /* 1.9.533 - بطلب علاء: لو الرقم اللي جاي ده أول رقم بعد وقفة أكتر من 1.2 ثانية، بنصفّر
+       بافر النمباد بتاع التل بنفس الحدث اللي التل بيستخدمه لما يدوس على السطر بالماوس (select-line)،
+       وبنعمل ده قبل ما التل يشوف الرقم، فالسطر بيفضل ماسك والرقم الجديد يبدّل القديم من غير أي كليك. */
+    var lastDigitAt = 0;
+    function onAnyDigit(ev) {
+      try {
+        var k = (ev && ev.key) || '';
+        if (!/^[0-9]$/.test(k)) return;
+        var now = Date.now();
+        if (!lastDigitAt || now - lastDigitAt > IDLE) {
+          var o = order();
+          var l = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
+          if (l) {
+            var rows = document.querySelectorAll('.order-container .orderline');
+            var el = rowOf(l) || rows[0];
+            if (el) el.dispatchEvent(new CustomEvent('select-line', { bubbles: true, detail: { orderline: l } }));
+          }
+        }
+        lastDigitAt = now;
+      } catch (e) {}
+    }
     function start() {
       on = true;
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
+      if (!window.__posxDigitResetKey) { window.__posxDigitResetKey = onAnyDigit; window.addEventListener('keydown', window.__posxDigitResetKey, true); }
       try { document.addEventListener('pointerdown', onLeave, true); } catch (e) {}
       try { hookScreen(); } catch (e) {}
       try {
@@ -15382,6 +15404,8 @@ if(__pcGate())KEEP.apply('payment');
       on = false;
       clearSession();
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
+      if (window.__posxDigitResetKey) { try { window.removeEventListener('keydown', window.__posxDigitResetKey, true); } catch (e) {} window.__posxDigitResetKey = null; }
+      if (bufResetTimer) { try { clearTimeout(bufResetTimer); } catch (e) {} bufResetTimer = null; }
     }
     KEEP.register({
       name: 'cart.qty_typed',
