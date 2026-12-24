@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.530';
+  var NEWVER = '1.9.531';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1835,7 +1835,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.530';
+    var VERSION = '1.9.531';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -14940,7 +14940,7 @@ if(__pcGate())KEEP.apply('payment');
        number (2 then 3 = 23), and about a second after he stops typing the number commits on its
        own; Enter commits at once. over the available limit nothing is written and the line keeps
        the quantity it had. a new digit after a commit starts a new number. */
-    var IDLE = 1100;        /* the pause after which the number commits by itself */
+    var IDLE = 1200;        /* 1.9.531 - الوقفة اللي بعدها الرقم الجديد يبدّل القديم (1200 مللي) */
     var GAP = 1200;         /* the pause that ends one number and starts the next */
     var on = false, keyFn = null;
     var buf = '', lastAt = 0, line = null, startQty = 0, timer = null;
@@ -15017,23 +15017,8 @@ if(__pcGate())KEEP.apply('payment');
        Every line we write is remembered by uid, and the remembered number is enforced on the
        order right before it is pushed, whatever the screens did to the line in between. */
     var want = {};
-    function remember(l, q) {
-      try { if (l && l.uid && q > 0) want[l.uid] = q; } catch (e) {}
-    }
-    function enforce() {
-      try {
-        var o = order();
-        if (!o || !o.get_orderlines) return 0;
-        var ls = o.get_orderlines() || [], n = 0;
-        for (var i = 0; i < ls.length; i++) {
-          var l = ls[i], w = want[l.uid];
-          if (!(w > 0)) continue;
-          var cur = qtyOf(l);
-          if (Math.abs(cur - w) > 0.0001) { try { l.set_quantity(w); n++; } catch (e) {} }
-        }
-        return n;
-      } catch (e) { return 0; }
-    }
+    function remember(l, q) { void l; void q; }
+    function enforce() { return 0; }
     function hookPush() {
       try {
         var p = pos();
@@ -15101,22 +15086,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* 1.9.494 - this build has no pos.gui.show_popup, so the message is our own small box, styled like
        the till's own alerts, shown in place of the red lot error we clear. */
-    function sayQty(msg) {
-      try {
-        var id = '__posxKeepQtyMsg';
-        var old = document.getElementById(id);
-        if (old && old.parentNode) old.parentNode.removeChild(old);
-        var d = document.createElement('div');
-        d.id = id;
-        d.setAttribute('dir', 'rtl');
-        d.textContent = msg;
-        d.style.cssText = 'position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:100000;' +
-          'background:#fff;color:#b3261e;border:1px solid #b3261e;border-radius:6px;padding:10px 18px;' +
-          'font:16px/1.4 inherit;box-shadow:0 2px 10px rgba(0,0,0,.18);pointer-events:none;';
-        (document.body || document.documentElement).appendChild(d);
-        setTimeout(function () { try { if (d.parentNode) d.parentNode.removeChild(d); } catch (e) {} }, 2600);
-      } catch (e) {}
-    }
+    function sayQty(msg) { void msg; }
     /* 1.9.494 - no automatic split, ever: our code never adds a line to the order. The typed number
        is capped at what the line's own lot holds; when it is capped, one Arabic message gives the
        maximum, and the line is set to that maximum through set_quantity, so the screen and the
@@ -15151,6 +15121,14 @@ if(__pcGate())KEEP.apply('payment');
       lotKillTimer = setInterval(killLotError, 120);
     }
     function applyQty(ln, v) {
+      /* 1.9.531 - بطلب علاء: مفيش سقف لوط ومفيش رسالة عربية مننا. الرقم بيتكتب زي ما هو،
+         والتل هو اللي يرفض لو أكبر من المتاح - زي الأصل بالظبط. */
+      if (ln && v > 0) {
+        var okS = writeQty(ln, v);
+        if (okS) { try { reselect(ln); } catch (e) {} }
+        return okS;
+      }
+      return false;
       if (!ln || !(v > 0)) return false;
       var prod = null;
       try { prod = ln.get_product ? ln.get_product() : null; } catch (e) { prod = null; }
@@ -15176,7 +15154,7 @@ if(__pcGate())KEEP.apply('payment');
       if (ok) { try { reselect(ln); } catch (e) {} remember(ln, want2); }
       return ok;
     }
-    try { armLotKill(); } catch (e) {}
+    /* 1.9.531 - armLotKill اتشال بطلب علاء */
     function clearSession() { buf = ''; lastAt = 0; if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; } }
     /* the line is looked up fresh every time: the till replaces the order line object when it
        redraws, so a remembered one goes stale and the writes land on nothing. */
@@ -15376,42 +15354,7 @@ if(__pcGate())KEEP.apply('payment');
       var ln = liveLine();
       var vNow = parseFloat(buf);
       if (ln && isFinite(vNow) && vNow > 0) {
-        var mx = maxCache[lotNameOf(ln)];
-        if (typeof mx === 'number' && vNow > mx) {
-          overLimit(ln, vNow, mx);
-        } else if (writeQty(ln, vNow)) {
-          reselect(ln); refusedLine = null; remember(ln, vNow);
-          fetchMax(ln, function () {});
-        } else {
-          /* the lot maximum is not known yet: his number goes on the line at once and the
-             till's write waits until the maximum is known (or HOLD), so the number is always
-             readable before any message. */
-          var mySeq = ++decSeq;
-          var lotNow = lotNameOf(ln);
-          refusedLine = ln; refusedVal = vNow; refusedMax = mx || 0;
-          showQty(ln, vNow);
-          var decided = false;
-          var shownAt = Date.now();
-          var doWrite = function () {
-            if (decided || mySeq !== decSeq) return;
-            decided = true;
-            var target = ln;
-            try { if (lines().indexOf(ln) < 0) target = liveLine(); } catch (e) {}
-            try { applyQty(target, vNow); } catch (e) {}
-            showQtySoon(ln, vNow);
-            if (!refusedMax) fetchMax(ln, function (q) { if (refusedLine === ln) refusedMax = q; });
-          };
-          var holdThen = function () {
-            whenPainted(ln, vNow, function () { setTimeout(doWrite, HOLD); });
-          };
-          var decide = function (m) {
-            if (decided || mySeq !== decSeq) return;
-            if (typeof m === 'number' && m > 0) { refusedMax = m; holdThen(); }
-          };
-          fetchMax(ln, decide);
-          setTimeout(function () { if (typeof maxCache[lotNow] === 'number') decide(maxCache[lotNow]); }, HOLD);
-          setTimeout(function () { doWrite(); }, 1600);
-        }
+        if (writeQty(ln, vNow)) { reselect(ln); }
       }
       /* the till's own numpad writes the digit too and raises its lot dialog when that number
          does not fit, even though this section's number does. the dialog is closed either way. */
@@ -15423,30 +15366,15 @@ if(__pcGate())KEEP.apply('payment');
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
       try { document.addEventListener('pointerdown', onLeave, true); } catch (e) {}
       try { hookScreen(); } catch (e) {}
-      try { hookPush(); } catch (e) {}
       try {
         if (!start.hookTimer) {
           start.hookTimer = setInterval(function () {
             try { hookScreen(); } catch (e) {}
-            try { hookPush(); } catch (e) {}
-          }, 1500);
+                }, 1500);
         }
       } catch (e) {}
-      try { watchLotError(); } catch (e) {}
-      try {
-        if (!start.warm) {
-          start.warm = setInterval(function () {
-            if (!on || !saleScreen()) return;
-            var ln = liveLine();
-            if (!ln) return;
-            var lot = lotNameOf(ln);
-            if (!lot || typeof maxCache[lot] === 'number') return;
-            if (warmBusy[lot]) return;
-            warmBusy[lot] = 1;
-            fetchMax(ln, function (q) { if (!(q > 0)) delete warmBusy[lot]; });
-          }, 500);
-        }
-      } catch (e) {}
+      /* 1.9.531 - watchLotError اتشال مع killLotError */
+      /* 1.9.531 - تسخين حدود اللوط اتشال: مفيش سقف مننا */
     }
     function stopAll() {
       try { document.removeEventListener('pointerdown', onLeave, true); } catch (e) {}
@@ -18126,14 +18054,8 @@ if(__pcGate())KEEP.apply('payment');
       if (timer) { clearTimeout(timer); timer = null; }
       buf = '';
     }
-    KEEP.register({
-      name: 'numpad.replace',
-      group: 'cart',
-      label: '\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0646\u0645\u0628\u0627\u062f: \u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0645\u0643\u062a\u0648\u0628 \u0628\u064a\u062d\u0644 \u0645\u0643\u0627\u0646 \u0627\u0644\u0642\u062f\u064a\u0645 \u0645\u0634 \u0628\u064a\u0644\u0632\u0642 \u0639\u0644\u064a\u0647',
-      install: start,
-      remove: stop
-    });
-    KEEP.apply('numpad.replace');
+    /* 1.9.531 - numpad.replace اتشال بطلب علاء: أرقام النمباد بالماوس ترجع لسلوك التل */
+    void start; void stop;
   })();
 
 
