@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.534';
+  var NEWVER = '1.9.538';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.534';
+    var VERSION = '1.9.538';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15881,6 +15881,163 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('refund.pname');
+  })();
+
+  /* =====================================================================================
+     القسم 33 — F7: تبديل كل أصناف الفاتورة علبة ↔ شريط/وحدة في ضغطة واحدة.
+
+     ضغطة: كل الأصناف اللي ليها بدائل تتحوّل شريط/وحدة. ضغطة تانية: كلها ترجع علبة.
+     لو الأصناف مخلوطة، الضغطة الأولى توحّد الكل على شريط/وحدة والتانية على علبة.
+
+     - الكمية بتفضل بنفس الرقم زي ما هي (1 علبة → 1 شريط)، مفيش أي تحويل بالنسبة.
+     - أصناف Pill و Sachet بتتخطى تمامًا.
+     - صنف مالوش بدائل (non_master_variant_ids فاضية) بيتخطى، والباقي بيكمل.
+     - اللوت: لو البديل الجديد عليه نفس رقم اللوت سيبه، وإلا أقرب لوت انتهاءً.
+     - لفة واحدة على السطور، وrecalculate + trigger('change') مرة واحدة في الآخر.
+
+     بيستخدم: مفتاحه cart.units_all، مجموعة cart.
+     لو اتشال: F7 يرجع للتل (مفيش تبديل جماعي)، وسهم اليمين على السطر زي ما هو.
+     ===================================================================================== */
+  (function allUnits() {
+    var on = false, keyFn = null, busy = false;
+
+    function order() { try { var p = KEEP.pos && KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
+    function db() { try { var p = KEEP.pos && KEEP.pos(); return p && p.db ? p.db : null; } catch (e) { return null; } }
+
+    function variantsOf(prod, d) {
+      try {
+        var masterId = (prod.master_variant_id && prod.master_variant_id[0]) ? prod.master_variant_id[0] : prod.id;
+        var mp = d.product_by_id[masterId];
+        if (!mp) return [];
+        var ids = [masterId].concat((mp.non_master_variant_ids || []).slice());
+        var outv = [];
+        for (var i = 0; i < ids.length; i++) { var v = d.product_by_id[ids[i]]; if (v) outv.push(v); }
+        return outv;
+      } catch (e) { return []; }
+    }
+    function isPillOrSachet(prod) {
+      /* 1.9.536 - الصنف اللي هو نفسه Pill أو Sachet هو اللي بيتخطى.
+         كون الصنف عنده أخ Pill مش سبب يتخطى: علبة/يونت/قرص بتتبدّل عادي. */
+      try { return /pill|sachet/i.test(String(prod.display_name || '')); } catch (e) { return false; }
+    }
+    function kindOf(prod) {
+      try {
+        var n = String(prod.display_name || '');
+        if (/\(\s*(unit|strip)\s*\)\s*$/i.test(n)) return 'unit';
+        if (/\(\s*box\s*\)\s*$/i.test(n)) return 'box';
+        if (/\(\s*pill\s*\)\s*$/i.test(n) || /sachet/i.test(n)) return 'other';
+        var r = Number(prod.ratio);
+        if (r > 1) return 'box';
+        return 'unit';
+      } catch (e) { return null; }
+    }
+    function lotsOf(prod) {
+      try { return (prod.get_product_lots() || []).filter(function (l) { return l && l.name; }); } catch (e) { return []; }
+    }
+    function lotName(line) {
+      try { var pl = line.pack_lot_lines ? Array.from(line.pack_lot_lines) : []; return pl.length ? String(pl[0].lot_name || '') : ''; } catch (e) { return ''; }
+    }
+
+    function canCover(prod, q) {
+      try {
+        if (String(prod.tracking || '') !== 'lot') {
+          var av = Number(prod.qty_available);
+          return !isFinite(av) || av >= q;
+        }
+        var t = 0, ls = lotsOf(prod);
+        for (var i = 0; i < ls.length; i++) t += Number(ls[i].quantity) || 0;
+        return t >= q;
+      } catch (e) { return true; }
+    }
+    function switchAll() {
+      if (busy) return false;
+      var o = order(), d = db();
+      if (!o || !d || !d.product_by_id) return false;
+      var lines = o.get_orderlines ? (o.get_orderlines() || []) : [];
+      if (!lines.length) return false;
+      var plan = [];
+      for (var i = 0; i < lines.length; i++) {
+        var l = lines[i], p = l && l.product;
+        if (!p) continue;
+        var vs = variantsOf(p, d);
+        if (vs.length < 2) continue;                 /* مالوش بدائل: يتخطى */
+        if (isPillOrSachet(p)) continue;              /* الصنف نفسه Pill/Sachet: يتخطى */
+        var q0 = 0;
+        try { q0 = Number(l.get_quantity()) || 0; } catch (e) { q0 = 0; }
+        if (!(q0 > 0)) continue;                      /* سطر كميته صفر مايدخلش في القرار */
+        plan.push({ line: l, vs: vs, kind: kindOf(p) });
+      }
+      if (!plan.length) return false;
+      var allUnit = true;
+      for (var q = 0; q < plan.length; q++) if (plan[q].kind !== 'unit') { allUnit = false; break; }
+      var target = allUnit ? 'box' : 'unit';
+      busy = true;
+      var changed = 0;
+      try {
+        for (var j = 0; j < plan.length; j++) {
+          var it = plan[j];
+          if (it.kind === target) continue;
+          var next = null;
+          for (var v2 = 0; v2 < it.vs.length; v2++) { if (kindOf(it.vs[v2]) === target) { next = it.vs[v2]; break; } }
+          if (!next) continue;
+          var price = null;
+          try { price = next.get_price(o.pricelist, it.line.get_quantity()); } catch (e) { price = null; }
+          var qKeep = 0;
+          try { qKeep = Number(it.line.get_quantity()) || 0; } catch (e) { qKeep = 0; }
+          /* 1.9.537 - لو السطر كميته صفر، أو البديل الجديد مش هيقدر يغطي الكمية، السطر يتخطى:
+             كده مفيش رسالة خطأ من التل ومفيش كمية بتضيع. */
+          if (!(qKeep > 0)) continue;
+          if (!canCover(next, qKeep)) continue;
+          it.line.product = next;
+          if (price != null) { try { it.line.set_unit_price(price); } catch (e) {} }
+          /* 1.9.536 - الكمية تفضل بنفس الرقم زي ما هي بعد التبديل */
+          try { if (qKeep > 0 && Math.abs(Number(it.line.get_quantity()) - qKeep) > 0.0001) it.line.set_quantity(qKeep); } catch (e) {}
+          try {
+            if (String(next.tracking || '') === 'lot') {
+              var names = lotsOf(next).map(function (x) { return x.name; });
+              var cur = lotName(it.line);
+              if (!(cur && names.indexOf(cur) >= 0)) {
+                var pick = names.length ? [{ lot_name: names[0] }] : [];
+                it.line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: pick });
+              }
+            } else {
+              try { it.line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [] }); } catch (e) {}
+            }
+          } catch (e) {}
+          changed++;
+        }
+        if (changed) {
+          try { o.recalculate(); } catch (e) {}
+          try { o.trigger('change', o); } catch (e) {}
+          try { var sel = o.get_selected_orderline ? o.get_selected_orderline() : null; if (sel && o.select_orderline) o.select_orderline(sel); } catch (e) {}
+        }
+      } finally { busy = false; }
+      return changed > 0;
+    }
+    window.__posxSwitchAllUnits = switchAll;
+
+    function onKey(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
+      if (!on || !ev) return;
+      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      if (ev.key !== 'F7' && ev.code !== 'F7') return;
+      if (ev.repeat) return;
+      var ok = false;
+      try { ok = switchAll(); } catch (e) { ok = false; }
+      if (ok) { try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {} }
+    }
+    function start() { on = true; if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); } }
+    function stop() {
+      on = false;
+      if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
+    }
+    KEEP.register({
+      name: 'cart.units_all',
+      group: 'cart',
+      label: 'F7 \u2014 \u062a\u0628\u062f\u064a\u0644 \u0643\u0644 \u0623\u0635\u0646\u0627\u0641 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0639\u0644\u0628\u0629 \u2194 \u0634\u0631\u064a\u0637',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('cart.units_all');
   })();
 
   /* =====================================================================================
