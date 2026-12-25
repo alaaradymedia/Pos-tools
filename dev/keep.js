@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.559';
+  var NEWVER = '1.9.560';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.559';
+    var VERSION = '1.9.560';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -20111,19 +20111,27 @@ if(__pcGate())KEEP.apply('payment');
         body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args, kwargs: kwargs || {} } })
       }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.error) throw new Error('rpc'); return j.result; });
     }
-    function cashierId() {
-      try { var p = P(), c = p && p.get_cashier ? p.get_cashier() : null; return c && c.id ? c.id : 0; } catch (e) { return 0; }
+    function cashier() {
+      try { var p = P(); return p && p.get_cashier ? p.get_cashier() : null; } catch (e) { return null; }
     }
+    /* الكاشير اللي على الشيفت بييجي من التل نفسه وفيه حد الخصم جاهز (sh_discount_limit).
+       لو الحقل مش موجود لأي سبب، بنقراه من الموظف مرة واحدة. */
     function loadLimit() {
-      var id = cashierId();
-      if (!id) return Promise.resolve(0);
-      if (limitFor === id) return Promise.resolve(limit);
-      return rpc('hr.employee', 'search_read', [[['user_id', '=', id]]], { fields: ['sh_discount_limit'], limit: 1 })
-        .then(function (rows) {
-          limit = rows && rows[0] ? Number(rows[0].sh_discount_limit) || 0 : 0;
-          limitFor = id;
-          return limit;
-        }).catch(function () { limit = 0; limitFor = id; return 0; });
+      var c = cashier();
+      if (!c || !c.id) return Promise.resolve(0);
+      if (limitFor === c.id) return Promise.resolve(limit);
+      if (typeof c.sh_discount_limit !== 'undefined') {
+        limit = Number(c.sh_discount_limit) || 0;
+        limitFor = c.id;
+        return Promise.resolve(limit);
+      }
+      return rpc('hr.employee', 'read', [[c.id], ['sh_discount_limit']]).then(function (rows) {
+        limit = rows && rows[0] ? Number(rows[0].sh_discount_limit) || 0 : 0;
+        limitFor = c.id;
+        return limit;
+      }).catch(function () {
+        limit = 0; limitFor = c.id; return 0;
+      });
     }
     function popup() {
       var all = document.querySelectorAll('.sh_discount_popup');
