@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.560';
+  var NEWVER = '1.9.562';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.560';
+    var VERSION = '1.9.562';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -19953,7 +19953,7 @@ if(__pcGate())KEEP.apply('payment');
         + '.posx-dt .big{display:flex;align-items:baseline;gap:4px}'
         + '.posx-dt .cur{font-size:12px;color:#8b98a5;letter-spacing:.4px;font-weight:400}'
         + '.posx-dt .hero{font-size:34px;font-weight:600;line-height:1;letter-spacing:-.3px;color:' + NAVY + '}'
-        + '.posx-dt .sub{margin-top:4px;font-size:12px;color:#9aa5b1;line-height:1;direction:rtl}'
+        + '.posx-dt .sub{margin-top:5px;font-size:13.5px;color:#8b98a5;line-height:1.15;direction:rtl}'
         + '.posx-dt .sub .was{text-decoration:line-through;text-decoration-thickness:1px}'
         + '.posx-dt .sub .dot{color:#9aa5b1}'
         + '.posx-dt .sub .cut{color:' + RED + ';font-weight:500}';
@@ -20194,7 +20194,18 @@ if(__pcGate())KEEP.apply('payment');
       chip = document.createElement('span'); chip.className = 'tx';
       var ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = '!';
       row.appendChild(chip); row.appendChild(ic);
+      /* بنقيس الفراغ بين خانة القيمة والأزرار قبل الإضافة، وبنقعد الشريط في نصه */
+      try {
+        var foot = pop.querySelector('.sh_discount_footer') || pop.querySelector('.footer') || pop.querySelector('.button.confirm');
+        var hr = host.getBoundingClientRect();
+        var fr = foot ? foot.getBoundingClientRect() : null;
+        var gap = fr ? (fr.top - hr.bottom) : 0;
+        var mt = gap > 34 ? Math.round((gap - 28) / 2) : 4;
+        row.style.marginTop = mt + 'px';
+        row.style.marginBottom = mt + 'px';
+      } catch (e3) {}
       host.parentElement.insertBefore(row, host.nextSibling);
+
       return row;
     }
     function dropRow() {
@@ -20225,6 +20236,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!on) return;
         if (!lim) { dropRow(); return; }
         if (!popup()) { pop = null; dropRow(); return; }
+        buildRow();   /* المساحة محجوزة من أول ما النافذة تفتح: مفيش أي حركة لما التحذير يظهر */
         var pct = pctNow();
         if (pct > lim + 1e-9) show(lim);
         else if (shown) hide();
