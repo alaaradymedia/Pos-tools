@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.573';
+  var NEWVER = '1.9.574';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.573';
+    var VERSION = '1.9.574';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -6994,16 +6994,12 @@ if(__pcGate())KEEP.apply('payment');
        back in the same task, before the browser paints, so the row never opens. */
     function foldDetail(icon) {
       try {
-        var tr = (icon && icon.closest) ? icon.closest('tr') : null;
-        if (!tr) return;
-        tr.classList.remove('show_order_detail');
-        var s = tr.nextElementSibling, n = 0;
-        while (s && n < 8) {
-          if (s.classList && s.classList.contains('order_data_row')) {
-            s.classList.remove('show_order_detail');
-            s.classList.remove('show_order');
-            s = s.nextElementSibling; n++;
-          } else break;
+        var t = document.querySelector('table.sh_order_list');
+        if (!t) return;
+        var els = t.querySelectorAll('.show_order_detail, .show_order');
+        for (var i = 0; i < els.length; i++) {
+          els[i].classList.remove('show_order_detail');
+          els[i].classList.remove('show_order');
         }
       } catch (e) {}
     }
