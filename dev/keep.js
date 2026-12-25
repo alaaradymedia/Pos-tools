@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.583';
+  var NEWVER = '1.9.584';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.583';
+    var VERSION = '1.9.584';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -5980,6 +5980,104 @@ if(__pcGate())KEEP.apply('payment');
     });
     K.apply('refund.cancelled');
   })();
+
+  /* =====================================================================================
+     18. «إرسال الطلب»: Enter يبعت على الجلسة الظاهرة في نافذة «حدد جلسة».
+
+     طلب علاء (26/12): في نافذة «حدد جلسة» اللي بتفتح من زرار «إرسال الطلب»، أول ما يبان
+     سطر جلسة (زي Oscar POS1 cashier) دوسة Enter تبعت الطلب على السطر الظاهر على طول،
+     بدل الاختيار بالماوس. ولو مفيش سطر ظاهر، Enter مايعملش حاجة خالص (مايبعتش لأي حاجة).
+
+     اللي بيحصل في التل من غيرنا: Enter في النافذة دي مابيعملش حاجة (اتأكدت عمليًا:
+     النافذة بتفضل مفتوحة والسلة زي ما هي). التل بيعمل confirm على keyup لنوافذ تانية،
+     فبنمسك Enter في capture على keydown وkeyup وبنمنع التل إنه يشوفه لما نكون بعتنا.
+     ===================================================================================== */
+  (function sendEnterOnSession() {
+    var POP = '.sh_select_receiver_popup';
+    var on = false, kd = null, ku = null, busy = 0;
+
+    function shown(el) {
+      try { var r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4; } catch (e) { return false; }
+    }
+    function popup() {
+      var p = document.querySelector(POP);
+      return (p && shown(p)) ? p : null;
+    }
+    function rows(p) {
+      return [].slice.call(p.querySelectorAll('tr.session_row')).filter(shown);
+    }
+    /* دوسة ماوس حقيقية على السطر: نفس تسلسل المتصفح، عشان التل ياخدها زي دوسة إيد */
+    function press(el) {
+      try {
+        var r = el.getBoundingClientRect();
+        var x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height / 2);
+        function mk(type, Ctor, extra) {
+          var o = {
+            bubbles: true, cancelable: true, composed: true, view: window,
+            clientX: x, clientY: y, screenX: x, screenY: y, button: 0, detail: 1
+          };
+          if (extra) { for (var k in extra) { if (extra.hasOwnProperty(k)) o[k] = extra[k]; } }
+          try { return new Ctor(type, o); } catch (e) { return null; }
+        }
+        var seq = [
+          ['pointerdown', window.PointerEvent, { buttons: 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+          ['mousedown', window.MouseEvent, { buttons: 1 }],
+          ['pointerup', window.PointerEvent, { buttons: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' }],
+          ['mouseup', window.MouseEvent, { buttons: 0 }],
+          ['click', window.MouseEvent, { buttons: 0 }]
+        ];
+        for (var i = 0; i < seq.length; i++) {
+          if (!seq[i][1]) continue;
+          var e = mk(seq[i][0], seq[i][1], seq[i][2]);
+          if (e) { try { el.dispatchEvent(e); } catch (x3) {} }
+        }
+      } catch (e) {}
+    }
+    function onDown(ev) {
+      if (!on || !ev || ev.key !== 'Enter' || ev.repeat) return;
+      if (window.posxScanGuard && window.posxScanGuard(ev)) return;
+      var p = popup();
+      if (!p) return;
+      if (!rows(p).length) return;           /* مفيش سطر ظاهر: مابنعملش حاجة */
+      busy = Date.now();
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    }
+    function onUp(ev) {
+      if (!on || !ev || ev.key !== 'Enter') return;
+      if (!busy || Date.now() - busy > 1500) return;
+      busy = 0;
+      var p = popup();
+      if (!p) return;
+      var rs = rows(p);
+      if (!rs.length) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      press(rs[0]);
+    }
+    function start() {
+      if (kd) return;
+      kd = onDown; ku = onUp;
+      document.addEventListener('keydown', kd, true);
+      document.addEventListener('keyup', ku, true);
+      on = true;
+    }
+    function stop() {
+      on = false; busy = 0;
+      if (kd) document.removeEventListener('keydown', kd, true);
+      if (ku) document.removeEventListener('keyup', ku, true);
+      kd = null; ku = null;
+    }
+    KEEP.register({
+      name: 'pos2.send.enter',
+      group: 'send',
+      label: 'Enter — يبعت الطلب على الجلسة الظاهرة في «حدد جلسة»',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('pos2.send.enter');
+  })();
+
 
 
   /* =====================================================================================
