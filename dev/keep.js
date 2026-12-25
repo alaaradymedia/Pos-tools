@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.547';
+  var NEWVER = '1.9.548';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.547';
+    var VERSION = '1.9.548';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16101,6 +16101,7 @@ if(__pcGate())KEEP.apply('payment');
                 var v = saveButton();
                 if (v) press(v);
                 busy = false;
+                backToSearch();
               }, 250);
             } else if (tries > 25) {
               clearInterval(t);
@@ -16110,6 +16111,49 @@ if(__pcGate())KEEP.apply('payment');
         }, 150);
       } catch (e) { busy = false; }
       return true;
+    }
+
+    /* بعد الحفظ والطبع: نقفل شاشة الإيصال ونرجّع نقطة البيع على خانة البحث،
+       جاهزة لفاتورة جديدة. كل خطوة بتستنى ظهور اللي بعدها — مفيش قفزات ولا فليكر. */
+    var backTimer = null, nextPressed = false;
+    function productSearchBox() {
+      try {
+        var ps = document.querySelector('.product-screen');
+        if (!ps) return null;
+        var cands = ps.querySelectorAll('input[type="text"], input[type="search"], input:not([type])');
+        for (var i = 0; i < cands.length; i++) {
+          var el = cands[i], r = el.getBoundingClientRect();
+          if (r.width > 40 && r.height > 8) return el;
+        }
+      } catch (e) {}
+      return null;
+    }
+    function backToSearch() {
+      if (backTimer) { clearInterval(backTimer); backTimer = null; }
+      nextPressed = false;
+      var tries = 0;
+      backTimer = setInterval(function () {
+        tries++;
+        try {
+          var rs = document.querySelector('.receipt-screen');
+          if (rs && rs.getBoundingClientRect().height > 10) {
+            if (!nextPressed) {
+              var nb = rs.querySelector('.button.next') || rs.querySelector('.button.highlight') || rs.querySelector('.button.new-order');
+              if (nb) { nextPressed = true; press(nb); }
+            }
+            return;
+          }
+          var ps = document.querySelector('.product-screen');
+          var box = productSearchBox();
+          if (ps && ps.getBoundingClientRect().height > 10 && box) {
+            clearInterval(backTimer); backTimer = null;
+            try { box.focus({ preventScroll: true }); } catch (e) { try { box.focus(); } catch (e2) {} }
+            try { if (box.select) box.select(); } catch (e) {}
+            return;
+          }
+        } catch (e) {}
+        if (tries > 50) { clearInterval(backTimer); backTimer = null; }
+      }, 200);
     }
 
     /* الطباعة بعد الحفظ بالظبط: بنراقب push_single_order ونطبع مرة واحدة */
