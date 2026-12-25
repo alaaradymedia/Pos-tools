@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.566';
+  var NEWVER = '1.9.567';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -20318,7 +20318,7 @@ if(__pcGate())KEEP.apply('payment');
     var SEL = 'posx-hist-sel';
     var TABLE = 'table.sh_order_list';
     var PAY = 'i.fa-money.pay_order';
-    var on = false, keyFn = null, sel = null, timer = null;
+    var on = false, keyFn = null, sel = null, selKey = null, timer = null;
 
     function visible(el) { return !!(el && el.offsetParent !== null); }
     function screen() { return visible(document.querySelector('.templateproductlist-screen')); }
@@ -20344,11 +20344,21 @@ if(__pcGate())KEEP.apply('payment');
       var r = t.querySelector('tbody tr.selected, tbody tr.highlight, tbody tr.highlight_focus');
       return visible(r) ? r : null;
     }
+    /* مفتاح ثابت للسطر: الجدول بيعيد بناء الصفوف، فالكلاس لوحده بيضيع. بنمسك اسم الطلب ونرجع نطابقه. */
+    function rowKey(r) {
+      try {
+        var tds = r.querySelectorAll('td');
+        var t = tds && tds[1] ? (tds[1].innerText || '').trim() : '';
+        if (!t) t = (r.innerText || '').trim().slice(0, 40);
+        return t;
+      } catch (e) { return ''; }
+    }
     function clear() { if (sel) { try { if (!isNative(sel)) sel.classList.remove(SEL); } catch (e) {} sel = null; } }
     function select(r) {
       if (!r || r === sel) return;
       clear();
       sel = r;
+      selKey = rowKey(r);
       try { if (!isNative(r)) r.classList.add(SEL); } catch (e) {}
       try { r.scrollIntoView({ block: 'nearest' }); } catch (e) {}
     }
@@ -20357,10 +20367,15 @@ if(__pcGate())KEEP.apply('payment');
       var list = rows();
       if (!list.length) { clear(); return; }
       if (sel && sel.isConnected && list.indexOf(sel) >= 0) { if (!isNative(sel) && !sel.classList.contains(SEL)) sel.classList.add(SEL); return; }
+      if (selKey) {
+        var same = list.filter(function (r) { return rowKey(r) === selKey; })[0];
+        if (same) { sel = same; try { if (!isNative(same)) same.classList.add(SEL); } catch (e) {} return; }
+      }
       var nat = nativeSel();
       if (nat) { clear(); sel = nat; return; }
       var withPay = list.filter(function (r) { return r.querySelector(PAY); });
       select(withPay.length ? withPay[0] : list[0]);
+      if (!selKey) selKey = rowKey(sel);
     }
     function move(dir) {
       var list = rows();
