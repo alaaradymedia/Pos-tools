@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.579';
+  var NEWVER = '1.9.580';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.579';
+    var VERSION = '1.9.580';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -5569,25 +5569,22 @@ if(__pcGate())KEEP.apply('payment');
   })();
 
   /* =====================================================================================
-     16. \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u062f\u0627\u064a\u0645\u0627\u064b \u0639\u0644\u0649 \u0627\u0644\u0642\u0627\u0626\u0645\u0629 (\u0635\u0641\u0648\u0641) \u0645\u0634 \u0627\u0644\u0645\u0631\u0628\u0639\u0627\u062a
+     16. Choose list view once on the sale screen, then preserve the cashier's choice.
 
-     \u0628\u064a\u0639\u0645\u0644 \u0625\u064a\u0647: \u0623\u0648\u0644 \u0645\u0627 \u0634\u0627\u0634\u0629 \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u062a\u0638\u0647\u0631\u060c \u0648\u0623\u064a \u0645\u0631\u0629 \u0627\u0644\u062a\u064a\u0644 \u064a\u062d\u0627\u0648\u0644 \u064a\u0631\u062c\u0651\u0639\u0647\u0627 \u0645\u0631\u0628\u0639\u0627\u062a (\u0628\u0639\u062f \u0628\u062d\u062b \u0623\u0648 \u062a\u0635\u0641\u064a\u0629)\u060c
-     \u0628\u064a\u062f\u0648\u0633 \u0632\u0631 \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0644\u064a \u0641\u064a \u0627\u0644\u0634\u0627\u0634\u0629 \u0646\u0641\u0633\u0647\u060c \u0641\u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u062a\u0641\u0636\u0644 \u0635\u0641\u0648\u0641.
-
-     \u0644\u064a\u0647 \u0628\u0627\u0644\u062f\u0648\u0633 \u0645\u0634 \u0628\u062a\u063a\u064a\u064a\u0631 \u062d\u0627\u0644\u0629 \u0645\u0646 \u062a\u062d\u062a: \u0632\u0631\u064a\u0646 \u0627\u0644\u0639\u0631\u0636 \u0647\u0645\u0627 \u0627\u0644\u0644\u064a \u0628\u064a\u0642\u0631\u0648\u0627 \u0627\u0644\u062d\u0627\u0644\u0629\u060c \u0648\u0627\u0644\u062f\u0648\u0633 \u0647\u0648 \u0646\u0641\u0633\u0647 \u0627\u0644\u0644\u064a
-     \u0628\u064a\u0639\u0645\u0644\u0647 \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u0628\u0625\u064a\u062f\u0647\u060c \u0641\u0645\u0641\u064a\u0634 \u062d\u0627\u0644\u0629 \u0645\u062e\u0641\u064a\u0629 \u0628\u0646\u063a\u064a\u0651\u0631\u0647\u0627 \u0641\u064a \u0636\u0647\u0631 \u0627\u0644\u062a\u064a\u0644.
-
-     \u0628\u064a\u0633\u062a\u062e\u062f\u0645: \u0645\u0641\u062a\u0627\u062d\u0647 items.listview\u060c \u0645\u062c\u0645\u0648\u0639\u0629 search.
-     \u0645\u0642\u0641\u0648\u0644: \u0645\u0641\u064a\u0634 \u0623\u064a \u062f\u0648\u0633 \u062e\u0627\u0644\u0635\u060c \u0648\u0627\u0644\u062a\u064a\u0644 \u0632\u064a \u0645\u0627 \u0647\u0648 \u0628\u0627\u0644\u0638\u0628\u0637.
+     The till's own view buttons remain in control after the initial screen setup.
      ===================================================================================== */
   (function itemsListView() {
     var state = { mo: null, timer: null, boot: null };
-    /* 1.9.579 - الشكل اتحدد خلاص: مفيش دوس تاني من عندنا بعد أول مرة. */
+    /* 1.9.580 - choose list once at startup, then leave manual view changes alone. */
     var settled = false;
     var lastKeyAt = 0;
     try {
       document.addEventListener('keydown', function () { lastKeyAt = Date.now(); }, true);
       document.addEventListener('input', function () { lastKeyAt = Date.now(); }, true);
+      document.addEventListener('click', function (ev) {
+        var t = ev.target;
+        if (t && t.closest && t.closest('.product_grid_view, .product_list_view')) settled = true;
+      }, true);
     } catch (e) {}
 
     /* \u0627\u0644\u0645\u0631\u0628\u0639\u0627\u062a \u0628\u062a\u0627\u0639\u0629 \u0646\u062a\u0627\u064a\u062c \u0627\u0644\u0628\u062d\u062b \u0628\u062a\u062a\u0642\u0641\u0644 \u0644\u0648\u062d\u062f\u0647\u0627: \u0627\u0644\u0645\u0631\u0628\u0639 \u0627\u0644\u0648\u0627\u062d\u062f \u0647\u0648 ARTICLE.product \u0645\u0628\u0627\u0634\u0631 \u062c\u0648\u0647
@@ -5679,12 +5676,8 @@ if(__pcGate())KEEP.apply('payment');
       var l = document.querySelector('.product_list_view');
       if (!g || !l) return;
       var onList = String(l.className).indexOf('highlight') >= 0;
-      var onCards = String(g.className).indexOf('highlight') >= 0;
-      /* 1.9.579 - الشكل بقى محدد (قائمة أو كروت): مفيش دوس تاني من عندنا، فاللي
-         الكاشير اختاره بإيده بيفضل زي ما هو. الدوس المتكرر كان بيرجّع الكروت
-         لقائمة بعد كل رسمة، فزرار الكروت ماكانش بيشتغل أصلاً. دوسة واحدة بس عند
-         أول فتح، وبعديها مفيش. */
-      if (onList || onCards) { settled = true; return; }
+      /* First view only: honor any cashier choice made before startup settles. */
+      if (onList) { settled = true; return; }
       if (settled) return;
       settled = true;
       try { l.click(); } catch (e) {}
