@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.557';
+  var NEWVER = '1.9.558';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.557';
+    var VERSION = '1.9.558';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -20088,6 +20088,168 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('disc.total');
+  })();
+
+  /* =====================================================================================
+     القسم 37 — تحذير حد الخصم.
+     لو الكاشير كتب نسبة خصم أكبر من حده المسجّل على الموظف (hr.employee.sh_discount_limit)،
+     يظهر شريط أحمر خفيف تحت خانة القيمة + بيب واحد قصير، ويختفي لوحده بعد 1.5 ثانية.
+     تنبيه بس: الخصم نفسه بيتقبل زي ما هو، مفيش منع ولا تغيير في أي سلوك.
+     الحد بيتقرأ من الموظف المربوط بالكاشير (hr.employee.user_id). لو الحد صفر أو مفيش موظف
+     مربوط: مفيش تحذير ولا صوت ولا أي مساحة مضافة.
+     بيستخدم: مفتاحه disc.limitwarn، مجموعة cart.
+     ===================================================================================== */
+  (function discountLimitWarn() {
+    var CSSID = '__posxKeepLimitWarnCss';
+    var on = false, timer = null, pop = null, row = null, chip = null;
+    var limit = 0, limitFor = 0, shown = false, hideTimer = null, lastBeep = 0, actx = null;
+
+    function P() { try { return (KEEP.pos && KEEP.pos()) || window.posmodel || null; } catch (e) { return null; } }
+    function rpc(model, method, args, kwargs) {
+      return fetch('/web/dataset/call_kw/' + model + '/' + method, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args, kwargs: kwargs || {} } })
+      }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.error) throw new Error('rpc'); return j.result; });
+    }
+    function cashierId() {
+      try { var p = P(), c = p && p.get_cashier ? p.get_cashier() : null; return c && c.id ? c.id : 0; } catch (e) { return 0; }
+    }
+    function loadLimit() {
+      var id = cashierId();
+      if (!id) return Promise.resolve(0);
+      if (limitFor === id) return Promise.resolve(limit);
+      return rpc('hr.employee', 'search_read', [[['user_id', '=', id]]], { fields: ['sh_discount_limit'], limit: 1 })
+        .then(function (rows) {
+          limit = rows && rows[0] ? Number(rows[0].sh_discount_limit) || 0 : 0;
+          limitFor = id;
+          return limit;
+        }).catch(function () { limit = 0; limitFor = id; return 0; });
+    }
+    function popup() {
+      var all = document.querySelectorAll('.sh_discount_popup');
+      for (var i = 0; i < all.length; i++) {
+        try { if (all[i].getBoundingClientRect().height > 10) return all[i]; } catch (e) {}
+      }
+      return null;
+    }
+    function pctNow() {
+      try {
+        var inp = pop && pop.querySelector('.sh_discount_value');
+        if (!inp) return 0;
+        var v = parseFloat(String(inp.value).replace(/[^\d.]/g, ''));
+        if (!isFinite(v) || v <= 0) return 0;
+        var pr = document.getElementById('discount_percentage_radio');
+        var pctMode = pr ? !!pr.checked : false;
+        if (pctMode) return v;
+        var p = P(), o = p && p.get_order ? p.get_order() : null;
+        var t = 0;
+        try { t = o ? o.get_total_with_tax() : 0; } catch (e2) { t = 0; }
+        return t > 0 ? (v / t) * 100 : 0;
+      } catch (e) { return 0; }
+    }
+    function css() {
+      if (document.getElementById(CSSID)) return;
+      var st = document.createElement('style');
+      st.id = CSSID;
+      st.textContent =
+        '.posx-lw{display:flex;align-items:center;gap:7px;height:28px;margin:2px 0 4px;padding:0 10px;' +
+        'box-sizing:border-box;border-radius:6px;background:#fdeceb;border:1px solid #f2c4bf;color:#a4342b;' +
+        'font:500 11.5px/1.5 Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl;text-align:right;' +
+        'visibility:hidden;opacity:0;transition:opacity .12s linear}' +
+        '.posx-lw.on{visibility:visible;opacity:1}' +
+        '.posx-lw .ic{width:15px;height:15px;border-radius:50%;background:#dd5a4d;color:#fff;font-size:10px;' +
+        'font-weight:700;display:flex;align-items:center;justify-content:center;flex:0 0 auto}' +
+        '.posx-lw .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function beep() {
+      try {
+        var now = Date.now();
+        if (now - lastBeep < 700) return;
+        lastBeep = now;
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!actx) actx = new Ctx();
+        if (actx.state === 'suspended') { try { actx.resume(); } catch (e) {} }
+        var o = actx.createOscillator(), g = actx.createGain();
+        o.type = 'sine'; o.frequency.value = 880;
+        o.connect(g); g.connect(actx.destination);
+        var t = actx.currentTime;
+        g.gain.setValueAtTime(0.06, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        o.start(t); o.stop(t + 0.13);
+      } catch (e) {}
+    }
+    function buildRow() {
+      if (row && row.isConnected) return row;
+      if (!pop) return null;
+      var inp = pop.querySelector('.sh_discount_value');
+      var host = inp ? (inp.closest('div') || inp.parentElement) : null;
+      if (!host || !host.parentElement) return null;
+      css();
+      row = document.createElement('div');
+      row.className = 'posx-lw';
+      chip = document.createElement('span'); chip.className = 'tx';
+      var ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = '!';
+      row.appendChild(chip); row.appendChild(ic);
+      host.parentElement.insertBefore(row, host.nextSibling);
+      return row;
+    }
+    function dropRow() {
+      if (row && row.parentNode) row.parentNode.removeChild(row);
+      row = null; chip = null; shown = false;
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    }
+    function show(lim) {
+      if (!buildRow()) return;
+      chip.textContent = 'عدّيت الحد المسموح للخصم (' + lim + '%)';
+      row.classList.add('on');
+      if (!shown) beep();
+      shown = true;
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(function () { hide(); }, 1500);
+    }
+    function hide() {
+      if (row) row.classList.remove('on');
+      shown = false;
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    }
+    function tick() {
+      if (!on) return;
+      var p = popup();
+      if (!p) { pop = null; dropRow(); return; }
+      if (p !== pop) { pop = p; dropRow(); }
+      loadLimit().then(function (lim) {
+        if (!on) return;
+        if (!lim) { dropRow(); return; }
+        if (!popup()) { pop = null; dropRow(); return; }
+        var pct = pctNow();
+        if (pct > lim + 1e-9) show(lim);
+        else if (shown) hide();
+      }).catch(function () {});
+    }
+    function start() {
+      on = true;
+      css();
+      if (!timer) timer = setInterval(tick, 150);
+      tick();
+    }
+    function stop() {
+      on = false;
+      if (timer) { clearInterval(timer); timer = null; }
+      pop = null;
+      dropRow();
+      var st = document.getElementById(CSSID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+    KEEP.register({
+      name: 'disc.limitwarn',
+      group: 'cart',
+      label: 'تحذير لو الخصم عدّى حد الموظف',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('disc.limitwarn');
   })();
 
 
