@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.578';
+  var NEWVER = '1.9.579';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.578';
+    var VERSION = '1.9.579';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -5582,6 +5582,8 @@ if(__pcGate())KEEP.apply('payment');
      ===================================================================================== */
   (function itemsListView() {
     var state = { mo: null, timer: null, boot: null };
+    /* 1.9.579 - الشكل اتحدد خلاص: مفيش دوس تاني من عندنا بعد أول مرة. */
+    var settled = false;
     var lastKeyAt = 0;
     try {
       document.addEventListener('keydown', function () { lastKeyAt = Date.now(); }, true);
@@ -5597,19 +5599,11 @@ if(__pcGate())KEEP.apply('payment');
       var st = document.createElement('style');
       st.id = id;
       st.textContent =
-        '.products-widget .product-list > .product{display:none !important}' +
-        /* \u0627\u0644\u0635\u0646\u062f\u0648\u0642 \u0627\u0644\u0641\u0627\u0636\u064a \u062a\u062d\u062a \u0627\u0644\u0642\u0627\u0626\u0645\u0629: \u062d\u0627\u0648\u064a\u0629 \u0627\u0644\u0645\u0631\u0628\u0639\u0627\u062a \u0646\u0641\u0633\u0647\u0627 \u0628\u062a\u0641\u0636\u0644 \u0648\u0627\u062e\u062f\u0629 \u0645\u0633\u0627\u062d\u0629 \u0643\u0628\u064a\u0631\u0629
-           (3183 \u0628\u0643\u0633\u0644 \u0641\u064a \u0627\u0644\u0642\u064a\u0627\u0633) \u062d\u062a\u0649 \u0628\u0639\u062f \u0645\u0627 \u062e\u0641\u064a\u0646\u0627 \u0643\u0631\u0648\u062a\u0647\u0627\u060c \u0641\u0628\u0646\u0634\u064a\u0644\u0647\u0627 \u0643\u0644\u0647\u0627. */
-        '.products-widget .product-list-container > div.product-list:not(.sh_product_list_main){display:none !important}' +
-        /* \u0627\u062a\u0634\u0627\u0644 \u0645\u0646 \u0647\u0646\u0627: \u0643\u0646\u0627 \u0628\u0646\u062e\u0644\u064a \u0627\u0631\u062a\u0641\u0627\u0639 \u062d\u0627\u0648\u064a\u0629 \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u0639\u0644\u0649 \u0642\u062f \u0627\u0644\u0645\u062d\u062a\u0648\u0649 (height:auto) \u0639\u0634\u0627\u0646 \u0646\u0634\u064a\u0644
-           \u0627\u0644\u0645\u0633\u0627\u062d\u0629 \u0627\u0644\u0628\u064a\u0636\u0627 \u062a\u062d\u062a \u0622\u062e\u0631 \u0635\u0641. \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 \u0628\u064a\u062d\u062f\u062f \u0627\u0631\u062a\u0641\u0627\u0639\u0647\u0627 \u0628\u0646\u0633\u0628\u0629 68% \u0645\u0646 \u0627\u0644\u0639\u0645\u0648\u062f\u060c \u0648\u0647\u064a \u0648\u0639\u0627\u0621
-           \u0627\u0644\u062a\u0645\u0631\u064a\u0631 \u0628\u062a\u0627\u0639 \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u2014 \u0648\u0623\u0648\u0644 \u0645\u0627 \u0628\u0642\u0649 \u0627\u0631\u062a\u0641\u0627\u0639\u0647\u0627 \u0639\u0644\u0649 \u0642\u062f \u0627\u0644\u0645\u062d\u062a\u0648\u0649 \u0628\u0642\u062a \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u062a\u0637\u0644\u0639 \u0628\u0631\u0647
-           \u062d\u062f\u0648\u062f\u0647\u0627 \u0648\u062a\u0631\u0633\u0645 \u0641\u0648\u0642 \u0627\u0644\u0633\u0644\u0629 \u0648\u0642\u062a \u0627\u0644\u062a\u0645\u0631\u064a\u0631 (\u0634\u0643\u0648\u0649 \u0639\u0644\u0627\u0621\u060c 18 \u062f\u064a\u0633\u0645\u0628\u0631). \u0645\u0641\u064a\u0634 \u0623\u064a \u062a\u063a\u064a\u064a\u0631 \u0641\u064a
-           \u0627\u0644\u0627\u0631\u062a\u0641\u0627\u0639 \u0645\u0646 \u0639\u0646\u062f\u0646\u0627 \u062e\u0644\u0627\u0635\u061b \u0627\u0644\u0645\u0633\u0627\u062d\u0629 \u0627\u0644\u0644\u064a \u062a\u062d\u062a \u0622\u062e\u0631 \u0635\u0641 \u0628\u062a\u062a\u0639\u0627\u0644\u062c \u0628\u0627\u0644\u0644\u0648\u0646 \u0641\u064a paintPane \u0628\u0633. */
+        /* 1.9.579 - مفيش CSS بيخفي كروت الأصناف: التل نفسه بيخفي حاوية الكروت
+           (display:none) في وضع القائمة وبيوريها في وضع الكروت، فإخفاؤها من عندنا كان
+           بيمنع زرار الكروت من إنه يشتغل خالص. اللي فاضل هنا تنضيف المساحة البيضا
+           تحت آخر صف في القائمة بس. */
         '.products-widget .suggestion-list{background:transparent !important;border:none !important;box-shadow:none !important}' +
-        /* \u0627\u0644\u0645\u0633\u062a\u0637\u064a\u0644 \u0627\u0644\u0623\u0628\u064a\u0636 \u062a\u062d\u062a \u0622\u062e\u0631 \u0635\u0641: \u062c\u0648\u0647 .suggestion-list \u0641\u064a\u0647 \u062d\u0627\u0648\u064a\u0629 \u0623\u0635\u0646\u0627\u0641 \u062a\u0627\u0646\u064a\u0629 \u062e\u0644\u0641\u064a\u062a\u0647\u0627 \u0628\u064a\u0636\u0627\u060c
-           \u0648\u0639\u0645\u0648\u062f \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u0646\u0641\u0633\u0647 \u062e\u0644\u0641\u064a\u062a\u0647 \u0628\u064a\u0636\u0627. \u0627\u0644\u0627\u062a\u0646\u064a\u0646 \u0628\u0642\u0648\u0627 \u0634\u0641\u0627\u0641\u064a\u0646 \u0648\u0628\u0644\u0648\u0646 \u0627\u0644\u0635\u0641\u062d\u0629\u060c \u0641\u0627\u0644\u0645\u0633\u0627\u062d\u0629 \u0627\u0644\u0644\u064a \u0628\u0639\u062f
-           \u0622\u062e\u0631 \u0635\u0641 \u0628\u062a\u0628\u0642\u0649 \u0644\u0648\u0646 \u0627\u0644\u0635\u0641\u062d\u0629. */
         '.products-widget .product-list-container{background:transparent !important}' +
         '.products-widget .suggestion-list .product-list-container{background:transparent !important;box-shadow:none !important}';
       (document.head || document.documentElement).appendChild(st);
@@ -5684,7 +5678,15 @@ if(__pcGate())KEEP.apply('payment');
       var g = document.querySelector('.product_grid_view');
       var l = document.querySelector('.product_list_view');
       if (!g || !l) return;
-      if (String(l.className).indexOf('highlight') >= 0) return;   // \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u0634\u063a\u0627\u0644\u0629 \u0623\u0635\u0644\u0627\u064b
+      var onList = String(l.className).indexOf('highlight') >= 0;
+      var onCards = String(g.className).indexOf('highlight') >= 0;
+      /* 1.9.579 - الشكل بقى محدد (قائمة أو كروت): مفيش دوس تاني من عندنا، فاللي
+         الكاشير اختاره بإيده بيفضل زي ما هو. الدوس المتكرر كان بيرجّع الكروت
+         لقائمة بعد كل رسمة، فزرار الكروت ماكانش بيشتغل أصلاً. دوسة واحدة بس عند
+         أول فتح، وبعديها مفيش. */
+      if (onList || onCards) { settled = true; return; }
+      if (settled) return;
+      settled = true;
       try { l.click(); } catch (e) {}
     }
     function start() {
@@ -11146,8 +11148,11 @@ if(__pcGate())KEEP.apply('payment');
           if (i < 0 || i >= ls.length) return;
           var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
           if (sel !== ls[i] && o.select_orderline) o.select_orderline(ls[i]);
-          /* 1.9.500 - one selection only: the row he clicked in the cart takes the selection, and
-             the row that was lit in the product list goes out, exactly like the arrows do. */
+          /* 1.9.579 - the zone follows the mouse: a click on a cart line moves the arrows into the
+             cart before the list selection is dropped. setZone keeps the product that was lit, so
+             Left still goes back to that same item, and Up/Down work on the basket at once (before
+             this the zone stayed on the list and the first Up/Down walked the item list instead). */
+          try { setZone('cart'); } catch (e) {}
           try { selId = null; mark(null); } catch (e) {}
           /* the frame belongs to the line he clicked and stays on it while he types in the search */
           framePin = frameSelCid(o);
