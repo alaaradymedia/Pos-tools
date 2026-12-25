@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.549';
+  var NEWVER = '1.9.550';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.549';
+    var VERSION = '1.9.550';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -10760,6 +10760,25 @@ if(__pcGate())KEEP.apply('payment');
             return;
           }
           if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Enter' && k !== 'ArrowLeft' && k !== 'ArrowRight') return;
+          /* 1.9.550 - السلة فاضية: مفيش سلة نتحرك فيها، فكل الأسهم (تحت/فوق/شمال/يمين) بتروح على ليستة الأصناف
+             على طول من غير ما الكاشير يدوس شمال الأول. تحت/شمال/يمين = أول صنف، فوق = آخر صنف.
+             ولو المؤشر في خانة بحث فيها نص، بنسيب الأسهم للمتصفح (تحريك المؤشر جوه النص). */
+          if ((k === 'ArrowDown' || k === 'ArrowUp' || k === 'ArrowLeft' || k === 'ArrowRight') && !hasCartLines() && onProductScreen() && !popupOpen()) {
+            var _tE = ev.target;
+            var _fieldBusy = inField(_tE) && String(_tE.value || '').length;
+            if (!_fieldBusy) {
+              if (zone !== 'grid') setZone('grid');
+              if (!lastChosen) {
+                var _listE = items();
+                if (_listE && _listE.length) {
+                  select(_listE[k === 'ArrowUp' ? _listE.length - 1 : 0]);
+                  ev.preventDefault();
+                  if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+                  return;
+                }
+              }
+            }
+          }
           /* \u0627\u0644\u0633\u0644\u0629: \u0641\u0648\u0642/\u062a\u062d\u062a \u0628\u064a\u062d\u0631\u0643\u0648\u0627 \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u0645\u062d\u062f\u062f \u0633\u0637\u0631 \u0648\u0627\u062d\u062f \u0628\u0633. \u0628\u0646\u0645\u0646\u0639 \u062a\u0645\u0631\u064a\u0631 \u0627\u0644\u0645\u062a\u0635\u0641\u062d \u0627\u0644\u0637\u0628\u064a\u0639\u064a
              (preventDefault) \u0639\u0634\u0627\u0646 \u0645\u0627\u064a\u0628\u0642\u0627\u0634 \u0641\u064a\u0647 \u062d\u0631\u0643\u062a\u064a\u0646 \u0645\u0639 \u0643\u0644 \u0636\u063a\u0637\u0629 \u2014 \u062f\u064a \u0627\u0644\u0644\u064a \u0643\u0627\u0646\u062a \u0628\u062a\u0631\u062a\u0639\u0634. */
           if (zone === 'cart' && (k === 'ArrowDown' || k === 'ArrowUp') && !popupOpen() && onProductScreen()) {
@@ -16195,7 +16214,8 @@ if(__pcGate())KEEP.apply('payment');
         if (!on || !ev) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
         var k = ev.key;
-        if (!(k === 'T' || k === 't' || ev.code === 'KeyT')) return;
+        /* 1.9.550 - نفس الزر الفيزيائي: T إنجليزي أو ف عربي (نفس مكان الحرف) */
+        if (!(k === 'T' || k === 't' || k === '\u0641' || ev.code === 'KeyT')) return;
         if (ev.repeat) return;
         var t = ev.target;
         if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
