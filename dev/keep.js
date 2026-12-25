@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.562';
+  var NEWVER = '1.9.563';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -20194,17 +20194,22 @@ if(__pcGate())KEEP.apply('payment');
       chip = document.createElement('span'); chip.className = 'tx';
       var ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = '!';
       row.appendChild(chip); row.appendChild(ic);
-      /* بنقيس الفراغ بين خانة القيمة والأزرار قبل الإضافة، وبنقعد الشريط في نصه */
+      /* بنحجز الشريط الأول، وبعدين بنقيس الفراغ الحقيقي فوقه وتحته وبنساويه بالبكسل */
       try {
         var foot = pop.querySelector('.sh_discount_footer') || pop.querySelector('.footer') || pop.querySelector('.button.confirm');
+        row.style.marginTop = '0px';
+        row.style.marginBottom = '0px';
+        host.parentElement.insertBefore(row, host.nextSibling);
         var hr = host.getBoundingClientRect();
+        var rr = row.getBoundingClientRect();
         var fr = foot ? foot.getBoundingClientRect() : null;
-        var gap = fr ? (fr.top - hr.bottom) : 0;
-        var mt = gap > 34 ? Math.round((gap - 28) / 2) : 4;
-        row.style.marginTop = mt + 'px';
-        row.style.marginBottom = mt + 'px';
+        var up = rr.top - hr.bottom;
+        var dn = fr ? (fr.top - rr.bottom) : up;
+        var shift = (dn - up) / 2;
+        row.style.marginTop = (shift > 0 ? shift : 0).toFixed(1) + 'px';
+        row.style.marginBottom = (shift < 0 ? -shift : 0).toFixed(1) + 'px';
       } catch (e3) {}
-      host.parentElement.insertBefore(row, host.nextSibling);
+      if (!row.isConnected && host.parentElement) host.parentElement.insertBefore(row, host.nextSibling);
 
       return row;
     }
