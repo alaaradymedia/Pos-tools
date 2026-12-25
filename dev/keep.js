@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.544';
+  var NEWVER = '1.9.545';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.544';
+    var VERSION = '1.9.545';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -6339,7 +6339,7 @@ if(__pcGate())KEEP.apply('payment');
     /* \u062c\u062f\u0648\u0644 \u0627\u0644\u0637\u0644\u0628\u0627\u062a \u0641\u064a \u00ab\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628\u00bb. \u0628\u0646\u062e\u0628\u064a\u0647 \u0642\u0628\u0644 \u0645\u0627 \u0627\u0644\u0634\u0627\u0634\u0629 \u062a\u0641\u062a\u062d\u060c \u0648\u0646\u0648\u0631\u064a\u0647 \u0628\u0639\u062f \u0645\u0627 \u0627\u0644\u062a\u0627\u0628
        \u064a\u062a\u0638\u0628\u0637 \u0648\u0631\u0633\u0645\u0629 \u0648\u0627\u062d\u062f\u0629 \u062a\u0639\u062f\u0651\u064a: \u0645\u0641\u064a\u0634 \u0635\u0641 \u0628\u064a\u062a\u0631\u0633\u0645 \u0639\u0644\u0649 \u062a\u0627\u0628 \u063a\u0644\u0637\u060c \u0648\u0645\u0641\u064a\u0634 \u0642\u0641\u0632\u0629 \u0648\u0644\u0627 \u0627\u0647\u062a\u0632\u0627\u0632. */
     var HIST_TABLE = 'table.sh_order_list';
-    var preStyle = null, preTimer = null, preCover = null, preWait = 0;
+    var preStyle = null, preTimer = null, preCover = null, preWait = 0, userTab = false;
     /* \u063a\u0637\u0627\u0621 \u0628\u0644\u0648\u0646 \u062e\u0644\u0641\u064a\u0629 \u0627\u0644\u062a\u064a\u0644 \u0628\u064a\u063a\u0637\u064a \u0627\u0644\u0634\u0627\u0634\u0629 \u0643\u0644\u0647\u0627 \u0641\u064a \u0644\u062d\u0638\u0629 \u0627\u0644\u0627\u0646\u062a\u0642\u0627\u0644 \u0645\u0646 \u0627\u0644\u0625\u064a\u0635\u0627\u0644 \u0644\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628\u060c
        \u0639\u0634\u0627\u0646 \u0645\u0627\u064a\u0628\u0627\u0646\u0634 \u0634\u0627\u0634\u0629 \u0628\u064a\u0639 \u0641\u0627\u0636\u064a\u0629 \u0648\u0644\u0627 \u062c\u062f\u0648\u0644 \u0641\u0627\u0636\u064a \u0641\u064a \u0627\u0644\u0646\u0635. */
     function coverOn() {
@@ -6361,6 +6361,7 @@ if(__pcGate())KEEP.apply('payment');
       /* \u0627\u0644\u0634\u0627\u0634\u0629 \u0628\u062a\u0641\u062a\u062d: \u062f\u0648\u0633\u0629 Esc \u062c\u062f\u064a\u062f\u0629 \u062a\u0628\u0642\u0649 \u0634\u063a\u0627\u0644\u0629 \u0645\u0646 \u0623\u0648\u0644 \u0645\u0631\u0629. */
       skipEpoch++;
       if (withCover) coverOn();
+      userTab = false;
       try {
         if (!preStyle) {
           preStyle = document.createElement('style');
@@ -6498,7 +6499,7 @@ if(__pcGate())KEEP.apply('payment');
         return true;
       } catch (e) { return false; }
     }
-    function desiredTab() { var want = wantTab || 'draft'; if (want === 'draft' && KEEP.isOn('hist.all') && noDraftsLoaded()) return 'all'; return want; }
+    function desiredTab() { return 'draft'; }
     function draftRows() {
       var rows = document.querySelectorAll('table tbody tr');
       var out = [];
@@ -6555,6 +6556,20 @@ if(__pcGate())KEEP.apply('payment');
         watchHistory(false, 'draft');
       } catch (e) {}
     }
+    var tabWatch = null;
+    function onTabChange(ev) {
+      try {
+        var t2 = ev && ev.target;
+        if (!t2 || !t2.matches || !t2.matches(FILTER)) return;
+        if (ev.isTrusted) userTab = true;
+      } catch (e) {}
+    }
+    function startTabWatch() {
+      if (tabWatch) return;
+      tabWatch = onTabChange;
+      document.addEventListener('change', tabWatch, true);
+    }
+    startTabWatch();
     function startHistClick() {
       if (histClick) return;
       histClick = onHistClick;
@@ -6686,7 +6701,7 @@ if(__pcGate())KEEP.apply('payment');
         var want = desiredTab();
         /* \u0627\u0644\u062a\u062b\u0628\u064a\u062a \u0644\u0627\u0632\u0645 \u064a\u063a\u0644\u0628 \u0623\u064a \u0631\u0633\u0645\u0629 \u0628\u062a\u0631\u062c\u0651\u0639 \u0627\u0644\u062a\u0627\u0628 \u0644\u0644\u0627\u0641\u062a\u0631\u0627\u0636\u064a: \u0628\u0646\u0639\u064a\u062f \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0643\u0644 \u0645\u0627 \u0627\u0644\u0642\u064a\u0645\u0629
            \u062a\u062e\u062a\u0644\u0641\u060c \u0645\u0646 \u063a\u064a\u0631 \u0633\u0642\u0641\u060c \u0637\u0648\u0644 \u0645\u0627 \u0627\u0644\u0634\u0627\u0634\u0629 \u0645\u0641\u062a\u0648\u062d\u0629. */
-        if (!landed && sel.value !== want) {
+        if (!landed && !userTab && sel.value !== want) {
           stable = 0;
           setFilter(sel, want);
         } else {
@@ -6745,7 +6760,7 @@ if(__pcGate())KEEP.apply('payment');
           if (rows.length) {
             /* \u0641\u0627\u0636\u0644 \u0645\u0633\u0648\u062f\u0627\u062a: \u0628\u064a\u0641\u0636\u0644 \u0639\u0644\u0649 \u0627\u0644\u0645\u0633\u0648\u062f\u0629\u060c \u0648\u0634\u0631\u064a\u0637 \u0623\u0633\u0648\u062f \u0634\u0641\u0627\u0641 \u062a\u062d\u062a \u0628\u064a\u0642\u0648\u0644\u0647 \u0641\u0627\u0636\u0644 \u0643\u0627\u0645 */
             if (sayRemaining) { sayRemaining = false; if (KEEP.isOn('hist.remaining')) histToastShow(rows.length); }
-            if (sel.value !== 'draft') setFilter(sel, 'draft');
+            if (!userTab && sel.value !== 'draft') setFilter(sel, 'draft');
             if (KEEP.isOn('hist.pager')) fixPager();
             return;
           }
@@ -6755,7 +6770,6 @@ if(__pcGate())KEEP.apply('payment');
             backToSell();
             return;
           }
-          if (KEEP.isOn('hist.all') && sel.value !== 'all') setFilter(sel, 'all');
         }, 2200);
       }
     }
@@ -7053,7 +7067,6 @@ if(__pcGate())KEEP.apply('payment');
         if (comp) { try { comp.all_order = db.all_order; comp.render(); } catch (e) {} }
         setTimeout(function () {
           var sel = filterSelect();
-          if (sel && KEEP.isOn('hist.draft') && sel.value !== 'draft') setFilter(sel, 'draft');
           if (KEEP.isOn('hist.pager')) fixPager();
         }, 80);
       }).catch(function () {});
