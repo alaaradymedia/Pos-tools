@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.555';
+  var NEWVER = '1.9.556';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.555';
+    var VERSION = '1.9.556';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -19089,6 +19089,25 @@ if(__pcGate())KEEP.apply('payment');
   window.__posxPrintAllowOnce = function () { allowOnce = true; };
   window.__posxPrintAutoOn = function () { return autoOn; };
   window.__posxPrintState = function () { return { autoOn: autoOn, wrapped: installed, allowOnce: allowOnce, ran: window.__posxWrapRan || 0 }; };
+  /* 1.9.556 - \u0627\u0644\u0636\u063a\u0637 \u0628\u0627\u0644\u0645\u0627\u0648\u0633 \u0639\u0644\u0649 \u0632\u0631 \u00ab\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u0625\u064a\u0635\u0627\u0644\u00bb \u0643\u0627\u0646 \u0628\u064a\u062a\u0628\u0644\u0639: \u0627\u0644\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u0644\u064a \u062c\u0627\u064a\u0629 \u0645\u0646
+     _printWeb \u0643\u0627\u0646\u062a \u0628\u062a\u062a\u0642\u0641\u0644 \u0644\u0645\u0627 \u0627\u0644\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u062a\u0644\u0642\u0627\u0626\u064a\u0629 \u0645\u0642\u0641\u0648\u0644\u0629\u060c \u0648\u0627\u0644\u0636\u063a\u0637 \u0628\u0627\u0644\u0645\u0627\u0648\u0633 \u0628\u064a\u062f\u062e\u0644 \u0645\u0646 \u0646\u0641\u0633 \u0627\u0644\u0637\u0631\u064a\u0642.
+     \u062f\u0644\u0648\u0642\u062a \u0623\u064a \u062f\u0648\u0633\u0629 \u062d\u0642\u064a\u0642\u064a\u0629 \u0645\u0646 \u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645 \u0639\u0644\u0649 \u0627\u0644\u0632\u0631 \u0628\u062a\u0633\u0645\u062d \u0628\u0627\u0644\u0637\u0628\u0627\u0639\u0629 \u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629\u060c \u0632\u064a F9 \u0628\u0627\u0644\u0638\u0628\u0637. */
+  function onReceiptClick(ev) {
+    try {
+      if (!ev || ev.isTrusted === false) return;
+      var b = receiptButton();
+      if (!b) return;
+      var t = ev.target;
+      if (b === t || (b.contains && b.contains(t))) {
+        allowOnce = true;
+        setTimeout(function () { allowOnce = false; }, 2000);
+      }
+    } catch (e) {}
+  }
+  if (!window.__posxPrintClickBound) {
+    window.__posxPrintClickBound = 1;
+    document.addEventListener('click', onReceiptClick, true);
+  }
   if (!window.__posxPrintBound) {          /* إعادة التشغيل ماتزودش نسخة تانية من الليسنر */
     window.__posxPrintBound = 1;
     installWrap();
