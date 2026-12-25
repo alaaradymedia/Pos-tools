@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.551';
+  var NEWVER = '1.9.553';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.551';
+    var VERSION = '1.9.553';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15677,6 +15677,119 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('pay.reveal');
+  })();
+
+  /* =====================================================================================
+     تمرير قايمة طرق الدفع على الطريقة المختارة: أول ما الكاشير يدوس على طريقة دفع في
+     شاشة الدفع، صندوق طرق الدفع بيتزحّف لوحده لحد ما الطريقة اللي اختارها تبان في نصه —
+     بس لو القايمة فيها سكرول فعلاً (شاشة صغيرة). لو كل الطرق ظاهرة مفيش أي حركة خالص.
+
+     مابيلمسش المؤشر ولا بيدوس أي حاجة: بيقرأ مكان الزرار بعد الدوسة وبيحرّك السكرول بس.
+
+     بيستخدم: مفتاحه pay.scrollpick، مجموعة keys.
+     لو اتشال: الدوسة على طريقة الدفع تفضل زي ما هي من غير أي تمرير.
+     ===================================================================================== */
+  (function payScrollPick() {
+    var on = false, clickFn = null;
+
+    function scrollerOf(el) {
+      var n = el && el.parentElement;
+      while (n && n.nodeType === 1 && n !== document.body) {
+        var st = getComputedStyle(n);
+        if (n.scrollHeight - n.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) return n;
+        n = n.parentElement;
+      }
+      return null;
+    }
+    function reveal(el) {
+      try {
+        if (!el || !el.getBoundingClientRect) return false;
+        var box = scrollerOf(el);
+        if (!box) return false;
+        var r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+        if (r.top >= b.top - 1 && r.bottom <= b.bottom + 1) return false;   /* ظاهر: مفيش حركة */
+        var delta = (r.top + r.height / 2) - (b.top + box.clientHeight / 2);
+        var max = box.scrollHeight - box.clientHeight;
+        var target = box.scrollTop + delta;
+        if (target < 0) target = 0;
+        if (target > max) target = max;
+        if (Math.abs(target - box.scrollTop) < 2) return false;
+        box.scrollTop = target;
+        return true;
+      } catch (e) { return false; }
+    }
+    /* بنطلع من العنصر اللي اتضغط لحد زرار طريقة الدفع نفسه */
+    function methodOf(t) {
+      var n = t, prev = null, hops = 0;
+      while (n && n.nodeType === 1 && n !== document.body && hops < 8) {
+        var cls = String(n.className || '');
+        if (/paymentmethod|payment-method|payment_method/i.test(cls)) return n;
+        if (/paymentmethods|payment-methods|payment_methods/i.test(cls)) return prev;
+        prev = n;
+        n = n.parentElement;
+        hops++;
+      }
+      return null;
+    }
+    function onClick(ev) {
+      if (!on) return;
+      try {
+        if (!document.querySelector('.payment-screen')) return;
+        var btn = methodOf(ev.target);
+        if (!btn) return;
+        /* التل بيرسم علامة الاختيار بعد الدوسة بلحظة: بنحاول تاني بعد الرسم */
+        reveal(btn);
+        setTimeout(function () { if (on) reveal(btn); }, 80);
+        setTimeout(function () { if (on) reveal(btn); }, 250);
+        setTimeout(function () { if (on) reveal(btn); }, 500);
+      } catch (e) {}
+    }
+    function start() { on = true; if (!clickFn) { clickFn = onClick; document.addEventListener('click', clickFn, true); } }
+    function stop() { on = false; if (clickFn) { try { document.removeEventListener('click', clickFn, true); } catch (e) {} clickFn = null; } }
+    KEEP.register({
+      name: 'pay.scrollpick',
+      group: 'keys',
+      label: '\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u0629: \u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0628\u062a\u062a\u0632\u062d\u0651\u0641 \u0644\u0648\u062d\u062f\u0647\u0627 \u0644\u0644\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u0644\u064a \u0627\u062a\u062e\u0627\u0631\u062a',
+      startsOff: false,
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('pay.scrollpick');
+  })();
+
+  /* =====================================================================================
+     شاشة الاسترداد: الكيبورد الرقمي اللي تحت مخفي افتراضيًا (مش بيستخدموه)، وأزرار الشاشة
+     اللي فوق (العميل / الاسترداد / مرتجع بالكامل / طلب جديد / العودة) زي ما هي بالحرف.
+
+     المفتاح في اللوحة: مفتوح (الافتراضي) = الكيبورد مخفي، مقفول = الكيبورد ظاهر زي الأصل.
+
+     بيستخدم: مفتاحه refund.nopad، مجموعة refund.
+     لو اتشال: الشاشة ترجع زي الأصل والكيبورد يظهر.
+     ===================================================================================== */
+  (function refundNoPad() {
+    var on = false, styleEl = null;
+    function apply() {
+      try {
+        if (!styleEl) {
+          styleEl = document.createElement('style');
+          styleEl.id = 'posx-keep-refundpad';
+          styleEl.textContent = '.refund_order_screen .subpads .numpad{display:none !important}';
+        }
+        if (on) { if (!styleEl.parentNode) document.head.appendChild(styleEl); }
+        else if (styleEl.parentNode) { styleEl.parentNode.removeChild(styleEl); }
+      } catch (e) {}
+    }
+    function start() { on = true; apply(); }
+    function stop() { on = false; apply(); }
+    KEEP.register({
+      name: 'refund.nopad',
+      group: 'refund',
+      label: '\u0634\u0627\u0634\u0629 \u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f: \u0627\u0644\u0643\u064a\u0628\u0648\u0631\u062f \u0627\u0644\u0631\u0642\u0645\u064a \u0645\u062e\u0641\u064a (\u0627\u0642\u0641\u0644\u0647 \u0644\u0648 \u0639\u0627\u064a\u0632\u0647 \u064a\u0638\u0647\u0631)',
+      startsOff: false,
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('refund.nopad');
   })();
 
   /* =====================================================================================
