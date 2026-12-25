@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.540';
+  var NEWVER = '1.9.541';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.540';
+    var VERSION = '1.9.541';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -19555,6 +19555,159 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('disc.stickymode');
+  })();
+
+  /* =====================================================================================
+     \u0627\u0644\u0642\u0633\u0645 36 — \u0625\u062c\u0645\u0627\u0644\u064a \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u062c\u0648\u0647 \u0646\u0627\u0641\u0630\u0629 \u0627\u0644\u062e\u0635\u0645 \u0627\u0644\u0639\u0627\u0644\u0645\u064a (disc.total).
+     ===================================================================================== */
+  (function discTotalInPopup() {
+    var on = false, timer = null, popEl = null, blk = null, hero = null, sub = null, was = null, cut = null;
+    var NAVY = '#183f57', GREEN = '#198754', RED = '#c0392b', CSSID = 'posx-disc-total-css';
+    var lastKey = '';
+
+    function css() {
+      if (document.getElementById(CSSID)) return;
+      var st = document.createElement('style');
+      st.id = CSSID;
+      st.textContent = '.posx-dt{position:absolute;display:flex;flex-direction:column;align-items:flex-start;direction:ltr;text-align:left;pointer-events:none}'
+        + '.posx-dt .big{display:flex;align-items:baseline;gap:4px}'
+        + '.posx-dt .cur{font-size:12px;color:#8b98a5;letter-spacing:.4px;font-weight:400}'
+        + '.posx-dt .hero{font-size:34px;font-weight:600;line-height:1;letter-spacing:-.3px;color:' + NAVY + '}'
+        + '.posx-dt .sub{margin-top:4px;font-size:12px;color:#9aa5b1;line-height:1;direction:rtl}'
+        + '.posx-dt .sub .was{text-decoration:line-through;text-decoration-thickness:1px}'
+        + '.posx-dt .sub .dot{color:#9aa5b1}'
+        + '.posx-dt .sub .cut{color:' + RED + ';font-weight:500}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function popup() {
+      var all = document.querySelectorAll('.sh_discount_popup');
+      for (var i = 0; i < all.length; i++) {
+        try { if (all[i].getBoundingClientRect().height > 10) return all[i]; } catch (e) {}
+      }
+      return null;
+    }
+    function money(v) { try { return window.posmodel.format_currency(v); } catch (e) { return Number(v || 0).toFixed(2); } }
+    function digits(v) { return String(money(v)).replace(/[^\d.,]/g, '').trim(); }
+    function order() { try { return window.posmodel.get_order(); } catch (e) { return null; } }
+    function totalOf() { var o = order(); try { return o ? o.get_total_with_tax() : 0; } catch (e) { return 0; } }
+    /* \u0633\u0642\u0641 \u0627\u0644\u062e\u0635\u0645: \u062d\u062f \u0627\u0644\u0643\u0627\u0634\u064a\u0631\u060c \u0648\u0627\u0644\u0635\u0646\u0641 \u0644\u0648 \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u0645\u0633\u0645\u0648\u062d \u0644\u0647 \u064a\u062a\u0639\u062f\u0651\u0627\u0647. */
+    function cap() {
+      try {
+        var pos = window.posmodel, c = pos.get_cashier() || {}, cl = Number(c.sh_discount_limit) || 0;
+        if (!cl) return 0;
+        if (c.sh_exceed_product_limit) return cl;
+        var o = order(), sel = o && o.get_selected_orderline ? o.get_selected_orderline() : null;
+        var pl = sel && sel.get_product ? Number(sel.get_product().sh_discount_limit) || 0 : 0;
+        return pl ? Math.min(cl, pl) : cl;
+      } catch (e) { return 0; }
+    }
+    function read(p) {
+      var t = totalOf();
+      var inp = p.querySelector('.sh_discount_value');
+      var v = inp ? parseFloat(String(inp.value).replace(/[^\d.]/g, '')) : NaN;
+      var pr = document.getElementById('discount_percentage_radio');
+      var pctMode = pr ? !!pr.checked : false;
+      var pct = 0, ok = false;
+      if (isFinite(v) && v > 0) {
+        pct = pctMode ? v : (t > 0 ? (v / t) * 100 : 0);
+        var c = cap();
+        ok = pct > 0 && pct < 100 && !(c && pct > c + 1e-9);
+      }
+      return { t: t, ok: ok, net: t * (1 - pct / 100), disc: t * pct / 100 };
+    }
+    function place(p, mb) {
+      var rd = p.querySelector('.sh_discount_radio');
+      var mr = mb.getBoundingClientRect();
+      var rr = rd ? rd.getBoundingClientRect() : mr;
+      blk.style.left = '18px';
+      blk.style.top = Math.round(rr.top - mr.top - 7) + 'px';
+      var rleft = null;
+      if (rd) {
+        var its = rd.querySelectorAll('input,label,span');
+        for (var i = 0; i < its.length; i++) {
+          var q = its[i].getBoundingClientRect();
+          if (q.width > 0 && q.height > 0 && (rleft === null || q.left < rleft)) rleft = q.left;
+        }
+      }
+      var b = blk.getBoundingClientRect();
+      var avail = rleft === null ? 999 : Math.round(rleft - b.left - 6);
+      var size = 34, guard = 0;
+      while (guard < 20 && blk.getBoundingClientRect().width > avail && size > 24) { size -= 1; hero.style.fontSize = size + 'px'; guard++; }
+      if (blk.getBoundingClientRect().width > avail) sub.style.fontSize = '11px';
+      while (guard < 40 && blk.getBoundingClientRect().width > avail && size > 18) { size -= 1; hero.style.fontSize = size + 'px'; guard++; }
+    }
+    function build(p) {
+      css();
+      var mb = p.querySelector('.main-body') || p;
+      try { mb.style.position = 'relative'; } catch (e) {}
+      blk = document.createElement('div');
+      blk.className = 'posx-dt';
+      blk.innerHTML = '<span class="big" dir="ltr"><span class="cur">EGP</span><span class="hero"></span></span>'
+        + '<span class="sub" dir="rtl"><span class="was"></span><span class="dot"> \u00b7 </span><span class="cut"></span></span>';
+      mb.appendChild(blk);
+      hero = blk.querySelector('.hero');
+      sub = blk.querySelector('.sub');
+      was = blk.querySelector('.was');
+      cut = blk.querySelector('.cut');
+      place(p, mb);
+      lastKey = '';
+    }
+    function paint(p) {
+      if (!blk || !blk.parentNode) return;
+      var s = read(p);
+      var key = [Math.round(s.t * 100), s.ok ? 1 : 0, Math.round(s.net * 100), Math.round(s.disc * 100)].join('|');
+      if (key === lastKey) return;
+      lastKey = key;
+      hero.textContent = digits(s.ok ? s.net : s.t);
+      hero.style.color = s.ok ? GREEN : NAVY;
+      was.textContent = digits(s.t);
+      cut.textContent = '\u2212' + digits(s.disc);
+      sub.style.visibility = s.ok ? 'visible' : 'hidden';
+      place(p, blk.parentNode);
+    }
+    function drop() {
+      if (blk && blk.parentNode) { try { blk.parentNode.removeChild(blk); } catch (e) {} }
+      blk = null; hero = null; sub = null; was = null; cut = null; popEl = null; lastKey = '';
+    }
+    function scan() {
+      if (!on) return;
+      var p = popup();
+      if (!p) { if (blk) drop(); return; }
+      if (p !== popEl || !blk || !blk.parentNode) { drop(); popEl = p; build(p); }
+      paint(p);
+    }
+    function start() {
+      on = true;
+      scan();
+      timer = setInterval(scan, 350);
+      try {
+        document.addEventListener('input', scan, true);
+        document.addEventListener('change', scan, true);
+        document.addEventListener('click', scan, true);
+        document.addEventListener('keyup', scan, true);
+      } catch (e) {}
+    }
+    function stop() {
+      on = false;
+      if (timer) { clearInterval(timer); timer = null; }
+      try {
+        document.removeEventListener('input', scan, true);
+        document.removeEventListener('change', scan, true);
+        document.removeEventListener('click', scan, true);
+        document.removeEventListener('keyup', scan, true);
+      } catch (e) {}
+      drop();
+      var st = document.getElementById(CSSID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+    KEEP.register({
+      name: 'disc.total',
+      group: 'cart',
+      label: '\u0625\u062c\u0645\u0627\u0644\u064a \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u062c\u0648\u0647 \u0646\u0627\u0641\u0630\u0629 \u0627\u0644\u062e\u0635\u0645',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('disc.total');
   })();
 
 
