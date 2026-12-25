@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.577';
+  var NEWVER = '1.9.578';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.577';
+    var VERSION = '1.9.578';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7132,7 +7132,7 @@ if(__pcGate())KEEP.apply('payment');
 
     /* \u0627\u0644\u062a\u0631\u0642\u064a\u0645 \u0627\u0644\u0644\u064a \u062a\u062d\u062a \u0628\u064a\u062d\u0633\u0628 \u0643\u0644 \u0627\u0644\u0637\u0644\u0628\u0627\u062a\u060c \u0648\u0625\u062d\u0646\u0627 \u0648\u0627\u0642\u0641\u064a\u0646 \u0639\u0644\u0649 \u0627\u0644\u0645\u0633\u0648\u062f\u0629. \u0628\u0646\u062e\u0644\u064a\u0647 \u064a\u0639\u062f\u0651\u062f
        \u0627\u0644\u0645\u0633\u0648\u062f\u0627\u062a \u0628\u0633\u060c \u0645\u0646 \u0646\u0641\u0633 \u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0627\u0644\u0644\u064a \u0627\u0644\u0634\u0627\u0634\u0629 \u0628\u062a\u0642\u0631\u0627 \u0645\u0646\u0647\u0627. */
-    var pagerApplied = -1, pagerLocked = false;
+    var pagerApplied = -1, pagerLocked = false, pagerLast = -1, pagerSelf = 0;
     function pagerClickGuard(ev) {
       try {
         var t = ev && ev.target;
@@ -7150,14 +7150,72 @@ if(__pcGate())KEEP.apply('payment');
         var table = document.querySelector('table.sh_order_list');
         if (!table) return;
         var rows = table.querySelectorAll('tbody tr.sh_order_line');
-        var total = 0, vis = 0, i;
-        for (i = 0; i < rows.length; i++) { total++; if (shown(rows[i])) vis++; }
-        if (!total) return;
+        var vis = 0, i;
+        for (i = 0; i < rows.length; i++) { if (shown(rows[i])) vis++; }
+        if (!vis) return;
         try { el[0].removeAttribute('data-posx-one'); } catch (e) {}
-        if (pagerLocked || total === pagerApplied) return;
-        el.pagination('updateItems', total);
-        pagerApplied = total;
+        if (pagerLocked || pagerLast < 0) return;
+        /* the till sets the number of pages itself (it says 1 page for the draft tab);
+           we never invent a count, we only put its own last count back when a redraw
+           leaves older numbers behind. */
+        var have = -1;
+        try { have = el.pagination('getPagesCount'); } catch (e) { have = -1; }
+        var dom = pagerDomPages(el);
+        if (have === pagerLast && dom === pagerLast) return;
+        pagerSelf = 1;
+        try { el.pagination('updateItems', pagerLast); } catch (e) {}
+        pagerSelf = 0;
+        pagerApplied = vis;
       } catch (e) {}
+    }
+    function pagerDomPages(el) {
+      try {
+        var n = 0, lis = el.find('li');
+        for (var i = 0; i < lis.length; i++) {
+          if (/^[0-9]+$/.test((lis[i].innerText || '').trim())) n++;
+        }
+        return n;
+      } catch (e) { return -1; }
+    }
+    /* every count the till writes is remembered, so a stale one can be put back */
+    function hookPager() {
+      try {
+        var jq = window.jQuery || (window.odoo && window.odoo.$) || null;
+        if (!jq || jq.__posxPgHook || typeof jq.fn.pagination !== 'function') return;
+        var orig = jq.fn.pagination;
+        jq.__posxPgHook = true;
+        jq.fn.pagination = function () {
+          var args = [].slice.call(arguments);
+          try {
+            if (!pagerSelf && String(args[0]) === 'updateItems' && args.length > 1) {
+              var v = parseInt(args[1], 10);
+              if (v >= 0) pagerLast = v;
+            }
+          } catch (e) {}
+          return orig.apply(this, args);
+        };
+      } catch (e) {}
+    }
+    /* re-checked while the screen is open, so a redraw can never leave old numbers behind */
+    var pagerWatch = null;
+    function startPager() {
+      if (pagerWatch) return;
+      hookPager();
+      pagerWatch = setInterval(function () {
+        try {
+          if (!KEEP.isOn('hist.pager')) return;
+          hookPager();
+          if (!document.querySelector('.templateproductlist-screen')) {
+            pagerLocked = false; pagerApplied = -1;
+            return;
+          }
+          fixPager();
+        } catch (e) {}
+      }, 300);
+    }
+    function stopPager() {
+      if (pagerWatch) { clearInterval(pagerWatch); pagerWatch = null; }
+      pagerApplied = -1; pagerLocked = false; pagerLast = -1;
     }
 
     /* ---- \u0643\u0627\u0634 \u00ab\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628\u00bb ----
@@ -7416,8 +7474,8 @@ if(__pcGate())KEEP.apply('payment');
       name: 'hist.pager',
       group: 'history',
       label: '\u062a\u0631\u0642\u064a\u0645 \u0627\u0644\u0635\u0641\u062d\u0627\u062a \u0641\u064a \u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 \u064a\u0639\u062f\u0651\u062f \u0627\u0644\u0645\u0633\u0648\u062f\u0627\u062a \u0628\u0633',
-      install: function () {},
-      remove: function () {}
+      install: startPager,
+      remove: stopPager
     });
     KEEP.apply('hist.pager');
 
@@ -20381,6 +20439,27 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
 
+    /* the pay icon click must open payment without reaching the row: the row's own click
+       opens the order details, so the click is stopped on the icon after its handler ran. */
+    var clickGuard = null;
+    function guardIcon(t) {
+      if (!t || !t.closest) return;
+      var icon = t.closest('i.pay_order');
+      if (!icon || icon.__posxNoBubble) return;
+      icon.__posxNoBubble = true;
+      icon.addEventListener('click', function (ev) { try { ev.stopPropagation(); } catch (e) {} }, false);
+    }
+    function onDocClick(ev) { try { guardIcon(ev.target); } catch (e) {} }
+    function startGuard() {
+      if (clickGuard) return;
+      clickGuard = onDocClick;
+      document.addEventListener('click', clickGuard, true);
+    }
+    function stopGuard() {
+      if (!clickGuard) return;
+      document.removeEventListener('click', clickGuard, true);
+      clickGuard = null;
+    }
     function visible(el) { return !!(el && el.offsetParent !== null); }
     function screen() { return visible(document.querySelector('.templateproductlist-screen')); }
     function rows() {
@@ -20483,6 +20562,7 @@ if(__pcGate())KEEP.apply('payment');
       if (on) return;
       on = true;
       css();
+      startGuard();
       keyFn = onKey;
       window.addEventListener('keydown', keyFn, true);
       ensure();
@@ -20490,6 +20570,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     function stop() {
       on = false;
+      stopGuard();
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (timer) { clearInterval(timer); timer = null; }
       clear();
