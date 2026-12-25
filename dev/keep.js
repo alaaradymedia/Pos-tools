@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.546';
+  var NEWVER = '1.9.547';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.546';
+    var VERSION = '1.9.547';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -1919,7 +1919,7 @@
      \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function shiftTotal() {
-    var state = { sessionId: 0, configId: 0, total: 0, text: '', statement: [], receipts: [], loading: false };
+    var state = { sessionId: 0, configId: 0, total: 0, text: '', statement: [], receipts: [], loading: false, methods: {}, sig: '' };
     var box = null, tip = null, cssAdded = false;
     var placeTimer = null, hookTimer = null;
 
@@ -1987,6 +1987,8 @@
           if (sid !== state.sessionId) {
             state.sessionId = sid;
             state.total = 0;
+            state.methods = {};
+            state.sig = '';
             state.statement = [];
             state.receipts = [];
             state.text = '';
@@ -2005,24 +2007,56 @@
       } catch (e) { return String(n); }
     }
 
+    /* الطرق اللي بتظهر في الصندوق، والمعرّفات بتاعها في pos.payment.payment_method_id. */
+    var PAY_METHODS = [
+      { key: 'cash', label: '\u0627\u0644\u0634\u064a\u0641\u062a', ids: [1, 5, 6] },
+      { key: 'bank', label: '\u0628\u0646\u0643', ids: [2] },
+      { key: 'vodafone', label: '\u0641\u0648\u062f\u0627\u0641\u0648\u0646 \u0643\u0627\u0634', ids: [7] },
+      { key: 'instapay', label: '\u0625\u0646\u0633\u062a\u0627\u0628\u0627\u064a', ids: [8] }
+    ];
+    /* قراءة واحدة مجمّعة بالطريقة بترجّع كل الطرق مع بعض. */
+    function sumsByMethod(rows) {
+      var by = {}, out = {};
+      (rows || []).forEach(function (r) {
+        var id = r && r.payment_method_id && r.payment_method_id[0];
+        var amt = +((r && r.amount) || 0) || 0;
+        if (id) by[id] = (by[id] || 0) + amt;
+      });
+      PAY_METHODS.forEach(function (m) {
+        var sum = 0;
+        m.ids.forEach(function (id) { sum += by[id] || 0; });
+        out[m.key] = sum;
+      });
+      return out;
+    }
+    function sigOf(by) {
+      return PAY_METHODS.map(function (m) { return (Math.round((by[m.key] || 0) * 100) / 100).toFixed(2); }).join('|');
+    }
     function fetchTotals() {
       if (state.loading || !state.sessionId) return Promise.resolve();
       state.loading = true;
       var sid = state.sessionId;
-      var sales = rpc('pos.payment', 'read_group', [[['session_id', '=', sid], ['payment_method_id', 'in', [1, 5, 6]]], ['amount:sum'], []], {});
+      var sales = rpc('pos.payment', 'read_group', [[['session_id', '=', sid]], ['amount:sum'], ['payment_method_id']], { lazy: false });
       var moves = rpc('account.bank.statement.line', 'search_read', [[['pos_cash_in_out', '=', true], ['pos_session_id', '=', sid]]], { fields: ['amount', 'cash_in_out_reason', 'payment_ref'], limit: 200, order: 'id asc' });
       var collects = rpc('cash.customer.payment', 'search_read', [[['pos_session_id', '=', sid], ['journal_id', 'in', [7, 12, 13]]]], { fields: ['amount', 'partner_id', 'reference'], limit: 200, order: 'id asc' });
       return Promise.all([sales, moves, collects]).then(function (res) {
         state.loading = false;
         if (sid !== state.sessionId) return;
-        var cashSales = 0;
-        try { var first = res[0] && res[0][0]; cashSales = first ? (+first.amount || 0) : 0; } catch (e) {}
+        var byMethod = sumsByMethod(res[0]);
+        var cashSales = byMethod.cash;
         var moveRows = res[1] || [], collectRows = res[2] || [];
         var moveSum = 0, collectSum = 0;
         moveRows.forEach(function (r) { moveSum += +r.amount || 0; });
         collectRows.forEach(function (r) { collectSum += +r.amount || 0; });
         state.cashSales = cashSales;
-        state.total = cashSales + moveSum + collectSum;
+        state.sig = sigOf(byMethod);
+        state.methods = {
+          cash: cashSales + moveSum + collectSum,
+          bank: byMethod.bank,
+          vodafone: byMethod.vodafone,
+          instapay: byMethod.instapay
+        };
+        state.total = state.methods.cash + state.methods.bank + state.methods.vodafone + state.methods.instapay;
         state.statement = moveRows;
         state.receipts = collectRows;
         paint();
@@ -2031,12 +2065,34 @@
 
     function paint() {
       if (!box) return;
-      var value = state.sessionId ? money(state.total) : '\u2014';
-      var line = '\u0627\u0644\u0634\u064a\u0641\u062a ' + value;
-      if (state.text !== line) {
-        state.text = line;
-        box.lastChild.textContent = value;
+      var segs = [];
+      if (!state.sessionId) {
+        segs.push({ label: PAY_METHODS[0].label, value: '\u2014' });
+      } else {
+        PAY_METHODS.forEach(function (m) {
+          var v = +(state.methods[m.key] || 0);
+          if (Math.abs(v) >= 0.005) segs.push({ label: m.label, value: money(v) });
+        });
+        if (!segs.length) segs.push({ label: PAY_METHODS[0].label, value: money(0) });
       }
+      var single = segs.length === 1;
+      var totalTxt = state.sessionId ? money(state.total) : '\u2014';
+      var sig = segs.map(function (x) { return x.label + '=' + x.value; }).join(',') + '#' + (single ? 'one' : totalTxt);
+      if (state.text === sig) return;
+      state.text = sig;
+      box.className = single ? 'pk-single' : '';
+      var row = box.querySelector('.pk-row');
+      if (!row) return;
+      row.textContent = '';
+      segs.forEach(function (x, i) {
+        if (i) { var d = document.createElement('span'); d.className = 'pk-div'; row.appendChild(d); }
+        var seg = document.createElement('span'); seg.className = 'pk-seg';
+        var l = document.createElement('span'); l.textContent = x.label;
+        var b = document.createElement('b'); b.textContent = x.value;
+        seg.appendChild(l); seg.appendChild(b); row.appendChild(seg);
+      });
+      var tb = box.querySelector('.pk-total b');
+      if (tb) tb.textContent = totalTxt;
     }
 
     function buildTip() {
@@ -2107,13 +2163,15 @@
     /* \u0645\u0643\u0627\u0646 \u0627\u0644\u0628\u0648\u0643\u0633: \u0628\u0639\u062f \u0632\u0631 \u0627\u0644\u0639\u0645\u0648\u0644\u0627\u062a \u0639\u0644\u0649 \u0637\u0648\u0644\u060c \u0648\u0625\u0644\u0627 \u0628\u0639\u062f \u0623\u064a\u0642\u0648\u0646\u0629 \u0627\u0644\u062a\u062d\u062f\u064a\u062b\u060c \u0648\u0625\u0644\u0627 \u0641\u064a \u0622\u062e\u0631 \u0623\u0632\u0631\u0627\u0631 \u0627\u0644\u062d\u0627\u0644\u0629 \u2014
        \u0646\u0641\u0633 \u0627\u0644\u062a\u0631\u062a\u064a\u0628 \u0627\u0644\u0644\u064a \u0627\u0644\u0623\u0635\u0644 \u0628\u064a\u0633\u062a\u062e\u062f\u0645\u0647. */
     function slotFor(header) {
+      /* الترتيب المطلوب من اليمين: العمولات، بعدها زر التحديث، بعدها صندوق الطرق.
+         في الـDOM (اللي بيرسم من اليمين للشمال) يبقى الصندوق بعد زر التحديث مباشرةً. */
       try {
-        var c = header.querySelector('.commissions_button');
+        var sb = header.querySelector('.status-buttons') || header;
+        var rf = sb.querySelector('#__posxKeepRefresh');
+        if (rf && rf.parentNode) return { parent: rf.parentNode, before: rf.nextSibling };
+        var c = sb.querySelector('.commissions_button');
         if (c && c.parentNode) return { parent: c.parentNode, before: c.nextSibling };
-        var r = header.querySelector('#__posxRefresh');
-        if (r && r.parentNode) return { parent: r.parentNode, before: r.nextSibling };
-        var s = header.querySelector('.status-buttons');
-        if (s) return { parent: s, before: null };
+        if (sb) return { parent: sb, before: null };
       } catch (e) {}
       return { parent: header, before: header.firstChild };
     }
@@ -2122,13 +2180,25 @@
       if (cssAdded || document.getElementById('__posxKeepShiftCss')) return;
       var st = document.createElement('style');
       st.id = '__posxKeepShiftCss';
-      st.textContent = '#posx-keep-shift-box{display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;' +
-        'box-sizing:border-box;width:122px;min-width:122px;max-width:122px;height:22px;line-height:22px;padding:0 10px;' +
+      st.textContent = '#posx-keep-shift-box{display:inline-flex;flex-direction:column;justify-content:center;align-items:stretch;' +
+        'align-self:center;flex:0 0 auto;box-sizing:border-box;min-width:96px;height:40px;padding:2px 10px;' +
         'margin:0 6px;border-radius:6px;contain:layout style;overflow:hidden;background:#fff;color:#4a4f5c;' +
         'box-shadow:0 0 0 1px #dee2e6,0 1px 0 rgba(0,0,0,.08);white-space:nowrap;cursor:default;' +
-        'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}' +
-        '#posx-keep-shift-box b{font-weight:700;color:#337ab7;font-variant-numeric:tabular-nums;width:70px;' +
-        'min-width:70px;max-width:70px;display:inline-block;text-align:left;overflow:hidden;white-space:nowrap}';
+        'font:500 12px/16px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}' +
+        '#posx-keep-shift-box .pk-row{display:flex;align-items:center;justify-content:flex-start;height:16px}' +
+        '#posx-keep-shift-box .pk-seg{display:inline-flex;align-items:baseline;white-space:nowrap}' +
+        '#posx-keep-shift-box .pk-seg span{font-weight:500;font-size:10px;line-height:14px;color:#8b98a5;margin-left:4px}' +
+        '#posx-keep-shift-box .pk-seg b{font-weight:700;font-size:11.5px;color:#337ab7;font-variant-numeric:tabular-nums}' +
+        '#posx-keep-shift-box .pk-div{display:inline-block;width:1px;height:11px;background:#e3e8ed;margin:0 7px;vertical-align:middle}' +
+        '#posx-keep-shift-box .pk-total{display:flex;align-items:baseline;justify-content:center;height:16px;margin-top:1px;' +
+        'border-top:1px solid #eef2f5;padding-top:2px}' +
+        '#posx-keep-shift-box .pk-total span{font-weight:500;font-size:10px;line-height:14px;color:#5b6b76;margin-left:4px}' +
+        '#posx-keep-shift-box .pk-total b{font-weight:800;font-size:12.5px;color:#183f57;font-variant-numeric:tabular-nums}' +
+        '#posx-keep-shift-box.pk-single{height:22px;padding:0 10px}' +
+        '#posx-keep-shift-box.pk-single .pk-total{display:none}' +
+        '#posx-keep-shift-box.pk-single .pk-row{justify-content:flex-start}' +
+        '#posx-keep-shift-box.pk-single .pk-seg span{font-size:12px;font-weight:600;color:#4a5b66;margin-left:6px}' +
+        '#posx-keep-shift-box.pk-single .pk-seg b{font-size:12.5px}';
       (document.head || document.documentElement).appendChild(st);
       cssAdded = true;
     }
@@ -2143,10 +2213,17 @@
         css();
         box = document.createElement('div');
         box.id = 'posx-keep-shift-box';
-        box.appendChild(document.createTextNode('\u0627\u0644\u0634\u064a\u0641\u062a '));
-        var b = document.createElement('b');
-        b.textContent = state.sessionId ? money(state.total) : '\u2014';
-        box.appendChild(b);
+        var rowEl = document.createElement('div');
+        rowEl.className = 'pk-row';
+        box.appendChild(rowEl);
+        var totEl = document.createElement('div');
+        totEl.className = 'pk-total';
+        var totLab = document.createElement('span');
+        totLab.textContent = '\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a';
+        var totVal = document.createElement('b');
+        totVal.textContent = state.sessionId ? money(state.total) : '\u2014';
+        totEl.appendChild(totLab); totEl.appendChild(totVal);
+        box.appendChild(totEl);
         box.addEventListener('mouseenter', function () { fetchTotals(); showTip(); });
         box.addEventListener('mouseleave', hideTip);
         box.addEventListener('click', function () { fetchTotals(); });
@@ -2317,10 +2394,8 @@
     function tick() {
       if (!state.sessionId) { resolveSession().then(fetchTotals); return; }
       if (state.loading) return;
-      rpc('pos.payment', 'read_group', [[['session_id', '=', state.sessionId], ['payment_method_id', 'in', [1, 5, 6]]], ['amount:sum'], []], {}).then(function (rows) {
-        var s = 0;
-        try { s = rows && rows[0] ? (+rows[0].amount || 0) : 0; } catch (e) {}
-        if (Math.abs(s - (+state.cashSales || 0)) > 0.004) fetchTotals();
+      rpc('pos.payment', 'read_group', [[['session_id', '=', state.sessionId]], ['amount:sum'], ['payment_method_id']], { lazy: false }).then(function (rows) {
+        if (sigOf(sumsByMethod(rows)) !== (state.sig || '')) fetchTotals();
       }).catch(function () {});
     }
     function startTick() {
@@ -2532,8 +2607,6 @@
         var anchor = document.querySelector('.pos-topheader .status-buttons .commissions_button');
         if (!anchor || !anchor.parentNode) return;
         var host = anchor.parentNode;
-        var before = anchor.nextSibling;
-        if (before && before.id === 'posx-keep-shift-box') before = before.nextSibling;
         if (state.button && state.button.parentNode === host && state.button.previousSibling === anchor) return;
         css();
         if (!state.button) {
@@ -2569,7 +2642,7 @@
           }, true);
           state.button = b;
         }
-        host.insertBefore(state.button, before);
+        host.insertBefore(state.button, anchor.nextSibling);
       } catch (e) {}
     }
 
