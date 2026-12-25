@@ -20379,8 +20379,9 @@ if(__pcGate())KEEP.apply('payment');
       select(withPay.length ? withPay[0] : list[0]);
       if (!selKey) selKey = rowKey(sel);
     }
+    function orderRows() { return rows().filter(function (r) { return !!r.querySelector(PAY); }); }
     function move(dir) {
-      var list = rows();
+      var list = orderRows();
       if (!list.length) return;
       var i = sel ? list.indexOf(sel) : -1;
       i = i < 0 ? 0 : (i + dir + list.length) % list.length;
@@ -20411,9 +20412,9 @@ if(__pcGate())KEEP.apply('payment');
         var r = (sel && sel.isConnected) ? sel : null;
         if (!r) return;
         var pay = r.querySelector(PAY);
-        if (!pay) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
+        if (!pay) return;
         pay.click();
       } catch (e) {}
     }
