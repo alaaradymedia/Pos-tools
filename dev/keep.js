@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.581';
+  var NEWVER = '1.9.582';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.581';
+    var VERSION = '1.9.582';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -5626,15 +5626,6 @@ if(__pcGate())KEEP.apply('payment');
       var st = document.getElementById(FORCE_ID);
       if (st && st.parentNode) st.parentNode.removeChild(st);
     }
-    /* وانت في وضع القائمة، الزرارين لازم يقولوا نفس اللي الشاشة بتقوله */
-    function syncButtons() {
-      if (hisCards) return;
-      var lb = document.querySelector('.product_list_view');
-      var gb = document.querySelector('.product_grid_view');
-      if (!lb || !gb) return;
-      if (!lb.classList.contains('highlight')) lb.classList.add('highlight');
-      if (gb.classList.contains('highlight')) gb.classList.remove('highlight');
-    }
     /* حالة التل نفسها: بندوس زرار القائمة لحد ما `product_view` يبقى list، عشان التل والشاشة
        يبقوا حاجة واحدة (الأسهم، الضغط على الصنف، كل حاجة بتقرا الحالة دي). */
     function askTillForList() {
@@ -5666,10 +5657,15 @@ if(__pcGate())KEEP.apply('payment');
         }
         if (t.closest('.product_list_view')) {
           if (hisCards) {
-            hisCards = false;
-            clickTries = 0; lastClickAt = 0;
-            force();
-            startWatch();
+            /* بعد هاندلر التل، مش قبله: التل بيقرا الـhighlight من الـDOM وبيني على أساسه
+               كلاس sh_right_pane اللي كل مقاسات القائمة متعلقة بيه. أي لمس للكلاسات قبل
+               هاندلر التل بيخليه يتخطى الخطوة دي، والصفوف والبار الأزرق بيتغيروا. */
+            setTimeout(function () {
+              hisCards = false;
+              clickTries = 0; lastClickAt = 0;
+              force();
+              startWatch();
+            }, 0);
           }
         }
       } catch (e) {}
@@ -5753,12 +5749,6 @@ if(__pcGate())KEEP.apply('payment');
        الفرض بدل ما نسيب الشاشة فاضية: الكروت أهون من قائمة فاضية. */
     function giveUpToCards() {
       forceOff();
-      var lb = document.querySelector('.product_list_view');
-      var gb = document.querySelector('.product_grid_view');
-      if (lb && gb) {
-        if (lb.classList.contains('highlight')) lb.classList.remove('highlight');
-        if (!gb.classList.contains('highlight')) gb.classList.add('highlight');
-      }
       stopWatch();
     }
     function force() {
@@ -5766,7 +5756,6 @@ if(__pcGate())KEEP.apply('payment');
       if (hisCards) { fitList(); return; }
       forceCss();
       try { document.documentElement.classList.add(FORCE_CLS); } catch (e) {}
-      syncButtons();
       fitList();
       askTillForList();
       if (clickTries >= 12 && tillView() === 'grid' && !rowCount()) giveUpToCards();
