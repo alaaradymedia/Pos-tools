@@ -20366,6 +20366,8 @@ if(__pcGate())KEEP.apply('payment');
       if (!screen()) { clear(); return; }
       var list = rows();
       if (!list.length) { clear(); return; }
+      var natNow = nativeSel();
+      if (natNow && natNow !== sel) { clear(); sel = natNow; selKey = rowKey(natNow); return; }
       if (sel && sel.isConnected && list.indexOf(sel) >= 0) { if (!isNative(sel) && !sel.classList.contains(SEL)) sel.classList.add(SEL); return; }
       if (selKey) {
         var same = list.filter(function (r) { return rowKey(r) === selKey; })[0];
