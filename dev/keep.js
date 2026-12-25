@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.556';
+  var NEWVER = '1.9.557';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.556';
+    var VERSION = '1.9.557';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -2187,7 +2187,7 @@
         'font:500 12px/16px Roboto,"Segoe UI",system-ui,Arial,sans-serif;direction:rtl}' +
         '#posx-keep-shift-box .pk-row{display:flex;align-items:center;justify-content:flex-start;height:16px}' +
         '#posx-keep-shift-box .pk-seg{display:inline-flex;align-items:baseline;white-space:nowrap}' +
-        '#posx-keep-shift-box .pk-seg span{font-weight:500;font-size:10px;line-height:14px;color:#8b98a5;margin-left:4px}' +
+        '#posx-keep-shift-box .pk-seg span{font-weight:500;font-size:10px;line-height:14px;color:#8b98a5;margin-left:8px}' +
         '#posx-keep-shift-box .pk-seg b{font-weight:700;font-size:11.5px;color:#337ab7;font-variant-numeric:tabular-nums}' +
         '#posx-keep-shift-box .pk-div{display:inline-block;width:1px;height:11px;background:#e3e8ed;margin:0 7px;vertical-align:middle}' +
         '#posx-keep-shift-box .pk-total{display:flex;align-items:baseline;justify-content:center;height:16px;margin-top:1px;' +
@@ -2197,7 +2197,7 @@
         '#posx-keep-shift-box.pk-single{height:22px;padding:0 10px}' +
         '#posx-keep-shift-box.pk-single .pk-total{display:none}' +
         '#posx-keep-shift-box.pk-single .pk-row{justify-content:flex-start}' +
-        '#posx-keep-shift-box.pk-single .pk-seg span{font-size:12px;font-weight:600;color:#4a5b66;margin-left:6px}' +
+        '#posx-keep-shift-box.pk-single .pk-seg span{font-size:12px;font-weight:600;color:#4a5b66;margin-left:10px}' +
         '#posx-keep-shift-box.pk-single .pk-seg b{font-size:12.5px}';
       (document.head || document.documentElement).appendChild(st);
       cssAdded = true;
