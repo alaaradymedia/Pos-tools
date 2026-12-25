@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.564';
+  var NEWVER = '1.9.565';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -4191,8 +4191,42 @@ if(__pcGate())KEEP.apply('payment');
       document.head.appendChild(style);
     }
 
+    /* 1.9.565 - الحجز القديم: الأودو بيحفظ toRefundLines في الداتابيز المحلية وبيرجّعها مع كل تشغيل.
+       لو طلب الاسترداد اللي التفصيلة محجوزة عليه مش موجود في الكاشير، الحجز بيفضل متعلق للأبد:
+       سطر «استرداد كمية ... في ...» يظهر والكمية تبقى مقفولة. بنصفّر الحجز ده عشان يرجع يختار من الأول. */
+    function sanitize() {
+      try {
+        var pos = window.posmodel;
+        if (!pos || !pos.toRefundLines) return false;
+        var orders = (typeof pos.get_order_list === 'function' ? pos.get_order_list() : []) || [];
+        var byUid = {};
+        orders.forEach(function (o) { if (o && o.uid) byUid[o.uid] = o; });
+        var changed = false;
+        Object.keys(pos.toRefundLines).forEach(function (k) {
+          var d = pos.toRefundLines[k];
+          if (!d || !d.destinationOrderUid) return;
+          var dest = byUid[d.destinationOrderUid];
+          var alive = !!(dest && dest.orderlines && dest.orderlines.length);
+          if (!alive) {
+            d.destinationOrderUid = false;
+            d.qty = 0;
+            changed = true;
+          }
+        });
+        if (changed) { try { pos.db.save('TO_REFUND_LINES', pos.toRefundLines); } catch (e2) {} }
+        return changed;
+      } catch (e) { return false; }
+    }
     function paint() {
       if (!state.on) return;
+      if (sanitize()) {
+        if (state.sanTimer) clearTimeout(state.sanTimer);
+        state.sanTimer = setTimeout(function () {
+          state.sanTimer = null;
+          var sc = findScreen();
+          if (sc) refreshTill(sc);
+        }, 60);
+      }
       var screenEl = document.querySelector('.ticket-screen');
       if (!screenEl) { dropBox(); state.screenEl = null; return; }
       if (screenEl !== state.screenEl) {
