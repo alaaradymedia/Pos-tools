@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.580';
+  var NEWVER = '1.9.581';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.580';
+    var VERSION = '1.9.581';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -5569,23 +5569,30 @@ if(__pcGate())KEEP.apply('payment');
   })();
 
   /* =====================================================================================
-     16. Choose list view once on the sale screen, then preserve the cashier's choice.
+     16. الأصناف قائمة من أول لحظة، والكروت بس لما هو يدوس الزرار.
 
-     The till's own view buttons remain in control after the initial screen setup.
+     اللي كان بيحصل في 1.9.580: الإضافة كانت بتدوس زرار «القائمة» مرة واحدة بعد الرسم. لو الدوسة
+     راحت قبل ما التل يركّب الهاندلر بتاعه، أو التل أعاد رسم الأصناف بعدها (تبديل تاب، بحث، رجوع
+     من شاشة)، مفيش حاجة بتحصل والشاشة تفضل كروت — و`settled` كانت بتمنع أي محاولة تانية.
+
+     اللي بنعمله دلوقتي: القائمة مفروضة بـCSS من أول لحظة (زي اللي كان شغال قبل 1.9.579)، والقاعدة
+     بتغلب الستايل اللي التل بيحطه بجافاسكريبت عشان يوري الكروت، فبتفضل شغالة بعد كل إعادة رسم.
+     الفرض ده بيتشال في نفس اللحظة اللي هو بيدوس فيها زرار الكروت بإيده، قبل ما هاندلر التل يشتغل،
+     فالتل بيوري الكروت عادي وتفضل كروت. أي تحميل جديد للإضافة بيرجّع الفرض من الأول.
+
+     دوسة الزرار بتتكرر لحد ما التل نفسه يقول `product_view === 'list'`، فحتى لو الدوسة الأولى راحت
+     بدري، التل بيوصل لحالة «قائمة» الحقيقية في الآخر. ولو ماوصلش، الـCSS لوحده كفاية للشكل.
      ===================================================================================== */
   (function itemsListView() {
     var state = { mo: null, timer: null, boot: null };
-    /* 1.9.580 - choose list once at startup, then leave manual view changes alone. */
-    var settled = false;
-    var lastKeyAt = 0;
-    try {
-      document.addEventListener('keydown', function () { lastKeyAt = Date.now(); }, true);
-      document.addEventListener('input', function () { lastKeyAt = Date.now(); }, true);
-      document.addEventListener('click', function (ev) {
-        var t = ev.target;
-        if (t && t.closest && t.closest('.product_grid_view, .product_list_view')) settled = true;
-      }, true);
-    } catch (e) {}
+    var FORCE_CLS = 'posx-force-list';
+    var FORCE_ID = 'posxKeepListForce';
+    /* 1.9.581 - هو داس «كروت» بإيده: من اللحظة دي مابنلمسش العرض خالص في التحميل ده. */
+    var hisCards = false;
+    var clickTries = 0, lastClickAt = 0;
+
+    function posModel() { try { return window.posmodel || null; } catch (e) { return null; } }
+    function tillView() { var p = posModel(); try { return p ? p.product_view : null; } catch (e) { return null; } }
 
     /* \u0627\u0644\u0645\u0631\u0628\u0639\u0627\u062a \u0628\u062a\u0627\u0639\u0629 \u0646\u062a\u0627\u064a\u062c \u0627\u0644\u0628\u062d\u062b \u0628\u062a\u062a\u0642\u0641\u0644 \u0644\u0648\u062d\u062f\u0647\u0627: \u0627\u0644\u0645\u0631\u0628\u0639 \u0627\u0644\u0648\u0627\u062d\u062f \u0647\u0648 ARTICLE.product \u0645\u0628\u0627\u0634\u0631 \u062c\u0648\u0647
        DIV.product-list\u060c \u0648\u0627\u0644\u062c\u062f\u0648\u0644 \u0627\u0644\u0644\u064a \u062a\u062d\u062a\u0647 \u0647\u0648 DIV.product_list (\u0628\u0634\u0631\u0637\u0629 \u062a\u062d\u062a) - \u0623\u0633\u0645\u0627\u0621 \u0645\u062a\u0634\u0627\u0628\u0647\u0629
@@ -5596,16 +5603,84 @@ if(__pcGate())KEEP.apply('payment');
       var st = document.createElement('style');
       st.id = id;
       st.textContent =
-        /* 1.9.579 - مفيش CSS بيخفي كروت الأصناف: التل نفسه بيخفي حاوية الكروت
-           (display:none) في وضع القائمة وبيوريها في وضع الكروت، فإخفاؤها من عندنا كان
-           بيمنع زرار الكروت من إنه يشتغل خالص. اللي فاضل هنا تنضيف المساحة البيضا
-           تحت آخر صف في القائمة بس. */
         '.products-widget .suggestion-list{background:transparent !important;border:none !important;box-shadow:none !important}' +
         '.products-widget .product-list-container{background:transparent !important}' +
         '.products-widget .suggestion-list .product-list-container{background:transparent !important;box-shadow:none !important}';
       (document.head || document.documentElement).appendChild(st);
     }
+    /* ---- الفرض نفسه: كلاس على <html> وقاعدة واحدة ----
+       التل بيخفي حاوية الكروت بستايل inline لما يكون في وضع القائمة، وبيوريها تاني مع كل إعادة رسم.
+       الـ!important بتغلب الـinline، فالقاعدة دي بتكسب من أول فريم وبعد كل إعادة رسم كمان.
+       أول ما هو يدوس «كروت» بنشيلها، فـ.show() بتاعة التل بترجّع الكروت عادي. */
+    function forceCss() {
+      if (document.getElementById(FORCE_ID)) return;
+      var st = document.createElement('style');
+      st.id = FORCE_ID;
+      st.textContent =
+        'html.' + FORCE_CLS + ' .products-widget > .product-list-container > .product-list:not(.sh_product_list_main){display:none !important}' +
+        'html.' + FORCE_CLS + ' .products-widget > .product-list-container > .product-list.sh_product_list_main{display:block !important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    function forceOff() {
+      try { document.documentElement.classList.remove(FORCE_CLS); } catch (e) {}
+      var st = document.getElementById(FORCE_ID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+    /* وانت في وضع القائمة، الزرارين لازم يقولوا نفس اللي الشاشة بتقوله */
+    function syncButtons() {
+      if (hisCards) return;
+      var lb = document.querySelector('.product_list_view');
+      var gb = document.querySelector('.product_grid_view');
+      if (!lb || !gb) return;
+      if (!lb.classList.contains('highlight')) lb.classList.add('highlight');
+      if (gb.classList.contains('highlight')) gb.classList.remove('highlight');
+    }
+    /* حالة التل نفسها: بندوس زرار القائمة لحد ما `product_view` يبقى list، عشان التل والشاشة
+       يبقوا حاجة واحدة (الأسهم، الضغط على الصنف، كل حاجة بتقرا الحالة دي). */
+    function askTillForList() {
+      if (hisCards) return;
+      var v = tillView();
+      if (v === null) return;                 /* مفيش موديل لسه: الـCSS شغال لوحده */
+      if (v === 'list') return;
+      var now = Date.now();
+      if (now - lastClickAt < 700) return;
+      if (clickTries >= 12) return;
+      var lb = document.querySelector('.product_list_view');
+      if (!lb) return;
+      lastClickAt = now; clickTries++;
+      try { lb.click(); } catch (e) {}
+    }
+    /* دوسة بإيده على زرار العرض: «كروت» معناها سيب الشاشة له من غير أي فرض، و«قائمة» معناها
+       رجّع الفرض تاني عشان القائمة تفضل قائمة بعد أي إعادة رسم. الفرض بيتشال في الـcapture قبل
+       هاندلر التل، فـ.show() بتاعته بترجّع الكروت عادي. */
+    function onDocClick(ev) {
+      try {
+        if (!ev || ev.isTrusted !== true) return;
+        var t = ev.target;
+        if (!t || !t.closest) return;
+        if (t.closest('.product_grid_view')) {
+          hisCards = true;
+          forceOff();
+          stopWatch();
+          return;
+        }
+        if (t.closest('.product_list_view')) {
+          if (hisCards) {
+            hisCards = false;
+            clickTries = 0; lastClickAt = 0;
+            force();
+            startWatch();
+          }
+        }
+      } catch (e) {}
+    }
+    function stopWatch() {
+      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.boot) { clearInterval(state.boot); state.boot = null; }
+    }
     function noCss() {
+      forceOff();
       var st = document.getElementById('posxKeepListCss');
       if (st && st.parentNode) st.parentNode.removeChild(st);
       var cs = document.querySelectorAll('.posx-short');
@@ -5617,6 +5692,7 @@ if(__pcGate())KEEP.apply('payment');
       var sl2 = document.querySelectorAll('.products-widget .suggestion-list');
       for (var k2 = 0; k2 < sl2.length; k2++) sl2[k2].style.removeProperty('display');
     }
+
     /* \u0627\u0644\u062d\u0627\u0648\u064a\u0629 \u0639\u0644\u0649 \u0642\u062f \u0627\u0644\u0645\u062d\u062a\u0648\u0649 \u0644\u0645\u0627 \u0627\u0644\u0635\u0641\u0648\u0641 \u0645\u0627\u062a\u0645\u0644\u0627\u0647\u0627\u0634 */
     function fitList() {
       var c = document.querySelector('.products-widget .product-list-container');
@@ -5669,28 +5745,48 @@ if(__pcGate())KEEP.apply('payment');
       var list = document.querySelectorAll('.products-widget .suggestion-list .product-list-container');
       for (var i = 0; i < list.length; i++) list[i].style.display = '';
     }
+
+    function rowCount() {
+      try { return document.querySelectorAll('.products-widget tr[data-product-id]').length; } catch (e) { return 0; }
+    }
+    /* التل في وضع الكروت مابيرسمش صفوف خالص. فلو الدوسة على «القائمة» فشلت كل المحاولات، بنشيل
+       الفرض بدل ما نسيب الشاشة فاضية: الكروت أهون من قائمة فاضية. */
+    function giveUpToCards() {
+      forceOff();
+      var lb = document.querySelector('.product_list_view');
+      var gb = document.querySelector('.product_grid_view');
+      if (lb && gb) {
+        if (lb.classList.contains('highlight')) lb.classList.remove('highlight');
+        if (!gb.classList.contains('highlight')) gb.classList.add('highlight');
+      }
+      stopWatch();
+    }
     function force() {
       css();
+      if (hisCards) { fitList(); return; }
+      forceCss();
+      try { document.documentElement.classList.add(FORCE_CLS); } catch (e) {}
+      syncButtons();
       fitList();
-      var g = document.querySelector('.product_grid_view');
-      var l = document.querySelector('.product_list_view');
-      if (!g || !l) return;
-      var onList = String(l.className).indexOf('highlight') >= 0;
-      /* First view only: honor any cashier choice made before startup settles. */
-      if (onList) { settled = true; return; }
-      if (settled) return;
-      settled = true;
-      try { l.click(); } catch (e) {}
+      askTillForList();
+      if (clickTries >= 12 && tillView() === 'grid' && !rowCount()) giveUpToCards();
     }
     function start() {
       if (state.mo) return;
+      /* أول حاجة، قبل أي حاجة تانية: الفرض يتطبق دلوقتي، قبل ما الشاشة ترسم الفريم الجاي */
+      force();
+      try { document.addEventListener('click', onDocClick, true); } catch (e) {}
+      startWatch();
+    }
+    function startWatch() {
+      if (state.mo || hisCards) return;
       var attach = function () {
         if (state.mo) return;
         if (!document.body) { state.timer = setTimeout(attach, 300); return; }
-        /* \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u0628\u064a\u0643\u062a\u0628\u061f \u0645\u0646\u0639\u0645\u0644\u0634 \u0623\u064a \u0642\u064a\u0627\u0633 \u0648\u0644\u0627 \u062a\u0639\u062f\u064a\u0644 \u0641\u064a \u0627\u0644\u0644\u062d\u0638\u0629 \u062f\u064a: \u0623\u064a \u0642\u0631\u0627\u0621\u0629/\u0643\u062a\u0627\u0628\u0629 \u0639\u0644\u0649 \u0627\u0644\u062a\u062e\u0637\u064a\u0637
+        /* \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u0628\u064a\u0643\u062a\u0628\u061f \u0645\u0646\u0639\u0645\u0644\u0634 \u0623\u064a \u0642\u064a\u0627\u0633 \u0648\u0644\u0627 \u062a\u0639\u062f\u064a\u0644 \u0641\u064a \u0627\u0644\u0644\u062d\u0637\u0629 \u062f\u064a: \u0623\u064a \u0642\u0631\u0627\u064a\u0629/\u0643\u062a\u0627\u0628\u0629 \u0639\u0644\u0649 \u0627\u0644\u062a\u062e\u0637\u064a\u0637
            \u0648\u0633\u0637 \u0627\u0644\u0643\u062a\u0627\u0628\u0629 \u0647\u064a \u0627\u0644\u0644\u064a \u0628\u062a\u062d\u0633\u0651\u0633 \u0625\u0646 \u0627\u0644\u062d\u0631\u0648\u0641 \u0628\u062a\u062a\u0623\u062e\u0631. \u0628\u0646\u0633\u062a\u0646\u0649 450 \u0645\u0644\u0644\u064a \u0628\u0639\u062f \u0622\u062e\u0631 \u0636\u063a\u0637\u0629. */
         state.mo = new MutationObserver(function () {
-          if (state.timer) return;
+          if (state.timer || hisCards) return;
           var idle = (Date.now() - lastKeyAt) > 400;
           state.timer = setTimeout(function () {
             state.timer = null;
@@ -5706,17 +5802,24 @@ if(__pcGate())KEEP.apply('payment');
       attach();
       /* \u0627\u0644\u062a\u064a\u0644 \u0628\u064a\u0627\u062e\u062f 40-60 \u062b\u0627\u0646\u064a\u0629\u060c \u0648\u0627\u0644\u0632\u0631\u064a\u0646 \u0645\u0645\u0643\u0646 \u064a\u0638\u0647\u0631\u0648\u0627 \u0645\u062a\u0623\u062e\u0631\u064a\u0646: \u0628\u0646\u062d\u0627\u0648\u0644 \u0643\u0644 \u062b\u0627\u0646\u064a\u0629 \u0644\u0623\u0648\u0644 \u062f\u0642\u064a\u0642\u0629 */
       var n = 0;
-      state.boot = setInterval(function () {
+      if (!state.boot) state.boot = setInterval(function () {
         try { force(); } catch (e) {}
-        if (++n >= 60) { clearInterval(state.boot); state.boot = null; }
+        if (++n >= 60 || hisCards) { clearInterval(state.boot); state.boot = null; }
       }, 1000);
     }
     function stop() {
-      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
-      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
-      if (state.boot) { clearInterval(state.boot); state.boot = null; }
+      stopWatch();
+      try { document.removeEventListener('click', onDocClick, true); } catch (e) {}
       noCss();
+      state.shown = null;
     }
+    /* 1.9.581 - لو الكاشير ضغط زرار الكروت بإيده، الفرض بيتشال قبل هاندلر التل وخلاص.
+       أي تحميل جديد للإضافة (ريفريش + البوك مارك) بيرجّع القائمة. */
+    var lastKeyAt = 0;
+    try {
+      document.addEventListener('keydown', function () { lastKeyAt = Date.now(); }, true);
+      document.addEventListener('input', function () { lastKeyAt = Date.now(); }, true);
+    } catch (e) {}
 
     KEEP.register({
       name: 'items.listview',
