@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.553';
+  var NEWVER = '1.9.554';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.553';
+    var VERSION = '1.9.554';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15692,30 +15692,65 @@ if(__pcGate())KEEP.apply('payment');
   (function payScrollPick() {
     var on = false, clickFn = null;
 
-    function scrollerOf(el) {
-      var n = el && el.parentElement;
-      while (n && n.nodeType === 1 && n !== document.body) {
+    /* ظاهر بالكامل: جوه الشاشة وجوه كل حاوية بتقصّه — ساعتها مفيش أي حركة */
+    function fullyVisible(el) {
+      var r = el.getBoundingClientRect();
+      if (!r || r.width < 1 || r.height < 1) return false;
+      var vh = window.innerHeight || 0, vw = window.innerWidth || 0;
+      if (r.top < -1 || r.left < -1 || r.bottom > vh + 1 || r.right > vw + 1) return false;
+      var n = el.parentElement, hops = 0;
+      while (n && n.nodeType === 1 && n !== document.documentElement && hops < 12) {
         var st = getComputedStyle(n);
-        if (n.scrollHeight - n.clientHeight > 4 && /(auto|scroll)/.test(st.overflowY || '')) return n;
+        var clipY = /(auto|scroll|hidden)/.test(st.overflowY || '');
+        var clipX = /(auto|scroll|hidden)/.test(st.overflowX || '');
+        if (clipY || clipX) {
+          var b = n.getBoundingClientRect();
+          if (clipY && (r.top < b.top - 1 || r.bottom > b.bottom + 1)) return false;
+          if (clipX && (r.left < b.left - 1 || r.right > b.right + 1)) return false;
+        }
         n = n.parentElement;
+        hops++;
       }
-      return null;
+      return true;
     }
+    /* تمرير بس: المتصفح يحرّك أي حاوية أب محتاجة تتحرك، وبعدين نكمّل على سلسلة
+       الآباء لو لسه فيه واحد بيقص العنصر. مفيش أي تغيير في مقاس أو CSS. */
     function reveal(el) {
       try {
         if (!el || !el.getBoundingClientRect) return false;
-        var box = scrollerOf(el);
-        if (!box) return false;
-        var r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
-        if (r.top >= b.top - 1 && r.bottom <= b.bottom + 1) return false;   /* ظاهر: مفيش حركة */
-        var delta = (r.top + r.height / 2) - (b.top + box.clientHeight / 2);
-        var max = box.scrollHeight - box.clientHeight;
-        var target = box.scrollTop + delta;
-        if (target < 0) target = 0;
-        if (target > max) target = max;
-        if (Math.abs(target - box.scrollTop) < 2) return false;
-        box.scrollTop = target;
-        return true;
+        if (fullyVisible(el)) return false;   /* ظاهر: مفيش حركة خالص */
+        var moved = false;
+        try {
+          el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          moved = true;
+        } catch (e) {}
+        if (!fullyVisible(el)) {
+          var n = el.parentElement, hops = 0;
+          while (n && n.nodeType === 1 && n !== document.body && hops < 12) {
+            var st = getComputedStyle(n);
+            var canY = /(auto|scroll)/.test(st.overflowY || '') && (n.scrollHeight - n.clientHeight) > 2;
+            var canX = /(auto|scroll)/.test(st.overflowX || '') && (n.scrollWidth - n.clientWidth) > 2;
+            if (canY) {
+              var nr = n.getBoundingClientRect(), er = el.getBoundingClientRect();
+              var dy = (er.top + er.height / 2) - (nr.top + n.clientHeight / 2);
+              var t = n.scrollTop + dy;
+              if (t < 0) t = 0;
+              if (t > n.scrollHeight - n.clientHeight) t = n.scrollHeight - n.clientHeight;
+              if (Math.abs(t - n.scrollTop) >= 2) { n.scrollTop = t; moved = true; }
+            }
+            if (canX) {
+              var nr2 = n.getBoundingClientRect(), er2 = el.getBoundingClientRect();
+              var dx = (er2.left + er2.width / 2) - (nr2.left + n.clientWidth / 2);
+              var tx = n.scrollLeft + dx;
+              if (tx < 0) tx = 0;
+              if (tx > n.scrollWidth - n.clientWidth) tx = n.scrollWidth - n.clientWidth;
+              if (Math.abs(tx - n.scrollLeft) >= 2) { n.scrollLeft = tx; moved = true; }
+            }
+            n = n.parentElement;
+            hops++;
+          }
+        }
+        return moved;
       } catch (e) { return false; }
     }
     /* بنطلع من العنصر اللي اتضغط لحد زرار طريقة الدفع نفسه */
