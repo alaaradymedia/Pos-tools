@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.548';
+  var NEWVER = '1.9.549';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.548';
+    var VERSION = '1.9.549';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16115,15 +16115,20 @@ if(__pcGate())KEEP.apply('payment');
 
     /* بعد الحفظ والطبع: نقفل شاشة الإيصال ونرجّع نقطة البيع على خانة البحث،
        جاهزة لفاتورة جديدة. كل خطوة بتستنى ظهور اللي بعدها — مفيش قفزات ولا فليكر. */
-    var backTimer = null, nextPressed = false;
+    var backTimer = null, nextPressed = false, settle = 0;
     function productSearchBox() {
       try {
         var ps = document.querySelector('.product-screen');
         if (!ps) return null;
+        /* 1.9.549: خانة بحث الأصناف بالتحديد، مش خانة بحث العميل */
+        var sb = ps.querySelector('.search-bar-container.sb-product input');
+        if (sb) { var sbx = sb.getBoundingClientRect(); if (sbx.width > 40 && sbx.height > 8) return sb; }
         var cands = ps.querySelectorAll('input[type="text"], input[type="search"], input:not([type])');
         for (var i = 0; i < cands.length; i++) {
           var el = cands[i], r = el.getBoundingClientRect();
-          if (r.width > 40 && r.height > 8) return el;
+          if (r.width <= 40 || r.height <= 8) continue;
+          if (String(el.getAttribute('placeholder') || '').indexOf('عميل') >= 0) continue;
+          return el;
         }
       } catch (e) {}
       return null;
@@ -16131,6 +16136,7 @@ if(__pcGate())KEEP.apply('payment');
     function backToSearch() {
       if (backTimer) { clearInterval(backTimer); backTimer = null; }
       nextPressed = false;
+      settle = 0;
       var tries = 0;
       backTimer = setInterval(function () {
         tries++;
@@ -16146,9 +16152,15 @@ if(__pcGate())KEEP.apply('payment');
           var ps = document.querySelector('.product-screen');
           var box = productSearchBox();
           if (ps && ps.getBoundingClientRect().height > 10 && box) {
-            clearInterval(backTimer); backTimer = null;
-            try { box.focus({ preventScroll: true }); } catch (e) { try { box.focus(); } catch (e2) {} }
-            try { if (box.select) box.select(); } catch (e) {}
+            /* 1.9.549: المؤشر يفضل في خانة البحث بعد رسم الشاشة، ولو المستخدم داس في حتة تانية بنسيبه */
+            var a = document.activeElement;
+            var lost = !a || a === document.body || a === document.documentElement || !document.contains(a);
+            if (a !== box && (settle === 0 || lost)) {
+              try { box.focus({ preventScroll: true }); } catch (e) { try { box.focus(); } catch (e2) {} }
+              try { if (box.select) box.select(); } catch (e) {}
+            }
+            settle++;
+            if (settle > 10) { clearInterval(backTimer); backTimer = null; }
             return;
           }
         } catch (e) {}
