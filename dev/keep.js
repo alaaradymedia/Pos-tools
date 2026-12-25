@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.582';
+  var NEWVER = '1.9.583';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.582';
+    var VERSION = '1.9.583';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -5819,6 +5819,168 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('items.listview');
   })();
+
+  /* =====================================================================================
+     17. الطلبات الملغية: ما تظهرش في شاشة الاسترداد، وفي تاريخ الطلب اللابل «تم الإلغاء».
+     القرار من علاء (26/12): «لما نمسحه يتلغي وخلاص ما يجيش في الاسترداد» + «يفضل ظاهر في
+     تاريخ الطلب بلابل تم الإلغاء». شاشة الاسترداد وتاريخ الطلب بيقروا حالة الطلب من الكاش
+     المحلي، فالطلب الملغي كان بيفضل «جاري» وسطوره تتفتح. السويتش الوحيد HIDE_IN_REFUND
+     في أول الموديول: true = يختفي من الاسترداد، false = يظهر بلابل «تم الإلغاء».
+     ===================================================================================== */
+  (function () {
+    var K = (typeof KEEP !== 'undefined') ? KEEP : window.__posxKeep;
+    if (!K) return;
+    /* المفتاح الوحيد للسلوك:
+       HIDE_IN_REFUND = true  ⇒ الطلب الملغي مايظهرش خالص في شاشة الاسترداد (قرار علاء 26/12).
+       HIDE_IN_REFUND = false ⇒ يظهر بلابل «تم الإلغاء» بدل ما يتشال.
+       وفي الحالتين: في «تاريخ الطلب» اللابل بيبقى «تم الإلغاء» بدل «جاري». */
+    var HIDE_IN_REFUND = true;
+    var CLS = 'posx-cancel-row', CELL = 'posx-cancel-cell', LABEL = 'تم الإلغاء';
+    var state = { mo: null, timer: null, boot: null, busy: 0, states: {}, refs: '' };
+  
+    function css() {
+      if (document.getElementById('posxCancelCss')) return;
+      var st = document.createElement('style');
+      st.id = 'posxCancelCss';
+      st.textContent =
+        'tr.' + CLS + '>td.' + CELL + '{color:#c62828 !important;font-weight:700 !important}' +
+        'tr.' + CLS + '{background:#fff5f5 !important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+  
+    function refundScreen() { return document.querySelector('.refund_order_screen'); }
+    function histScreen() { return document.querySelector('tr.sh_order_line'); }
+    function refundTable() { return document.querySelector('.refund_order_screen table.order-table.left-table'); }
+    function refundRows() { var t = refundTable(); return t ? t.querySelectorAll('tbody tr') : []; }
+    function histRows() { return document.querySelectorAll('tr.sh_order_line'); }
+    function refOf(tr) {
+      var c = tr.children;
+      if (!c || c.length < 2) return '';
+      var t = (c[1].textContent || '').trim();
+      return t;
+    }
+    function cellIdx(tr, headerWord) {
+      var t = tr.closest ? tr.closest('table') : null;
+      if (!t) return -1;
+      var hs = t.querySelectorAll('thead th');
+      for (var i = 0; i < hs.length; i++) {
+        var tx = (hs[i].textContent || '').trim();
+        if (tx.indexOf(headerWord) === 0) return hs[i].cellIndex;
+      }
+      return -1;
+    }
+    function histStateCell(tr) {
+      var c = tr.querySelector('td.pos_order_state');
+      return c || null;
+    }
+  
+    function rpc(model, method, args) {
+      var tok = (window.odoo && window.odoo.csrf_token) || null;
+      var body = { jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args, kwargs: {} } };
+      if (tok) body.params.csrf_token = tok;
+      return fetch('/web/dataset/call_kw/' + model + '/' + method, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      }).then(function (r) { return r.json(); }).then(function (j) { return j.result; });
+    }
+  
+    function fetchStates(refs) {
+      if (!refs.length) return;
+      rpc('pos.order', 'search_read', [[['pos_reference', 'in', refs]], ['pos_reference', 'state']]).then(function (res) {
+        if (!res) return;
+        var map = {};
+        for (var i = 0; i < res.length; i++) map[res[i].pos_reference] = res[i].state;
+        state.states = map;
+        paint();
+      }).catch(function () {});
+    }
+  
+    function paint() {
+      var refs = [], i, ref, tr;
+      /* شاشة الاسترداد */
+      var rr = refundRows();
+      for (i = 0; i < rr.length; i++) {
+        tr = rr[i];
+        ref = refOf(tr);
+        if (!ref) continue;
+        if (!(ref in state.states)) { refs.push(ref); continue; }
+        if (state.states[ref] === 'cancel') {
+          if (HIDE_IN_REFUND) {
+            if (tr.style.display !== 'none') tr.style.display = 'none';
+          } else {
+            var idx = cellIdx(tr, 'الحالة');
+            if (idx < 0) idx = tr.children.length - 2;
+            var sc = tr.children[idx];
+            if (sc) {
+              if ((sc.textContent || '').trim() !== LABEL) sc.textContent = LABEL;
+              if (sc.className.indexOf(CELL) < 0) sc.className = (sc.className + ' ' + CELL).trim();
+            }
+            if (tr.className.indexOf(CLS) < 0) tr.className = (tr.className + ' ' + CLS).trim();
+          }
+        } else {
+          if (tr.style.display === 'none') tr.style.display = '';
+        }
+      }
+      /* تاريخ الطلب */
+      var hr = histRows();
+      for (i = 0; i < hr.length; i++) {
+        tr = hr[i];
+        ref = refOf(tr);
+        if (!ref) continue;
+        if (!(ref in state.states)) { refs.push(ref); continue; }
+        if (state.states[ref] === 'cancel') {
+          var hc = histStateCell(tr);
+          if (hc) {
+            if ((hc.textContent || '').trim() !== LABEL) hc.textContent = LABEL;
+            if (hc.className.indexOf(CELL) < 0) hc.className = (hc.className + ' ' + CELL).trim();
+            if (tr.className.indexOf(CLS) < 0) tr.className = (tr.className + ' ' + CLS).trim();
+          }
+        }
+      }
+      var key = refs.join('|');
+      if (key && key !== state.refs) { state.refs = key; fetchStates(refs); }
+    }
+  
+    function start() {
+      css();
+      var go = function () {
+        if (state.mo) return;
+        if (!document.body) { state.timer = setTimeout(go, 300); return; }
+        state.mo = new MutationObserver(function () {
+          if (state.busy) return;
+          state.busy = 1;
+          setTimeout(function () { state.busy = 0; try { paint(); } catch (e) {} }, 150);
+        });
+        state.mo.observe(document.body, { childList: true, subtree: true });
+        paint();
+      };
+      go();
+      if (!state.boot) state.boot = setInterval(function () { try { paint(); } catch (e) {} }, 1500);
+    }
+    function stop() {
+      if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
+      if (state.timer) { clearTimeout(state.timer); state.timer = null; }
+      if (state.boot) { clearInterval(state.boot); state.boot = null; }
+      var st = document.getElementById('posxCancelCss');
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+      var rr = refundRows(), i;
+      for (i = 0; i < rr.length; i++) {
+        rr[i].style.display = '';
+        rr[i].className = rr[i].className.replace(CLS, '').trim();
+      }
+      var hr = histRows();
+      for (i = 0; i < hr.length; i++) hr[i].className = hr[i].className.replace(CLS, '').trim();
+    }
+  
+    K.register({
+      name: 'refund.cancelled',
+      group: 'refund',
+      label: 'الطلبات الملغية في الاسترداد',
+      install: start,
+      remove: stop
+    });
+    K.apply('refund.cancelled');
+  })();
+
 
   /* =====================================================================================
      17. \u0639\u0644\u0627\u0645\u0629 \u00ab!\u00bb \u0627\u0644\u062d\u0645\u0631\u0627 \u0639\u0644\u0649 \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u0627\u0644\u0644\u064a \u0631\u0635\u064a\u062f\u0647\u0627 \u0635\u0641\u0631
