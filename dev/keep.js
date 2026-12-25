@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.539';
+  var NEWVER = '1.9.540';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.539';
+    var VERSION = '1.9.540';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -7496,7 +7496,11 @@ if(__pcGate())KEEP.apply('payment');
     var discountKey = null;
 
     function discountPopup() {
-      return find('.sh_discount_popup');
+      var all = document.querySelectorAll('.sh_discount_popup');
+      for (var i = 0; i < all.length; i++) {
+        try { if (all[i].getBoundingClientRect().height > 10) return all[i]; } catch (e) {}
+      }
+      return null;
     }
 
     /* \u0627\u0644\u0645\u0624\u0634\u0631 \u0628\u064a\u0631\u062c\u0639 \u0639\u0644\u0649 \u062e\u0627\u0646\u0629 \u0627\u0644\u0642\u064a\u0645\u0629 \u0628\u0639\u062f \u0623\u064a \u0642\u0644\u0628\u0629\u060c \u0639\u0634\u0627\u0646 \u064a\u0643\u062a\u0628 \u0627\u0644\u0631\u0642\u0645 \u0639\u0644\u0649 \u0637\u0648\u0644. */
@@ -19374,6 +19378,183 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('refund.lotprefetch');
+  })();
+
+
+  /* =====================================================================================
+     القسم 35 — وضع الخصم العالمي يفضل زي ما هو (disc.stickymode).
+
+     المشكلة اللي علاء شافها: في نافذة الخصم العالمي (F1)، أول ما يتكتب رقم في خانة القيمة،
+     الاختيار بيقفز لوحده من «النسبة» على «مثبت»، والمفتاح المضوء في الباد تحت بيتحرك.
+
+     السبب الحقيقي (مقاس على التل): الكتابة في خانة القيمة بتخلي التل يبعت حدث select-line
+     على السطر المختار، فبيتنفذ select_orderline، وده بيصفّر pos.numpadMode لـ quantity.
+     التغيير ده بيعمل حاجتين مرة واحدة: الباد بيرجع «الكمية» بدل «خصم»، والنافذة بتعيد الرسم
+     فبترجّع الراديو للافتراضي (مثبت) — الراديوين في التل مالهمش أي حالة داخلية، معالج الضغط
+     بتاع التل بيبص على خانة القيمة بس.
+
+     الحل: طول ما نافذة الخصم مفتوحة، select_orderline ما بيعملش حاجة (النافذة مودال أصلاً،
+     ومفيش حد بيختار سطر تحتها)، فمفيش تغيير في وضع الباد ولا إعادة رسم. وكمان بنحفظ اختيار
+     علاء (مثبت/النسبة) ونرجّعه لو حصل أي إعادة رسم لأي سبب تاني.
+
+     الأسهم بتقلب مثبت/النسبة زي ما هي، والشكل ما اتغيرش.
+     بيستخدم: مفتاحه disc.stickymode، مجموعة cart.
+     ===================================================================================== */
+  (function discStickyMode() {
+    var on = false, mo = null, popMo = null, patched = null, choice = null, popEl = null, origDefault = null, pending = null;
+
+    function popup() {
+      var p = document.querySelector('.sh_discount_popup');
+      if (!p) return null;
+      try { if (p.getBoundingClientRect().height < 10) return null; } catch (e) { return null; }
+      return p;
+    }
+    function radios() {
+      return {
+        pct: document.getElementById('discount_percentage_radio'),
+        fix: document.getElementById('discount_fixed_radio')
+      };
+    }
+    function readChoice() {
+      var r = radios();
+      if (!r.pct || !r.fix) return null;
+      return r.pct.checked ? 'pct' : (r.fix.checked ? 'fix' : null);
+    }
+    function applyChoice(c) {
+      var r = radios();
+      if (!r.pct || !r.fix || !c) return;
+      var wantPct = (c === 'pct');
+      try { if (r.pct.checked !== wantPct) r.pct.checked = wantPct; } catch (e) {}
+      try { if (r.fix.checked === wantPct) r.fix.checked = !wantPct; } catch (e) {}
+    }
+    function patchOrder() {
+      if (patched) return;
+      var pos = window.posmodel;
+      if (!pos || !pos.get_order) return;
+      var order = null;
+      try { order = pos.get_order(); } catch (e) {}
+      if (!order) return;
+      var proto = Object.getPrototypeOf(order);
+      if (!proto || !proto.select_orderline || proto.__posxStickyOrig) return;
+      var orig = proto.select_orderline;
+      proto.select_orderline = function () {
+        var r = orig.apply(this, arguments);
+        if (popup()) {
+          try { window.posmodel.numpadMode = 'discount'; } catch (e) {}
+        }
+        return r;
+      };
+      proto.__posxStickyOrig = orig;
+      patched = proto;
+    }
+    function unpatchOrder() {
+      if (!patched) return;
+      try { patched.select_orderline = patched.__posxStickyOrig; delete patched.__posxStickyOrig; } catch (e) {}
+      patched = null;
+    }
+    function cfgSet(c) {
+      try {
+        var pos = window.posmodel;
+        if (!pos || !pos.config) return;
+        pos.config.discount_by_default = (c === 'pct') ? 'percentage' : 'fixed';
+      } catch (e) {}
+    }
+    function onRadioChange(ev) {
+      var t = ev.target;
+      if (!t || !t.id) return;
+      if (t.id !== 'discount_percentage_radio' && t.id !== 'discount_fixed_radio') return;
+      var c = readChoice();
+      if (c) { choice = c; cfgSet(c); }
+    }
+    function applyPercent(value) {
+      var pos = window.posmodel;
+      if (!pos || !pos.get_order) return;
+      var order = null;
+      try { order = pos.get_order(); } catch (e) {}
+      if (!order || !(value > 0)) return;
+      var lines = [];
+      try { lines = order.get_orderlines(); } catch (e) { lines = []; }
+      for (var i = 0; i < lines.length; i++) {
+        var l = lines[i];
+        if (!l || l.from_promotion) continue;
+        try { l.set_global_discount(value); } catch (e) {}
+        try { l.set_custom_discount(value); } catch (e) {}
+      }
+    }
+    function onConfirmClick(ev) {
+      var t = ev.target;
+      if (!t || !t.closest) return;
+      if (t.closest('.button.confirm')) {
+        var v = 0;
+        try { v = parseFloat(document.querySelector('.sh_discount_value').value); } catch (e) {}
+        pending = { pct: (readChoice() === 'pct'), value: v };
+        if (pending.pct && v > 0) {
+          setTimeout(function () { applyPercent(v); }, 80);
+          setTimeout(function () { applyPercent(v); }, 400);
+        }
+      } else if (t.closest('.button.cancel')) {
+        pending = null;
+      }
+    }
+    function open(p) {
+      popEl = p;
+      pending = null;
+      choice = readChoice();
+      origDefault = null;
+      try { origDefault = window.posmodel.config.discount_by_default; } catch (e) {}
+      if (choice) cfgSet(choice);
+      patchOrder();
+      try { p.addEventListener('change', onRadioChange, true); } catch (e) {}
+      try { p.addEventListener('click', onConfirmClick, true); } catch (e) {}
+      try {
+        popMo = new MutationObserver(function () {
+          var c = readChoice();
+          if (!c) return;
+          if (c !== choice) applyChoice(choice);
+        });
+        popMo.observe(p, { childList: true, subtree: true });
+      } catch (e) { popMo = null; }
+    }
+    function close() {
+      var apply = null;
+      if (pending && pending.pct && pending.value > 0) apply = pending.value;
+      pending = null;
+      if (popEl) { try { popEl.removeEventListener('change', onRadioChange, true); } catch (e) {} }
+      if (popEl) { try { popEl.removeEventListener('click', onConfirmClick, true); } catch (e) {} }
+      if (apply !== null) {
+        setTimeout(function () { applyPercent(apply); }, 60);
+        setTimeout(function () { applyPercent(apply); }, 400);
+      }
+      if (popMo) { try { popMo.disconnect(); } catch (e) {} popMo = null; }
+      popEl = null; choice = null;
+      try { if (origDefault !== null && window.posmodel && window.posmodel.config) window.posmodel.config.discount_by_default = origDefault; } catch (e) {}
+      origDefault = null;
+      unpatchOrder();
+    }
+    function scan() {
+      if (!on) return;
+      var p = popup();
+      if (p && !popEl) open(p);
+      else if (!p && popEl) close();
+    }
+    function start() {
+      on = true;
+      try { mo = new MutationObserver(scan); mo.observe(document.body, { childList: true, subtree: true }); } catch (e) { mo = null; }
+      scan();
+    }
+    function stop() {
+      on = false;
+      if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
+      close();
+    }
+    KEEP.register({
+      name: 'disc.stickymode',
+      group: 'cart',
+      label: '\u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0644\u062e\u0635\u0645 (\u0645\u062b\u0628\u062a/\u0627\u0644\u0646\u0633\u0628\u0629) \u0645\u0627\u064a\u062a\u0628\u062f\u0644\u0634 \u0644\u0648\u062d\u062f\u0647 \u0648\u0647\u0648 \u0628\u064a\u0643\u062a\u0628',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('disc.stickymode');
   })();
 
 
