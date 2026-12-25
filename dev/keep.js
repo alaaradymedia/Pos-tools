@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.565';
+  var NEWVER = '1.9.566';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -20303,6 +20303,128 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('disc.limitwarn');
+  })();
+
+  /* =====================================================================================
+     القسم 44 — شاشة تاريخ الطلب (Sync Orders): تحديد السطر والأسهم و P يدفع المتحدد.
+     الشاشة بتاعة التل (جدول table.sh_order_list)، إحنا بنحط كلاس التحديد بس:
+       • أول سطر متحدد لوحده أول ما الشاشة تفتح (وبعد كل إعادة رسم أو فلتر).
+       • سهم فوق/تحت ينقّل التحديد، وآخر سطر + تحت بيرجع لأول سطر.
+       • P يدفع السطر المتحدد بدل أول صف (زي hist.pay القديم).
+     المستمع على window في مرحلة capture عشان يسبق معالج التل.
+     ===================================================================================== */
+  (function histSelect() {
+    var CSS_ID = '__posxKeepHistSelCss';
+    var SEL = 'posx-hist-sel';
+    var TABLE = 'table.sh_order_list';
+    var PAY = 'i.fa-money.pay_order';
+    var on = false, keyFn = null, sel = null, timer = null;
+
+    function visible(el) { return !!(el && el.offsetParent !== null); }
+    function screen() { return visible(document.querySelector('.templateproductlist-screen')); }
+    function rows() {
+      var t = document.querySelector(TABLE);
+      if (!t) return [];
+      return Array.prototype.filter.call(t.querySelectorAll('tbody tr'), visible);
+    }
+    function css() {
+      if (document.getElementById(CSS_ID)) return;
+      var st = document.createElement('style');
+      st.id = CSS_ID;
+      st.textContent = TABLE + ' tbody tr.' + SEL + '{background:#cfe6ff!important}' +
+        TABLE + ' tbody tr.' + SEL + ' td{background:transparent!important}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+    /* لو التل نفسه عامل تحديد ملوّن (بالكليك) بنستخدمه هو، ومش بنحط كلاس من عندنا */
+    var NATIVE = 'tr.selected, tr.highlight, tr.highlight_focus';
+    function isNative(r) { try { return !!(r && r.matches && r.matches(NATIVE)); } catch (e) { return false; } }
+    function nativeSel() {
+      var t = document.querySelector(TABLE);
+      if (!t) return null;
+      var r = t.querySelector('tbody tr.selected, tbody tr.highlight, tbody tr.highlight_focus');
+      return visible(r) ? r : null;
+    }
+    function clear() { if (sel) { try { if (!isNative(sel)) sel.classList.remove(SEL); } catch (e) {} sel = null; } }
+    function select(r) {
+      if (!r || r === sel) return;
+      clear();
+      sel = r;
+      try { if (!isNative(r)) r.classList.add(SEL); } catch (e) {}
+      try { r.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }
+    function ensure() {
+      if (!screen()) { clear(); return; }
+      var list = rows();
+      if (!list.length) { clear(); return; }
+      if (sel && sel.isConnected && list.indexOf(sel) >= 0) { if (!isNative(sel) && !sel.classList.contains(SEL)) sel.classList.add(SEL); return; }
+      var nat = nativeSel();
+      if (nat) { clear(); sel = nat; return; }
+      var withPay = list.filter(function (r) { return r.querySelector(PAY); });
+      select(withPay.length ? withPay[0] : list[0]);
+    }
+    function move(dir) {
+      var list = rows();
+      if (!list.length) return;
+      var i = sel ? list.indexOf(sel) : -1;
+      i = i < 0 ? 0 : (i + dir + list.length) % list.length;
+      select(list[i]);
+    }
+    function typing(ev) {
+      var t = ev.target;
+      if (!t) return false;
+      var tag = (t.tagName || '').toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable === true;
+    }
+    function popupOpen() { return !!document.querySelector('.modal .popup, .popup-container .popup'); }
+    function onKey(ev) {
+      try {
+        if (!ev || !ev.key) return;
+        if (!screen()) return;
+        if (typing(ev) || popupOpen()) return;
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          ensure();
+          move(ev.key === 'ArrowDown' ? 1 : -1);
+          return;
+        }
+        var isP = ev.code ? ev.code === 'KeyP' : String(ev.key).toUpperCase() === 'P';
+        if (!isP) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+        var r = (sel && sel.isConnected) ? sel : null;
+        if (!r) return;
+        var pay = r.querySelector(PAY);
+        if (!pay) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        pay.click();
+      } catch (e) {}
+    }
+    function start() {
+      if (on) return;
+      on = true;
+      css();
+      keyFn = onKey;
+      window.addEventListener('keydown', keyFn, true);
+      ensure();
+      timer = setInterval(function () { try { ensure(); } catch (e) {} }, 400);
+    }
+    function stop() {
+      on = false;
+      if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
+      if (timer) { clearInterval(timer); timer = null; }
+      clear();
+      var st = document.getElementById(CSS_ID);
+      if (st && st.parentNode) st.parentNode.removeChild(st);
+    }
+    KEEP.register({
+      name: 'hist.select',
+      group: 'history',
+      label: 'تاريخ الطلب: أول سطر متحدد + أسهم فوق/تحت + P يدفع المتحدد',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('hist.select');
   })();
 
 
