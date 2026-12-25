@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.558';
+  var NEWVER = '1.9.559';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.558';
+    var VERSION = '1.9.559';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -20102,7 +20102,7 @@ if(__pcGate())KEEP.apply('payment');
   (function discountLimitWarn() {
     var CSSID = '__posxKeepLimitWarnCss';
     var on = false, timer = null, pop = null, row = null, chip = null;
-    var limit = 0, limitFor = 0, shown = false, hideTimer = null, lastBeep = 0, actx = null;
+    var limit = 0, limitFor = 0, shown = false, hideTimer = null, lastBeep = 0, snd = null;
 
     function P() { try { return (KEEP.pos && KEEP.pos()) || window.posmodel || null; } catch (e) { return null; } }
     function rpc(model, method, args, kwargs) {
@@ -20162,22 +20162,16 @@ if(__pcGate())KEEP.apply('payment');
         '.posx-lw .tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
       (document.head || document.documentElement).appendChild(st);
     }
+    /* نفس زنة الخطأ بتاعة السيستم: نفس الملف اللي الـPOS بيشغله في ErrorPopup. */
     function beep() {
       try {
         var now = Date.now();
         if (now - lastBeep < 700) return;
         lastBeep = now;
-        var Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        if (!actx) actx = new Ctx();
-        if (actx.state === 'suspended') { try { actx.resume(); } catch (e) {} }
-        var o = actx.createOscillator(), g = actx.createGain();
-        o.type = 'sine'; o.frequency.value = 880;
-        o.connect(g); g.connect(actx.destination);
-        var t = actx.currentTime;
-        g.gain.setValueAtTime(0.06, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-        o.start(t); o.stop(t + 0.13);
+        if (!snd) { snd = new Audio('/point_of_sale/static/src/sounds/error.wav'); snd.preload = 'auto'; snd.volume = 0.7; }
+        try { snd.currentTime = 0; } catch (e1) {}
+        var pr = snd.play();
+        if (pr && pr.catch) pr.catch(function () {});
       } catch (e) {}
     }
     function buildRow() {
