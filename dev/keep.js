@@ -4292,14 +4292,15 @@ if(__pcGate())KEEP.apply('payment');
       var pos = screen.env.pos, changed = false;
       order.orderlines.forEach(function (line) {
         try {
-          if (state.choice[line.id]) return;
+          /* 1.9.591 - \u0627\u0644\u0645\u0631\u062a\u062c\u0639 \u0628\u0627\u0644\u0643\u0627\u0645\u0644 = \u0646\u0633\u062e \u0633\u0637\u0631 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0628\u0627\u0644\u062d\u0631\u0641: \u0623\u064a \u0627\u062e\u062a\u064a\u0627\u0631 \u0648\u062d\u062f\u0629 \u0639\u0645\u0644\u0647 \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u0641\u064a \u0627\u0644\u0635\u0646\u062f\u0648\u0642 \u0628\u064a\u062a\u0644\u063a\u064a \u0647\u0646\u0627\u060c \u0648\u0627\u0644\u0648\u062d\u062f\u0629 \u0648\u0627\u0644\u0643\u0645\u064a\u0629 \u0648\u0627\u0644\u0633\u0639\u0631 \u0645\u0646 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0627\u0644\u0623\u0635\u0644\u064a\u0629 \u0632\u064a \u0645\u0627 \u0647\u064a */
+          state.choice[line.id] = null;
           var detail = screen._getToRefundDetail(line);
           if (!detail || detail.destinationOrderUid) return;
           var free = tidy(line.quantity - (line.refunded_qty || 0));
           if (!(free > 0)) return;
           var prodId = (line.product && line.product.id) || detail.orderline.productId;
           if (prodId && detail.orderline.productId !== prodId) { detail.orderline.productId = prodId; changed = true; }
-          var pr = priceOf(pos, line.product);
+          var pr = (typeof line.price_unit === 'number' && isFinite(line.price_unit)) ? line.price_unit : priceOf(pos, line.product);
           if (pr != null && detail.orderline.price !== pr) { detail.orderline.price = pr; changed = true; }
           if (detail.qty !== free) { detail.qty = free; changed = true; }
           if (detail.orderline.orderUid !== order.uid) { detail.orderline.orderUid = order.uid; changed = true; }
