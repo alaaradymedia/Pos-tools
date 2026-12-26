@@ -1,5 +1,5 @@
 
-/* 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
+/* 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
    لو ده رتل أرقام سريع (6+ أرقام، الفاصل أقل من 250 مللي) يعدّي الحدث للتل زي ما هو،
    من غير preventDefault ولا stopPropagation ولا أي تصرّف. أي حاجة تانية: الليسنر بيشتغل عادي.
    لو الحارس وقع في أي خطأ بيرجع false، يعني الدنيا ترجع زي ما هي. */
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.589';
+    var VERSION = '1.9.590';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -15081,13 +15081,14 @@ if(__pcGate())KEEP.apply('payment');
         try {
           var ls = o && o.get_orderlines ? o.get_orderlines() : [];
           for (var k = 0; k < before.length; k++) {
-            var b = before[k], ln = null;
-            for (var i = 0; i < ls.length; i++) { if (ls[i].uid === b.uid) { ln = ls[i]; break; } }
-            if (!ln && ls[b.i]) ln = ls[b.i];
-            if (!ln) continue;
+            var b = before[k];
+            if (!b || !b.line) continue;
+            var alive = false;
+            for (var i = 0; i < ls.length; i++) { if (ls[i] === b.line) { alive = true; break; } }
+            if (!alive) continue;
             var now = 0;
-            try { now = ln.get_quantity(); } catch (e) { now = 0; }
-            if (Math.abs(now - b.q) > 0.0001) { try { ln.set_quantity(b.q); } catch (e) {} }
+            try { now = b.line.get_quantity(); } catch (e) { now = 0; }
+            if (Math.abs(now - b.q) > 0.0001) { try { b.line.set_quantity(b.q); } catch (e) {} }
           }
         } catch (e) {}
       }
