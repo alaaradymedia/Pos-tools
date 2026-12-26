@@ -149,7 +149,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.586';
+  var NEWVER = '1.9.587';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -423,7 +423,10 @@
       '#__posxKeepPanel .pk-r.on .pk-s i{right:16px}',
       '#__posxKeepPanel .pk-sd{background:#fff;border-bottom:1px solid #e0e0e0;padding:8px 12px;',
       'font-size:11px;line-height:1.5;color:#8a5a00;text-align:right}',
-      '#__posxKeepPanel .pk-f{padding:8px 12px;font-size:10.5px;line-height:1.55;color:#80848f;text-align:right}'
+      '#__posxKeepPanel .pk-f{padding:8px 12px;font-size:10.5px;line-height:1.55;color:#80848f;text-align:right}',
+      '#__posxKeepPanel .pk-btn{flex:0 0 auto;border:1px solid #317faf;background:#fff;color:#317faf;font:600 11px Tahoma,Arial,sans-serif;padding:4px 10px;cursor:pointer}',
+      '#__posxKeepPanel .pk-btn:hover{background:#317faf;color:#fff}',
+      '#__posxKeepPanel .pk-msg{margin-top:2px;font:400 10px Tahoma,Arial,sans-serif;line-height:1.45;color:#8a5a00}'
     ].join('');
 
     var btn = null, tries = 0, okCount = 0, timer = null, box = null, listening = false, css = null;
@@ -508,6 +511,39 @@
       });
       return r;
     }
+    /* 1.9.587 - زر تنظيف طابور الإرسال: صف بزر جوه اللوحة، بيعد الطلبات المعلقة وبيوري عددها
+       قبل أي حاجة، ومابيشيلش غير بعد تأكيد تاني دوسة. */
+    function actionRow(a) {
+      var r = el('div', 'pk-r pk-act');
+      var lw = el('div', 'pk-lw');
+      lw.appendChild(el('div', 'pk-l', a.label));
+      var msg = el('div', 'pk-msg', '');
+      lw.appendChild(msg);
+      r.appendChild(lw);
+      var b = el('button', 'pk-btn', a.btn || '\u062a\u0646\u0638\u064a\u0641');
+      b.type = 'button';
+      r.appendChild(b);
+      var armed = 0, last = null;
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        try {
+          if (!armed) {
+            last = a.probe ? a.probe() : null;
+            var d = a.describe ? a.describe(last) : { text: '' };
+            msg.textContent = d.text || '';
+            if (d.blocked) { armed = 0; return; }
+            armed = Date.now();
+            b.textContent = '\u062a\u0623\u0643\u064a\u062f';
+            return;
+          }
+          if (Date.now() - armed > 8000) { armed = 0; b.textContent = a.btn || '\u062a\u0646\u0638\u064a\u0641'; return; }
+          armed = 0;
+          b.textContent = a.btn || '\u062a\u0646\u0638\u064a\u0641';
+          msg.textContent = a.run ? a.run(last) : '';
+        } catch (e) { msg.textContent = '\u062d\u0635\u0644 \u062e\u0637\u0623'; armed = 0; }
+      });
+      return r;
+    }
     function render() {
       var body = box && box.querySelector('.pk-body');
       if (!body) return;
@@ -525,6 +561,12 @@
           if ((KEEP.entries[m].group || '') === order[k]) body.appendChild(row(KEEP.entries[m]));
         }
       }
+      try {
+        if (KEEP.actions && KEEP.actions.length) {
+          body.appendChild(el('div', 'pk-g', '\u0627\u0644\u0625\u0631\u0633\u0627\u0644 \u0648\u0627\u0644\u0645\u0632\u0627\u0645\u0646\u0629'));
+          for (var ai = 0; ai < KEEP.actions.length; ai++) body.appendChild(actionRow(KEEP.actions[ai]));
+        }
+      } catch (e) {}
       body.appendChild(el('div', 'pk-f',
         '\u0627\u0644\u0645\u0642\u0641\u0648\u0644 \u0645\u0627\u0628\u064a\u062a\u062d\u0645\u0651\u0644\u0634 \u062e\u0627\u0644\u0635 \u0644\u0645\u0627 \u062a\u0641\u062a\u062d \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a.'));
     }
@@ -1836,7 +1878,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.586';
+    var VERSION = '1.9.587';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -20945,6 +20987,61 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('hist.select');
   })();
+
+  /* =====================================================================================
+     19. زر «تنظيف طابور الإرسال» في لوحة الأدوات.
+
+     ليه: أي طلب بيفشل في الإرسال بيفضل في طابور التل المحلي (db.get_orders)، وكل إرسال جديد
+     بيبعت الطابور كله مع بعض (push_orders -> create_from_ui)، فطلب واحد قديم فاشل بيخلي كل
+     الإرسال يفشل بنفس رسالة «لم يتم إعداد حقل ضروري»، والرسالة بتفضل تلزق في الجلسة.
+     الزر بيوري عدد المعلّق أولاً، وبيشيل بعد تأكيد تاني دوسة، وبس اللي مش مرسل
+     (server_id=false) ومش مدفوع. مابيلمسش أي طلب متسجل على السيرفر ولا أي طلب مدفوع مستني المزامنة.
+     ===================================================================================== */
+  (function sendQueueCleanAction() {
+    function queue() {
+      var pos = window.posmodel;
+      var db = pos && pos.db;
+      if (!db || typeof db.get_orders !== 'function') return null;
+      var all = db.get_orders() || [], failed = [], paid = [];
+      for (var i = 0; i < all.length; i++) {
+        var o = all[i], d = (o && o.data) || {};
+        if (d.server_id) continue;
+        var isPaid = (d.amount_paid && d.amount_paid > 0) || (d.statement_ids && d.statement_ids.length);
+        if (isPaid) paid.push({ id: o.id, name: d.name || o.id });
+        else failed.push({ id: o.id, name: d.name || o.id });
+      }
+      return { failed: failed, paid: paid };
+    }
+    KEEP.actions = KEEP.actions || [];
+    for (var i = KEEP.actions.length - 1; i >= 0; i--) {
+      if (KEEP.actions[i] && KEEP.actions[i].id === 'sendQueueClean') KEEP.actions.splice(i, 1);
+    }
+    KEEP.actions.push({
+      id: 'sendQueueClean',
+      label: 'تنظيف طابور الإرسال',
+      btn: 'تنظيف',
+      probe: queue,
+      describe: function (r) {
+        if (!r) return { text: 'الطابور مش متاح على الشاشة دي', blocked: true };
+        if (!r.failed.length && !r.paid.length) return { text: 'مفيش حاجة معلقة', blocked: true };
+        if (!r.failed.length) return { text: 'مفيش حاجة معلقة تتشال. فيه ' + r.paid.length + ' طلب مدفوع مستني المزامنة.', blocked: true };
+        var t = 'فيه ' + r.failed.length + ' طلب معلّق مش مرسل. اضغط «تأكيد» عشان يتشال.';
+        if (r.paid.length) t += ' وفيه ' + r.paid.length + ' مدفوع مستني المزامنة — مش هيتلمس.';
+        return { text: t };
+      },
+      run: function (r) {
+        var db = window.posmodel.db, n = 0;
+        for (var k = 0; k < r.failed.length; k++) {
+          try { db.remove_order(r.failed[k].id); n++; } catch (e) {}
+        }
+        var left = queue() || { failed: [], paid: [] };
+        var t = 'اتشال ' + n + ' طلب. الطابور بقى ' + (left.failed.length ? ('فيه ' + left.failed.length) : 'فاضي') + '.';
+        if (left.paid.length) t += ' سايب ' + left.paid.length + ' مدفوع للمزامنة.';
+        return t;
+      }
+    });
+  })();
+
 
 
 })();
