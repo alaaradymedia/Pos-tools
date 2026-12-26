@@ -1,5 +1,5 @@
 
-/* 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
+/* 1.9.591 - refund math only, no UI change: a full refund always equals the invoice-line value; when the chosen unit cannot express the quantity as a whole number, the refund falls back to the smallest unit that can, so the quantity stays an integer. 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
    لو ده رتل أرقام سريع (6+ أرقام، الفاصل أقل من 250 مللي) يعدّي الحدث للتل زي ما هو،
    من غير preventDefault ولا stopPropagation ولا أي تصرّف. أي حاجة تانية: الليسنر بيشتغل عادي.
    لو الحارس وقع في أي خطأ بيرجع false، يعني الدنيا ترجع زي ما هي. */
@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.590';
+    var VERSION = '1.9.591';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -3889,6 +3889,29 @@ if(__pcGate())KEEP.apply('payment');
       return out.length > 1 ? out : [];
     }
 
+    /* 1.9.591 - \u0643\u0644 \u0648\u062d\u062f\u0627\u062a \u0627\u0644\u0635\u0646\u0641 (\u0627\u0644\u0623\u0633\u0627\u0633\u064a \u0648\u0627\u0644\u0648\u062d\u062f\u0627\u062a \u0627\u0644\u0623\u0635\u063a\u0631) \u0645\u0646 \u063a\u064a\u0631 \u0641\u0644\u062a\u0631 \u0627\u0644\u0646\u0633\u0628\u0629\u060c \u0639\u0634\u0627\u0646 \u0646\u0642\u062f\u0631 \u0646\u0646\u0632\u0644 \u0644\u0623\u0635\u063a\u0631 \u0648\u062d\u062f\u0629 \u0644\u0645\u0627 \u0627\u0644\u0643\u0645\u064a\u0629 \u0628\u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u0629 \u062a\u0637\u0644\u0639 \u0643\u0633\u0631 */
+    function familyOf(pos, product) {
+      if (!product) return [];
+      var byId = function (id) { return productById(pos, id); };
+      var master = product.master_variant_id;
+      master = Array.isArray(master) ? master[0] : master;
+      if (product.is_master_variant || !master) master = product.id;
+      var ids = [master].concat(product.non_master_variant_ids || []);
+      var masterProduct = byId(master);
+      if (masterProduct && masterProduct.non_master_variant_ids && masterProduct.non_master_variant_ids.length) {
+        ids = [master].concat(masterProduct.non_master_variant_ids);
+      }
+      var out = [], seen = {};
+      ids.forEach(function (id) {
+        if (seen[id]) return;
+        seen[id] = 1;
+        var p = byId(id);
+        if (p) out.push(p);
+      });
+      out.sort(function (a, b) { return ratioOf(b) - ratioOf(a); });
+      return out;
+    }
+
     /* ---------- \u0627\u0644\u0648\u0635\u0648\u0644 \u0644\u0634\u0627\u0634\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639 ---------- */
 
     function findScreen() {
@@ -3979,15 +4002,23 @@ if(__pcGate())KEEP.apply('payment');
       var unit = productById(pos, productId);
       if (!unit) return;
       /* \u0627\u0644\u0636\u063a\u0637 \u0639\u0644\u0649 \u0646\u0641\u0633 \u0627\u0644\u0648\u062d\u062f\u0629 \u062a\u0627\u0646\u064a \u0645\u0634 \u0628\u064a\u0644\u063a\u064a\u060c \u0627\u0644\u0625\u0644\u063a\u0627\u0621 \u0628\u0632\u0631 \u0627\u0644\u0645\u0633\u062d \u0623\u0648 \u0628\u0627\u0644\u0636\u063a\u0637 \u0639\u0644\u0649 \u0627\u0644\u0643\u0645\u064a\u0629 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u0629 */
-      state.choice[line.id] = productId;
+      var free = line.quantity - (line.refunded_qty || 0);
+      var available = tidy(free * ratioOf(unit) / baseRatio);
+      /* 1.9.591 - \u0627\u0644\u0642\u064a\u0645\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639\u0629 \u0644\u0627\u0632\u0645 \u062a\u0633\u0627\u0648\u064a \u0642\u064a\u0645\u0629 \u0633\u0637\u0631 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0628\u0627\u0644\u0638\u0628\u0637 \u0645\u0646 \u063a\u064a\u0631 \u0643\u0633\u0648\u0631 \u0641\u064a \u062e\u0627\u0646\u0629 \u0627\u0644\u0643\u0645\u064a\u0629: \u0644\u0648 \u0627\u0644\u0643\u0645\u064a\u0629 \u0628\u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u0629 \u0645\u0634 \u0639\u062f\u062f \u0635\u062d\u064a\u062d (\u0645\u062b\u0644\u0627\u064b 6 \u0648\u062d\u062f\u0627\u062a = 1.5 \u0639\u0644\u0628\u0629)\u060c \u0628\u0646\u0633\u062a\u062e\u062f\u0645 \u0623\u0635\u063a\u0631 \u0648\u062d\u062f\u0629 \u0628\u062a\u062f\u0651\u064a \u0639\u062f\u062f \u0635\u062d\u064a\u062d \u2014 \u0639\u0627\u062f\u0629\u064b \u0627\u0644\u0648\u062d\u062f\u0629 \u0646\u0641\u0633\u0647\u0627 \u2014 \u0628\u062f\u0644 \u0645\u0627 \u0646\u0642\u0635\u0651\u0647\u0627 \u0644\u0639\u0644\u0628\u0629 \u0648\u0627\u062d\u062f\u0629 \u0646\u062e\u0633\u0631 \u0627\u0644\u0641\u0631\u0642. \u0645\u0641\u064a\u0634 \u0623\u064a \u0639\u0646\u0635\u0631 \u062c\u062f\u064a\u062f \u0639\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629. */
+      if (available > 0 && Math.abs(available - Math.round(available)) > 1e-9) {
+        var fallback = familyOf(pos, line.product);
+        for (var fi = 0; fi < fallback.length; fi++) {
+          var alt = tidy(free * ratioOf(fallback[fi]) / baseRatio);
+          if (alt > 0 && Math.abs(alt - Math.round(alt)) < 1e-9) { unit = fallback[fi]; available = alt; break; }
+        }
+      }
+      state.choice[line.id] = unit.id;
       var detail = detailOf(screen, ctx);
       if (!detail || detail.destinationOrderUid) return;
       detail.qty = 0;
-      detail.orderline.productId = productId;
+      detail.orderline.productId = unit.id;
       detail.orderline.price = priceOf(pos, unit);
       detail.orderline.orderUid = ctx.order.uid;
-      var free = line.quantity - (line.refunded_qty || 0);
-      var available = tidy(free * ratioOf(unit) / baseRatio);
       if (Math.floor(available + 1e-9) === 1) detail.qty = 1;
       refreshTill(screen);
       redraw(screen);
