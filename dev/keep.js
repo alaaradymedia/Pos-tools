@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.599';
+    var VERSION = '1.9.600';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16995,9 +16995,9 @@ if(__pcGate())KEEP.apply('payment');
           /* 1.9.598 - أثناء الطباعة مفيش أي تنقّل ولا إعادة رسم: التل بيفضل على شاشة الإيصال
              لحد ما الطباعة تخلص، عشان كروم مايلغيش جوب الطباعة بسبب تغيير الصفحة */
           if (window.__posxPrintPending) return;
-          /* 1.9.599 - بعد ما المعاينة تقفل، كروم لسه بيجهّز الجوب للسبولر؛ أي تنقّل في الثواني
-             دي بيلغيه (ده سبب إن الورق ما بيطلعش). بنستنى 5 ثواني بعد afterprint قبل أي next. */
-          if (window.__posxPrintDoneAt && (Date.now() - window.__posxPrintDoneAt) < 5000) return;
+          /* 1.9.600 - afterprint معناه الحوار قفل والجوب اتسلّم، فالتنقّل بعده آمن. مفيش أي
+             تنقّل قبل كده خالص، وبعده 250ms بس عشان نقطة البيع ترجع بسرعة. */
+          if (window.__posxPrintDoneAt && (Date.now() - window.__posxPrintDoneAt) < 250) return;
           var rs = document.querySelector('.receipt-screen');
           if (rs && rs.getBoundingClientRect().height > 10) {
             if (!nextPressed) {
