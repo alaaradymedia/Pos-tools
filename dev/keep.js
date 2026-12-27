@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.596';
+    var VERSION = '1.9.597';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -17004,6 +17004,8 @@ if(__pcGate())KEEP.apply('payment');
           var box = productSearchBox();
           if (ps && ps.getBoundingClientRect().height > 10 && box) {
             /* 1.9.549: المؤشر يفضل في خانة البحث بعد رسم الشاشة، ولو المستخدم داس في حتة تانية بنسيبه */
+            /* 1.9.597 - لو الطباعة معلّقة (معاينة مفتوحة) مانسحبش الفوكس من المعاينة */
+            if (window.__posxPrintPending) { settle++; if (settle > 10) { clearInterval(backTimer); backTimer = null; } return; }
             var a = document.activeElement;
             var lost = !a || a === document.body || a === document.documentElement || !document.contains(a);
             if (a !== box && (settle === 0 || lost)) {
@@ -17022,6 +17024,12 @@ if(__pcGate())KEEP.apply('payment');
     /* الطباعة بعد الحفظ بالظبط: بنراقب push_single_order ونطبع مرة واحدة */
     function hookPrint() {
       try {
+        if (!window.__posxAfterPrintHooked) {
+          window.__posxAfterPrintHooked = true;
+          try {
+            window.addEventListener('afterprint', function () { window.__posxPrintPending = false; });
+          } catch (e0) {}
+        }
         var p = pos();
         if (!p || p.__posxSuzanHooked) return;
         if (typeof p.push_single_order === 'function') {
@@ -17031,7 +17039,26 @@ if(__pcGate())KEEP.apply('payment');
             try {
               if (window.__posxSuzanPrint) {
                 window.__posxSuzanPrint = false;
-                setTimeout(function () { try { window.print(); } catch (e) {} }, 400);
+                /* 1.9.597 - الطباعة بتتنادى من timer مش من ضغطة، فكروم ممكن يفتح المعاينة في تاب
+                   في الخلفية والفوكس يفضل على شاشة البيع، فيبقى Enter مش بيعمل حاجة. بنرجّع
+                   الفوكس للصفحة قبل الطباعة، وبنعلّم إن الطباعة معلّقة عشان مانسحبش الفوكس تاني. */
+                setTimeout(function () {
+                  try {
+                    window.__posxPrintPending = true;
+                    try {
+                      var d = window.__posxPrintDbg = window.__posxPrintDbg || { calls: 0, tCalls: [] };
+                      d.tCalls.push({ at: Math.round(performance.now()), hasFocus: document.hasFocus(),
+                        hidden: !!document.hidden, active: String((document.activeElement && document.activeElement.tagName) || '') });
+                    } catch (e1) {}
+                    try { window.focus(); } catch (e0) {}
+                    try {
+                      var before = Math.round(performance.now());
+                      window.print();
+                      try { window.__posxPrintDbg.tAfterPrint = Math.round(performance.now()) - before; } catch (e2) {}
+                    } catch (e3) {}
+                    setTimeout(function () { window.__posxPrintPending = false; }, 120000);
+                  } catch (e) { window.__posxPrintPending = false; }
+                }, 400);
               }
             } catch (e) {}
             return r;
@@ -19642,6 +19669,11 @@ if(__pcGate())KEEP.apply('payment');
     installed = true;
     try {
       window.print = function () {
+        try {
+          var dd = window.__posxPrintDbg = window.__posxPrintDbg || { calls: 0, tCalls: [] };
+          dd.calls = (dd.calls || 0) + 1;
+          dd.last = { at: Math.round(performance.now()), hasFocus: document.hasFocus(), hidden: !!document.hidden };
+        } catch (e0) {}
         try {
           if (allowOnce) { allowOnce = false; return origPrint.apply(window, arguments); }
           if (stackHas('_printWeb')) {
