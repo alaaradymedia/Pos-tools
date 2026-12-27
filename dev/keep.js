@@ -1836,7 +1836,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.597';
+    var VERSION = '1.9.599';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16992,6 +16992,12 @@ if(__pcGate())KEEP.apply('payment');
       backTimer = setInterval(function () {
         tries++;
         try {
+          /* 1.9.598 - أثناء الطباعة مفيش أي تنقّل ولا إعادة رسم: التل بيفضل على شاشة الإيصال
+             لحد ما الطباعة تخلص، عشان كروم مايلغيش جوب الطباعة بسبب تغيير الصفحة */
+          if (window.__posxPrintPending) return;
+          /* 1.9.599 - بعد ما المعاينة تقفل، كروم لسه بيجهّز الجوب للسبولر؛ أي تنقّل في الثواني
+             دي بيلغيه (ده سبب إن الورق ما بيطلعش). بنستنى 5 ثواني بعد afterprint قبل أي next. */
+          if (window.__posxPrintDoneAt && (Date.now() - window.__posxPrintDoneAt) < 5000) return;
           var rs = document.querySelector('.receipt-screen');
           if (rs && rs.getBoundingClientRect().height > 10) {
             if (!nextPressed) {
@@ -17027,7 +17033,26 @@ if(__pcGate())KEEP.apply('payment');
         if (!window.__posxAfterPrintHooked) {
           window.__posxAfterPrintHooked = true;
           try {
-            window.addEventListener('afterprint', function () { window.__posxPrintPending = false; });
+            window.addEventListener('beforeprint', function () {
+              try {
+                var d = window.__posxPrintDbg = window.__posxPrintDbg || { calls: 0, tCalls: [] };
+                d.beforeAt = Math.round(performance.now());
+                d.hashBefore = String(location.href).slice(-40);
+                d.linesBefore = (function () { try { return window.posmodel.get_order().orderlines.length; } catch (e) { return null; } })();
+              } catch (e1) {}
+            });
+            window.addEventListener('afterprint', function () {
+              try {
+                var d = window.__posxPrintDbg = window.__posxPrintDbg || { calls: 0, tCalls: [] };
+                d.afterAt = Math.round(performance.now());
+                d.printMs = d.beforeAt ? (d.afterAt - d.beforeAt) : null;
+                d.hashAfter = String(location.href).slice(-40);
+                d.locChanged = d.hashBefore !== d.hashAfter;
+                d.linesAfter = (function () { try { return window.posmodel.get_order().orderlines.length; } catch (e) { return null; } })();
+              } catch (e2) {}
+              window.__posxPrintDoneAt = Date.now();
+              window.__posxPrintPending = false;
+            });
           } catch (e0) {}
         }
         var p = pos();
@@ -17039,24 +17064,70 @@ if(__pcGate())KEEP.apply('payment');
             try {
               if (window.__posxSuzanPrint) {
                 window.__posxSuzanPrint = false;
+                /* 1.9.599 - نعلّم الطباعة معلّقة من لحظة الحفظ نفسه (مش بعد 400ms) عشان مفيش
+                   أي تنقّل أو next أو سحب فوكس يشتغل في الفترة دي ويلغي جوب الطباعة */
+                window.__posxPrintPending = true;
+                window.__posxPrintDoneAt = 0;
                 /* 1.9.597 - الطباعة بتتنادى من timer مش من ضغطة، فكروم ممكن يفتح المعاينة في تاب
                    في الخلفية والفوكس يفضل على شاشة البيع، فيبقى Enter مش بيعمل حاجة. بنرجّع
                    الفوكس للصفحة قبل الطباعة، وبنعلّم إن الطباعة معلّقة عشان مانسحبش الفوكس تاني. */
+                /* 1.9.598 - مش بننده window.print خالص: بنضغط زرار الطباعة بتاع شاشة الإيصال
+                   نفسه، فالطباعة بتمشي على نفس مسار التل (_printReceipt → طابعة البروكسي/الـIoT
+                   لو موجودة، وwindow.print بس لو مفيش بروكسي). */
                 setTimeout(function () {
                   try {
                     window.__posxPrintPending = true;
-                    try {
-                      var d = window.__posxPrintDbg = window.__posxPrintDbg || { calls: 0, tCalls: [] };
-                      d.tCalls.push({ at: Math.round(performance.now()), hasFocus: document.hasFocus(),
-                        hidden: !!document.hidden, active: String((document.activeElement && document.activeElement.tagName) || '') });
-                    } catch (e1) {}
-                    try { window.focus(); } catch (e0) {}
-                    try {
-                      var before = Math.round(performance.now());
-                      window.print();
-                      try { window.__posxPrintDbg.tAfterPrint = Math.round(performance.now()) - before; } catch (e2) {}
-                    } catch (e3) {}
-                    setTimeout(function () { window.__posxPrintPending = false; }, 120000);
+                    var dbg = window.__posxPrintDbg = window.__posxPrintDbg || { calls: 0, tCalls: [] };
+                    dbg.tCalls.push({ at: Math.round(performance.now()), hasFocus: document.hasFocus(),
+                      hidden: !!document.hidden, path: 'till-button' });
+                    var tries = 0;
+                    var iv = setInterval(function () {
+                      tries++;
+                      var btn = null;
+                      try {
+                        var scope = document.querySelector('.receipt-screen') || document;
+                        try {
+                          var seen = [];
+                          var allb = scope.querySelectorAll('.button, button, .control-button');
+                          for (var si = 0; si < allb.length && seen.length < 14; si++) {
+                            var st = String(allb[si].textContent || '').replace(/[\s\u0640]+/g, ' ').trim();
+                            var sr = allb[si].getBoundingClientRect();
+                            if (st && st.length < 24 && sr.width > 2) seen.push(st);
+                          }
+                          dbg.buttons = seen;
+                          dbg.screen = scope.className ? String(scope.className).slice(0, 40) : 'document';
+                        } catch (e10) {}
+                        var cands = scope.querySelectorAll('.button, button, .control-button');
+                        for (var ci = 0; ci < cands.length; ci++) {
+                          var el2 = cands[ci];
+                          var tx = String(el2.textContent || '').replace(/[\s\u0640]+/g, ' ').trim();
+                          if (!tx || tx.length > 30) continue;
+                          if (/بريد|واتس|whatsapp|email|sms/i.test(tx)) continue;
+                          if (/طباعة\s*الإيصال|طباعة|print\s*receipt|^print$/i.test(tx)) {
+                            var rr = el2.getBoundingClientRect();
+                            if (rr.width > 2 && rr.height > 2) { btn = el2; break; }
+                          }
+                        }
+                      } catch (e4) { btn = null; }
+                      if (btn && btn.getBoundingClientRect().width > 2) {
+                        clearInterval(iv);
+                        dbg.path = 'till-button';
+                        dbg.tries = tries;
+                        try { if (window.__posxPrintAllowOnce) window.__posxPrintAllowOnce(); } catch (e5) {}
+                        try { btn.click(); } catch (e6) {}
+                        setTimeout(function () { if (window.__posxPrintPending) { window.__posxPrintPending = false; window.__posxPrintDoneAt = Date.now(); } }, 45000);
+                        return;
+                      }
+                      if (tries > 40) {
+                        clearInterval(iv);
+                        dbg.path = 'web-print-fallback';
+                        dbg.tries = tries;
+                        try { if (window.__posxPrintAllowOnce) window.__posxPrintAllowOnce(); } catch (e7) {}
+                        try { window.focus(); } catch (e8) {}
+                        try { window.print(); } catch (e9) {}
+                        setTimeout(function () { if (window.__posxPrintPending) { window.__posxPrintPending = false; window.__posxPrintDoneAt = Date.now(); } }, 120000);
+                      }
+                    }, 200);
                   } catch (e) { window.__posxPrintPending = false; }
                 }, 400);
               }
