@@ -163,7 +163,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.608';
+  var NEWVER = '1.9.611';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2203,7 +2203,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.607';
+    var VERSION = '1.9.611';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -11118,6 +11118,65 @@ if(__pcGate())KEEP.apply('payment');
       return true;
     }
 
+    /* Esc على شاشة طباعة الإيصال = «العودة» لنقطة البيع. تحت مفتاح keys.escback نفسه:
+       قفله بيشيل المستمع ويرجع الأصل، ومش بيتدخل في أي شاشة تانية ولا نافذة مفتوحة. */
+    var receiptEscKey = null;
+    function receiptBackButton() {
+      var screen = document.querySelector('.receipt-screen');
+      if (!isShown(screen)) return null;
+      var list = screen.querySelectorAll('.button.back, .header-button.back, button.back, .button.discard');
+      for (var i = 0; i < list.length; i++) if (isShown(list[i])) return list[i];
+      var all = screen.querySelectorAll('.button, button');
+      for (var j = 0; j < all.length; j++) {
+        if (isShown(all[j]) && /العودة|رجوع|Back|New Order|طلب جديد/i.test(all[j].innerText || '')) return all[j];
+      }
+      return null;
+    }
+    function onReceiptEsc(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
+      try {
+        if (!ev || (ev.key !== 'Escape' && ev.key !== 'Esc')) return;
+        if (ev.ctrlKey || ev.altKey || ev.metaKey || popupOpen()) return;
+        var btn = receiptBackButton();
+        if (!btn) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        escBack(btn.querySelector('a') || btn);
+        /* «العودة» من الإيصال بترجع لتاريخ الطلب؛ دوسة تانية على «العودة» هناك
+           بتوصّل لنقطة البيع نفسها زي ما طلب علاء. لو رجعنا للبيع على طول
+           (إيصال بعد بيع) مفيش دوسة زيادة. */
+        var tries = 0, pressedHist = false;
+        var iv = setInterval(function () {
+          tries++;
+          try {
+            if (visible('.product-screen') || tries > 30) { clearInterval(iv); return; }
+            if (pressedHist) return;
+            var scopes = document.querySelectorAll('.ticket-screen, .templateproductlist-screen');
+            for (var i = 0; i < scopes.length; i++) {
+              if (!isShown(scopes[i])) continue;
+              var bs = scopes[i].querySelectorAll('.button.back, .header-button.back, .button, button');
+              for (var j = 0; j < bs.length; j++) {
+                if (isShown(bs[j]) && /^\s*العودة\s*$/.test(bs[j].innerText || '')) {
+                  pressedHist = true;
+                  escBack(bs[j].querySelector('a') || bs[j]);
+                  return;
+                }
+              }
+            }
+          } catch (e) { clearInterval(iv); }
+        }, 100);
+      } catch (e) {}
+    }
+    function startReceiptEsc() {
+      if (receiptEscKey) return;
+      receiptEscKey = onReceiptEsc;
+      document.addEventListener('keydown', receiptEscKey, true);
+    }
+    function stopReceiptEsc() {
+      if (!receiptEscKey) return;
+      document.removeEventListener('keydown', receiptEscKey, true);
+      receiptEscKey = null;
+    }
+
     function onSadad(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
       try {
         if (!ev || !ev.key) return;
@@ -11263,9 +11322,9 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.escback',
       group: 'keys',
-      label: 'Esc — رجوع من غير سؤال التأكيد',
-      install: function () {},
-      remove: function () { escBackStop(); }
+      label: 'Esc — رجوع من غير سؤال التأكيد، ومن طباعة الإيصال لنقطة البيع',
+      install: startReceiptEsc,
+      remove: function () { stopReceiptEsc(); escBackStop(); }
     });
     KEEP.apply('keys.escback');
 
@@ -24011,6 +24070,7 @@ if(__pcGate())KEEP.apply('payment');
       var bar, countEl, notEl, toggleBtn, pinBtn, dragBtn, backupBtn, lastEl;
       var drag = null;
       var pinned = false;
+      var userMoved = false;
 
       function download(name, payload, mime) {
         var blob = new Blob([payload], { type: mime });
@@ -24208,7 +24268,7 @@ if(__pcGate())KEEP.apply('payment');
               if (b.width && b.height && Math.round(b.right) + 6 > lb) lb = Math.round(b.right) + 6;
             }
             var gap = rb - lb;
-            var left = gap >= w ? lb + Math.round((gap - w) / 2) : rightEdge - w;
+            var left = lb + Math.max(0, (rb - lb - w) / 2); /* fixed shape, centred in the empty gap: as the cash box grows/shrinks the gap moves and the bar glides with it */
             var spot = insideHeader(left, top);
             return place(spot.left, spot.top);
           }
@@ -24231,7 +24291,7 @@ if(__pcGate())KEEP.apply('payment');
 
       function onPointerUp() {
         if (!drag) return;
-        drag = null;
+        drag = null; userMoved = true;
         document.removeEventListener('pointermove', onPointerMove);
         document.removeEventListener('pointerup', onPointerUp);
         savePos(parseInt(bar.style.left, 10) || 0, parseInt(bar.style.top, 10) || 0);
@@ -24282,7 +24342,7 @@ if(__pcGate())KEEP.apply('payment');
         bar.style.cssText = 'position:fixed;top:6px;right:8px;display:flex;align-items:center;gap:5px;' +
           'background:transparent;color:#fff;border:0;' +
           'border-radius:8px;padding:0;white-space:nowrap;' +
-          'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;z-index:900';
+          'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;z-index:900;transition:left .3s ease,opacity .2s ease';
         if (!document.getElementById('__posxKeepRecCss')) {
           var st = document.createElement('style');
           st.id = '__posxKeepRecCss';
@@ -24489,6 +24549,35 @@ if(__pcGate())KEEP.apply('payment');
 
 
       /* ---- التشغيل والقفل: نفس اللي كان بيعمله المشغّل القديم لما بيتفتح أو يتقفل ---- */
+      var visTimer = null;
+      function recMainVisible() {
+        try {
+          var inp = document.querySelector("input[placeholder*='المنتجات']");
+          if (!inp || !inp.offsetParent) return false;
+          var els = document.querySelectorAll('.modal.show,.o_dialog,.modal-dialog,[role="dialog"],.templateproductlist-screen,.payment-screen,.receipt-screen');
+          for (var i = 0; i < els.length; i++) { var r = els[i].getBoundingClientRect(); if (r.width > 50 && r.height > 50 && els[i].offsetParent !== null) return false; }
+          var all = document.querySelectorAll('body > div, .popups > div');
+          for (var j = 0; j < all.length; j++) {
+            var e = all[j]; if (e === bar || (bar && e.contains && e.contains(bar) && e.className && String(e.className).indexOf('pos') >= 0 && e.getBoundingClientRect().height >= window.innerHeight * 0.9)) continue;
+            var cs = window.getComputedStyle(e); var rr = e.getBoundingClientRect();
+            if (String(e.className||'').indexOf('pos') !== 0 && (cs.position === 'fixed' || cs.position === 'absolute') && rr.width > window.innerWidth * 0.5 && rr.height > window.innerHeight * 0.5 && cs.display !== 'none' && cs.visibility !== 'hidden') return false;
+          }
+          return true;
+        } catch (e) { return true; }
+      }
+      function recVis() {
+        if (!bar) return;
+        var show = recMainVisible();
+        /* Alaa: on any other screen keep the bar in place, dimmed behind like the
+           cash box in the top header — never removed/hidden completely. */
+        bar.style.visibility = 'visible';
+        bar.style.opacity = show ? '1' : '0.45';
+        bar.style.filter = show ? '' : 'grayscale(0.6) brightness(0.85)';
+        bar.style.zIndex = show ? '900' : '10';
+        bar.style.pointerEvents = show ? '' : 'none';
+        if (!show && menu) menu.style.display = 'none';
+        if (!pinned && !userMoved && !drag) { try { defaultPlace(); } catch (e) {} }
+      }
       function start() {
         config.enabled = true;
         attach();
@@ -24498,10 +24587,11 @@ if(__pcGate())KEEP.apply('payment');
         sesTries = 0;
         sesLoop();
         try { window.__posCapturePanel = bar; window.__posxKeepRec = api; } catch (e) {}
-        render();
+        render(); recVis(); if (visTimer) clearInterval(visTimer); visTimer = setInterval(recVis, 250);
       }
       function stop() {
         config.enabled = false;
+        if (visTimer) { clearInterval(visTimer); visTimer = null; }
         try { detach(); } catch (e) {}
         if (timer) { clearTimeout(timer); timer = null; }
         if (hourTimer) { clearInterval(hourTimer); hourTimer = null; }
