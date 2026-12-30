@@ -1,5 +1,5 @@
 
-/* 1.9.622 - النسخة التلقائية كل 10 دقايق. 1.9.620 - ملف الأوردرات فيه اليوم والتاريخ والوقت بالثانية، والنسخة التلقائية كل 10 دقايق. 1.9.619 - تاب تالت «المشترك» في ملف الأوردرات: الأصناف الموجودة في المحفوظ ومش محفوظ مع بعض بكمية كل واحدة والسعر، والساعي وقفل الجلسة نفس الملف. 1.9.617 - زر «العمولات» جنب التحديث ظاهر بكلمته على زوم 150 و100 من غير ما يدخل على الشريط. 1.9.616 - زر واحد «الأوردرات» بينزّل ملف Excel واحد بتابين محفوظ ومش محفوظ (والساعي وقفل الجلسة نفس الملف)، الشريط أفقي طبيعي على زوم 150 بإزاحة أزرار الإيرادات/الطلبات ناحية اللوجو بس لما المكان ما يكفيش، وقفل الجلسة بينزّل مرة واحدة وبعدها يقفل عادي من غير تكرار. 1.9.608 - «محفوظ ومش محفوظ» رجع في keep: مسجّل الأوردرات القديم بقسمه الكامل (شريط محفوظ / مش محفوظ، عدادات المحفوظ وغير المحفوظ، الدبوس، النسخة التلقائية كل 10 دقايق وعند قفل الجلسة، JSON، مسح) — مفتاح rec.orders، مقفول من الأول زي القديم. 1.9.592 - full-refund button label is matched with whitespace and kashida stripped, so a wrapped two-line label still triggers the invoice mirror. 1.9.591 - refund math only, no UI change: a full refund always equals the invoice-line value; when the chosen unit cannot express the quantity as a whole number, the refund falls back to the smallest unit that can, so the quantity stays an integer. 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
+/* 1.9.624 - النسخة التلقائية كل 10 دقايق. 1.9.620 - ملف الأوردرات فيه اليوم والتاريخ والوقت بالثانية، والنسخة التلقائية كل 10 دقايق. 1.9.619 - تاب تالت «المشترك» في ملف الأوردرات: الأصناف الموجودة في المحفوظ ومش محفوظ مع بعض بكمية كل واحدة والسعر، والساعي وقفل الجلسة نفس الملف. 1.9.617 - زر «العمولات» جنب التحديث ظاهر بكلمته على زوم 150 و100 من غير ما يدخل على الشريط. 1.9.616 - زر واحد «الأوردرات» بينزّل ملف Excel واحد بتابين محفوظ ومش محفوظ (والساعي وقفل الجلسة نفس الملف)، الشريط أفقي طبيعي على زوم 150 بإزاحة أزرار الإيرادات/الطلبات ناحية اللوجو بس لما المكان ما يكفيش، وقفل الجلسة بينزّل مرة واحدة وبعدها يقفل عادي من غير تكرار. 1.9.608 - «محفوظ ومش محفوظ» رجع في keep: مسجّل الأوردرات القديم بقسمه الكامل (شريط محفوظ / مش محفوظ، عدادات المحفوظ وغير المحفوظ، الدبوس، النسخة التلقائية كل 10 دقايق وعند قفل الجلسة، JSON، مسح) — مفتاح rec.orders، مقفول من الأول زي القديم. 1.9.592 - full-refund button label is matched with whitespace and kashida stripped, so a wrapped two-line label still triggers the invoice mirror. 1.9.591 - refund math only, no UI change: a full refund always equals the invoice-line value; when the chosen unit cannot express the quantity as a whole number, the refund falls back to the smallest unit that can, so the quantity stays an integer. 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
    لو ده رتل أرقام سريع (6+ أرقام، الفاصل أقل من 250 مللي) يعدّي الحدث للتل زي ما هو،
    من غير preventDefault ولا stopPropagation ولا أي تصرّف. أي حاجة تانية: الليسنر بيشتغل عادي.
    لو الحارس وقع في أي خطأ بيرجع false، يعني الدنيا ترجع زي ما هي. */
@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.622';
+  var NEWVER = '1.9.626';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2240,7 +2240,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.622';
+    var VERSION = '1.9.626';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -6643,7 +6643,8 @@ if(__pcGate())KEEP.apply('payment');
       var st = document.createElement('style');
       st.id = 'posxCancelCss';
       st.textContent =
-        'tr.' + CLS + '>td.' + CELL + '{color:#c62828 !important;font-weight:700 !important}' +
+        'tr.' + CLS + '>td.' + CELL + '{color:#c62828 !important;font-weight:700 !important;font-size:0 !important}' +
+        'tr.' + CLS + '>td.' + CELL + '::after{content:"' + LABEL + '";font-size:14px !important;color:#c62828 !important;font-weight:700 !important}' +
         'tr.' + CLS + '{background:#fff5f5 !important}';
       (document.head || document.documentElement).appendChild(st);
     }
@@ -6754,7 +6755,7 @@ if(__pcGate())KEEP.apply('payment');
         if (state.states[ref] === 'cancel') {
           var hc = histStateCell(tr);
           if (hc) {
-            if ((hc.textContent || '').trim() !== LABEL) hc.textContent = LABEL;
+            if (tr.className.indexOf(CLS) < 0 && (hc.textContent || '').trim() !== LABEL) hc.textContent = LABEL;
             if (hc.className.indexOf(CELL) < 0) hc.className = (hc.className + ' ' + CELL).trim();
             if (tr.className.indexOf(CLS) < 0) tr.className = (tr.className + ' ' + CLS).trim();
           }
@@ -6771,9 +6772,10 @@ if(__pcGate())KEEP.apply('payment');
         state.mo = new MutationObserver(function () {
           if (state.busy) return;
           state.busy = 1;
-          setTimeout(function () { state.busy = 0; try { paint(); } catch (e) {} }, 150);
+          var run = function () { state.busy = 0; try { paint(); } catch (e) {} };
+          if (window.requestAnimationFrame) requestAnimationFrame(run); else setTimeout(run, 16);
         });
-        state.mo.observe(document.body, { childList: true, subtree: true });
+        state.mo.observe(document.body, { childList: true, subtree: true, characterData: true });
         paint();
       };
       go();
@@ -7822,6 +7824,7 @@ if(__pcGate())KEEP.apply('payment');
       var seen = 0, i;
       for (i = 0; i < rows.length; i++) {
         if (!shown(rows[i])) continue;
+        if (isCancelRow(rows[i])) continue;
         if (!rows[i].querySelector(PAY_ICON)) continue;
         seen++;
         var st = rowState(rows[i]);
@@ -7844,10 +7847,18 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { return false; }
     }
     function desiredTab() { return 'draft'; }
+    function isCancelRow(row) {
+      try {
+        if (row.classList && row.classList.contains('posx-cancel-row')) return true;
+        return rowState(row).indexOf('\u062a\u0645 \u0627\u0644\u0625\u0644\u063a\u0627\u0621') >= 0;
+      } catch (e) { return false; }
+    }
     function draftRows() {
       var rows = document.querySelectorAll('table tbody tr');
       var out = [];
       for (var i = 0; i < rows.length; i++) {
+        /* الملغي مش مسودة مستنية: ما يتحسبش في العدد ولا رسالة «باقي كام» ولا قرار الرجوع */
+        if (isCancelRow(rows[i])) continue;
         if (rows[i].querySelector(PAY_ICON) && shown(rows[i])) out.push(rows[i]);
       }
       return out;
@@ -7967,7 +7978,7 @@ if(__pcGate())KEEP.apply('payment');
         if (histToastTimer) clearTimeout(histToastTimer);
         histToastTimer = setTimeout(function () {
           try { if (histToast) histToast.style.opacity = '0'; } catch (e) {}
-        }, 3000);
+        }, 2000);
       } catch (e) {}
     }
     function histToastStop() {
@@ -8171,7 +8182,15 @@ if(__pcGate())KEEP.apply('payment');
           if (selRow) icon = selRow.querySelector(PAY_ICON);
         }
       } catch (e) {}
-      if (!icon) icon = document.querySelector(PAY_ICON);
+      if (icon) { var _ir = icon.closest ? icon.closest('tr') : null; if (_ir && isCancelRow(_ir)) icon = null; }
+      if (!icon) {
+        var _icons = document.querySelectorAll(PAY_ICON);
+        for (var _ii = 0; _ii < _icons.length; _ii++) {
+          var _row = _icons[_ii].closest ? _icons[_ii].closest('tr') : null;
+          if (_row && isCancelRow(_row)) continue;
+          icon = _icons[_ii]; break;
+        }
+      }
       if (!icon || !shown(icon)) return;
       if (!hasCurrentOrder()) return;   /* \u0628\u064a\u0645\u0646\u0639 \u0643\u0631\u0627\u0634 \u0627\u0644\u062a\u064a\u0644: get_order().add_product */
       ev.preventDefault();
@@ -8350,7 +8369,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!table) return;
         var rows = table.querySelectorAll('tbody tr.sh_order_line');
         var vis = 0, i;
-        for (i = 0; i < rows.length; i++) { if (shown(rows[i])) vis++; }
+        for (i = 0; i < rows.length; i++) { if (shown(rows[i]) && !isCancelRow(rows[i])) vis++; }
         if (!vis) return;
         try { el[0].removeAttribute('data-posx-one'); } catch (e) {}
         if (pagerLocked || pagerLast < 0) return;
@@ -8585,12 +8604,12 @@ if(__pcGate())KEEP.apply('payment');
         if (!ev || (ev.key !== 'Enter' && ev.keyCode !== 13)) return;
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
         var receipt = document.querySelector('.receipt-screen');
-        if (!receipt || !shown(receipt)) return;
+        if (!ev._mouse && (!receipt || !shown(receipt))) return;
         var next = buttonByText('\u0637\u0644\u0628 \u062c\u062f\u064a\u062f');
-        if (!next) return;
+        if (!ev._mouse && !next) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        press(next);
+        if (!ev._mouse) press(next);
         var drafts = pendingDrafts;
         pendingDrafts = 0;
         if (!KEEP.isOn('hist.back')) return;
@@ -8620,15 +8639,30 @@ if(__pcGate())KEEP.apply('payment');
         }, 60);
       } catch (e) {}
     }
+    var newOrderClick=null;
+    function onNewOrderClick(ev){
+      try{
+        var t=ev&&ev.target; if(!t||!t.closest)return;
+        var btn=t.closest('button,.button'); if(!btn)return;
+        var txt=(btn.textContent||'').replace(/\s+/g,' ').trim();
+        if(txt.indexOf('\u0637\u0644\u0628 \u062c\u062f\u064a\u062f')<0 && txt.indexOf('\u0623\u0645\u0631 \u062c\u062f\u064a\u062f')<0)return;
+        var receipt=document.querySelector('.receipt-screen');
+        if(!receipt||!shown(receipt))return;
+        /* let stock click run, then same return+toast as Enter */
+        setTimeout(function(){ onNewOrderEnter({key:'Enter',preventDefault:function(){},stopImmediatePropagation:function(){},_mouse:true}); },50);
+      }catch(e){}
+    }
     function startNewOrderKey() {
       if (newOrderKey) return;
       newOrderKey = onNewOrderEnter;
       document.addEventListener('keydown', newOrderKey, true);
+      newOrderClick=onNewOrderClick;
+      document.addEventListener('click', newOrderClick, true);
     }
     function stopNewOrderKey() {
-      if (!newOrderKey) return;
-      document.removeEventListener('keydown', newOrderKey, true);
-      newOrderKey = null;
+      if (newOrderKey) document.removeEventListener('keydown', newOrderKey, true);
+      if (newOrderClick) document.removeEventListener('click', newOrderClick, true);
+      newOrderKey = null; newOrderClick=null;
     }
 
     KEEP.register({
@@ -11165,9 +11199,13 @@ if(__pcGate())KEEP.apply('payment');
       return true;
     }
 
-    /* Esc على شاشة طباعة الإيصال = «العودة» لنقطة البيع. تحت مفتاح keys.escback نفسه:
-       قفله بيشيل المستمع ويرجع الأصل، ومش بيتدخل في أي شاشة تانية ولا نافذة مفتوحة. */
-    var receiptEscKey = null;
+    /* Esc/«العودة» على شاشة طباعة الإيصال = خطوة واحدة لورا، زي الأصل:
+       لو الإيصال اتفتح من الاسترداد/تاريخ الطلب (زرار «طباعة الإيصال» هناك)
+       الرجوع يودّي للاسترداد/التاريخ نفسه، مش لنقطة البيع. ولو الإيصال بعد
+       بيع عادي، نفس الدوسة الواحدة بترجع لنقطة البيع. مفيش دوسة تانية أبدًا.
+       بنسجل مصدر فتح الإيصال من دوسة «طباعة الإيصال» جوه شاشة التذاكر،
+       وتحت مفتاح keys.escback نفسه: قفله بيشيل المستمعين ويرجع الأصل. */
+    var receiptEscKey = null, receiptOriginClick = null, receiptOrigin = '';
     function receiptBackButton() {
       var screen = document.querySelector('.receipt-screen');
       if (!isShown(screen)) return null;
@@ -11175,9 +11213,25 @@ if(__pcGate())KEEP.apply('payment');
       for (var i = 0; i < list.length; i++) if (isShown(list[i])) return list[i];
       var all = screen.querySelectorAll('.button, button');
       for (var j = 0; j < all.length; j++) {
-        if (isShown(all[j]) && /العودة|رجوع|Back|New Order|طلب جديد/i.test(all[j].innerText || '')) return all[j];
+        if (isShown(all[j]) && /العودة|رجوع|Back/i.test(all[j].innerText || '')) return all[j];
       }
       return null;
+    }
+    function onReceiptOriginClick(ev) {
+      try {
+        var t = ev.target;
+        if (!t || !t.closest) return;
+        var btn = t.closest('.button, button, a') || t;
+        var near = '', node = t;
+        for (var i = 0; i < 4 && node; i++) { near = node.innerText || ''; if (/طباعة/.test(near)) break; node = node.parentElement; }
+        if (t.closest('.ticket-screen') && /طباعة\s*الإيصال|print\s*receipt/i.test(near)) {
+          receiptOrigin = 'ticket';
+          try { window.__posxReceiptOrigin = receiptOrigin; } catch (e) {}
+        } else if (btn.closest('.payment-screen') && btn.closest('.button.next, .button.highlight')) {
+          if (receiptOrigin !== 'ticket') receiptOrigin = 'sale';
+          try { window.__posxReceiptOrigin = receiptOrigin; } catch (e) {}
+        }
+      } catch (e) {}
     }
     function onReceiptEsc(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
       try {
@@ -11187,41 +11241,21 @@ if(__pcGate())KEEP.apply('payment');
         if (!btn) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
+        /* دوسة «العودة» واحدة بس: الأصل بيرجع للخطوة اللي قبل الإيصال
+           (الاسترداد/تاريخ الطلب لو جاي منهم، ونقطة البيع لو بعد بيع). */
         escBack(btn.querySelector('a') || btn);
-        /* «العودة» من الإيصال بترجع لتاريخ الطلب؛ دوسة تانية على «العودة» هناك
-           بتوصّل لنقطة البيع نفسها زي ما طلب علاء. لو رجعنا للبيع على طول
-           (إيصال بعد بيع) مفيش دوسة زيادة. */
-        var tries = 0, pressedHist = false;
-        var iv = setInterval(function () {
-          tries++;
-          try {
-            if (visible('.product-screen') || tries > 30) { clearInterval(iv); return; }
-            if (pressedHist) return;
-            var scopes = document.querySelectorAll('.ticket-screen, .templateproductlist-screen');
-            for (var i = 0; i < scopes.length; i++) {
-              if (!isShown(scopes[i])) continue;
-              var bs = scopes[i].querySelectorAll('.button.back, .header-button.back, .button, button');
-              for (var j = 0; j < bs.length; j++) {
-                if (isShown(bs[j]) && /^\s*العودة\s*$/.test(bs[j].innerText || '')) {
-                  pressedHist = true;
-                  escBack(bs[j].querySelector('a') || bs[j]);
-                  return;
-                }
-              }
-            }
-          } catch (e) { clearInterval(iv); }
-        }, 100);
+        receiptOrigin = '';
+        try { window.__posxReceiptOrigin = ''; } catch (e) {}
       } catch (e) {}
     }
     function startReceiptEsc() {
-      if (receiptEscKey) return;
-      receiptEscKey = onReceiptEsc;
-      document.addEventListener('keydown', receiptEscKey, true);
+      if (!receiptEscKey) { receiptEscKey = onReceiptEsc; document.addEventListener('keydown', receiptEscKey, true); }
+      if (!receiptOriginClick) { receiptOriginClick = onReceiptOriginClick; document.addEventListener('click', receiptOriginClick, true); }
     }
     function stopReceiptEsc() {
-      if (!receiptEscKey) return;
-      document.removeEventListener('keydown', receiptEscKey, true);
-      receiptEscKey = null;
+      if (receiptEscKey) { document.removeEventListener('keydown', receiptEscKey, true); receiptEscKey = null; }
+      if (receiptOriginClick) { document.removeEventListener('click', receiptOriginClick, true); receiptOriginClick = null; }
+      receiptOrigin = '';
     }
 
     function onSadad(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
@@ -11369,7 +11403,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.escback',
       group: 'keys',
-      label: 'Esc — رجوع من غير سؤال التأكيد، ومن طباعة الإيصال لنقطة البيع',
+      label: 'Esc — رجوع من غير سؤال التأكيد، ومن طباعة الإيصال للخطوة اللي قبلها',
       install: startReceiptEsc,
       remove: function () { stopReceiptEsc(); escBackStop(); }
     });
@@ -17437,36 +17471,123 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* 1.9.494 - the till writes the typed number itself and raises its own red lot error before our
        cap runs. We clear that popup the moment it appears, and our Arabic message takes its place. */
-    var lotKillTimer = null;
+    var lotKillTimer = null, lotKillMo = null, lotKillQueued = false;
+    /* 1.9.625 - علاء: الطلبات مش أكبر من التشغيلة، والرسالة دي ما تظهرش بعد
+       الحفظ خالص. اللي بيولدها فحص لوط قديم عند التل: الطلب بيتحفظ، وبعدها
+       فحص متأخر على نفس السطر (رصيد التشغيلة المحلي اتخصم خلاص أو نسخة
+       السطر قديمة) يطلع ErrorPopup فوق الإيصال/تاريخ الطلب. الحارس:
+       MutationObserver بيخفيها لحظة إدراجها قبل الرسم، وبيقفلها من باب
+       التل (posbus close-popup) مش دوسة زرار بس، على الإيصال وتاريخ الطلب.
+       في البيع/الدفع الرسالة لسه بتظهر عادي. سجل تشخيص __posxLotKillLog. */
+    function lotKillLog(entry) {
+      try {
+        var log = window.__posxLotKillLog = window.__posxLotKillLog || [];
+        log.push(entry);
+        if (log.length > 20) log.splice(0, log.length - 20);
+      } catch (e) {}
+    }
+    function afterSaveScreen() {
+      var sels = ['.receipt-screen', '.ticket-screen'];
+      for (var i = 0; i < sels.length; i++) {
+        var el = document.querySelector(sels[i]);
+        try {
+          if (el && !el.classList.contains('oe_hidden') && el.getBoundingClientRect().height > 10) return sels[i];
+        } catch (e) {}
+      }
+      var bodyTxt = String(document.body.innerText || '');
+      if (/(\u0637\u0644\u0628 \u062c\u062f\u064a\u062f|\u0623\u0645\u0631 \u062c\u062f\u064a\u062f|New Order)/.test(bodyTxt) &&
+          /(\u0637\u0628\u0627\u0639\u0629|\u0625\u064a\u0635\u0627\u0644|Print|Receipt)/.test(bodyTxt)) return 'receipt-text';
+      return '';
+    }
+    function closeLotViaBus() {
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        var found = null;
+        (function walk(n, d) {
+          if (!n || found || d > 80) return;
+          var c = n.component || (n.__owl__ && n.__owl__.component);
+          if (c && c.popups && c.constructor && /Popup/i.test(c.constructor.name || '')) { found = c; return; }
+          var ch = n.children || {};
+          Object.keys(ch).forEach(function (k) { walk(ch[k], d + 1); });
+        })(root && (root.__owl__ ? root.__owl__ : root), 0);
+        if (!found || !found.popups || !found.popups.length) return false;
+        var pos = null;
+        try { pos = KEEP.pos && KEEP.pos(); } catch (e) {}
+        var bus = pos && pos.env && pos.env.posbus;
+        if (!bus || !bus.trigger) return false;
+        var closed = false;
+        for (var i = found.popups.length - 1; i >= 0; i--) {
+          var pp = found.popups[i];
+          var nm = String((pp && pp.name) || '');
+          if (!/^(ErrorPopup|ErrorTracebackPopup|AlertPopup|WarningPopup)$/.test(nm)) continue;
+          var propsTxt = '';
+          try { propsTxt = JSON.stringify(pp.props || {}); } catch (e) {}
+          if (propsTxt.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') < 0 && i !== found.popups.length - 1) continue;
+          var id = pp.props ? pp.props.id : null;
+          if (id === null || id === undefined) continue;
+          bus.trigger('close-popup', { popupId: id });
+          closed = true;
+        }
+        return closed;
+      } catch (e) { return false; }
+    }
     function killLotError() {
-      var ps = [].slice.call(document.querySelectorAll('.popup.popup-error'));
-      var killed = 0;
+      var screen = afterSaveScreen();
+      var ps = [].slice.call(document.querySelectorAll('.popup.popup-error, .popup, .modal.show, .o_dialog, [role="dialog"]'));
+      var killed = 0, seenEl = [];
       for (var i = 0; i < ps.length; i++) {
-        var p = ps[i], st;
-        try { st = getComputedStyle(p); } catch (e) { continue; }
-        if (st.visibility !== 'visible') continue;
-        try { if (p.getBoundingClientRect().height <= 10) continue; } catch (e) { continue; }
-        var txt = String(p.innerText || '');
+        var p = ps[i];
+        if (seenEl.indexOf(p) >= 0) continue;
+        seenEl.push(p);
+        var txt = String(p.innerText || p.textContent || '');
         if (txt.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') < 0) continue;
-        /* 1.9.622: stock sometimes prints lot object as [object Object]; show real lot name.
-           On receipt screen order already saved, this late error is spurious: dismiss it. */
-        var bodyTxt = String(document.body.innerText || '');
-        var onReceipt = bodyTxt.indexOf('\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u0625\u064a\u0635\u0627\u0644') >= 0 && bodyTxt.indexOf('\u0637\u0644\u0628 \u062c\u062f\u064a\u062f') >= 0;
-        if (!onReceipt && txt.indexOf('[object Object]') >= 0) {
-          var lotNm = '';
-          try { var ls2 = lines(); for (var li2 = 0; li2 < ls2.length && !lotNm; li2++) lotNm = lotNameOf(ls2[li2]); } catch (e) {}
-          if (lotNm) { try { p.innerHTML = p.innerHTML.split('[object Object]').join(lotNm); } catch (e) {} }
+        if (!screen) {
+          if (txt.indexOf('[object Object]') >= 0) {
+            var lotNm = '';
+            try { var ls2 = lines(); for (var li2 = 0; li2 < ls2.length && !lotNm; li2++) lotNm = lotNameOf(ls2[li2]); } catch (e) {}
+            if (lotNm) { try { p.innerHTML = p.innerHTML.split('[object Object]').join(lotNm); } catch (e) {} }
+          }
           continue;
         }
-        if (!onReceipt) continue;
-        var b = [].slice.call(p.querySelectorAll('div,button,.button')).filter(function (e) { return (e.innerText || '').trim() === '\u062a\u0623\u0643\u064a\u062f'; }).pop();
-        if (b) { try { b.click(); killed++; } catch (e) {} }
+        /* بعد الحفظ: اخفي فورًا قبل ما العين تشوفها، وبعدين اقفل من الباب */
+        try { p.style.setProperty('display', 'none', 'important'); } catch (e) {}
+        var viaBus = closeLotViaBus();
+        var b = [].slice.call(p.querySelectorAll('div,button,.button')).filter(function (e) {
+          return /^(\u062a\u0623\u0643\u064a\u062f|\u062d\u0633\u0646\u064b\u0627|\u0645\u0648\u0627\u0641\u0642|\u0625\u063a\u0644\u0627\u0642|OK|Close)$/.test((e.innerText || '').trim());
+        }).pop();
+        if (b) { try { b.click(); } catch (e) {} }
+        killed++;
+        lotKillLog({ at: Date.now(), screen: screen, text: txt.replace(/\s+/g, ' ').slice(0, 120), viaBus: viaBus });
+        /* لو لسه في الصفحة بعد القفل، اخفي الغلاف اللي شايلها لوحدها عشان
+           التعتيم ما يفضلش قافل الشاشة */
+        (function (el) {
+          setTimeout(function () {
+            try {
+              if (!el.isConnected) return;
+              el.style.setProperty('display', 'none', 'important');
+              var w = el.parentElement;
+              if (w && w !== document.body && String(w.textContent || '').indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') >= 0 &&
+                  w.querySelectorAll('.popup, .o_dialog').length <= 1) {
+                w.style.setProperty('display', 'none', 'important');
+              }
+            } catch (e) {}
+          }, 350);
+        })(p);
       }
       return killed;
     }
     function armLotKill() {
-      if (lotKillTimer) return;
-      lotKillTimer = setInterval(killLotError, 200);
+      if (!lotKillTimer) lotKillTimer = setInterval(killLotError, 100);
+      if (!lotKillMo && window.MutationObserver && document.body) {
+        lotKillMo = new MutationObserver(function () {
+          if (lotKillQueued) return;
+          lotKillQueued = true;
+          var run = function () { lotKillQueued = false; try { killLotError(); } catch (e) {} };
+          if (window.queueMicrotask) queueMicrotask(run); else setTimeout(run, 0);
+        });
+        try { lotKillMo.observe(document.body, { childList: true, subtree: true }); } catch (e) { lotKillMo = null; }
+      }
+      try { killLotError(); } catch (e) {}
     }
     function applyQty(ln, v) {
       /* 1.9.531 - بطلب علاء: مفيش سقف لوط ومفيش رسالة عربية مننا. الرقم بيتكتب زي ما هو،
@@ -17750,6 +17871,8 @@ if(__pcGate())KEEP.apply('payment');
       try { document.removeEventListener('pointerdown', onLeave, true); } catch (e) {}
       if (start.hookTimer) { try { clearInterval(start.hookTimer); } catch (e) {} start.hookTimer = null; }
       on = false;
+      if (lotKillTimer) { try { clearInterval(lotKillTimer); } catch (e) {} lotKillTimer = null; }
+      if (lotKillMo) { try { lotKillMo.disconnect(); } catch (e) {} lotKillMo = null; }
       clearSession();
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (window.__posxDigitResetKey) { try { window.removeEventListener('keydown', window.__posxDigitResetKey, true); } catch (e) {} window.__posxDigitResetKey = null; }
