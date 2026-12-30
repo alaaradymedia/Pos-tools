@@ -1,5 +1,5 @@
 
-/* 1.9.619 - تاب تالت «المشترك» في ملف الأوردرات: الأصناف الموجودة في المحفوظ ومش محفوظ مع بعض بكمية كل واحدة والسعر، والساعي وقفل الجلسة نفس الملف. 1.9.617 - زر «العمولات» جنب التحديث ظاهر بكلمته على زوم 150 و100 من غير ما يدخل على الشريط. 1.9.616 - زر واحد «الأوردرات» بينزّل ملف Excel واحد بتابين محفوظ ومش محفوظ (والساعي وقفل الجلسة نفس الملف)، الشريط أفقي طبيعي على زوم 150 بإزاحة أزرار الإيرادات/الطلبات ناحية اللوجو بس لما المكان ما يكفيش، وقفل الجلسة بينزّل مرة واحدة وبعدها يقفل عادي من غير تكرار. 1.9.608 - «محفوظ ومش محفوظ» رجع في keep: مسجّل الأوردرات القديم بقسمه الكامل (شريط محفوظ / مش محفوظ، عدادات المحفوظ وغير المحفوظ، الدبوس، النسخة التلقائية كل ساعة وعند قفل الجلسة، JSON، مسح) — مفتاح rec.orders، مقفول من الأول زي القديم. 1.9.592 - full-refund button label is matched with whitespace and kashida stripped, so a wrapped two-line label still triggers the invoice mirror. 1.9.591 - refund math only, no UI change: a full refund always equals the invoice-line value; when the chosen unit cannot express the quantity as a whole number, the refund falls back to the smallest unit that can, so the quantity stays an integer. 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
+/* 1.9.621 - النسخة التلقائية كل 10 دقايق. 1.9.620 - ملف الأوردرات فيه اليوم والتاريخ والوقت بالثانية، والنسخة التلقائية كل 10 دقايق. 1.9.619 - تاب تالت «المشترك» في ملف الأوردرات: الأصناف الموجودة في المحفوظ ومش محفوظ مع بعض بكمية كل واحدة والسعر، والساعي وقفل الجلسة نفس الملف. 1.9.617 - زر «العمولات» جنب التحديث ظاهر بكلمته على زوم 150 و100 من غير ما يدخل على الشريط. 1.9.616 - زر واحد «الأوردرات» بينزّل ملف Excel واحد بتابين محفوظ ومش محفوظ (والساعي وقفل الجلسة نفس الملف)، الشريط أفقي طبيعي على زوم 150 بإزاحة أزرار الإيرادات/الطلبات ناحية اللوجو بس لما المكان ما يكفيش، وقفل الجلسة بينزّل مرة واحدة وبعدها يقفل عادي من غير تكرار. 1.9.608 - «محفوظ ومش محفوظ» رجع في keep: مسجّل الأوردرات القديم بقسمه الكامل (شريط محفوظ / مش محفوظ، عدادات المحفوظ وغير المحفوظ، الدبوس، النسخة التلقائية كل 10 دقايق وعند قفل الجلسة، JSON، مسح) — مفتاح rec.orders، مقفول من الأول زي القديم. 1.9.592 - full-refund button label is matched with whitespace and kashida stripped, so a wrapped two-line label still triggers the invoice mirror. 1.9.591 - refund math only, no UI change: a full refund always equals the invoice-line value; when the chosen unit cannot express the quantity as a whole number, the refund falls back to the smallest unit that can, so the quantity stays an integer. 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
    لو ده رتل أرقام سريع (6+ أرقام، الفاصل أقل من 250 مللي) يعدّي الحدث للتل زي ما هو،
    من غير preventDefault ولا stopPropagation ولا أي تصرّف. أي حاجة تانية: الليسنر بيشتغل عادي.
    لو الحارس وقع في أي خطأ بيرجع false، يعني الدنيا ترجع زي ما هي. */
@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.619';
+  var NEWVER = '1.9.621';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2240,7 +2240,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.619';
+    var VERSION = '1.9.621';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -23338,9 +23338,10 @@ if(__pcGate())KEEP.apply('payment');
 
       function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
+      var DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
       function fmtTime(ts) {
         var d = new Date(ts == null ? Date.now() : ts);
-        return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+        return DAY_NAMES[d.getDay()] + ' ' + d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
           ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
       }
 
@@ -23433,7 +23434,7 @@ if(__pcGate())KEEP.apply('payment');
           function (r) { return r.status; },
           function (r) { return r.at; },
           function (r) { return r.items; });
-        rows[0][2] = 'الحالة';
+        rows[2][2] = 'الحالة';
         return rows;
       }
 
@@ -23564,7 +23565,7 @@ if(__pcGate())KEEP.apply('payment');
           '</sheetView></sheetViews>' +
           '<cols>' +
           '<col min="1" max="1" width="11" customWidth="1"/>' +
-          '<col min="2" max="2" width="19" customWidth="1"/>' +
+          '<col min="2" max="2" width="30" customWidth="1"/>' +
           '<col min="3" max="3" width="13" customWidth="1"/>' +
           '<col min="4" max="4" width="36" customWidth="1"/>' +
           '<col min="5" max="5" width="9" customWidth="1"/>' +
@@ -23640,7 +23641,8 @@ if(__pcGate())KEEP.apply('payment');
       // One invoice (one draft) = its items in order, then a total row, then a
       // blank separator row. The total is only qty x displayed price: no guessing.
       function sheetRows(drafts, opLabel, atOf, itemsOf) {
-        var rows = [['رقم الفاتورة', 'وقت الفاتورة', 'العملية', 'الصنف', 'الكمية', 'السعر', 'الخصم', 'الإجمالي (كمية × سعر)']];
+        var rows = [['تاريخ ووقت إنشاء الملف', fmtTime(Date.now())], [],
+          ['رقم الفاتورة', 'اليوم والتاريخ والوقت بالثانية', 'العملية', 'الصنف', 'الكمية', 'السعر', 'الخصم', 'الإجمالي (كمية × سعر)']];
         var invoice = 0;
         (drafts || []).forEach(function (d) {
           var items = itemsOf(d) || [];
@@ -23709,7 +23711,7 @@ if(__pcGate())KEEP.apply('payment');
         }
         var saved = agg(savedDrafts(events), function (d) { return d.save.items; });
         var notSaved = agg(notSavedDrafts(events), function (d) { return d.close.items; });
-        var rows = [['الصنف', 'كمية محفوظ', 'كمية مش محفوظ', 'السعر']];
+        var rows = [['تاريخ ووقت إنشاء الملف', fmtTime(Date.now())], [], ['الصنف', 'كمية محفوظ', 'كمية مش محفوظ', 'السعر']];
         Object.keys(saved).forEach(function (k) {
           if (!notSaved[k]) return;
           rows.push([saved[k].name, round2(saved[k].qty), round2(notSaved[k].qty),
@@ -24222,16 +24224,16 @@ if(__pcGate())KEEP.apply('payment');
       }
 
       // ---- automatic backup ---------------------------------------------------
-      // Two moments: when the session is closed, and once an hour while the page
+      // Two moments: when the session is closed, and every 30 minutes while the page
       // is open. One .xlsx per moment, every draft with its status inside.
       function localStamp(at) {
         return stampAt(at);   // 2026-12-01_05-20-PM
       }
 
-      /* Alaa: الملف اللي بيتحدث كل ساعة ينزل بنفس الاسم ويستبدل القديم مكانه،
+      /* Alaa: الملف اللي بيتحدث كل 10 دقايق ينزل بنفس الاسم ويستبدل القديم مكانه،
          مش ملفات كتير. المتصفح ما يقدرش يستبدل ملف في التنزيلات لوحده، فبنخلي
          الكاشير يختار الملف مرة واحدة (File System Access) ونحتفظ بيه على الجهاز
-         (IndexedDB) ونكتب فوقه كل ساعة. من غير اختيار، الاسم ثابت pos-backup.xlsx
+         (IndexedDB) ونكتب فوقه كل 10 دقايق. من غير اختيار، الاسم ثابت pos-backup.xlsx
          والاستبدال على حسب إعدادات كروم في التنزيلات. */
       var backupHandle = null;
       function idbBackup(mode, value) {
@@ -24297,7 +24299,7 @@ if(__pcGate())KEEP.apply('payment');
       function startHourly() {
         if (!window.setInterval) return;
         if (hourTimer) window.clearInterval(hourTimer);
-        hourTimer = window.setInterval(function () { if (config.enabled) autoBackup('hour'); }, 60 * 60 * 1000);
+        hourTimer = window.setInterval(function () { if (config.enabled) autoBackup('hour'); }, 10 * 60 * 1000);
       }
 
       function render() {
@@ -24327,7 +24329,7 @@ if(__pcGate())KEEP.apply('payment');
           var on = auto.session && auto.hour;
           backupBtn.style.background = on ? '#6ec89b' : '#fff'; backupBtn.style.color = on ? '#fff' : '#4a4f5c';
           backupBtn.title = on
-            ? backupHandle ? 'النسخة التلقائية مفعّلة وبتتكتب فوق نفس الملف كل ساعة — دوس للإيقاف' : 'النسخة التلقائية مفعّلة — دوس واختار الملف اللي هيتكتب فوقه كل ساعة'
+            ? backupHandle ? 'النسخة التلقائية مفعّلة وبتتكتب فوق نفس الملف كل 10 دقايق — دوس للإيقاف' : 'النسخة التلقائية مفعّلة — دوس واختار الملف اللي هيتكتب فوقه كل 10 دقايق'
             : 'النسخة التلقائية موقوفة — دوس للتشغيل';
         }
         if (lastEl) {
@@ -24608,7 +24610,7 @@ if(__pcGate())KEEP.apply('payment');
           if (on) { startHourly(); if (!backupHandle) pickBackupFile(); }
           render();
           savePos(parseInt(bar.style.left, 10) || 0, parseInt(bar.style.top, 10) || 0);
-        }, 'النسخة التلقائية: عند قفل الجلسة وكل ساعة');
+        }, 'النسخة التلقائية: عند قفل الجلسة وكل 10 دقايق');
 
         lastEl = document.createElement('div');
         lastEl.textContent = '—';
@@ -24875,7 +24877,7 @@ if(__pcGate())KEEP.apply('payment');
       name: 'rec.orders',
       group: 'header',
       label: 'محفوظ ومش محفوظ',
-      note: 'مسجّل الأوردرات: شريط في الشريط العلوي بعدّاد المحفوظ وغير المحفوظ، وتنزيل Excel بكل واحد، ونسخة تلقائية كل ساعة وعند قفل الجلسة.',
+      note: 'مسجّل الأوردرات: شريط في الشريط العلوي بعدّاد المحفوظ وغير المحفوظ، وتنزيل Excel بكل واحد، ونسخة تلقائية كل 10 دقايق وعند قفل الجلسة.',
       install: rec.start,
       remove: rec.stop,
       startsOff: true
