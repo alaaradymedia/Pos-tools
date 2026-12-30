@@ -163,7 +163,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.612';
+  var NEWVER = '1.9.613';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -839,8 +839,9 @@
        \u0645\u0627\u064a\u0628\u0642\u0627\u0634 \u0641\u064a\u0647 \u0634\u063a\u0644 \u062a\u0642\u064a\u0644 \u0645\u0639 \u0643\u0644 \u0636\u063a\u0637\u0629 \u0632\u0631\u0627\u0631. \u0628\u064a\u062a\u062d\u062f\u0651\u062b \u0644\u0648 \u0627\u0644\u0627\u0633\u0645 \u0623\u0648 \u0627\u0644\u0643\u0648\u062f \u0627\u062a\u063a\u064a\u0631. */
     var normCache = {};
     function normNameOf(p) {
-      var id = p.id, raw = nameOf(p), c = normCache[id];
-      if (c && c.r === raw) return c.v;
+      var id = p.id, c = normCache[id];
+      if (c) return c.v;
+      var raw = nameOf(p);
       var v = stripPackWords(normalize(raw));
       normCache[id] = { r: raw, v: v };
       return v;
@@ -848,7 +849,7 @@
     var codeCache = {};
     function codesOf(p) {
       var id = p.id, c = codeCache[id];
-      if (c && c.dc === p.default_code && c.bc === p.barcode) return c;
+      if (c) return c;
       c = { dc: p.default_code, bc: p.barcode,
             d: String(p.default_code || '').toLowerCase(),
             b: String(p.barcode || '').toLowerCase() };
@@ -856,6 +857,22 @@
       return c;
     }
 
+    var indexMap = {}, indexArr = null, indexDb = null, indexLen = -1;
+    function entryFor(p) {
+      var e = indexMap[p.id];
+      if (e) return e;
+      e = { p: p, name: normNameOf(p), active: p.active, avail: p.available_in_pos };
+      indexMap[p.id] = e;
+      return e;
+    }
+    function indexOf(db) {
+      var ids = db.product_by_category_id[0] || [];
+      if (indexArr && indexDb === db && indexLen === ids.length) return indexArr;
+      indexArr = [];
+      for (var i = 0; i < ids.length; i++) { var p = db.product_by_id[ids[i]]; if (p) indexArr.push(entryFor(p)); }
+      indexDb = db; indexLen = ids.length;
+      return indexArr;
+    }
     /* ---- \u0627\u0644\u0627\u0633\u062a\u0639\u0644\u0627\u0645: \u0643\u0644\u0645\u0627\u062a \u0645\u0641\u0635\u0648\u0644\u0629 \u0628\u0640* \u0623\u0648 %\u060c \u0648\u0627\u0644\u0646\u062c\u0645\u0629 \u0641\u064a \u0627\u0644\u0623\u0648\u0644 \u0645\u0639\u0646\u0627\u0647\u0627 "\u0641\u064a \u0623\u064a \u0645\u0643\u0627\u0646 \u0641\u064a \u0627\u0644\u0627\u0633\u0645". */
     function parseQuery(q) {
       q = String(q == null ? '' : q);
@@ -1019,7 +1036,7 @@
     }
 
     /* ---- \u0627\u0644\u0628\u062d\u062b \u0646\u0641\u0633\u0647: \u0627\u0644\u062a\u064a\u0644 \u0628\u064a\u0646\u0627\u062f\u064a \u062f\u0647 \u0644\u0643\u0644 \u062a\u0635\u0646\u064a\u0641 \u0648\u0644\u0643\u0644 \u0627\u0633\u062a\u0639\u0644\u0627\u0645. */
-    var cache = { key: null, value: null };
+    var cache = { key: null, value: null }; var cacheMap = {};
     /* \u0627\u0644\u0628\u062d\u062b \u0627\u0644\u0645\u0643\u062a\u0648\u0628: \u0627\u0644\u0627\u0633\u0645 \u0627\u0644\u0645\u0637\u0628\u0651\u0639 \u0648\u0627\u0644\u0643\u0648\u062f \u0628\u064a\u062a\u062d\u0633\u0628\u0648\u0627 \u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629 \u0644\u0643\u0644 \u0635\u0646\u0641 \u0648\u064a\u062a\u062e\u0632\u0646\u0648\u0627 (normNameOf /
        codesOf)\u060c \u0641\u0627\u0644\u0634\u063a\u0644\u0629 \u0627\u0644\u0648\u062d\u064a\u062f\u0629 \u0645\u0639 \u0643\u0644 \u0636\u063a\u0637\u0629 \u062d\u0631\u0641 \u0647\u064a \u0645\u0642\u0627\u0631\u0646\u0629 \u0646\u0635\u0648\u0635 \u0642\u0635\u064a\u0631\u0629 \u0639\u0644\u0649 \u0627\u0644\u0643\u0627\u0634 - \u0632\u064a \u0645\u0627 \u0627\u0644\u062a\u064a\u0644
        \u0646\u0641\u0633\u0647 \u0628\u064a\u0639\u0645\u0644 \u0628\u0627\u0644\u0638\u0628\u0637. \u0645\u0641\u064a\u0634 \u0623\u064a \u0634\u063a\u0644 \u0639\u0644\u0649 \u0627\u0644\u0631\u0635\u064a\u062f \u0648\u0644\u0627 \u0639\u0644\u0649 \u0627\u0644\u062a\u0627\u0628\u0627\u062a \u0647\u0646\u0627: \u0627\u0644\u062a\u0627\u0628\u0627\u062a \u0628\u062a\u062a\u0641\u0644\u062a\u0631 \u0639\u0644\u0649 \u0627\u0644\u0635\u0641\u0648\u0641
@@ -1030,12 +1047,14 @@
       var ids = db.product_by_category_id[categoryId] || [];
       var md = mode();
       var key = categoryId + '|' + ids.length + '|' + q.raw + '|' + md;
-      if (cache.key === key && Date.now() - cache.at < 1500) return cache.value.slice();
+      var cm = cacheMap[key]; if (cm && Date.now() - cm.at < 30000) return cm.value.slice();
       var hits = [];
       for (var j = 0; j < ids.length; j++) {
-        var p = db.product_by_id[ids[j]];
-        if (!p || !p.active || !p.available_in_pos) continue;
-        if (!nameMatches(normNameOf(p), q) && !codeMatches(p, q)) continue;
+        var e = indexMap[ids[j]];
+        if (!e) { var pp = db.product_by_id[ids[j]]; if (!pp) continue; e = entryFor(pp); }
+        var p = e.p;
+        if (!e.active || !e.avail) continue;
+        if (!nameMatches(e.name, q) && !codeMatches(p, q)) continue;
         /* التاب جزء من البحث نفسه مش إخفاء صفوف بس: لو أول 100 نتيجة
            بره التاب واللي جوه التاب بعدهم، إخفاء الصفوف كان بيطلع قائمة
            فاضية والصنف موجود. الفلترة هنا قبل حد الصفحة. */
@@ -1050,7 +1069,7 @@
         var lim = (typeof db.limit === 'number' && db.limit > 0) ? db.limit : 100;
         if (hits.length > lim) hits = hits.slice(0, lim);
       }
-      cache = { key: key, at: Date.now(), value: hits };
+      cache = { key: key, at: Date.now(), value: hits }; cacheMap[key] = cache; if (Object.keys(cacheMap).length > 200) cacheMap = {}; cacheMap[key] = cache;
       return hits.slice();
     }
     /* آخر محاولة بقواعدنا: مسح product_by_id نفسه. حيّا PANADOL ACUTE طلع
@@ -1061,10 +1080,13 @@
       var q = parseQuery(query);
       if (!q || !db || !db.product_by_id) return [];
       var md = mode(), hits = [];
-      for (var id in db.product_by_id) {
-        var p = db.product_by_id[id];
-        if (!p || !p.active || !p.available_in_pos) continue;
-        if (!nameMatches(normNameOf(p), q) && !codeMatches(p, q)) continue;
+      var akey = 'all|' + q.raw + '|' + md; var acm = cacheMap[akey];
+      if (acm && Date.now() - acm.at < 30000) return acm.value.slice();
+      var idx = indexOf(db);
+      for (var ii = 0; ii < idx.length; ii++) {
+        var e = idx[ii], p = e.p;
+        if (!e.active || !e.avail) continue;
+        if (!nameMatches(e.name, q) && !codeMatches(p, q)) continue;
         if (md !== 'all' && !passesMode(db, p, md)) continue;
         hits.push(p);
       }
@@ -1073,7 +1095,8 @@
         var lim = (typeof db.limit === 'number' && db.limit > 0) ? db.limit : 100;
         if (hits.length > lim) hits = hits.slice(0, lim);
       }
-      return hits;
+      cacheMap[akey] = { at: Date.now(), value: hits };
+      return hits.slice();
     }
     var collator = null;
     try { collator = new Intl.Collator(); } catch (e) {}
@@ -1111,12 +1134,27 @@
       db.__posxKeepCat = true;
       installedCat.push([db, original]);
     }
+    function fastContains(db, query) {
+      var q = parseQuery(query); if (!q) return []; var out = [];
+      var fkey = 'fast|' + q.raw; var fcm = cacheMap[fkey];
+      if (fcm && Date.now() - fcm.at < 30000) return fcm.value.slice();
+      var idx = indexOf(db);
+      for (var j = 0; j < idx.length; j++) {
+        var p = idx[j].p;
+        var name = idx[j].name, pos = 0, ok = true;
+        for (var i = 0; i < q.parts.length; i++) { var at = name.indexOf(q.parts[i], pos); if (at < 0) { ok = false; break; } pos = at + q.parts[i].length; }
+        if (ok || codeMatches(p, q)) { out.push(p); if (out.length >= 100) break; }
+      }
+      cacheMap[fkey] = { at: Date.now(), value: out };
+      return out.slice();
+    }
     function installSearch() {
       var db = KEEP.db();
       if (!db || typeof db.search_product_in_category !== 'function') return false;
       if (db.__posxKeepSearch) return true;
       var original = db.search_product_in_category;
       db.search_product_in_category = function (categoryId, query) {
+        var __t0 = Date.now();
         try {
           /* \u062e\u0627\u0646\u0629 \u0641\u0627\u0636\u064a\u0629: \u0627\u0644\u062a\u064a\u0644 \u064a\u062a\u0635\u0631\u0641 \u0628\u0646\u0641\u0633\u0647 (\u0648\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u062a\u0635\u0646\u064a\u0641 \u0628\u062a\u062a\u0641\u0644\u062a\u0631 \u0628\u0627\u0644\u062a\u0627\u0628 \u0645\u0646 get_product_by_category). */
           if (!parseQuery(query)) return original.call(this, categoryId, query);
@@ -1130,14 +1168,14 @@
             hits = ourSearch.call(this, 0, query);
             dbg.afterCat0 = hits.length;
           }
-          if (!hits.length) {
+          if (!hits.length && categoryId) {
             hits = ourSearchAll(this, query);
             dbg.afterAll = hits.length;
           }
           window.__posxSearchDbg = dbg;
           if (!hits.length && mode() === 'all') {
-            var alt = original.call(this, 0, query);
-            dbg.stock0 = alt ? alt.length : null;
+            var alt = fastContains(this, query);
+            dbg.stock0 = alt ? alt.length : null; dbg.ms = Date.now() - __t0;
             if (alt && alt.length) return alt;
           }
           return hits;
@@ -17655,7 +17693,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!/^[0-9]$/.test(k)) { return; }
       /* 1.9.526 - \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0633\u0631\u064a\u0639\u0629 = \u0628\u0627\u0631\u0643\u0648\u062f: \u0645\u0627\u0646\u0627\u062e\u062f\u0647\u0627\u0634 \u0643\u0645\u064a\u0629 \u0648\u0645\u0627\u0646\u0648\u0642\u0641\u0634 \u0627\u0644\u062d\u062f\u062b\u060c \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 \u0628\u064a\u0645\u0633\u0643\u0647\u0627 \u0648\u064a\u0636\u064a\u0641
          \u0627\u0644\u0635\u0646\u0641 (\u0632\u064a \u0627\u0644\u0623\u0635\u0644 \u0628\u0627\u0644\u0638\u0628\u0637). \u0627\u0644\u0643\u062a\u0627\u0628\u0629 \u0627\u0644\u064a\u062f\u0648\u064a\u0629 (\u0641\u0627\u0635\u0644 \u0623\u0643\u0628\u0631 \u0645\u0646 250 \u0645\u0644\u0644\u064a) \u0628\u062a\u0641\u0636\u0644 \u0639\u0644\u0649 \u0645\u0633\u0627\u0631\u0646\u0627 \u0632\u064a \u0645\u0627 \u0647\u0648. */
-      if (Date.now() - (window.__posxBcBurst || 0) < 250) return;
+      if (Date.now() - (window.__posxBcBurst || 0) < 250) { window.__posxBcBurst = Date.now(); return; }
       if (!saleScreen()) return;
       var box = prodBox();
       var t = ev.target;
@@ -17685,19 +17723,24 @@ if(__pcGate())KEEP.apply('payment');
          ونركّز عليه، فباقي المسحة وEnter يشتغلوا زي الأصل بالظبط بدل ما
          أول أرقام تتاكل كمية والباقي يطلع «باركود غير معروف». */
       if (buf && now - lastAt < 70) {
-        var scanDigits = buf + k;
+        /* زي الأصل: مانكتبش الباركود في البحث ولا نركّز عليه. نرجّع الكمية
+           ونقف على جنب، وقارئ باركود التل نفسه بيضيف الصنف. */
         var ln0 = liveLine();
         if (ln0 && startQty != null) { try { writeQty(ln0, startQty); reselect(ln0); } catch (e) {} }
+        var scanDigits = buf + k;
         clearSession();
-        if (box) {
-          try {
-            box.focus({ preventScroll: true });
-            box.value = scanDigits;
-            box.dispatchEvent(new Event('input', { bubbles: true }));
-            box.setSelectionRange(scanDigits.length, scanDigits.length);
-          } catch (e) {}
-        }
+        window.__posxBcBurst = now;
         stop(ev);
+        /* أول رقمين اتوقفوا عندنا قبل ما يوصلوا لقارئ باركود التل،
+           بنعيد بعتتهم له عشان المسحة توصله كاملة ويضيف الصنف بنفسه. */
+        try {
+          for (var si = 0; si < scanDigits.length; si++) {
+            var sd = scanDigits.charAt(si);
+            ['keydown', 'keypress'].forEach(function (tp) {
+              document.body.dispatchEvent(new KeyboardEvent(tp, { key: sd, code: 'Digit' + sd, keyCode: 48 + Number(sd), which: 48 + Number(sd), bubbles: true, cancelable: true }));
+            });
+          }
+        } catch (e) {}
         return;
       }
       if (!buf || now - lastAt > GAP) { startQty = qtyOf(liveLine()); buf = ''; }
