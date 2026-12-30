@@ -1,5 +1,5 @@
 
-/* 1.9.608 - «محفوظ ومش محفوظ» رجع في keep: مسجّل الأوردرات القديم بقسمه الكامل (شريط محفوظ / مش محفوظ، عدادات المحفوظ وغير المحفوظ، الدبوس، النسخة التلقائية كل ساعة وعند قفل الجلسة، JSON، مسح) — مفتاح rec.orders، مقفول من الأول زي القديم. 1.9.592 - full-refund button label is matched with whitespace and kashida stripped, so a wrapped two-line label still triggers the invoice mirror. 1.9.591 - refund math only, no UI change: a full refund always equals the invoice-line value; when the chosen unit cannot express the quantity as a whole number, the refund falls back to the smallest unit that can, so the quantity stays an integer. 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
+/* 1.9.619 - تاب تالت «المشترك» في ملف الأوردرات: الأصناف الموجودة في المحفوظ ومش محفوظ مع بعض بكمية كل واحدة والسعر، والساعي وقفل الجلسة نفس الملف. 1.9.617 - زر «العمولات» جنب التحديث ظاهر بكلمته على زوم 150 و100 من غير ما يدخل على الشريط. 1.9.616 - زر واحد «الأوردرات» بينزّل ملف Excel واحد بتابين محفوظ ومش محفوظ (والساعي وقفل الجلسة نفس الملف)، الشريط أفقي طبيعي على زوم 150 بإزاحة أزرار الإيرادات/الطلبات ناحية اللوجو بس لما المكان ما يكفيش، وقفل الجلسة بينزّل مرة واحدة وبعدها يقفل عادي من غير تكرار. 1.9.608 - «محفوظ ومش محفوظ» رجع في keep: مسجّل الأوردرات القديم بقسمه الكامل (شريط محفوظ / مش محفوظ، عدادات المحفوظ وغير المحفوظ، الدبوس، النسخة التلقائية كل ساعة وعند قفل الجلسة، JSON، مسح) — مفتاح rec.orders، مقفول من الأول زي القديم. 1.9.592 - full-refund button label is matched with whitespace and kashida stripped, so a wrapped two-line label still triggers the invoice mirror. 1.9.591 - refund math only, no UI change: a full refund always equals the invoice-line value; when the chosen unit cannot express the quantity as a whole number, the refund falls back to the smallest unit that can, so the quantity stays an integer. 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
    لو ده رتل أرقام سريع (6+ أرقام، الفاصل أقل من 250 مللي) يعدّي الحدث للتل زي ما هو،
    من غير preventDefault ولا stopPropagation ولا أي تصرّف. أي حاجة تانية: الليسنر بيشتغل عادي.
    لو الحارس وقع في أي خطأ بيرجع false، يعني الدنيا ترجع زي ما هي. */
@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.614';
+  var NEWVER = '1.9.619';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -552,7 +552,7 @@
       "print": "بيمنع نافذة الطباعة اللي بتطلع لوحدها بعد الحفظ.",
       "print.auto": "الإيصال بيطبع لوحده بعد حفظ الفاتورة من غير ما تدوس طباعة.",
       "version": "رقم نسخة الأدوات بيظهر فوق جنب اللوجو، وجنبه زرار الترس.",
-      "shift": "إجمالي مبيعات الشيفت في الشريط العلوي: كاش وبنك وفودافون كاش وإنستاباي بس، اللي ليها مبلغ تظهر واللي تصفّر تتشال، والإجمالي مجموع الأربعة تحتها، وبيتحدث مع كل فاتورة وتغيير طريقة دفع.",
+      "shift": "إجمالي مبيعات الشيفت في الشريط العلوي: كاش وبنك وفودافون كاش وإنستاباي، كل الخانات باينة دايمًا حتى اللي بصفر، والإجمالي مجموع الأربعة تحتها، وبيتحدث مع كل فاتورة وتغيير طريقة دفع.",
       "refresh": "زرار تحديث في الشريط العلوي يحدّث الأصناف والأسعار.",
       "refresh.defer": "تحديث الأصناف بيستنى الشاشة اللي بتحمّل تخلص قبل ما يبدأ.",
       "loyalty.guard": "بيمنع رسالة خطأ المكافآت اللي كانت بتطلع عند فتح شاشة البيع.",
@@ -2240,7 +2240,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.614';
+    var VERSION = '1.9.619';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -2506,11 +2506,12 @@
       if (!state.sessionId) {
         segs.push({ label: 'كاش', value: '—' });
       } else {
-        (state.methods || []).forEach(function (m) {
-          var v = +(m.value || 0);
-          if (Math.abs(v) >= 0.005) segs.push({ label: m.label, value: money(v) });
+        /* Alaa: كل الخانات بتوعنا باينة دايمًا في صندوق الكاش، حتى اللي بصفر */
+        ['كاش', 'بنك', 'فودافون كاش', 'إنستاباي'].forEach(function (label) {
+          var m = null;
+          (state.methods || []).forEach(function (x) { if (x.label === label) m = x; });
+          segs.push({ label: label, value: money(m ? +(m.value || 0) : 0) });
         });
-        if (!segs.length) segs.push({ label: 'كاش', value: money(0) });
       }
       var single = segs.length === 1;
       var totalTxt = state.sessionId ? money(state.total) : '—';
@@ -2640,7 +2641,16 @@
         '#posx-keep-shift-box.pk-many .pk-row{flex-wrap:wrap;height:auto;row-gap:0}' +
         '#posx-keep-shift-box.pk-many .pk-seg span{font-size:9.5px;margin-left:5px}' +
         '#posx-keep-shift-box.pk-many .pk-seg b{font-size:10.5px}' +
-        '#posx-keep-shift-box.pk-many .pk-div{margin:0 5px}';
+        '#posx-keep-shift-box.pk-many .pk-div{margin:0 5px}' +
+        '@media (max-width:1250px){#posx-keep-shift-box{width:196px;min-width:196px;padding:1px 7px;margin:0 3px}' +
+        '#posx-keep-shift-box .pk-row{display:grid;grid-template-columns:1fr 1fr;column-gap:8px;height:26px}' +
+        '#posx-keep-shift-box .pk-div{display:none}' +
+        '#posx-keep-shift-box .pk-seg{justify-content:space-between}' +
+        '#posx-keep-shift-box .pk-seg span{font-size:9px;margin-left:3px;line-height:13px}' +
+        '#posx-keep-shift-box .pk-seg b{font-size:10px;line-height:13px}' +
+        '#posx-keep-shift-box .pk-total{height:12px;margin-top:0;padding-top:0}' +
+        '#posx-keep-shift-box .pk-total span{font-size:9px;line-height:12px}' +
+        '#posx-keep-shift-box .pk-total b{font-size:11px;line-height:12px}}';
       (document.head || document.documentElement).appendChild(st);
       cssAdded = true;
     }
@@ -23530,7 +23540,7 @@ if(__pcGate())KEEP.apply('payment');
       }
 
       // rows: array of arrays. First row is the header (bold). Sheet is right-to-left.
-      function xlsxBytes(rows) {
+      function sheetXml(rows) {
         var body = [];
         (rows || []).forEach(function (row, r) {
           var cells = [];
@@ -23547,7 +23557,7 @@ if(__pcGate())KEEP.apply('payment');
           body.push('<row r="' + (r + 1) + '">' + cells.join('') + '</row>');
         });
 
-        var sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
           '<sheetViews><sheetView rightToLeft="1" workbookViewId="0">' +
           '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
@@ -23564,31 +23574,40 @@ if(__pcGate())KEEP.apply('payment');
           '</cols>' +
           '<sheetData>' + body.join('') + '</sheetData></worksheet>';
 
+      }
+
+      // One workbook, one or more tabs: [{name, rows}]. Alaa: الأوردرات ملف
+      // واحد بتابين «محفوظ» و«مش محفوظ»، والساعي نفس الملف بالظبط.
+      function xlsxWorkbook(sheets) {
+        sheets = (sheets && sheets.length) ? sheets : [{ name: 'POS', rows: [] }];
+        var overrides = '', sheetTags = '', relTags = '', files = [];
+        sheets.forEach(function (sh, i) {
+          var n = i + 1;
+          overrides += '<Override PartName="/xl/worksheets/sheet' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+          sheetTags += '<sheet name="' + xmlEscape(sh.name || ('Sheet' + n)) + '" sheetId="' + n + '" r:id="rId' + n + '"/>';
+          relTags += '<Relationship Id="rId' + n + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + n + '.xml"/>';
+        });
         var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
           '<Default Extension="xml" ContentType="application/xml"/>' +
           '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-          '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+          overrides +
           '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
           '</Types>';
-
         var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
           '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
           '</Relationships>';
-
         var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
           'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-          '<sheets><sheet name="POS" sheetId="1" r:id="rId1"/></sheets></workbook>';
-
+          '<sheets>' + sheetTags + '</sheets></workbook>';
         var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
-          '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+          relTags +
+          '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
           '</Relationships>';
-
         var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
           '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
@@ -23601,16 +23620,20 @@ if(__pcGate())KEEP.apply('payment');
           '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
           '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
           '</styleSheet>';
-
-        return zipStore([
+        files = [
           { name: '[Content_Types].xml', data: utf8Bytes(contentTypes) },
           { name: '_rels/.rels', data: utf8Bytes(rels) },
           { name: 'xl/workbook.xml', data: utf8Bytes(workbook) },
           { name: 'xl/_rels/workbook.xml.rels', data: utf8Bytes(wbRels) },
-          { name: 'xl/styles.xml', data: utf8Bytes(styles) },
-          { name: 'xl/worksheets/sheet1.xml', data: utf8Bytes(sheet) }
-        ]);
+          { name: 'xl/styles.xml', data: utf8Bytes(styles) }
+        ];
+        sheets.forEach(function (sh, i) {
+          files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: utf8Bytes(sheetXml(sh.rows)) });
+        });
+        return zipStore(files);
       }
+
+      function xlsxBytes(rows) { return xlsxWorkbook([{ name: 'POS', rows: rows }]); }
 
       function round2(n) { return Math.round((n || 0) * 100) / 100; }
 
@@ -23657,6 +23680,53 @@ if(__pcGate())KEEP.apply('payment');
       function toSavedXlsx(events) { return xlsxBytes(savedRows(events)); }
       function toNotSavedXlsx(events) { return xlsxBytes(notSavedRows(events)); }
 
+      // مش محفوظ tab also carries the unknown-state drafts (labelled غير معروف)
+      // so nothing recorded is lost from the one-file copy.
+      function notSavedAllRows(events) {
+        var list = notSavedDrafts(events).concat(unknownDrafts(events));
+        return sheetRows(list,
+          function (d) { return (d.close && REASON_LABELS[d.close.reason]) || 'غير معروف'; },
+          function (d) { return (d.close && d.close.at) || (d.save && d.save.at) || d.at; },
+          function (d) { return (d.close && d.close.items) || (d.save && d.save.items) || []; });
+      }
+
+      // Alaa: تاب تالت «المشترك» — الأصناف الموجودة في المحفوظ ومش محفوظ مع بعض بس،
+      // بكمية كل واحدة وسعرها، عشان اللي اتلغى واتحفظ بعدها يبان على طول.
+      function commonRows(events) {
+        function agg(drafts, itemsOf) {
+          var map = {};
+          (drafts || []).forEach(function (d) {
+            (itemsOf(d) || []).forEach(function (it) {
+              var name = sanitizeName(it.name);
+              if (!name) return;
+              var k = name.toLowerCase();
+              if (!map[k]) map[k] = { name: name, qty: 0, price: toNum(it.price) };
+              map[k].qty += toNum(it.qty);
+              if (toNum(it.price)) map[k].price = toNum(it.price);
+            });
+          });
+          return map;
+        }
+        var saved = agg(savedDrafts(events), function (d) { return d.save.items; });
+        var notSaved = agg(notSavedDrafts(events), function (d) { return d.close.items; });
+        var rows = [['الصنف', 'كمية محفوظ', 'كمية مش محفوظ', 'السعر']];
+        Object.keys(saved).forEach(function (k) {
+          if (!notSaved[k]) return;
+          rows.push([saved[k].name, round2(saved[k].qty), round2(notSaved[k].qty),
+            round2(saved[k].price || notSaved[k].price)]);
+        });
+        return rows;
+      }
+
+      // Alaa: ملف واحد، تلات تابات — محفوظ ومش محفوظ والمشترك.
+      function toBothXlsx(events) {
+        return xlsxWorkbook([
+          { name: 'محفوظ', rows: savedRows(events) },
+          { name: 'مش محفوظ', rows: notSavedAllRows(events) },
+          { name: 'المشترك', rows: commonRows(events) }
+        ]);
+      }
+
       // Bounded ring buffer of events. Keeps the newest max events.
       function createStore(opts) {
         opts = opts || {};
@@ -23700,6 +23770,9 @@ if(__pcGate())KEEP.apply('payment');
         notSavedRows: notSavedRows,
         toSavedXlsx: toSavedXlsx,
         toNotSavedXlsx: toNotSavedXlsx,
+        toBothXlsx: toBothXlsx,
+        commonRows: commonRows,
+        xlsxWorkbook: xlsxWorkbook,
         toSavedCsv: toSavedCsv,
         toNotSavedCsv: toNotSavedCsv,
         itemsFromEvents: itemsFromEvents,
@@ -24017,21 +24090,36 @@ if(__pcGate())KEEP.apply('payment');
         hookTimer = window.setTimeout(hookSendLoop, 1000);
       }
 
-      // Closing the POS session: the confirm button of the closing popup. The
-      // short "إغلاق" in the top bar only opens that popup, so it is not the signal.
+      // Closing the POS session. Alaa: القفل ما يجبرش على تحميل ملف.
+      // The close click is NEVER held or blocked: it goes straight to the
+      // POS exactly like stock, whether a backup file was chosen or not.
+      // Backup fires alongside, never instead: silent overwrite of the
+      // once-chosen file, else straight to Downloads under a fixed name.
+      // No picker, no waiting. النسخة موقوفة من زرارها = مفيش تنزيل خالص.
       function onSessionClose() {
-        if (timer) { clearTimeout(timer); timer = null; }
-        tick();                       // last cart state before the file is written
-        finishScan(false);
-        autoBackup('session');
+        try {
+          if (timer) { clearTimeout(timer); timer = null; }
+          tick();                       // last cart state before the file is written
+          finishScan(false);
+        } catch (err) {}
+        try { autoBackup('session'); } catch (err) {}
+      }
+      function closeConfirmBtn(t) {
+        if (!t || !t.closest) return null;
+        var btn = t.closest('.close-pos-popup .footer .button.highlight');
+        if (btn) return btn;
+        btn = t.closest('button, .button');
+        if (btn && btn.closest && btn.closest('.close-pos-popup') &&
+            (btn.textContent || '').trim() === CLOSE_LABEL) return btn;
+        return null;
       }
 
       function onClick(e) {
+        if (closeConfirmBtn(e.target)) { onSessionClose(); return; }  // never preventDefault: القفل يكمل طبيعي
         var t = e.target;
         while (t && t !== document.body) {
           var label = (t.textContent || '').trim();
           if (SAVE_LABELS.indexOf(label) !== -1) { onSavePress(); return; }
-          if (label === CLOSE_LABEL) { onSessionClose(); return; }
           t = t.parentNode;
         }
       }
@@ -24120,6 +24208,15 @@ if(__pcGate())KEEP.apply('payment');
         download('pos-notsaved-' + stamp() + '.xlsx', CORE.toNotSavedXlsx(store.all()), XLSX_MIME);
       }
 
+      // Alaa: زر واحد «الأوردرات» — ملف Excel واحد بتابين محفوظ ومش محفوظ.
+      function exportOrders() {
+        var all = store.all();
+        if (!CORE.savedDrafts(all).length && !CORE.notSavedDrafts(all).length &&
+            !CORE.unknownDrafts(all).length) { toast('لا توجد أصناف'); return false; }
+        download('pos-orders-' + stamp() + '.xlsx', CORE.toBothXlsx(all), XLSX_MIME);
+        return true;
+      }
+
       function exportJson() {
         download('pos-capture-' + stamp() + '.json', store.toJSONL(), 'application/json');
       }
@@ -24131,19 +24228,70 @@ if(__pcGate())KEEP.apply('payment');
         return stampAt(at);   // 2026-12-01_05-20-PM
       }
 
+      /* Alaa: الملف اللي بيتحدث كل ساعة ينزل بنفس الاسم ويستبدل القديم مكانه،
+         مش ملفات كتير. المتصفح ما يقدرش يستبدل ملف في التنزيلات لوحده، فبنخلي
+         الكاشير يختار الملف مرة واحدة (File System Access) ونحتفظ بيه على الجهاز
+         (IndexedDB) ونكتب فوقه كل ساعة. من غير اختيار، الاسم ثابت pos-backup.xlsx
+         والاستبدال على حسب إعدادات كروم في التنزيلات. */
+      var backupHandle = null;
+      function idbBackup(mode, value) {
+        return new Promise(function (resolve) {
+          try {
+            var rq = indexedDB.open('posx-keep-rec', 1);
+            rq.onupgradeneeded = function () { rq.result.createObjectStore('kv'); };
+            rq.onerror = function () { resolve(null); };
+            rq.onsuccess = function () {
+              var tx = rq.result.transaction('kv', mode === 'get' ? 'readonly' : 'readwrite');
+              var st = tx.objectStore('kv');
+              var op = mode === 'get' ? st.get('backupHandle') : st.put(value, 'backupHandle');
+              op.onsuccess = function () { resolve(op.result || null); };
+              op.onerror = function () { resolve(null); };
+            };
+          } catch (e) { resolve(null); }
+        });
+      }
+      idbBackup('get').then(function (h) { if (h) backupHandle = h; });
+      function pickBackupFile() {
+        if (!window.showSaveFilePicker) { toast('اختار مكان الملف مش متاح في المتصفح ده'); return Promise.resolve(false); }
+        return window.showSaveFilePicker({
+          suggestedName: 'pos-backup.xlsx',
+          types: [{ description: 'Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }]
+        }).then(function (h) {
+          backupHandle = h;
+          return idbBackup('put', h).then(function () { toast('النسخة هتتكتب فوق نفس الملف'); render(); return true; });
+        }).catch(function () { return false; });
+      }
+      function writeBackupFile(payload) {
+        if (!backupHandle || !backupHandle.createWritable) return Promise.resolve(false);
+        var perm = backupHandle.queryPermission ? backupHandle.queryPermission({ mode: 'readwrite' }) : Promise.resolve('granted');
+        return perm.then(function (state) {
+          if (state !== 'granted') return false;   // طلب الإذن محتاج دوسة من الكاشير
+          return backupHandle.createWritable().then(function (w) {
+            return w.write(payload).then(function () { return w.close(); }).then(function () { return true; });
+          });
+        }).catch(function () { return false; });
+      }
+
       function backupName(kind, at) {
-        return (kind === 'session' ? 'pos-session-close-' : 'pos-backup-') + localStamp(at) + '.xlsx';
+        return kind === 'session' ? 'pos-session-close.xlsx' : 'pos-backup.xlsx';
       }
 
       function autoBackup(kind, at) {
         var when = at == null ? Date.now() : at;
-        if (kind === 'session' ? !auto.session : !auto.hour) return false;
+        if (kind === 'session' ? !auto.session : !auto.hour) return Promise.resolve(false);
         var all = store.all();
-        if (!all.length) return false;                  // nothing recorded yet
-        download(backupName(kind, when), CORE.toStatusXlsx(all), XLSX_MIME);
-        lastBackup = { at: when, kind: kind };
-        render();
-        return true;
+        if (!all.length) return Promise.resolve(false); // nothing recorded yet
+        var payload = CORE.toBothXlsx(all);             // تلات تابات: محفوظ ومش محفوظ والمشترك
+        // على طول من غير اختيار مكان كل مرة: لو اختار ملف مرة واحدة
+        // بيتكتب فوقه صامت ويستبدله، ولو ما اختارش بينزل على طول في
+        // التنزيلات بنفس الاسم الثابت. مفيش نافذة اختيار في الساعي ولا
+        // في قفل الجلسة، والقفل عمره ما بيقف عليها. إيقاف النسخة من
+        // زرار «نسخة» بيوقف التنزيل خالص.
+        return writeBackupFile(payload).then(function (written) {
+          if (!written) download(backupName(kind, when), payload, XLSX_MIME);
+          lastBackup = { at: when, kind: kind }; render();
+          return true;
+        });
       }
 
       function startHourly() {
@@ -24179,7 +24327,7 @@ if(__pcGate())KEEP.apply('payment');
           var on = auto.session && auto.hour;
           backupBtn.style.background = on ? '#6ec89b' : '#fff'; backupBtn.style.color = on ? '#fff' : '#4a4f5c';
           backupBtn.title = on
-            ? 'النسخة التلقائية مفعّلة: عند قفل الجلسة وكل ساعة — دوس للإيقاف'
+            ? backupHandle ? 'النسخة التلقائية مفعّلة وبتتكتب فوق نفس الملف كل ساعة — دوس للإيقاف' : 'النسخة التلقائية مفعّلة — دوس واختار الملف اللي هيتكتب فوقه كل ساعة'
             : 'النسخة التلقائية موقوفة — دوس للتشغيل';
         }
         if (lastEl) {
@@ -24243,6 +24391,28 @@ if(__pcGate())KEEP.apply('payment');
       // Default spot: the empty blue area of the top bar, between the status
       // buttons on one side and the +/−/الطلبات/الإيرادات group on the other.
       // If that gap is too small, it sits at the far right of the bar instead.
+      function headerRow2(header, on, origH) {
+        try {
+          if (on) {
+            if (!header.dataset.posxRecOrigH) header.dataset.posxRecOrigH = String(origH);
+            header.style.minHeight = (origH + 28) + 'px';
+          } else if (header.dataset.posxRecOrigH) {
+            header.style.minHeight = '';
+            delete header.dataset.posxRecOrigH;
+          }
+        } catch (e) {}
+      }
+      var brandShift = 0;
+      function setBrandShift(header, px) {
+        brandShift = px;
+        try {
+          var btns = header.querySelectorAll('.cash-move-button, .ticket-button, .add-order-button, .remove-order-button');
+          for (var i = 0; i < btns.length; i++) {
+            btns[i].style.transform = px ? 'translateX(' + px + 'px)' : '';
+            btns[i].dataset.posxRecShift = px ? String(px) : '';
+          }
+        } catch (e) {}
+      }
       function defaultPlace() {
         var header = document.querySelector('.pos-topheader');
         var w = bar.offsetWidth || 0;
@@ -24251,24 +24421,74 @@ if(__pcGate())KEEP.apply('payment');
         if (header && header.getBoundingClientRect) {
           var hr = header.getBoundingClientRect();
           if (hr && hr.width) {
-            var top = Math.round(hr.top + (hr.height - h) / 2);
-            var rightEdge = Math.round(hr.right) - 8;
-            var lb = Math.round(hr.left) + 4;
-            var rb = rightEdge;
-            var brand = document.querySelector('.pos-branding');
-            if (brand && brand.getBoundingClientRect) {
-              var br = brand.getBoundingClientRect();
-              if (br && br.width) rb = Math.round(br.left) - 6;
+            if (brandShift) setBrandShift(header, 0);   // قياس على الوضع الأصلي
+            var origH = parseInt(header.dataset.posxRecOrigH || '0', 10) || Math.round(hr.height);
+            /* الفجوة الحقيقية: أماكن كل عناصر الشريط العلوي الظاهرة (صندوق الكاش
+               بكل خاناته داخلها)، مش تخمين. على زوم 150% الشريط مليان على آخره
+               ومفيش فجوة، فالشريط بينزل صف تاني تحت الشريط العلوي نفسه بدل ما
+               يدخل على الطلبات والإيرادات. */
+            var occ = [];
+            var els = header.querySelectorAll('.status-buttons > *, .pos-branding > *, .ticket-button, .cash-move-button, .add-order-button, .remove-order-button, .pos-logo, #__posxKeepBtn');
+            for (var i = 0; i < els.length; i++) {
+              var e = els[i];
+              if (e === bar || (bar.contains && bar.contains(e))) continue;
+              if (e.classList && e.classList.contains('status-buttons')) continue;
+              var r = e.getBoundingClientRect();
+              if (r.width > 2 && r.height > 2 && r.top < hr.top + origH) occ.push([r.left, r.right]);
             }
-            var cluster = document.querySelectorAll('.pos-rightheader .oe_status, .pos-rightheader .header-button');
-            for (var i = 0; i < cluster.length; i++) {
-              var b = cluster[i].getBoundingClientRect();
-              if (b.width && b.height && Math.round(b.right) + 6 > lb) lb = Math.round(b.right) + 6;
+            occ.sort(function (a, b) { return a[0] - b[0]; });
+            var best = null, cur = hr.left + 4;
+            occ.forEach(function (o) {
+              if (o[0] - cur > (best ? best[1] - best[0] : 0)) best = [cur, o[0]];
+              if (o[1] > cur) cur = o[1];
+            });
+            if (hr.right - 4 - cur > (best ? best[1] - best[0] : 0)) best = [cur, hr.right - 4];
+            var gapW = best ? best[1] - best[0] : 0;
+            headerRow2(header, false, origH);
+            var top = Math.round(hr.top + (origH - h) / 2);
+            if (best && gapW >= w + 8) {
+              if (brandShift) setBrandShift(header, 0);
+              bar.style.transform = '';
+              return place(Math.round(best[0] + (gapW - w) / 2), top);
             }
-            var gap = rb - lb;
-            var left = lb + Math.max(0, (rb - lb - w) / 2); /* fixed shape, centred in the empty gap: as the cash box grows/shrinks the gap moves and the bar glides with it */
-            var spot = insideHeader(left, top);
-            return place(spot.left, spot.top);
+            /* المكان الحالي مش مناسب (صندوق الكاش واسع بكل خاناته، زوم 150):
+               نزحّ الإيرادات/النفقات والطلبات و+/− ناحية اليمين ناحية اللوجو
+               في الفراغ اللي قبل اللوجو، والشريط يفضل أفقي بشكله الطبيعي في
+               الفجوة اللي وسعت. الإزاحة على قد الحاجة بس، ولو المكان كفى
+               من غيرها مفيش أي إزاحة. */
+            try {
+              var logo = header.querySelector('.pos-logo');
+              var cashMove = header.querySelector('.cash-move-button');
+              var addBtn = header.querySelector('.add-order-button');
+              if (logo && cashMove && addBtn && best) {
+                var logoGap = logo.getBoundingClientRect().left - cashMove.getBoundingClientRect().right;
+                var addLeft = addBtn.getBoundingClientRect().left;
+                if (Math.abs(best[1] - addLeft) < 3 && logoGap > 8) {
+                  var need = (w + 8) - gapW;
+                  var shift = Math.min(Math.round(logoGap - 4), Math.max(0, Math.round(need)));
+                  if (shift > 0) {
+                    if (shift !== brandShift) setBrandShift(header, shift);
+                    var gap2 = gapW + shift;
+                    /* لو الإزاحة لآخر الفراغ ما كفتش (العمولات ظاهرة بكلمتها
+                       على زوم 150) الشريط يصغر على قد الفجوة بدل ما يدخل
+                       على العمولات أو زرار + */
+                    if (gap2 >= w + 8) bar.style.transform = '';
+                    else {
+                      bar.style.transform = 'scale(' + Math.max(0.55, (gap2 - 6) / w) + ')';
+                      bar.style.transformOrigin = 'center center';
+                    }
+                    return place(Math.round(best[0] + (gap2 - w) / 2), top);
+                  }
+                }
+              }
+            } catch (e) {}
+            if (brandShift) setBrandShift(header, 0);
+            /* مفيش مكان كامل: يصغر على قد أكبر فجوة بدل ما يدخل على أي زرار */
+            var scale = best && gapW > 40 ? Math.max(0.55, (gapW - 6) / w) : 0.55;
+            bar.style.transform = 'scale(' + scale + ')';
+            bar.style.transformOrigin = 'center center';
+            var cx = best ? (best[0] + best[1]) / 2 : hr.left + hr.width / 2;
+            return place(Math.round(cx - w / 2), top);
           }
         }
         return place(vw - w - 12, 8);
@@ -24341,19 +24561,24 @@ if(__pcGate())KEEP.apply('payment');
           'background:transparent;color:#fff;border:0;' +
           'border-radius:8px;padding:0;white-space:nowrap;' +
           'font:500 12px/22px Roboto,"Segoe UI",system-ui,Arial,sans-serif;z-index:900;transition:left .3s ease,opacity .2s ease';
-        if (!document.getElementById('__posxKeepRecCss')) {
-          var st = document.createElement('style');
+        var st = document.getElementById('__posxKeepRecCss');
+        if (!st) {
+          st = document.createElement('style');
           st.id = '__posxKeepRecCss';
-          st.textContent = '#__pos_capture_panel button:hover{filter:brightness(.94)}#__pos_capture_panel button:active{filter:brightness(.88)}';
           (document.head || document.documentElement).appendChild(st);
         }
+        /* «العمولات» تفضل ظاهرة بكلمتها جنب التحديث على أي زوم؛ مكان
+           الشريط بيتحسب من الفجوة الحقيقية بعد ظهورها فمفيش دخول عليها. */
+        st.textContent = '#__posxKeepRecPanel button:hover{filter:brightness(.94)}#__posxKeepRecPanel button:active{filter:brightness(.88)}' +
+          '@media (max-width:1250px){.pos-topheader .username{display:none!important}}' +
+          '.pos-topheader .commissions_button span{display:inline!important}';
 
         pinBtn = cell('', function () {
           pinned = !pinned;
           render();
           savePos(parseInt(bar.style.left, 10) || 0, parseInt(bar.style.top, 10) || 0);
         }, 'ثبّت الشريط في مكانه أو فك التثبيت');
-        pinBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 17v5"/><path d="M9 3h6l-1 7 3 3v2H7v-2l3-3z"/></svg>';
+        pinBtn.className = 'posx-rec-pin'; pinBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M12 17v5"/><path d="M9 3h6l-1 7 3 3v2H7v-2l3-3z"/></svg>';
         pinBtn.style.cssText += ';display:inline-flex;align-items:center;justify-content:center;width:28px;padding:0;overflow:hidden';
         // The POS page CSS stretches svg elements, so fix the icon size with !important.
         var pinSvg = pinBtn.querySelector('svg');
@@ -24371,10 +24596,16 @@ if(__pcGate())KEEP.apply('payment');
         dragBtn.setAttribute('data-role', 'drag-handle');
 
         backupBtn = cell('نسخة', function () {
-          var on = !(auto.session && auto.hour);
+          var wasOn = auto.session && auto.hour;
+          if (wasOn && !backupHandle && window.showSaveFilePicker) { pickBackupFile(); return; }
+          if (wasOn && backupHandle && backupHandle.requestPermission) {
+            backupHandle.requestPermission({ mode: 'readwrite' }).then(function () { render(); }).catch(function () {});
+            return;
+          }
+          var on = !wasOn;
           auto.session = on;
           auto.hour = on;
-          if (on) startHourly();
+          if (on) { startHourly(); if (!backupHandle) pickBackupFile(); }
           render();
           savePos(parseInt(bar.style.left, 10) || 0, parseInt(bar.style.top, 10) || 0);
         }, 'النسخة التلقائية: عند قفل الجلسة وكل ساعة');
@@ -24397,11 +24628,10 @@ if(__pcGate())KEEP.apply('payment');
 
         // visible: محفوظ, مش محفوظ, pin icon, and one toggle (also the drag handle) for the dropdown
         bar.style.cssText += ';position:fixed';
-        bar.appendChild(cell('محفوظ', exportSaved, 'تنزيل Excel بالأصناف اللي اتحفظت'));
-        bar.appendChild(cell('مش محفوظ', exportNotSaved, 'تنزيل Excel بالأصناف اللي ماتحفظتش'));
+        var ordersBtn = cell('الأوردرات', exportOrders, 'تنزيل ملف Excel واحد بتلات تابات: محفوظ ومش محفوظ والمشترك'); ordersBtn.className = 'posx-rec-orders'; bar.appendChild(ordersBtn);
         bar.appendChild(pinBtn);
         moreBtn = dragBtn;
-        moreBtn.textContent = '\u22ef';
+        moreBtn.className = 'posx-rec-more'; moreBtn.textContent = '\u22ef';
         moreBtn.title = 'المزيد (اسحب لتغيير المكان)';
         moreBtn.removeEventListener('pointerdown', onPointerDown);
         moreBtn.addEventListener('pointerdown', function (e) {
@@ -24467,6 +24697,7 @@ if(__pcGate())KEEP.apply('payment');
         stampAt: stampAt,
         exportSaved: exportSaved,
         exportNotSaved: exportNotSaved,
+        exportOrders: exportOrders,
         exportJson: exportJson,
         bar: function () { return bar; },
         pinned: function () { return pinned; },
@@ -24563,11 +24794,23 @@ if(__pcGate())KEEP.apply('payment');
           return true;
         } catch (e) { return true; }
       }
+      function headerOnTop() {
+        try {
+          var header = document.querySelector('.pos-topheader');
+          if (!header) return false;
+          var r = header.getBoundingClientRect();
+          if (!r.width || !r.height) return false;
+          var x = Math.min(window.innerWidth - 2, Math.max(2, r.left + r.width / 2));
+          var y = Math.min(window.innerHeight - 2, Math.max(2, r.top + 10));
+          var el = document.elementFromPoint(x, y);
+          return !!(el && (header.contains(el) || el === bar || (bar && bar.contains(el))));
+        } catch (e) { return true; }
+      }
       function recVis() {
         if (!bar) return;
-        var show = recMainVisible();
-        /* Alaa: on any other screen keep the bar in place, dimmed behind like the
-           cash box in the top header — never removed/hidden completely. */
+        /* Alaa: ما يتطفيش طالما اللي جنبه في الشريط العلوي ظاهرين ومش مطفيين.
+           بيطفي بس لو الشريط العلوي نفسه اتغطى بنافذة فوقه. */
+        var show = headerOnTop();
         bar.style.visibility = 'visible';
         bar.style.opacity = show ? '1' : '0.45';
         bar.style.filter = show ? '' : 'grayscale(0.6) brightness(0.85)';
@@ -24589,6 +24832,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       function stop() {
         config.enabled = false;
+        try { var hh = document.querySelector('.pos-topheader'); if (hh) { headerRow2(hh, false, 0); setBrandShift(hh, 0); } } catch (e) {}
         if (visTimer) { clearInterval(visTimer); visTimer = null; }
         try { detach(); } catch (e) {}
         if (timer) { clearTimeout(timer); timer = null; }
