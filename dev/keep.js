@@ -163,7 +163,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.611';
+  var NEWVER = '1.9.612';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -320,6 +320,14 @@
     __storeResetDone = true;
     try {
       var MKEY = 'posx.migrated', SK = 'posxkeep.v1';
+      /* 1.9.612 مرة واحدة: F12 لازم يشتغل (كان متخزن مقفول على أجهزة)،
+         وحركة البحث ترجع زي الأصل (scrolltop مقفول). بعد كده اختيار الجهاز يفضل. */
+      if (!localStorage.getItem('posx.mig.612')) {
+        try { var _m = JSON.parse(localStorage.getItem(SK) || '{}') || {};
+          _m['cart.units_all'] = 'on'; _m['search.scrolltop'] = 'off';
+          localStorage.setItem(SK, JSON.stringify(_m));
+          localStorage.setItem('posx.mig.612', '1'); } catch (e) {}
+      }
       if (!localStorage.getItem(MKEY)) {
         /* Choices persist per device: never wipe stored on/off, only stamp. */
         try { localStorage.setItem(MKEY, String(KEEP.version || 'migrated')); } catch (e) {}
@@ -460,7 +468,7 @@
       "keys.cashier": "اختيار أمين الصندوق بالكيبورد: Enter يفتح الأسماء والأسهم تلفّ وEsc يلغي.",
       "keys.discount": "F1 يفتح نافذة الخصم العالمي على الفاتورة كلها على طول.",
       "keys.globaldisc": "حرف D يشيل الخصم العالمي من الفاتورة وانت على شاشة البيع.",
-      "cart.units_all": "F7 يبدّل كل أصناف الفاتورة مرة واحدة من علبة لشريط أو العكس.",
+      "cart.units_all": "F12 يبدّل كل أصناف الفاتورة مرة واحدة من علبة لشريط أو العكس.",
       "keys.refresh": "F8 يحدّث بيانات الأصناف والأسعار من غير ما تقفل الشاشة.",
       "hist.f2": "F2 يفتح تاريخ الطلب وينزّل الطلبات الجديدة اللي لسه ما ظهرتش.",
       "keys.refund": "حرف R يفتح شاشة الاسترداد على طول من شاشة البيع.",
@@ -17672,6 +17680,26 @@ if(__pcGate())KEEP.apply('payment');
       var take = (ls.length > 0) && !isInput;
       if (!take) { if (insertInto(box, k)) stop(ev); return; }
       var now = Date.now();
+      /* مسح باركود والمؤشر بره البحث: الرقم التاني بييجي في أقل من 35 مللي،
+         الإنسان ما بيكتبش كده. نرجّع الكمية زي ما كانت ونحط الأرقام في البحث
+         ونركّز عليه، فباقي المسحة وEnter يشتغلوا زي الأصل بالظبط بدل ما
+         أول أرقام تتاكل كمية والباقي يطلع «باركود غير معروف». */
+      if (buf && now - lastAt < 70) {
+        var scanDigits = buf + k;
+        var ln0 = liveLine();
+        if (ln0 && startQty != null) { try { writeQty(ln0, startQty); reselect(ln0); } catch (e) {} }
+        clearSession();
+        if (box) {
+          try {
+            box.focus({ preventScroll: true });
+            box.value = scanDigits;
+            box.dispatchEvent(new Event('input', { bubbles: true }));
+            box.setSelectionRange(scanDigits.length, scanDigits.length);
+          } catch (e) {}
+        }
+        stop(ev);
+        return;
+      }
       if (!buf || now - lastAt > GAP) { startQty = qtyOf(liveLine()); buf = ''; }
       buf += k;
       decSeq++;
@@ -18768,7 +18796,7 @@ if(__pcGate())KEEP.apply('payment');
   })();
 
   /* =====================================================================================
-     القسم 33 — F7: تبديل كل أصناف الفاتورة علبة ↔ شريط/وحدة في ضغطة واحدة.
+     القسم 33 — F12: تبديل كل أصناف الفاتورة علبة ↔ شريط/وحدة في ضغطة واحدة.
 
      ضغطة: كل الأصناف اللي ليها بدائل تتحوّل شريط/وحدة. ضغطة تانية: كلها ترجع علبة.
      لو الأصناف مخلوطة، الضغطة الأولى توحّد الكل على شريط/وحدة والتانية على علبة.
@@ -18780,10 +18808,11 @@ if(__pcGate())KEEP.apply('payment');
      - لفة واحدة على السطور، وrecalculate + trigger('change') مرة واحدة في الآخر.
 
      بيستخدم: مفتاحه cart.units_all، مجموعة cart.
-     لو اتشال: F7 يرجع للتل (مفيش تبديل جماعي)، وسهم اليمين على السطر زي ما هو.
+     لو اتشال: F12 يرجع للتل (مفيش تبديل جماعي)، وسهم اليمين على السطر زي ما هو.
      ===================================================================================== */
   (function allUnits() {
     var on = false, keyFn = null, busy = false;
+    function dbg(o) { try { window.__posxUnitsAllDbg = Object.assign({ at: Date.now(), on: on }, o || {}); } catch (e) {} }
 
     function order() { try { var p = KEEP.pos && KEEP.pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
     function db() { try { var p = KEEP.pos && KEEP.pos(); return p && p.db ? p.db : null; } catch (e) { return null; } }
@@ -18949,11 +18978,11 @@ if(__pcGate())KEEP.apply('payment');
     function onKey(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
       if (!on || !ev) return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if (ev.key !== 'F7' && ev.code !== 'F7') return;
+      if (ev.key !== 'F12' && ev.code !== 'F12') return;
+      /* F12 بتاع المتصفح (DevTools): نقفله دايمًا عشان التبديل يشتغل */
+      try { ev.preventDefault(); ev.stopPropagation(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); } catch (e) {}
       if (ev.repeat) return;
-      var ok = false;
-      try { ok = switchAll(); } catch (e) { ok = false; }
-      if (ok) { try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {} }
+      try { switchAll(); } catch (e) {}
     }
     function start() { on = true; dbg({ reason: 'enabled' }); if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); } }
     function stop() {
@@ -18963,7 +18992,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'cart.units_all',
       group: 'cart',
-      label: 'F7 \u2014 \u062a\u0628\u062f\u064a\u0644 \u0643\u0644 \u0623\u0635\u0646\u0627\u0641 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0639\u0644\u0628\u0629 \u2194 \u0634\u0631\u064a\u0637',
+      label: 'F12 \u2014 \u062a\u0628\u062f\u064a\u0644 \u0643\u0644 \u0623\u0635\u0646\u0627\u0641 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0639\u0644\u0628\u0629 \u2194 \u0634\u0631\u064a\u0637',
       install: start,
       remove: stop
     });
@@ -19032,7 +19061,8 @@ if(__pcGate())KEEP.apply('payment');
       group: 'search',
       label: '\u0623\u0648\u0644 \u0646\u062a\u064a\u062c\u0629 \u0641\u0648\u0642: \u0623\u064a \u062a\u063a\u064a\u064a\u0631 \u0641\u064a \u0627\u0644\u0628\u062d\u062b \u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0644\u064a\u0633\u062a\u0629 \u0644\u0623\u0648\u0644\u0647\u0627',
       install: start,
-      remove: stop
+      remove: stop,
+      startsOff: true
     });
     KEEP.apply('search.scrolltop');
   })();
