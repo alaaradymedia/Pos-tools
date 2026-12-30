@@ -5,19 +5,10 @@
    لو الحارس وقع في أي خطأ بيرجع false، يعني الدنيا ترجع زي ما هي. */
 (function () {
   var run = { n: 0, at: 0 };
-  var lastEv = null, lastResult = false;
   window.__posxScanRun = run;
   window.posxScanGuard = function (ev) {
     try {
       if (!ev) return false;
-      if (ev === lastEv) return lastResult;
-      var result = scanCheck(ev);
-      lastEv = ev; lastResult = result;
-      return result;
-    } catch (e) { return false; }
-  };
-  function scanCheck(ev) {
-    try {
       var t = ev.type;
       if (t !== 'keydown' && t !== 'keypress' && t !== 'keyup') return false;
       var k = ev.key;
@@ -36,7 +27,7 @@
       run.at = now;
       return run.n >= 6;
     } catch (e) { return false; }
-  }
+  };
 })();
 /* keep.js
    \u0627\u0644\u0628\u0646\u0627\u0621 \u0627\u0644\u062c\u062f\u064a\u062f \u0627\u0644\u0644\u064a \u0637\u0644\u0628\u0647: \u0645\u0644\u0641 \u0635\u063a\u064a\u0631\u060c \u0639\u0627\u062f\u064a\u060c \u0645\u0642\u0633\u0651\u0645 \u0623\u0642\u0633\u0627\u0645\u060c \u0628\u064a\u0636\u064a\u0641 \u0627\u0644\u0644\u064a \u0647\u0648 \u0633\u0645\u0651\u0627\u0647 \u0628\u0633\u060c \u0641\u0648\u0642 \u062a\u064a\u0644 \u0623\u0648\u062f\u0648
@@ -163,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.613';
+  var NEWVER = '1.9.614';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2249,7 +2240,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.613';
+    var VERSION = '1.9.614';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -11592,7 +11583,7 @@ if(__pcGate())KEEP.apply('payment');
        \u062f\u062e\u0644 \u0627\u0644\u062e\u0627\u0646\u0629\u060c \u0641\u0645\u0641\u064a\u0634 \u0623\u064a \u062d\u0633\u0627\u0628 \u0632\u064a\u0627\u062f\u0629 \u0639\u0644\u0649 \u0645\u0633\u0627\u0631 \u0627\u0644\u062d\u0631\u0641: \u0634\u0648\u064a\u0629 \u0645\u0642\u0627\u0631\u0646\u0627\u062a \u0623\u0631\u0642\u0627\u0645 \u0628\u0633.
        \u0645\u0634 \u0628\u0646\u0642\u0635\u0651 \u063a\u064a\u0631 \u0644\u0648 \u0627\u0644\u062e\u0627\u0646\u0629 \u0643\u0627\u0646 \u0641\u064a\u0647\u0627 \u0646\u0635 \u0642\u062f\u064a\u0645 \u0642\u0628\u0644 \u0627\u0644\u0628\u064a\u0631\u0633\u062a \u2014 \u062f\u0647 \u0643\u0644 \u0627\u0644\u063a\u0631\u0636: \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0627\u0644\u062c\u062f\u064a\u062f
        \u064a\u0634\u064a\u0644 \u0627\u0644\u0628\u062d\u062b \u0627\u0644\u0642\u062f\u064a\u0645 \u0628\u062f\u0644 \u0645\u0627 \u064a\u0644\u0632\u0642 \u0641\u064a\u0647. */
-    var bcAttached = null, bcKeyAttached = null, bcBurst = 0, bcOld = 0, bcStart = 0, bcLastAt = 0, bcEl = null, bcTrimmed = false, bcDispatching = false;
+    var bcAttached = null, bcBurst = 0, bcOld = 0, bcLastAt = 0;
     function isTextField(el) {
       if (!el) return false;
       var tag = String(el.tagName || '').toUpperCase();
@@ -11603,66 +11594,40 @@ if(__pcGate())KEEP.apply('payment');
       }
       return !!el.isContentEditable;
     }
-    /* Enter بيقفل قراية السكانر: بنصفّر الجلسة عشان المسحة اللي بعدها على طول
-       (حتى لو جت في أقل من 250 مللي) تبدأ حسابها من النص اللي في الخانة وقتها،
-       فالباركود القديم يتشال والجديد يتحط مكانه بدل ما يلزق فيه. */
-    function onBarcodeEnter(ev) {
-      if (!ev || ev.key !== 'Enter') return;
-      bcBurst = 0; bcOld = 0; bcStart = 0; bcLastAt = 0; bcEl = null; bcTrimmed = false;
-    }
     function onBarcodeInput(ev) {
-      if (bcDispatching) return;
       var inp = ev.target;
       if (!isTextField(inp)) return;
       var v = inp.value || '';
       var now = Date.now();
-      var gap = now - bcLastAt;
-      if (inp === bcEl && bcLastAt && gap < 40) { bcBurst++; }
-      else if (inp === bcEl && bcLastAt && gap < 250 && bcBurst >= 6) {
-        /* وقفة صغيرة في نص المسحة بعد ما اتعرفت سكانر (40-250 مللي):
-           دي نفس المسحة مكملة، مش مسحة جديدة. ما نعيدش حساب النص القديم،
-           عشان ما نقصش من الباركود الجديد نفسه. */
-        bcBurst++;
-      } else {
-        bcBurst = 1;
-        bcTrimmed = false;
-        bcOld = v.length - 1;
-        /* مكان دخول أول حرف: لو المؤشر في نص النص القديم، الباركود الجديد
-           بيتحط في النص، فبنفتكر المكان عشان القص ياخد الحروف الجديدة بس
-           ويشيل القديم من قبلها وبعدها. */
-        bcStart = (typeof inp.selectionStart === 'number' && inp.selectionStart > 0) ? inp.selectionStart - 1 : Math.max(0, v.length - 1);
-      }
-      bcEl = inp;
+      if (now - bcLastAt < 40) { bcBurst++; }
+      else { bcBurst = 1; bcOld = v.length - 1; }
       bcLastAt = now;
       if (bcBurst < 6) return;
+      /* \u0644\u062d\u0638\u0629 \u0642\u0631\u0627\u0621\u0629 \u0633\u0643\u0627\u0646\u0631: \u0628\u062a\u0633\u062a\u0639\u0645\u0644\u0647\u0627 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a \u0634\u0627\u0634\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639 \u0639\u0634\u0627\u0646 \u0645\u0627 \u062a\u062a\u0635\u0631\u0641\u0634 \u0639\u0644\u0649 Enter \u0628\u062a\u0627\u0639 \u0627\u0644\u0642\u0627\u0631\u0626. */
       window.__posxScanAt = now;
-      if (bcTrimmed || bcOld <= 0) return;
-      var keep = v.slice(bcStart, bcStart + bcBurst);
+      if (bcOld <= 0) return;
+      var keep = v.slice(v.length - bcBurst);
       if (!keep || keep === v) return;
-      bcTrimmed = true;
+      /* \u0627\u0644\u0646\u0635 \u0627\u0644\u0642\u062f\u064a\u0645 \u0627\u062a\u0634\u0627\u0644 \u062e\u0644\u0627\u0635\u060c \u0648\u062f\u0647 \u0628\u064a\u062a\u062d\u0637 \u0642\u0628\u0644 \u0645\u0627 \u0646\u0628\u0639\u062a \u0627\u0644\u062d\u062f\u062b: \u0627\u0644\u062d\u062f\u062b \u0628\u064a\u062f\u062e\u0644 \u0646\u0641\u0633 \u0627\u0644\u062f\u0627\u0644\u0629 \u062a\u0627\u0646\u064a\u060c
+         \u0648\u0644\u0648 \u0627\u0644\u0634\u0631\u0637 \u0644\u0633\u0647 \u0634\u063a\u0627\u0644 \u0643\u0627\u0646\u062a \u0647\u062a\u0642\u0635 \u062a\u0627\u0646\u064a \u0648\u062a\u0627\u0643\u0644 \u0623\u0631\u0642\u0627\u0645 \u0645\u0646 \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0646\u0641\u0633\u0647. */
       bcOld = 0;
       try {
         inp.value = keep;
         inp.setSelectionRange(keep.length, keep.length);
-        bcDispatching = true;
         inp.dispatchEvent(new Event('input', { bubbles: true }));
-      } catch (e) {} finally { bcDispatching = false; }
+      } catch (e) {}
     }
     function startBarcodeKey() {
       window.__bcStarted = (window.__bcStarted || 0) + 1;
       if (bcAttached) return;
       bcAttached = onBarcodeInput;
-      bcKeyAttached = onBarcodeEnter;
       document.addEventListener('input', bcAttached, true);
-      document.addEventListener('keydown', bcKeyAttached, true);
     }
     function stopBarcodeKey() {
       if (!bcAttached) return;
       document.removeEventListener('input', bcAttached, true);
-      if (bcKeyAttached) document.removeEventListener('keydown', bcKeyAttached, true);
       bcAttached = null;
-      bcKeyAttached = null;
-      bcBurst = 0; bcOld = 0; bcStart = 0; bcLastAt = 0; bcEl = null; bcTrimmed = false;
+      bcBurst = 0; bcOld = 0; bcLastAt = 0;
     }
 
     /* Tab: \u0628\u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0645\u0624\u0634\u0631 \u0644\u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b \u0645\u0646 \u0623\u064a \u0645\u0643\u0627\u0646 \u0648\u0627\u0644\u0646\u0635 \u0627\u0644\u0644\u064a \u0641\u064a\u0647\u0627 \u0645\u062a\u062d\u062f\u062f.
@@ -17693,7 +17658,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!/^[0-9]$/.test(k)) { return; }
       /* 1.9.526 - \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0633\u0631\u064a\u0639\u0629 = \u0628\u0627\u0631\u0643\u0648\u062f: \u0645\u0627\u0646\u0627\u062e\u062f\u0647\u0627\u0634 \u0643\u0645\u064a\u0629 \u0648\u0645\u0627\u0646\u0648\u0642\u0641\u0634 \u0627\u0644\u062d\u062f\u062b\u060c \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 \u0628\u064a\u0645\u0633\u0643\u0647\u0627 \u0648\u064a\u0636\u064a\u0641
          \u0627\u0644\u0635\u0646\u0641 (\u0632\u064a \u0627\u0644\u0623\u0635\u0644 \u0628\u0627\u0644\u0638\u0628\u0637). \u0627\u0644\u0643\u062a\u0627\u0628\u0629 \u0627\u0644\u064a\u062f\u0648\u064a\u0629 (\u0641\u0627\u0635\u0644 \u0623\u0643\u0628\u0631 \u0645\u0646 250 \u0645\u0644\u0644\u064a) \u0628\u062a\u0641\u0636\u0644 \u0639\u0644\u0649 \u0645\u0633\u0627\u0631\u0646\u0627 \u0632\u064a \u0645\u0627 \u0647\u0648. */
-      if (Date.now() - (window.__posxBcBurst || 0) < 250) { window.__posxBcBurst = Date.now(); return; }
+      if (Date.now() - (window.__posxBcBurst || 0) < 250) return;
       if (!saleScreen()) return;
       var box = prodBox();
       var t = ev.target;
@@ -17701,48 +17666,10 @@ if(__pcGate())KEEP.apply('payment');
       var inProd = !!(box && t === box);
       var empty = !!(box && String(box.value || '') === '');
       var ls = lines();
-      if (isInput && !inProd) {
-        clearSession();
-        /* الرقم ما يتسربش للتل فيتحسب خصم: خانة قيمة الخصم بس تكتب طبيعي */
-        var inDiscVal = !!(t.classList && t.classList.contains('sh_discount_value'));
-        if (!inDiscVal) stop(ev);
-        return;
-      }
-      if (document.querySelector('.sh_discount_popup') && !(t && t.classList && t.classList.contains('sh_discount_value'))) {
-        clearSession(); stop(ev); return;
-      }
-      /* الرقم والمؤشر جوه خانة بحث المنتجات بيكتب في البحث طبيعي دايمًا، حتى لو الخانة
-         فاضية والسلة فيها سطر: قبل كده أول رقم باركود كان بيتلقط كمية ويوقف الحدث،
-         فالخانة تفضل فاضية وكل أرقام الباركود تتاكل كمية لحد ما تتفتت «باركود غير معروف». */
-      if (inProd) { clearSession(); return; }
-      var take = (ls.length > 0) && !isInput;
+      if (isInput && !inProd) { clearSession(); return; }
+      var take = (ls.length > 0) && (inProd ? empty : !isInput);
       if (!take) { if (insertInto(box, k)) stop(ev); return; }
       var now = Date.now();
-      /* مسح باركود والمؤشر بره البحث: الرقم التاني بييجي في أقل من 35 مللي،
-         الإنسان ما بيكتبش كده. نرجّع الكمية زي ما كانت ونحط الأرقام في البحث
-         ونركّز عليه، فباقي المسحة وEnter يشتغلوا زي الأصل بالظبط بدل ما
-         أول أرقام تتاكل كمية والباقي يطلع «باركود غير معروف». */
-      if (buf && now - lastAt < 70) {
-        /* زي الأصل: مانكتبش الباركود في البحث ولا نركّز عليه. نرجّع الكمية
-           ونقف على جنب، وقارئ باركود التل نفسه بيضيف الصنف. */
-        var ln0 = liveLine();
-        if (ln0 && startQty != null) { try { writeQty(ln0, startQty); reselect(ln0); } catch (e) {} }
-        var scanDigits = buf + k;
-        clearSession();
-        window.__posxBcBurst = now;
-        stop(ev);
-        /* أول رقمين اتوقفوا عندنا قبل ما يوصلوا لقارئ باركود التل،
-           بنعيد بعتتهم له عشان المسحة توصله كاملة ويضيف الصنف بنفسه. */
-        try {
-          for (var si = 0; si < scanDigits.length; si++) {
-            var sd = scanDigits.charAt(si);
-            ['keydown', 'keypress'].forEach(function (tp) {
-              document.body.dispatchEvent(new KeyboardEvent(tp, { key: sd, code: 'Digit' + sd, keyCode: 48 + Number(sd), which: 48 + Number(sd), bubbles: true, cancelable: true }));
-            });
-          }
-        } catch (e) {}
-        return;
-      }
       if (!buf || now - lastAt > GAP) { startQty = qtyOf(liveLine()); buf = ''; }
       buf += k;
       decSeq++;
@@ -17769,8 +17696,6 @@ if(__pcGate())KEEP.apply('payment');
       try {
         var k = (ev && ev.key) || '';
         if (!/^[0-9]$/.test(k)) return;
-        var tg = ev && ev.target;
-        if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
         var now = Date.now();
         if (!lastDigitAt || now - lastDigitAt > IDLE) {
           var o = order();
