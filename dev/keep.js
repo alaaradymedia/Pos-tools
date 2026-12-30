@@ -1,5 +1,5 @@
 
-/* 1.9.621 - النسخة التلقائية كل 10 دقايق. 1.9.620 - ملف الأوردرات فيه اليوم والتاريخ والوقت بالثانية، والنسخة التلقائية كل 10 دقايق. 1.9.619 - تاب تالت «المشترك» في ملف الأوردرات: الأصناف الموجودة في المحفوظ ومش محفوظ مع بعض بكمية كل واحدة والسعر، والساعي وقفل الجلسة نفس الملف. 1.9.617 - زر «العمولات» جنب التحديث ظاهر بكلمته على زوم 150 و100 من غير ما يدخل على الشريط. 1.9.616 - زر واحد «الأوردرات» بينزّل ملف Excel واحد بتابين محفوظ ومش محفوظ (والساعي وقفل الجلسة نفس الملف)، الشريط أفقي طبيعي على زوم 150 بإزاحة أزرار الإيرادات/الطلبات ناحية اللوجو بس لما المكان ما يكفيش، وقفل الجلسة بينزّل مرة واحدة وبعدها يقفل عادي من غير تكرار. 1.9.608 - «محفوظ ومش محفوظ» رجع في keep: مسجّل الأوردرات القديم بقسمه الكامل (شريط محفوظ / مش محفوظ، عدادات المحفوظ وغير المحفوظ، الدبوس، النسخة التلقائية كل 10 دقايق وعند قفل الجلسة، JSON، مسح) — مفتاح rec.orders، مقفول من الأول زي القديم. 1.9.592 - full-refund button label is matched with whitespace and kashida stripped, so a wrapped two-line label still triggers the invoice mirror. 1.9.591 - refund math only, no UI change: a full refund always equals the invoice-line value; when the chosen unit cannot express the quantity as a whole number, the refund falls back to the smallest unit that can, so the quantity stays an integer. 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
+/* 1.9.622 - النسخة التلقائية كل 10 دقايق. 1.9.620 - ملف الأوردرات فيه اليوم والتاريخ والوقت بالثانية، والنسخة التلقائية كل 10 دقايق. 1.9.619 - تاب تالت «المشترك» في ملف الأوردرات: الأصناف الموجودة في المحفوظ ومش محفوظ مع بعض بكمية كل واحدة والسعر، والساعي وقفل الجلسة نفس الملف. 1.9.617 - زر «العمولات» جنب التحديث ظاهر بكلمته على زوم 150 و100 من غير ما يدخل على الشريط. 1.9.616 - زر واحد «الأوردرات» بينزّل ملف Excel واحد بتابين محفوظ ومش محفوظ (والساعي وقفل الجلسة نفس الملف)، الشريط أفقي طبيعي على زوم 150 بإزاحة أزرار الإيرادات/الطلبات ناحية اللوجو بس لما المكان ما يكفيش، وقفل الجلسة بينزّل مرة واحدة وبعدها يقفل عادي من غير تكرار. 1.9.608 - «محفوظ ومش محفوظ» رجع في keep: مسجّل الأوردرات القديم بقسمه الكامل (شريط محفوظ / مش محفوظ، عدادات المحفوظ وغير المحفوظ، الدبوس، النسخة التلقائية كل 10 دقايق وعند قفل الجلسة، JSON، مسح) — مفتاح rec.orders، مقفول من الأول زي القديم. 1.9.592 - full-refund button label is matched with whitespace and kashida stripped, so a wrapped two-line label still triggers the invoice mirror. 1.9.591 - refund math only, no UI change: a full refund always equals the invoice-line value; when the chosen unit cannot express the quantity as a whole number, the refund falls back to the smallest unit that can, so the quantity stays an integer. 1.9.590 - the partner-change quantity guard keeps the order-line object itself and restores only that same object; it never matches by index, product or lot, and never writes on a line it did not snapshot. 1.9.530 — حارس الباركود: كل ليسنر بتاعنا على keydown بيسأل الأول:
    لو ده رتل أرقام سريع (6+ أرقام، الفاصل أقل من 250 مللي) يعدّي الحدث للتل زي ما هو،
    من غير preventDefault ولا stopPropagation ولا أي تصرّف. أي حاجة تانية: الليسنر بيشتغل عادي.
    لو الحارس وقع في أي خطأ بيرجع false، يعني الدنيا ترجع زي ما هي. */
@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.621';
+  var NEWVER = '1.9.622';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2240,7 +2240,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.621';
+    var VERSION = '1.9.622';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -12465,7 +12465,7 @@ if(__pcGate())KEEP.apply('payment');
           /* \u0627\u0644\u062f\u0641\u0639\u0629 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0623\u0648 \u0645\u0641\u064a\u0634 \u062f\u0641\u0639\u0629: \u0628\u0646\u062d\u0637 \u062f\u0641\u0639\u0629 \u0645\u0646 \u062f\u0641\u0639\u0627\u062a \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u062c\u062f\u064a\u062f (\u0627\u0644\u0623\u0642\u0631\u0628 \u0627\u0646\u062a\u0647\u0627\u0621\u064b) */
           var enoughN = lots.filter(function (l) { return Number(l.quantity) + 0.0001 >= lineQtyN; });
           var pickLotN = enoughN.filter(function (l) { return String(l.name || '') !== cur; })[0] || enoughN[0] || lots[0];
-          var pick = pickLotN.name;
+          var pick = String(pickLotN.name || '');
           try {
             var modN = {}, usedN = false, plsN = [];
             if (pl && pl.toArray) plsN = pl.toArray();
@@ -17447,7 +17447,18 @@ if(__pcGate())KEEP.apply('payment');
         if (st.visibility !== 'visible') continue;
         try { if (p.getBoundingClientRect().height <= 10) continue; } catch (e) { continue; }
         var txt = String(p.innerText || '');
-        if (txt.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') < 0) continue;   /* الكمية غير متاحة */
+        if (txt.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') < 0) continue;
+        /* 1.9.622: stock sometimes prints lot object as [object Object]; show real lot name.
+           On receipt screen order already saved, this late error is spurious: dismiss it. */
+        var bodyTxt = String(document.body.innerText || '');
+        var onReceipt = bodyTxt.indexOf('\u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u0625\u064a\u0635\u0627\u0644') >= 0 && bodyTxt.indexOf('\u0637\u0644\u0628 \u062c\u062f\u064a\u062f') >= 0;
+        if (!onReceipt && txt.indexOf('[object Object]') >= 0) {
+          var lotNm = '';
+          try { var ls2 = lines(); for (var li2 = 0; li2 < ls2.length && !lotNm; li2++) lotNm = lotNameOf(ls2[li2]); } catch (e) {}
+          if (lotNm) { try { p.innerHTML = p.innerHTML.split('[object Object]').join(lotNm); } catch (e) {} }
+          continue;
+        }
+        if (!onReceipt) continue;
         var b = [].slice.call(p.querySelectorAll('div,button,.button')).filter(function (e) { return (e.innerText || '').trim() === '\u062a\u0623\u0643\u064a\u062f'; }).pop();
         if (b) { try { b.click(); killed++; } catch (e) {} }
       }
@@ -17732,7 +17743,7 @@ if(__pcGate())KEEP.apply('payment');
                 }, 1500);
         }
       } catch (e) {}
-      /* 1.9.531 - watchLotError اتشال مع killLotError */
+      try { armLotKill(); } catch (e) {}
       /* 1.9.531 - تسخين حدود اللوط اتشال: مفيش سقف مننا */
     }
     function stopAll() {
@@ -21829,7 +21840,7 @@ if(__pcGate())KEEP.apply('payment');
           var ln = lines[j];
           if (!ln || String(ln.id) !== String(orderlineId)) continue;
           var valid = ln.get_valid_lots ? ln.get_valid_lots() : [];
-          if (valid && valid.length && valid[0] && valid[0].lot_name) return valid[0].lot_name;
+          if (valid && valid.length && valid[0] && valid[0].lot_name) return String(valid[0].lot_name.name || valid[0].lot_name);
         }
       }
     } catch (e) {}
@@ -21854,7 +21865,7 @@ if(__pcGate())KEEP.apply('payment');
         var keep = null, keepName = null;
         for (var j = 0; j < all.length; j++) {
           var pl = all[j];
-          if (pl && pl.lot_name) { keep = pl; keepName = pl.lot_name; break; }
+          if (pl && pl.lot_name) { keep = pl; keepName = String(pl.lot_name.name || pl.lot_name); break; }
         }
         if (!keepName) keepName = sourceLot(p, line.refunded_orderline_id) || pickLot(line.product);
         for (var k = 0; k < all.length; k++) {
