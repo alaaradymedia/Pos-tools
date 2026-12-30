@@ -5,10 +5,19 @@
    لو الحارس وقع في أي خطأ بيرجع false، يعني الدنيا ترجع زي ما هي. */
 (function () {
   var run = { n: 0, at: 0 };
+  var lastEv = null, lastResult = false;
   window.__posxScanRun = run;
   window.posxScanGuard = function (ev) {
     try {
       if (!ev) return false;
+      if (ev === lastEv) return lastResult;
+      var result = scanCheck(ev);
+      lastEv = ev; lastResult = result;
+      return result;
+    } catch (e) { return false; }
+  };
+  function scanCheck(ev) {
+    try {
       var t = ev.type;
       if (t !== 'keydown' && t !== 'keypress' && t !== 'keyup') return false;
       var k = ev.key;
@@ -27,7 +36,7 @@
       run.at = now;
       return run.n >= 6;
     } catch (e) { return false; }
-  };
+  }
 })();
 /* keep.js
    \u0627\u0644\u0628\u0646\u0627\u0621 \u0627\u0644\u062c\u062f\u064a\u062f \u0627\u0644\u0644\u064a \u0637\u0644\u0628\u0647: \u0645\u0644\u0641 \u0635\u063a\u064a\u0631\u060c \u0639\u0627\u062f\u064a\u060c \u0645\u0642\u0633\u0651\u0645 \u0623\u0642\u0633\u0627\u0645\u060c \u0628\u064a\u0636\u064a\u0641 \u0627\u0644\u0644\u064a \u0647\u0648 \u0633\u0645\u0651\u0627\u0647 \u0628\u0633\u060c \u0641\u0648\u0642 \u062a\u064a\u0644 \u0623\u0648\u062f\u0648
@@ -94,6 +103,11 @@
   KEEP.pos = function () {
     try { return window.posmodel || null; } catch (e) { return null; }
   };
+  /* حوار تغيير طريقة الدفع مفتوح: كل الرسم/المسح الدوري يقف لحد ما يقفل،
+     عشان الخيط الرئيسي يفضى لطلب قراءة الفاتورة. فحص رخيص بالـid بس. */
+  KEEP.quiet = function () {
+    try { return !!document.getElementById('posxPcOv'); } catch (e) { return false; }
+  };
 
   KEEP.order = function () {
     try {
@@ -149,7 +163,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.589';
+  var NEWVER = '1.9.607';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -192,9 +206,28 @@
   KEEP.entries = [];
   KEEP.register = function (entry) {
     entry.on = false;
+    if (!entry.scope) entry.scope = (entry.group === 'purchase' || /^po\./.test(entry.name || '')) ? 'purchase' : 'pos';
     KEEP.entries.push(entry);
     return entry;
   };
+  /* Page scoping (Alaa rule): purchases features activate ONLY on the purchases
+     page, POS features ONLY in the POS. Detection is URL-first (the bookmarklet
+     is clicked on an already-open page), DOM markers as fallback. */
+  KEEP.pageKind = function () {
+    try {
+      var u = String(location.href || '') + ' ' + String(location.hash || '');
+      if (/\/pos\//.test(u) || /[?&#]config_id=/.test(u)) return 'pos';
+      if (/purchase/i.test(u) || /action=531/.test(u) || /model=purchase/.test(u)) return 'purchase';
+      if (window.posmodel || document.querySelector('.pos .pos-content, .pos-content')) return 'pos';
+      if (document.querySelector('button[name="action_validate_all"], .o_field_widget[name="units_pricing"], .o_field_widget[name="partner_ref"]')) return 'purchase';
+    } catch (e) {}
+    return 'other';
+  };
+  function scopeOk(e) {
+    if (!e) return false;
+    return (e.scope || 'pos') === KEEP.pageKind();
+  }
+  KEEP.scopeOk = scopeOk;
   function findEntry(name) {
     for (var i = 0; i < KEEP.entries.length; i++) {
       if (KEEP.entries[i].name === name) return KEEP.entries[i];
@@ -245,6 +278,7 @@
   /* \u0627\u0644\u062a\u0634\u063a\u064a\u0644 \u0646\u0641\u0633\u0647\u060c \u0645\u0646 \u063a\u064a\u0631 \u0645\u0627 \u064a\u0633\u062c\u0651\u0644 \u0627\u062e\u062a\u064a\u0627\u0631: \u0628\u064a\u062a\u0646\u0627\u062f\u0649 \u0645\u0646 \u0627\u0644\u0627\u062a\u0646\u064a\u0646 \u0627\u0644\u0644\u064a \u062a\u062d\u062a. */
   function turnOn(e) {
     if (!e || e.on) return false;
+    if (!scopeOk(e)) return false;
     try { e.install(); } catch (err) { return false; }
     e.on = true;
     try { document.documentElement.setAttribute('data-posx-keep', 'on'); } catch (err) {}
@@ -252,9 +286,11 @@
   }
   /* \u062f\u0648\u0633\u0629 \u0628\u0625\u064a\u062f: \u0628\u062a\u0634\u063a\u0651\u0644 \u0648\u0628\u062a\u0633\u062c\u0651\u0644 \u0627\u0644\u0627\u062e\u062a\u064a\u0627\u0631 \u0639\u0634\u0627\u0646 \u064a\u0641\u0636\u0644 \u0641\u064a \u0627\u0644\u0643\u0644\u064a\u0643 \u0627\u0644\u0644\u064a \u0628\u0639\u062f\u0647. */
   KEEP.install = function (name) {
-    if (!turnOn(findEntry(name))) return false;
+    var e = findEntry(name);
+    if (!e) return false;
     storeSet(name, 'on');
-    return true;
+    if (!scopeOk(e)) return true;
+    return turnOn(e);
   };
   /* \u0627\u0644\u0644\u064a \u0628\u064a\u062a\u0646\u0627\u062f\u0649 \u0648\u0642\u062a \u0641\u062a\u062d \u0627\u0644\u0635\u0641\u062d\u0629: \u0627\u0644\u0645\u0642\u0641\u0648\u0644 \u0645\u0627\u0628\u064a\u062a\u062d\u0645\u0651\u0644\u0634 \u062e\u0627\u0644\u0635\u060c \u0648\u0627\u0644\u0644\u064a \u0644\u064a\u0647 startsOff \u0648\u0645\u062d\u062f\u0634 \u0641\u062a\u062d\u0647
      \u0645\u0627\u0628\u064a\u062a\u062d\u0645\u0651\u0644\u0634 \u0643\u0645\u0627\u0646. \u0623\u064a \u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u062a\u062e\u0632\u0646 \u0628\u064a\u063a\u0644\u0628 \u0627\u0644\u0623\u0635\u0644 \u0641\u064a \u0627\u0644\u062d\u0627\u0644\u062a\u064a\u0646\u060c \u0648\u0645\u0627\u0628\u0646\u0643\u062a\u0628\u0634 \u062d\u0627\u062c\u0629 \u0639\u0644\u0649 \u0627\u0644\u062a\u064a\u0644 \u0647\u0646\u0627. */
@@ -273,7 +309,7 @@
       try { m2 = JSON.parse(localStorage.getItem('posxkeep.v1') || '{}') || {}; } catch (e) { m2 = {}; }
       for (var j = 0; j < KEEP.entries.length; j++) {
         var en2 = KEEP.entries[j];
-        if (!en2 || en2.on || en2.startsOff) continue;
+        if (!en2 || en2.on || en2.startsOff || !scopeOk(en2)) continue;
         if (m2[en2.name] === 'off') continue;
         try { KEEP.install(en2.name); } catch (err) {}
       }
@@ -285,12 +321,7 @@
     try {
       var MKEY = 'posx.migrated', SK = 'posxkeep.v1';
       if (!localStorage.getItem(MKEY)) {
-        var KEEP_OFF = { 'po.oscar': 1, 'po.suzan': 1, 'po.matafy': 1, 'print.auto': 1 };
-        var m = {};
-        try { m = JSON.parse(localStorage.getItem(SK) || '{}') || {}; } catch (e) { m = {}; }
-        var changed = false;
-        Object.keys(m).forEach(function (k) { if (!KEEP_OFF[k]) { delete m[k]; changed = true; } });
-        if (changed) { try { localStorage.setItem(SK, JSON.stringify(m)); } catch (e) {} }
+        /* Choices persist per device: never wipe stored on/off, only stamp. */
         try { localStorage.setItem(MKEY, String(KEEP.version || 'migrated')); } catch (e) {}
       }
     } catch (e) {}
@@ -344,6 +375,7 @@
   /* \u0645\u0641\u064a\u0634 \u0645\u0641\u062a\u0627\u062d \u0631\u0626\u064a\u0633\u064a \u0628\u0642\u0635\u062f: \u0643\u0644\u064a\u0643 \u0627\u0644\u0640bookmark \u0628\u064a\u0634\u063a\u0651\u0644 \u0627\u0644\u0623\u0642\u0633\u0627\u0645 \u0627\u0644\u0644\u064a \u0645\u0641\u062a\u0627\u062d\u0647\u0627 \u0645\u0641\u062a\u0648\u062d\u060c \u0648\u0627\u0644\u0642\u0633\u0645 \u0627\u0644\u0645\u0642\u0641\u0648\u0644
      \u0645\u0627\u0628\u064a\u062a\u062d\u0645\u0651\u0644\u0634 \u062e\u0627\u0644\u0635. refresh \u0644\u0644\u0635\u0641\u062d\u0629 \u0628\u064a\u0631\u062c\u0651\u0639\u0647\u0627 \u0632\u064a \u0645\u0627 \u0643\u0627\u0646\u062a\u060c \u0648\u0645\u0641\u064a\u0634 \u0641\u064a\u0647\u0627 \u0623\u064a \u062d\u0627\u062c\u0629 \u0645\u0646 \u0627\u0644\u0645\u0644\u0641 \u062f\u0647. */
   window.__posxKeepSwitch = {
+    pageKind: KEEP.pageKind,
     install: KEEP.install,
     apply: KEEP.apply,
     remove: KEEP.remove,
@@ -388,8 +420,168 @@
       loyalty: '\u0627\u0644\u0648\u0644\u0627\u0621',
       history: '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 \u0648\u0627\u0644\u0625\u0631\u0633\u0627\u0644',
       send: '\u0627\u0644\u0625\u0631\u0633\u0627\u0644',
-      close: '\u0625\u063a\u0644\u0627\u0642 \u0627\u0644\u062c\u0644\u0633\u0629'
+      close: '\u0625\u063a\u0644\u0627\u0642 \u0627\u0644\u062c\u0644\u0633\u0629',
+      cart: '\u0627\u0644\u0633\u0644\u0629',
+      nav: '\u0627\u0644\u062a\u0646\u0642\u0644',
+      keys: '\u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a \u0627\u0644\u0643\u064a\u0628\u0648\u0631\u062f',
+      purchase: '\u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a'
     };
+    /* Panel categories (Alaa): related toggles together under a clear Arabic
+       title, arrows + keyboard shortcuts in their own «الاختصارات» category,
+       logical order inside each category. Presentation only: registration
+       groups/scopes and stored choices are untouched. pay.scrollpick is
+       merged into pay.reveal (same job: scroll chosen payment method into
+       view; reveal = keyboard letter, scrollpick = mouse click) and hidden. */
+    var PANEL_CATEGORIES = [
+      { title: "الاختصارات", names: ["nav.grid", "keys.hold", "lot.pick", "keys.custscreen", "keys.cashier", "keys.discount", "keys.globaldisc", "cart.units_all", "keys.refresh", "hist.f2", "keys.refund", "keys.quicksale", "keys.send", "keys.sadad", "keys.journal", "suzan.auto", "keys.customer", "nav.tab", "nav.tabs", "nav.leftclear", "keys.plus", "keys.minus", "basket.del", "keys.escback", "keys.close", "close.focus", "paydiff", "keys.refundnav", "keys.refundsearch", "hist.pay", "hist.select", "hist.skip", "hist.escignore", "lot.esc", "pos2.send.enter"] },
+      { title: "البحث عن الأصناف", names: ["search.tabs", "search.match2", "search.strict", "search.space", "search.rows", "search.cap", "search.scrolltop", "items.listview", "stock.flag", "stock.stores", "search.stripes", "search.gap", "nav.barcode"] },
+      { title: "بحث العملاء", names: ["partner.search", "partner.outer"] },
+      { title: "السلة والكمية", names: ["cart.unit", "cart.qty_typed", "cart.qty_down", "qty.breakdown", "cart.partnerqty", "basket.del.mouse", "basket.back.select", "focus.cart", "nav.cartframe", "nav.cartblue", "frame.no_till_blue", "cart.totals", "cart.rowh", "cart.flicker"] },
+      { title: "الخصم", names: ["discount.line", "cart.disc_total", "disc.total", "disc.pct_exact", "disc.stickymode", "disc.limitwarn", "disc.overwarn"] },
+      { title: "الدفعات واللوط", names: ["lot.guard", "lot.qty"] },
+      { title: "الاسترداد والمرتجع", names: ["refund.units", "refund.pname", "refund.total", "refund.nomethod", "refund.cancelled", "refund.linefix", "refund.lotguard", "refund.lotprefetch", "refund.paychanged", "payment", "refund.noselect", "refund.nopad", "refund.spinner", "refund.zebra"] },
+      { title: "تاريخ الطلب والإرسال", names: ["hist.draft", "hist.all", "hist.back", "hist.remaining", "hist.pager", "hist.cache", "send.guard", "send.queue"] },
+      { title: "الدفع والطباعة", names: ["pay.reveal", "print", "print.auto"] },
+      { title: "الشريط العلوي والشاشة", names: ["version", "shift", "refresh", "refresh.defer", "loyalty.guard", "neworder.focus"] },
+      { title: "اختصارات المشتريات", names: ["po.enter", "po.new", "po.down", "po.tab", "po.tabline", "po.end", "po.keyup", "po.nofocus"] },
+      { title: "التسعير والضريبة والخصم", names: ["po.pricing", "po.tax", "po.tax0", "po.disc", "po.checks"] },
+      { title: "فروع الشراء", names: ["po.oscar", "po.suzan", "po.matafy"] },
+      { title: "شاشة المشتريات", names: ["po.chip"] }
+    ];
+    var PANEL_HIDDEN = { 'pay.scrollpick': 1 };
+    /* Panel descriptions (Alaa): a short cashier-language note under EVERY
+       toggle saying what it does. Presentation only. */
+    var PANEL_DESCRIPTIONS = {
+      "nav.grid": "تنقّل في قائمة الأصناف بالأسهم من غير ماوس، وEnter يضيف الصنف المتحدد للسلة.",
+      "keys.hold": "تفضل دايس على السهم فالقائمة تمشي بسرعة بدل خطوة خطوة.",
+      "lot.pick": "نافذة الدفعات بتفتح وأول دفعة متحددة، تنقّل بالأسهم وEnter يختارها.",
+      "keys.custscreen": "في شاشة العميل المؤشر بيبقى في البحث جاهز، والأسهم وEnter للاختيار وEsc للتخطي.",
+      "keys.cashier": "اختيار أمين الصندوق بالكيبورد: Enter يفتح الأسماء والأسهم تلفّ وEsc يلغي.",
+      "keys.discount": "F1 يفتح نافذة الخصم العالمي على الفاتورة كلها على طول.",
+      "keys.globaldisc": "حرف D يشيل الخصم العالمي من الفاتورة وانت على شاشة البيع.",
+      "cart.units_all": "F7 يبدّل كل أصناف الفاتورة مرة واحدة من علبة لشريط أو العكس.",
+      "keys.refresh": "F8 يحدّث بيانات الأصناف والأسعار من غير ما تقفل الشاشة.",
+      "hist.f2": "F2 يفتح تاريخ الطلب وينزّل الطلبات الجديدة اللي لسه ما ظهرتش.",
+      "keys.refund": "حرف R يفتح شاشة الاسترداد على طول من شاشة البيع.",
+      "keys.quicksale": "حرف Q يبيع الفاتورة الحالية كاش على طول من غير شاشة دفع.",
+      "keys.send": "حرف Q يفتح نافذة اختيار الجلسة عشان تبعت الطلب لجلسة تانية.",
+      "keys.sadad": "حرف P يضغط «سداد»، وEsc للتجاهل، وEnter للتأكيد والحفظ.",
+      "keys.journal": "اختيار طريقة الدفع بحرف: C كاش، B بنك، N تأمين، V فودافون كاش، I انستا باي، A حساب عميل، Y العميل.",
+      "suzan.auto": "حرف T يعمل خطوات سوزان كلها مرة واحدة: تأمين صحي وحساب عميل وحفظ وطباعة.",
+      "keys.customer": "PageDown ينقّل المؤشر لبحث العميل فوق الكيبورد من أي مكان في شاشة البيع.",
+      "nav.tab": "Tab يرجّع المؤشر لخانة بحث الأصناف والنص اللي فيها متحدد جاهز للكتابة فوقه، ودوسة تانية تشيل المؤشر من البحث.",
+      "nav.tabs": "PageUp يقلب بين تابات الرصيد: الكل / أصناف فيها رصيد / أصناف بدون رصيد.",
+      "nav.leftclear": "سهم شمال من سطر السلة يشيل التحديد من السطر ويرجعك للقائمة.",
+      "keys.plus": "Insert يضغط زرار «+» فوق ويفتح صفحة سلة جديدة.",
+      "keys.minus": "Delete يحذف السطر المتحدد في السلة، وبره خانات الكتابة بس عشان ما يمسحش حرف.",
+      "basket.del": "Backspace يحذف سطر السلة المتحدد بالأزرق بدوسة واحدة، بره خانات الكتابة.",
+      "keys.escback": "Esc يرجع للشاشة اللي قبلها من غير ما يسألك «هل أنت متأكد».",
+      "keys.close": "Esc أو End يفتح إغلاق الجلسة. خلي بالك: ده بيقفل الجلسة فعلاً لو أكدت.",
+      "close.focus": "فتح إغلاق الجلسة بالماوس بيحط المؤشر على خانة الكاش على طول زي Esc.",
+      "paydiff": "تنبيه فرق الدفع: Enter يعني موافق وEsc يعني إلغاء، جوّه التنبيه بس.",
+      "keys.refundnav": "جوّه شاشة المرتجع: Enter للتأكيد وEsc للرجوع من غير ماوس.",
+      "keys.refundsearch": "البحث في المرتجع بالصنف ورقم الطلب، والقائمة بتتفلتر وانت بتكتب.",
+      "hist.pay": "في تاريخ الطلب حرف P يدفع السطر المتحدد (أو أول صف لو التحديد مقفول) في المسودة أو في الكل.",
+      "hist.select": "في تاريخ الطلب أول سطر متحدد والأسهم تنقّل التحديد، وP (من مفتاح الدفع) يدفع السطر المتحدد.",
+      "hist.skip": "Esc في تاريخ الطلب يعمل «تخطي» ويرجعك لنقطة البيع.",
+      "hist.escignore": "Esc على شاشة سجل الطلبات يعمل «تجاهل» ويقفل الرسالة.",
+      "lot.esc": "Esc على نافذة الدفعات يلغي الاختيار والمؤشر يرجع على نفس السطر.",
+      "pos2.send.enter": "في نافذة «حدد جلسة» Enter يبعت الطلب على الجلسة الظاهرة.",
+      "search.tabs": "تابات فوق القائمة: الكل / فيها رصيد / بدون رصيد، للفلترة بسرعة.",
+      "search.match2": "البحث بيلاقي الصنف بالاسم أو الكود، وبكذا كلمة، وبيتجاهل كلمة علبة/شريط.",
+      "search.strict": "النتائج لازم تطابق اللي كتبته من أول الاسم أو الكود، من غير نتائج زيادة.",
+      "search.space": "المسافة في البحث تشتغل زي علامة %، يعني كلمتين في أي مكان في الاسم.",
+      "search.rows": "الصفوف اللي ظاهرة بعد البحث بتتفلتر على مطابقتنا وعلى التاب المختار.",
+      "search.cap": "البحث يعرض صفحة واحدة 100 نتيجة زي الأصل، فالكتابة تبقى أسرع.",
+      "search.scrolltop": "أي تغيير في كلمة البحث يرجّع القائمة لأول نتيجة فوق.",
+      "items.listview": "الأصناف دايماً تظهر قائمة صفوف، مش شبكة صور.",
+      "stock.flag": "علامة «!» حمرا على الصنف اللي رصيده صفر عشان ما تختاروش بالغلط.",
+      "stock.stores": "علامة رمادية على الصنف تبين رصيده في الفروع التانية.",
+      "search.stripes": "صفوف البحث ملونة بالتبادل أبيض ورمادي عشان العين ما تتوهش.",
+      "search.gap": "بيشيل الفراغ الأبيض الزيادة تحت نتائج البحث.",
+      "nav.barcode": "مسح باركود جديد يمسح نص البحث القديم الأول عشان ما يلزقش فيه.",
+      "partner.search": "في شاشة العميل: البحث بيلاقي الأرقام جوّه الاسم والمطلوب يطلع الأول، والأسهم وEnter للاختيار.",
+      "partner.outer": "بحث العميل فوق الكيبورد يشتغل من أول حرف، والمطلوب يطلع الأول، والأسهم وEnter للاختيار.",
+      "cart.unit": "تبديل سطر السلة بين علبة وشريط، والدفعة بتتظبط مع التبديل. مقفول = مفيش تبديل خالص.",
+      "cart.qty_typed": "الرقم اللي تكتبه يبقى كمية السطر المتحدد ويتأكد لوحده بعد وقفة صغيرة.",
+      "cart.qty_down": "الأرقام المتتالية بتتجمع كمية واحدة، وبعد وقفة الرقم الجديد يبدأ من الأول.",
+      "qty.breakdown": "الكمية بتتفصّل تحت السطر: كام علبة وكام شريط وكام قرص.",
+      "cart.partnerqty": "اختيار عميل للفاتورة ما يغيّرش كمية السطر اللي واقف عليه.",
+      "basket.del.mouse": "زرار الحذف في السلة يشيل السطر على طول من غير تأكيد.",
+      "basket.back.select": "الرجوع من سلة فاضية يخلي آخر صنف كان متعلم عليه زي ما هو.",
+      "focus.cart": "بعد إضافة صنف المؤشر يفضل في السلة عشان تكتب الكمية على طول.",
+      "nav.cartframe": "إطار واضح حوالين سطر السلة المختار بيتحرك مع السهم فوراً.",
+      "nav.cartblue": "اللون الأزرق على سطر واحد بس هو المختار، والسلة من غير تحديد قبل ما تدوس يمين.",
+      "frame.no_till_blue": "بيشيل اللون الأزرق بتاع السيستم الأصلي من الأماكن اللي مش واقف فيها.",
+      "cart.totals": "صندوق الإجماليات ثابت تحت السلة، وسطور الأصناف هي اللي بتتمرر.",
+      "cart.rowh": "كل سطور السلة بنفس الارتفاع الأصلي ومفيش كلام بيتقص منها.",
+      "cart.flicker": "بيمنع رعشة سطر السلة لما تدوس سهم يمين على سطر مالوش تقسيمة.",
+      "discount.line": "على سطر الصنف بيظهر الخصم والسعر الأصلي قبل الخصم.",
+      "cart.disc_total": "في صندوق الإجمالي السعر قبل الخصم مشطوب والسعر الأخير بعده بالأخضر.",
+      "disc.total": "إجمالي الفاتورة بيظهر جوّه نافذة الخصم وانت بتكتب الخصم.",
+      "disc.pct_exact": "الخصم الثابت أو بالنسبة يطلع الإجمالي بالمليم بالظبط زي الحساب، من غير فرق قروش.",
+      "disc.stickymode": "اختيار نوع الخصم (مبلغ ثابت أو نسبة) ما يتبدلش لوحده وانت بتكتب.",
+      "disc.limitwarn": "تحذير يظهر لو الخصم اللي كتبته عدّى الحد المسموح للموظف.",
+      "disc.overwarn": "خصم ثابت أكبر من إجمالي الفاتورة ما يتطبقش، وتظهر رسالة بالمبلغ بدل الصمت.",
+      "lot.guard": "الدفعة المنتهية الصلاحية ما تتضافش للسلة أصلاً.",
+      "lot.qty": "الكمية اللي كتبتها قبل اختيار الدفعة بتتحفظ على السطر الجديد.",
+      "refund.units": "المرتجع بالشريط أو الوحدة مش بالعلبة بس، وتختار الكمية بالوحدات.",
+      "refund.pname": "بحث الاسترداد باسم الصنف ورقم الطلب، والقائمة بتتفلتر وانت بتكتب.",
+      "refund.total": "سطر مرتجع أحمر تحت الإجمالي وتحت كل صنف بيبين قيمة اللي راجع.",
+      "refund.nomethod": "بيكمّل المرتجع حتى لو الفاتورة الأصلية مالهاش طريقة دفع محددة.",
+      "refund.cancelled": "الطلبات الملغية بتظهر مميزة في الاسترداد وتاريخ الطلب.",
+      "refund.linefix": "بيصلّح مرجع سطر المرتجع وقت الحفظ عشان المرتجع يتربط بالفاتورة الأصلية صح.",
+      "refund.lotguard": "رقم اللوط بيتكتب على سطر الاسترداد في نفس اللحظة اللي يتعمل فيها.",
+      "refund.lotprefetch": "بيجيب بيانات اللوط قبل ما سطر الاسترداد يتعمل عشان ما يحصلش خطأ.",
+      "refund.paychanged": "سطر بيظهر على شاشة المرتجع لو طريقة دفع الفاتورة اتغيرت قبل كده.",
+      "payment": "زرار تغيير طريقة دفع فاتورة اتحفظت خلاص، من شاشة المرتجع.",
+      "refund.noselect": "دوس الاسترداد من غير ما تختار طلب يطلع رسالة تختار طلب الأول، بدل ما السيستم يقع.",
+      "refund.nopad": "بيخفي الكيبورد الرقمي من شاشة الاسترداد عشان الصفوف تبان أكتر.",
+      "refund.spinner": "علامة التحميل بتتشال من شاشة الاسترداد أول ما الصفوف تظهر.",
+      "refund.zebra": "صفوف الاسترداد ملونة أبيض ورمادي بالتبادل وقت البحث.",
+      "hist.draft": "تاريخ الطلب يفتح على المسودات الأول لو فيه مسودات مستنية.",
+      "hist.all": "لما المسودات تخلص، تاريخ الطلب يفتح على كل الطلبات.",
+      "hist.back": "بعد الحفظ تفضل على الإيصال، وEnter على «أمر جديد» يرجعك لتاريخ الطلب أو البيع.",
+      "hist.remaining": "إشعار تحت بيقولك رجعت للمسودة ولسه كام طلب باقي.",
+      "hist.pager": "ترقيم صفحات تاريخ الطلب بيعدّ المسودات بس مش كل الطلبات.",
+      "hist.cache": "تاريخ الطلب يفتح فوراً من نسخة محفوظة، والتحديث بيحصل في الخلفية.",
+      "send.guard": "بيمنع تسجيل طلب فاضي في كاش الإرسال وينضف أي مدخل فاضي قديم.",
+      "send.queue": "عند التحميل بيشيل طلبات التحويل القديمة العالقة اللي مالهاش جلسة تستقبلها.",
+      "pay.reveal": "قائمة طرق الدفع بتتزحّف لحد الطريقة المختارة، بالحرف أو بالماوس.",
+      "pay.scrollpick": "قائمة طرق الدفع بتتزحّف لحد الطريقة المختارة بالماوس. مدمج مع مفتاح الإظهار.",
+      "print": "بيمنع نافذة الطباعة اللي بتطلع لوحدها بعد الحفظ.",
+      "print.auto": "الإيصال بيطبع لوحده بعد حفظ الفاتورة من غير ما تدوس طباعة.",
+      "version": "رقم نسخة الأدوات بيظهر فوق جنب اللوجو، وجنبه زرار الترس.",
+      "shift": "إجمالي مبيعات الشيفت في الشريط العلوي: كاش وبنك وفودافون كاش وإنستاباي بس، اللي ليها مبلغ تظهر واللي تصفّر تتشال، والإجمالي مجموع الأربعة تحتها، وبيتحدث مع كل فاتورة وتغيير طريقة دفع.",
+      "refresh": "زرار تحديث في الشريط العلوي يحدّث الأصناف والأسعار.",
+      "refresh.defer": "تحديث الأصناف بيستنى الشاشة اللي بتحمّل تخلص قبل ما يبدأ.",
+      "loyalty.guard": "بيمنع رسالة خطأ المكافآت اللي كانت بتطلع عند فتح شاشة البيع.",
+      "neworder.focus": "بعد «أمر جديد» المؤشر بيروح على بحث الأصناف جاهز للكتابة.",
+      "po.enter": "في المشتريات Enter يعمل فاتورة جديدة والمؤشر يروح على المورد.",
+      "po.new": "جوّه فاتورة الشراء Enter يعمل فاتورة جديدة.",
+      "po.down": "سهم تحت ينقّلك من خانة المورد لخانة رقم الفاتورة.",
+      "po.tab": "Tab ينقّلك من رقم الفاتورة لخانة إضافة منتج.",
+      "po.tabline": "Enter في أي خانة يعمل سطر جديد والمؤشر على المنتج، وDelete يحذف سطر فاضي.",
+      "po.end": "زرار End يعتمد كل سطور فاتورة الشراء مرة واحدة.",
+      "po.keyup": "الأسهم وTab في المشتريات بتشتغل على رفع الصباع عشان ما تتعارضش مع أودو.",
+      "po.nofocus": "صفحة المشتريات ما تفتحش والمؤشر محطوط في خانة البحث.",
+      "po.pricing": "أسعار الشراء بتتظبط حسب المورد المختار في الفاتورة.",
+      "po.tax": "الضريبة على السطر تبقى 14% أو صفر، واحدة بس مش الاتنين.",
+      "po.tax0": "بيشيل الضريبة صفر من سطر الشراء عشان ما تزحمش الفاتورة.",
+      "po.disc": "خصم أفاق ستور 6.90% بيتحط على كل سطر شراء لوحده.",
+      "po.checks": "علامتين الصح في فاتورة الشراء بيتفعّلوا لوحدهم.",
+      "po.oscar": "فاتورة الشراء بتتسجل على فرع أوسكار. مقفول افتراضياً، فعّله على جهاز الفرع بس.",
+      "po.suzan": "فاتورة الشراء بتتسجل على فرع سوزان. مقفول افتراضياً، فعّله على جهاز الفرع بس.",
+      "po.matafy": "فاتورة الشراء بتتسجل على فرع المطافي. مقفول افتراضياً، فعّله على جهاز الفرع بس.",
+      "po.chip": "رقم النسخة وزرار الترس بيظهروا على شاشة المشتريات."
+    };
+    function panelCategoryOf(name) {
+      for (var i = 0; i < PANEL_CATEGORIES.length; i++) {
+        var idx = PANEL_CATEGORIES[i].names.indexOf(name);
+        if (idx >= 0) return { cat: i, idx: idx };
+      }
+      return { cat: PANEL_CATEGORIES.length, idx: 999 };
+    }
     /* \u0643\u0644 \u0634\u0643\u0644 \u0627\u0644\u0644\u0648\u062d\u0629 \u0641\u064a \u0645\u0643\u0627\u0646 \u0648\u0627\u062d\u062f\u060c \u0628\u0646\u0641\u0633 \u0623\u0644\u0648\u0627\u0646 \u0623\u062f\u0648\u0627\u062a \u0627\u0644\u062a\u064a\u0644\u060c \u0648\u0645\u0641\u064a\u0634 \u0633\u062a\u0627\u064a\u0644 \u0645\u0643\u0631\u0631 \u0639\u0644\u0649 \u0627\u0644\u0639\u0646\u0627\u0635\u0631 */
     var CSS = [
       /* \u0627\u0644\u0632\u0631 \u0628\u064a\u0628\u0627\u0646: \u0645\u0631\u0628\u0639 \u0623\u0628\u064a\u0636 \u0635\u0631\u064a\u062d \u0628\u062d\u062f \u0631\u0642\u064a\u0642 \u0628\u0644\u0648\u0646 \u0627\u0644\u0634\u0631\u064a\u0637\u060c \u0648\u0645\u0633\u0627\u062d\u0629 \u062f\u0648\u0633 19px. \u0642\u0628\u0644 \u0643\u062f\u0647 \u0643\u0627\u0646 15px \u0628\u0644\u0648\u0646
@@ -401,23 +593,32 @@
       'color:#d7e6f0;font:400 13px/16px Tahoma,Arial,sans-serif;text-align:center;cursor:pointer;',
       'opacity:.85}',
       '#__posxKeepBtn:hover{opacity:1;color:#fff}',
-      '#__posxKeepPanel{position:fixed;top:46px;right:8px;width:300px;max-height:70vh;overflow:auto;direction:rtl;',
+      /* Wide panel (Alaa): بالعرض, many toggles at once, multi-column grid
+         inside each category; header stays put so close is always visible,
+         only the body scrolls when the screen is too short. */
+      '#__posxKeepPanel{position:fixed;top:46px;right:8px;left:8px;margin:0 auto;',
+      'width:min(1240px,calc(100vw - 16px));max-height:calc(100vh - 60px);',
+      'display:flex;flex-direction:column;overflow:hidden;direction:rtl;',
       'background:#f5f5f5;border:1px solid #e0e0e0;box-shadow:0 6px 18px rgba(0,0,0,.25);',
       'font:12px Roboto,Tahoma,Arial,sans-serif;color:#4a4f59;z-index:100000}',
-      '#__posxKeepPanel .pk-head{display:flex;align-items:center;gap:8px;background:#317faf;color:#fff;padding:8px 12px}',
+      '#__posxKeepPanel .pk-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;background:#317faf;color:#fff;padding:8px 12px}',
+      '#__posxKeepPanel .pk-body{overflow:auto;padding:6px}',
+      '#__posxKeepPanel .pk-cat{margin-bottom:8px;background:#ececec;border:1px solid #e0e0e0}',
+      '#__posxKeepPanel .pk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:6px;padding:6px}',
+      '@media (max-width:700px){#__posxKeepPanel .pk-grid{grid-template-columns:1fr}}',
       '#__posxKeepPanel .pk-t{flex:1;font-size:13px;font-weight:700;text-align:right}',
       '#__posxKeepPanel .pk-v{font-size:10.5px;font-weight:600;color:#e0e0e0}',
       '#__posxKeepPanel .pk-x{border:0;background:transparent;color:#fff;font:700 16px/16px Tahoma;cursor:pointer;padding:0 2px}',
-      '#__posxKeepPanel .pk-g{padding:6px 12px 4px;background:#f5f5f5;text-align:right;',
-      'font:600 10.5px Tahoma,Arial,sans-serif;color:#80848f}',
-      '#__posxKeepPanel .pk-r{position:relative;display:flex;align-items:center;gap:10px;background:#fff;',
-      'border-bottom:1px solid #e0e0e0;padding:8px 12px;cursor:pointer}',
+      '#__posxKeepPanel .pk-g{padding:8px 12px;background:#317faf;text-align:right;',
+      'font:700 13px Tahoma,Arial,sans-serif;color:#fff}',
+      '#__posxKeepPanel .pk-r{position:relative;display:flex;align-items:flex-start;gap:10px;background:#fff;',
+      'border:1px solid #e0e0e0;padding:7px 10px;cursor:pointer}',
       '#__posxKeepPanel .pk-r.on::after{content:"";position:absolute;right:0;top:0;bottom:0;width:3px;background:#317faf}',
       '#__posxKeepPanel .pk-lw{flex:1;min-width:0;text-align:right}',
       '#__posxKeepPanel .pk-l{font:600 12.5px Roboto,Tahoma,Arial,sans-serif;color:#80848f}',
-      '#__posxKeepPanel .pk-n{margin-top:2px;font:400 10px Tahoma,Arial,sans-serif;line-height:1.45;color:#9aa3ad}',
+      '#__posxKeepPanel .pk-n{margin-top:3px;font:400 10.5px Tahoma,Arial,sans-serif;line-height:1.55;color:#7a828c}',
       '#__posxKeepPanel .pk-r.on .pk-l{color:#414141}',
-      '#__posxKeepPanel .pk-s{position:relative;flex:0 0 auto;width:32px;height:18px;background:#e0e0e0}',
+      '#__posxKeepPanel .pk-s{position:relative;flex:0 0 auto;width:32px;height:18px;background:#e0e0e0;margin-top:2px}',
       '#__posxKeepPanel .pk-s i{position:absolute;top:2px;right:2px;width:14px;height:14px;background:#fff}',
       '#__posxKeepPanel .pk-r.on .pk-s{background:#317faf}',
       '#__posxKeepPanel .pk-r.on .pk-s i{right:16px}',
@@ -464,7 +665,7 @@
           }
           var labs = document.querySelectorAll('#__posxKeepVer');
           for (var li = 0; li < labs.length; li++) {
-            if (labs[li] !== label && labs[li].parentNode) labs[li].parentNode.removeChild(labs[li]);
+            if (labs[li] !== ver && labs[li].parentNode) labs[li].parentNode.removeChild(labs[li]);
           }
         } catch (e) {}
         return true;
@@ -496,7 +697,8 @@
       try { r.setAttribute('data-pk', entry.name); } catch (e) {}
       var lw = el('div', 'pk-lw');
       lw.appendChild(el('div', 'pk-l', entry.label));
-      if (entry.note) lw.appendChild(el('div', 'pk-n', entry.note));
+      var desc = entry.note || PANEL_DESCRIPTIONS[entry.name];
+      if (desc) lw.appendChild(el('div', 'pk-n', desc));
       r.appendChild(lw);
       var sw = el('span', 'pk-s');
       sw.appendChild(document.createElement('i'));
@@ -514,16 +716,29 @@
       body.textContent = '';
       var names = Object.keys(KEEP.standdowns || {});
       for (var i = 0; i < names.length; i++) body.appendChild(el('div', 'pk-sd', KEEP.standdowns[names[i]]));
-      var order = [], seen = {};
-      for (var j = 0; j < KEEP.entries.length; j++) {
-        var g = KEEP.entries[j].group || '';
-        if (!seen[g]) { seen[g] = 1; order.push(g); }
-      }
-      for (var k = 0; k < order.length; k++) {
-        body.appendChild(el('div', 'pk-g', GROUP_LABEL[order[k]] || order[k]));
-        for (var m = 0; m < KEEP.entries.length; m++) {
-          if ((KEEP.entries[m].group || '') === order[k]) body.appendChild(row(KEEP.entries[m]));
+      var kind = KEEP.pageKind();
+      var visible = KEEP.entries.filter(function (en) {
+        return (en.scope || 'pos') === kind && !PANEL_HIDDEN[en.name];
+      });
+      visible.sort(function (a, b) {
+        var pa = panelCategoryOf(a.name), pb = panelCategoryOf(b.name);
+        return pa.cat - pb.cat || pa.idx - pb.idx;
+      });
+      var lastCat = -1, grid = null;
+      for (var j = 0; j < visible.length; j++) {
+        var pc = panelCategoryOf(visible[j].name);
+        if (pc.cat !== lastCat) {
+          lastCat = pc.cat;
+          var title = pc.cat < PANEL_CATEGORIES.length
+            ? PANEL_CATEGORIES[pc.cat].title
+            : (GROUP_LABEL[visible[j].group] || visible[j].group || '');
+          var catBox = el('div', 'pk-cat');
+          catBox.appendChild(el('div', 'pk-g', title));
+          grid = el('div', 'pk-grid');
+          catBox.appendChild(grid);
+          body.appendChild(catBox);
         }
+        grid.appendChild(row(visible[j]));
       }
       body.appendChild(el('div', 'pk-f',
         '\u0627\u0644\u0645\u0642\u0641\u0648\u0644 \u0645\u0627\u0628\u064a\u062a\u062d\u0645\u0651\u0644\u0634 \u062e\u0627\u0644\u0635 \u0644\u0645\u0627 \u062a\u0641\u062a\u062d \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a.'));
@@ -682,7 +897,9 @@
     function stockOf(p) {
       var q;
       try { q = p.total_available_quantity; } catch (e) {}
+      if (typeof q === 'string' && q.trim() !== '') q = Number(q);
       if (typeof q !== 'number' || isNaN(q)) { try { q = p.qty_available; } catch (e) {} }
+      if (typeof q === 'string' && q.trim() !== '') q = Number(q);
       return (typeof q === 'number' && !isNaN(q)) ? q : null;
     }
     function templateOf(p) {
@@ -694,7 +911,7 @@
        The answer is worked out once for the whole catalogue and reused until the tab changes or
        the list is redrawn, because asking it per product made the first switch of the tab take
        about 1.6 seconds on his catalogue. */
-    var templateStock = null, templateStockAt = 0;
+    var templateStock = null, templateStockAt = 0, templateStockDb = null;
     function buildTemplateStock(db) {
       var m = {};
       var ids = db.product_by_category_id[0] || [];
@@ -709,12 +926,13 @@
       }
       templateStock = m;
       templateStockAt = Date.now();
+      templateStockDb = db;
       return m;
     }
     function siblingHasStock(db, p) {
       var t = templateOf(p);
       if (t == null) return false;
-      var m = (templateStock && Date.now() - templateStockAt < 5000) ? templateStock : buildTemplateStock(db);
+      var m = (templateStock && templateStockDb === db && Date.now() - templateStockAt < 5000) ? templateStock : buildTemplateStock(db);
       return m[t] === true;
     }
 
@@ -726,9 +944,18 @@
     ];
     var MODE_KEY = 'posx-stock-mode';
     function mode() {
-      try { return localStorage.getItem(MODE_KEY) || 'all'; } catch (e) { return 'all'; }
+      /* المفتاح مقفول = مفيش فلترة خالص ويرجع السيستم لطبيعته، حتى لو تاب
+         قديم متخزن. وقيمة متخزنة غريبة تتعامل «الكل» مش «بدون رصيد». */
+      try { if (!KEEP.isOn('search.tabs')) return 'all'; } catch (e) {}
+      var m = 'all';
+      try { m = localStorage.getItem(MODE_KEY) || 'all'; } catch (e) {}
+      return (m === 'in' || m === 'out') ? m : 'all';
     }
     function setMode(m) {
+      if (m !== 'in' && m !== 'out') m = 'all';
+      /* PageUp والمفتاح مقفول ما يخزنش تاب خفي يفلتر بعدين */
+      try { if (m !== 'all' && !KEEP.isOn('search.tabs')) return; } catch (e) {}
+      try { allowed = { key: null, set: null }; } catch (e) {}
       /* \u0627\u0644\u0631\u0635\u064a\u062f \u0645\u0627\u0628\u064a\u062a\u063a\u064a\u0651\u0631\u0634 \u0644\u0645\u0627 \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u064a\u062f\u0648\u0633 \u062a\u0627\u0628\u060c \u0641\u0645\u0641\u064a\u0634 \u0633\u0628\u0628 \u0646\u0631\u0645\u064a \u062e\u0631\u064a\u0637\u0629 \u0627\u0644\u0631\u0635\u064a\u062f \u0648\u0646\u0628\u0646\u064a\u0647\u0627 \u062a\u0627\u0646\u064a \u0643\u0644
          \u062f\u0648\u0633\u0629 - \u062f\u0647 \u0627\u0644\u0644\u064a \u0643\u0627\u0646 \u0628\u064a\u062e\u0644\u064a \u00ab\u0623\u0635\u0646\u0627\u0641 \u0641\u064a\u0647\u0627 \u0631\u0635\u064a\u062f\u00bb \u062a\u062a\u0642\u0644 \u0646\u0635 \u062b\u0627\u0646\u064a\u0629 \u0639\u0646 \u0627\u0644\u062a\u0627\u0646\u064a\u062a\u064a\u0646. */
       /* \u0628\u0646\u0641\u062a\u0643\u0631 \u0645\u0643\u0627\u0646\u0647 \u0642\u0628\u0644 \u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0631\u0633\u0645: \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u0644\u064a \u0627\u0644\u0625\u0637\u0627\u0631 \u0639\u0644\u064a\u0647\u060c \u0648\u0645\u0648\u0636\u0639 \u0627\u0644\u062a\u0645\u0631\u064a\u0631. */
@@ -792,13 +1019,18 @@
       var db = this;
       var q = parseQuery(query);
       var ids = db.product_by_category_id[categoryId] || [];
-      var key = categoryId + '|' + ids.length + '|' + q.raw;
+      var md = mode();
+      var key = categoryId + '|' + ids.length + '|' + q.raw + '|' + md;
       if (cache.key === key && Date.now() - cache.at < 1500) return cache.value.slice();
       var hits = [];
       for (var j = 0; j < ids.length; j++) {
         var p = db.product_by_id[ids[j]];
         if (!p || !p.active || !p.available_in_pos) continue;
         if (!nameMatches(normNameOf(p), q) && !codeMatches(p, q)) continue;
+        /* التاب جزء من البحث نفسه مش إخفاء صفوف بس: لو أول 100 نتيجة
+           بره التاب واللي جوه التاب بعدهم، إخفاء الصفوف كان بيطلع قائمة
+           فاضية والصنف موجود. الفلترة هنا قبل حد الصفحة. */
+        if (md !== 'all' && !passesMode(db, p, md)) continue;
         hits.push(p);
       }
       hits.sort(byName);
@@ -811,6 +1043,28 @@
       }
       cache = { key: key, at: Date.now(), value: hits };
       return hits.slice();
+    }
+    /* آخر محاولة بقواعدنا: مسح product_by_id نفسه. حيّا PANADOL ACUTE طلع
+       «لم يتم العثور» والتصنيف المختار هو الجذر (0) نفسه، فشرط categoryId
+       عدّى الرجوع، وقوائم [0] ما كانش فيها الصنف وقت البحث (تحميل دفعات
+       أو بناء مختلف). product_by_id هو الكتالوج الكامل اللي وصل فعلا. */
+    function ourSearchAll(db, query) {
+      var q = parseQuery(query);
+      if (!q || !db || !db.product_by_id) return [];
+      var md = mode(), hits = [];
+      for (var id in db.product_by_id) {
+        var p = db.product_by_id[id];
+        if (!p || !p.active || !p.available_in_pos) continue;
+        if (!nameMatches(normNameOf(p), q) && !codeMatches(p, q)) continue;
+        if (md !== 'all' && !passesMode(db, p, md)) continue;
+        hits.push(p);
+      }
+      hits.sort(byName);
+      if (KEEP.isOn('search.cap')) {
+        var lim = (typeof db.limit === 'number' && db.limit > 0) ? db.limit : 100;
+        if (hits.length > lim) hits = hits.slice(0, lim);
+      }
+      return hits;
     }
     var collator = null;
     try { collator = new Intl.Collator(); } catch (e) {}
@@ -857,8 +1111,36 @@
         try {
           /* \u062e\u0627\u0646\u0629 \u0641\u0627\u0636\u064a\u0629: \u0627\u0644\u062a\u064a\u0644 \u064a\u062a\u0635\u0631\u0641 \u0628\u0646\u0641\u0633\u0647 (\u0648\u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u062a\u0635\u0646\u064a\u0641 \u0628\u062a\u062a\u0641\u0644\u062a\u0631 \u0628\u0627\u0644\u062a\u0627\u0628 \u0645\u0646 get_product_by_category). */
           if (!parseQuery(query)) return original.call(this, categoryId, query);
-          return ourSearch.call(this, categoryId, query);
-        } catch (e) { return original.call(this, categoryId, query); }
+          var hits = ourSearch.call(this, categoryId, query);
+          /* علاء: «لم يتم العثور» تطلع بس لو الصنف مش عندنا فعلا أو البحث غلط.
+             فاضية جوه تصنيف = نجرب كل التصنيفات، ولو لسه فاضية نرجع لبحث التيل
+             نفسه عشان مطابقتنا من أول الاسم ما تخفيش صنف موجود كلمته في نص
+             اسمه. تاب الرصيد اختيار الكاشير، ما نكسرهوش بالرجوع للأصل. */
+          var dbg = { path: 'match2', categoryId: categoryId, query: String(query), mode: mode(), hits: hits.length };
+          if (!hits.length && categoryId) {
+            hits = ourSearch.call(this, 0, query);
+            dbg.afterCat0 = hits.length;
+          }
+          if (!hits.length) {
+            hits = ourSearchAll(this, query);
+            dbg.afterAll = hits.length;
+          }
+          window.__posxSearchDbg = dbg;
+          if (!hits.length && mode() === 'all') {
+            var alt = original.call(this, 0, query);
+            dbg.stock0 = alt ? alt.length : null;
+            if (alt && alt.length) return alt;
+          }
+          return hits;
+        } catch (e) {
+          try { window.__posxSearchDbg = { path: 'match2-error', err: String(e && e.message || e), categoryId: categoryId, query: String(query) }; } catch (e2) {}
+          var fb0 = original.call(this, categoryId, query);
+          if ((!fb0 || !fb0.length) && categoryId) {
+            var fb1 = original.call(this, 0, query);
+            if (fb1 && fb1.length) return fb1;
+          }
+          return fb0;
+        }
       };
       db.__posxKeepSearch = true;
       installed.push([db, original]);
@@ -867,13 +1149,27 @@
 
     /* ---- \u0627\u0644\u062a\u0627\u0628\u0627\u062a \u0639\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629: \u062a\u0644\u0627\u062a \u0623\u0632\u0631\u0627\u0631 \u0635\u063a\u064a\u0631\u0629 \u0641\u0648\u0642 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0623\u0635\u0646\u0627\u0641. */
     var tabsEl = null;
+    function isShown(el) {
+      if (!el) return false;
+      if (el.classList && el.classList.contains('oe_hidden')) return false;
+      try {
+        if (el.getClientRects && el.getClientRects().length === 0) return false;
+        if (el.isConnected === false) return false;
+        var r = el.getBoundingClientRect();
+        if (!(r.width > 2 && r.height > 2)) return false;
+        var cs = window.getComputedStyle(el);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0')) return false;
+      } catch (e) {}
+      return true;
+    }
     function searchInput() {
       var a = document.querySelector('.products-widget-control .pos-search-bar input') ||
               document.querySelector('.products-widget-control .search-box input');
       if (a) return a;
-      var all = document.querySelectorAll('.pos-search-bar input');
+      var all = document.querySelectorAll('.pos-search-bar input, input[placeholder*="المنتجات"]');
       for (var i = 0; i < all.length; i++) {
-        if (!(all[i].closest && all[i].closest('.customer-search-box-container'))) return all[i];
+        if (all[i].closest && all[i].closest('.customer-search-box-container')) continue;
+        if (isShown(all[i])) return all[i];
       }
       return null;
     }
@@ -909,6 +1205,7 @@
       }
     }
     function ensureTabs() {
+      if (KEEP.quiet()) return;
       var inp = searchInput();
       if (!inp) return;
       var host = inp.closest && inp.closest('.products-widget-control');
@@ -1307,8 +1604,6 @@
       var ts = document.querySelectorAll('table.' + COLS + ',table.' + MEAS);
       for (var i = 0; i < ts.length; i++) { ts[i].classList.remove(COLS); ts[i].classList.remove(MEAS); }
       colsW = null;
-      colsTry = null;
-      colsSeenAt = 0;
       lastCols = null;
       pinTries = 0;
       var st = document.getElementById('posxColsCss');
@@ -1387,6 +1682,12 @@
             var d = KEEP.db();
             if (d) { try { installCategoryFilter(d); } catch (err) {} }
           }
+          /* لو التيل بدّل كائن الداتابيز بعد التركيب، البديل بيضيع ويرجع
+             بحث الأصل المحصور في التصنيف من غير ما حد يحس: نركّب تاني. */
+          try {
+            var d2 = KEEP.db();
+            if (d2 && !d2.__posxKeepSearch && KEEP.isOn('search.match2')) installSearch();
+          } catch (err) {}
           ensureTabs();
           /* \u0628\u0646\u0639\u064a\u062f \u062a\u0631\u0643\u064a\u0628 \u0627\u0644\u062a\u062b\u0628\u064a\u062a \u0639\u0644\u0649 \u0627\u0644\u062c\u062f\u0648\u0644 \u0627\u0644\u062c\u062f\u064a\u062f \u0628\u0633 \u0644\u0648 \u0627\u0644\u0639\u0631\u0648\u0636 \u0627\u062a\u0642\u0627\u0633\u062a \u0642\u0628\u0644 \u0643\u062f\u0647. \u0627\u0644\u0642\u064a\u0627\u0633 \u0646\u0641\u0633\u0647
              \u0628\u064a\u062d\u0635\u0644 \u0641\u064a \u0644\u062d\u0638\u0629 \u0623\u0648\u0644 \u062f\u0648\u0633\u0629 \u0639\u0644\u0649 \u062a\u0627\u0628\u060c \u0645\u0634 \u0647\u0646\u0627. */
@@ -1397,6 +1698,12 @@
       paintTabs();
     }
     function removeTabs() {
+      /* إطفاء المفتاح يرجع السيستم لطبيعته: التاب يتصفر لـ«الكل» والصفوف
+         المخفية ترجع، مش يفضل بحث مكتوب متفلتر من غير أزرار تبينه. */
+      try { localStorage.setItem(MODE_KEY, 'all'); } catch (e) {}
+      window.__posxStockMode = 'all';
+      try { allowed = { key: null, set: null }; } catch (e) {}
+      try { armRows(); } catch (e) {}
       if (readyTimer) { clearInterval(readyTimer); readyTimer = null; }
       try { if (KEEP._tabsObserver) KEEP._tabsObserver.disconnect(); } catch (err) {}
       KEEP._tabsObserver = null;
@@ -1531,9 +1838,13 @@
     }
     /* \u0645\u062c\u0645\u0648\u0639\u0629 \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u0627\u0644\u0645\u0633\u0645\u0648\u062d\u0629 \u0644\u0644\u062a\u0627\u0628: \u0628\u062a\u062a\u062d\u0633\u0628 \u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629 \u0644\u0643\u0644 \u062a\u0627\u0628 \u0648\u0628\u062a\u062a\u062e\u0632\u0646\u060c \u0648\u0628\u0639\u062f \u0643\u062f\u0647 \u0627\u0644\u0641\u0644\u062a\u0631\u0629
        \u0628\u0645\u062c\u0631\u062f \u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0643\u0627\u0626\u0646 - \u0645\u0646 \u063a\u064a\u0631 \u0623\u064a \u062d\u0633\u0627\u0628 \u0644\u0643\u0644 \u0635\u0641. \u0627\u0644\u062d\u0633\u0627\u0628 \u0644\u0643\u0644 \u0635\u0641 \u0647\u0648 \u0627\u0644\u0644\u064a \u0643\u0627\u0646 \u0628\u064a\u0639\u0644\u0651\u0642 \u0627\u0644\u0635\u0641\u062d\u0629. */
-    var allowed = { key: null, set: null };
+    var allowed = { key: null, set: null, db: null, at: 0 };
     function allowedSet(db, m) {
-      if (allowed.key === m && allowed.set) return allowed.set;
+      /* الكاش مربوط بالداتابيز وله عمر: قبل كده كان بمفتاح التاب بس وللأبد،
+         فصنف خلص رصيده يفضل في «فيها رصيد» وصنف اتوفر يفضل مخفي، وبعد
+         refresh يفضل شغال على رصيد الداتابيز القديمة. */
+      if (allowed.key === m && allowed.db === db && allowed.set &&
+          Date.now() - allowed.at < 5000) return allowed.set;
       var set = {};
       var all = db.product_by_id;
       for (var id in all) {
@@ -1542,7 +1853,7 @@
         var ok = (m === 'in') ? isInStock(db, p) : !isInStock(db, p);
         if (ok) set[id] = 1;
       }
-      allowed = { key: m, set: set };
+      allowed = { key: m, set: set, db: db, at: Date.now() };
       return set;
     }
     /* 1.9.518 - \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u0645\u0627\u062a\u0646\u0637\u0651\u0634 \u0648\u0642\u062a \u0627\u0644\u0641\u0644\u062a\u0631\u0629: \u0628\u0646\u0642\u0641\u0644 \u0645\u0648\u0636\u0639 \u0627\u0644\u0633\u0643\u0631\u0648\u0644 \u0642\u0628\u0644 \u0627\u0644\u0625\u062e\u0641\u0627\u0621 \u0648\u0628\u0646\u0631\u062c\u0651\u0639\u0647 \u0628\u0639\u062f\u0647
@@ -1586,7 +1897,7 @@
       /* \u0628\u0639\u062f \u0627\u0644\u0625\u062e\u0641\u0627\u0621: \u0627\u0644\u0635\u0641\u0648\u0641 \u0627\u0644\u0638\u0627\u0647\u0631\u0629 \u062a\u0627\u062e\u062f \u0627\u0644\u062a\u0646\u0627\u0648\u0628 \u0645\u0646 \u0623\u0648\u0644 \u0648\u062c\u062f\u064a\u062f */
       try { stripesApply(); } catch (e) { window.__posxStripesErr = String(e && e.message || e); }
     }
-    function scheduleRows() { if (!rowTimer) rowTimer = setTimeout(applyRows, 90); }
+    function scheduleRows() { if (KEEP.quiet()) return; if (!rowTimer) rowTimer = setTimeout(applyRows, 90); }
     window.__posxRowsDbg = { run: function () { try { applyRows(); return 'ok'; } catch (e) { return String(e && e.message || e); } },
       state: function () { return { obs: !!rowObs, timer: !!rowTimer, mode: mode(), db: !!KEEP.db() }; } };
     /* \u0627\u0644\u0645\u0631\u0627\u0642\u0628 \u0628\u064a\u062a\u062d\u0637 \u0628\u0633 \u0644\u0645\u0627 \u064a\u0643\u0648\u0646 \u0641\u064a\u0647 \u062a\u0627\u0628 \u0645\u062e\u062a\u0627\u0631 \u063a\u064a\u0631 \u00ab\u0627\u0644\u0643\u0644\u00bb. \u0639\u0644\u0649 \u00ab\u0627\u0644\u0643\u0644\u00bb \u0645\u0641\u064a\u0634 \u0623\u064a \u062d\u0627\u062c\u0629 \u0645\u0646 \u0639\u0646\u062f\u0646\u0627
@@ -1727,8 +2038,12 @@
         if (!q) return null;                       /* \u062e\u0627\u0646\u0629 \u0641\u0627\u0636\u064a\u0629 \u0623\u0648 \u0631\u0645\u0648\u0632 \u0628\u0633: \u0627\u0644\u062a\u0644 \u064a\u062a\u0635\u0631\u0641 */
         var ids = db.product_by_category_id && db.product_by_category_id[categoryId];
         var md = mode();
-        var key = categoryId + '|' + (ids ? ids.length : 0) + '|' + q.raw + '|' + md;
-        if (cache.key === key && cache.hits) return cache;
+        var sstr = db.category_search_string && db.category_search_string[categoryId];
+        var key = categoryId + '|' + (ids ? ids.length : 0) + '|' +
+          (typeof sstr === 'string' ? sstr.length : 0) + '|' + q.raw + '|' + md;
+        /* الكاش ما يعيشش للأبد: نتيجة فاضية اتحسبت والكتالوج لسه بيتحمل
+           كانت بتفضل «لم يتم العثور» حتى بعد ما الصنف يوصل. */
+        if (cache.key === key && cache.hits && Date.now() - (cache.at || 0) < 5000) return cache;
         var cands = tillCandidates(db, categoryId, query);
         if (!cands) return null;                   /* \u0645\u0641\u064a\u0634 mirror: \u0646\u0631\u062c\u0651\u0639 \u0644\u0644\u062a\u0644 */
         var hits = [];
@@ -1739,8 +2054,22 @@
           if (md !== 'all' && !passesMode(db, p, md)) continue;
           hits.push(p);
         }
-        cache = { key: key, hits: hits, cands: cands.length };
+        cache = { key: key, hits: hits, cands: cands.length, at: Date.now() };
         return cache;
+      }
+      function strictScanAll(db, query) {
+        try { query = String(query == null ? '' : query).replace(/\s+/g, '%'); } catch (e) {}
+        var q = parseQuery(query);
+        if (!q || !db || !db.product_by_id) return [];
+        var md = mode(), hits = [];
+        for (var id in db.product_by_id) {
+          var p = db.product_by_id[id];
+          if (!p || !p.active || !p.available_in_pos) continue;
+          if (!nameMatches(normNameOf(p), q) && !codeMatches(p, q)) continue;
+          if (md !== 'all' && !passesMode(db, p, md)) continue;
+          hits.push(p);
+        }
+        return hits;
       }
       var installedStrict = [];
       function installStrict() {
@@ -1752,18 +2081,55 @@
           try {
             var r = strictHits(this, categoryId, query);
             if (r) {
-              if (!r.cands) {
-                /* \u0627\u0644\u0645\u0631\u0634\u0651\u062d\u064a\u0646 \u0635\u0641\u0631: \u0645\u0645\u0643\u0646 \u0627\u0644\u0640mirror \u0645\u0634 \u0645\u0637\u0627\u0628\u0642 \u0644\u0644\u062a\u0644 \u2014 \u0646\u0634\u0648\u0641 \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 \u0642\u0628\u0644 \u0645\u0627 \u0646\u0631\u062c\u0651\u0639 \u0641\u0627\u0636\u064a */
-                var alt = original.apply(this, arguments);
+              /* علاء: «لم يتم العثور» بس لو الصنف مش عندنا أو البحث غلط. فاضية
+                 جوه تصنيف = كل التصنيفات بنفس قواعدنا وتاب الرصيد، ولو لسه
+                 فاضية والتاب «الكل» نشوف بحث التيل نفسه قبل ما نرجع فاضي. */
+              if (!r.hits.length && categoryId) {
+                var r0 = strictHits(this, 0, query);
+                if (r0 && r0.hits.length) r = r0;
+              }
+              if (!r.hits.length) {
+                var scan = strictScanAll(this, query);
+                if (scan.length) r = { hits: scan, cands: scan.length };
+              }
+              try { window.__posxSearchDbg = { path: 'strict', categoryId: categoryId, query: String(query), mode: mode(), hits: r.hits.length }; } catch (e) {}
+              if (!r.hits.length && mode() === 'all') {
+                var alt = original.call(this, 0, query);
                 if (alt && alt.length) return alt;
               }
               var lim = (typeof this.limit === 'number' && this.limit > 0) ? this.limit : 100;
               var off = (typeof this.search_offset === 'number' && this.search_offset > 0) ? this.search_offset : 0;
+              /* offset قديم من ترقيم بحث فات ممكن يعدي نتايج البحث الجديد
+                 فيرجع صفحة فاضية و«لم يتم العثور» والصنف موجود: أول صفحة. */
+              if (off >= r.hits.length && r.hits.length) {
+                off = 0;
+                try { this.search_offset = 0; } catch (e) {}
+              }
               try { this.search_total_count = r.hits.length; } catch (e) {}
               return r.hits.slice(off, off + lim);
             }
           } catch (e) {}
-          return original.apply(this, arguments);
+          var fb = original.apply(this, arguments);
+          if ((!fb || !fb.length) && parseQuery(query)) {
+            var scan2 = strictScanAll(this, query);
+            if (scan2.length) {
+              var lim2 = (typeof this.limit === 'number' && this.limit > 0) ? this.limit : 100;
+              try { this.search_total_count = scan2.length; } catch (e) {}
+              try { window.__posxSearchDbg = { path: 'strict-null-scan', categoryId: categoryId, query: String(query), hits: scan2.length }; } catch (e) {}
+              return scan2.slice(0, lim2);
+            }
+            if (categoryId && mode() === 'all') {
+              var fb1 = original.call(this, 0, query);
+              if (fb1 && fb1.length) return fb1;
+            }
+          }
+          var md2 = mode();
+          if (md2 !== 'all' && fb && fb.length && parseQuery(query)) {
+            var db2 = this;
+            fb = fb.filter(function (p) { return p && passesMode(db2, p, md2); });
+            try { this.search_total_count = fb.length; } catch (e) {}
+          }
+          return fb;
         };
         wrapped.clear = function () {
           cache = { key: null, hits: null, cands: null };
@@ -1836,7 +2202,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.600';
+    var VERSION = '1.9.607';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -1919,7 +2285,7 @@
      \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function shiftTotal() {
-    var state = { sessionId: 0, configId: 0, total: 0, text: '', statement: [], receipts: [], loading: false, methods: {}, sig: '' };
+    var state = { sessionId: 0, configId: 0, total: 0, text: '', statement: [], receipts: [], loading: false, methods: [], sig: '' };
     var box = null, tip = null, cssAdded = false;
     var placeTimer = null, hookTimer = null;
 
@@ -1987,7 +2353,7 @@
           if (sid !== state.sessionId) {
             state.sessionId = sid;
             state.total = 0;
-            state.methods = {};
+            state.methods = [];
             state.sig = '';
             state.statement = [];
             state.receipts = [];
@@ -2007,33 +2373,61 @@
       } catch (e) { return String(n); }
     }
 
-    /* الطرق اللي بتظهر في الصندوق، والمعرّفات بتاعها في pos.payment.payment_method_id. */
-    var PAY_METHODS = [
-      { key: 'cash', label: '\u0643\u0627\u0634', ids: [1, 5, 6] },
-      { key: 'bank', label: '\u0628\u0646\u0643', ids: [2] },
-      { key: 'vodafone', label: '\u0641\u0648\u062f\u0627\u0641\u0648\u0646 \u0643\u0627\u0634', ids: [7] },
-      { key: 'instapay', label: '\u0625\u0646\u0633\u062a\u0627\u0628\u0627\u064a', ids: [8] }
+    /* الشريط بيظهر 4 طرق بس بطلب علاء: كاش، بنك، فودافون كاش، إنستاباي.
+       التأمين وحساب العميل وأي طريقة تانية ما بتظهرش فوق ومش داخلة في
+       الإجمالي. اللي تصفّر من الأربعة (اتغيرت لطريقة تانية أو اترجعت
+       بالكامل) بتتشال من الشريط. الكاش بيجمع معرّفاته (1 و5 و6) وبيتضاف
+       عليه حركات الكاش والتحصيل. المرتجع بييجي بسالب في نفس التجميع
+       فبيتخصم من طريقته. */
+    var CASH_IDS = [1, 5, 6];
+    var METHOD_LABELS = [
+      { re: /^cash/i, label: 'كاش', order: 0 },
+      { re: /bank/i, label: 'بنك', order: 1 },
+      { re: /vodafone/i, label: 'فودافون كاش', order: 2 },
+      { re: /insta/i, label: 'إنستاباي', order: 3 }
     ];
-    /* قراءة واحدة مجمّعة بالطريقة بترجّع كل الطرق مع بعض. */
+    function methodInfo(id, name) {
+      if (CASH_IDS.indexOf(id) >= 0) return { key: 'cash', label: 'كاش', order: 0 };
+      var nm = String(name || '').trim();
+      for (var i = 0; i < METHOD_LABELS.length; i++) {
+        if (METHOD_LABELS[i].re.test(nm)) {
+          return { key: METHOD_LABELS[i].label, label: METHOD_LABELS[i].label, order: METHOD_LABELS[i].order };
+        }
+      }
+      return null; /* بره الأربعة: ما تظهرش فوق */
+    }
+    /* قراءة واحدة مجمّعة بالطريقة بترجّع كل الطرق مع بعض، بأسمائها من السيرفر. */
     function sumsByMethod(rows) {
-      var by = {}, out = {};
+      var byKey = {}, list = [];
       (rows || []).forEach(function (r) {
-        var id = r && r.payment_method_id && r.payment_method_id[0];
+        var pm = r && r.payment_method_id;
+        var id = pm && pm[0];
+        if (!id) return;
         var amt = +((r && r.amount) || 0) || 0;
-        if (id) by[id] = (by[id] || 0) + amt;
+        var info = methodInfo(id, pm[1]);
+        if (!info) return;
+        if (!byKey[info.key]) {
+          byKey[info.key] = { key: info.key, label: info.label, order: info.order, value: 0 };
+          list.push(byKey[info.key]);
+        }
+        byKey[info.key].value += amt;
       });
-      PAY_METHODS.forEach(function (m) {
-        var sum = 0;
-        m.ids.forEach(function (id) { sum += by[id] || 0; });
-        out[m.key] = sum;
+      list.sort(function (a, b) {
+        return (a.order - b.order) || String(a.label).localeCompare(String(b.label));
       });
-      return out;
+      return list;
     }
-    function sigOf(by) {
-      return PAY_METHODS.map(function (m) { return (Math.round((by[m.key] || 0) * 100) / 100).toFixed(2); }).join('|');
+    function sigOf(list) {
+      return (list || []).map(function (m) {
+        return m.key + '=' + (Math.round((m.value || 0) * 100) / 100).toFixed(2);
+      }).join('|');
     }
+    var fetchPending = false;
     function fetchTotals() {
-      if (state.loading || !state.sessionId) return Promise.resolve();
+      if (!state.sessionId) return Promise.resolve();
+      /* لو فيه قراءة شغالة (تغيير طريقة دفع حصل في نصها) ما نضيّعش التحديث:
+         بنعلّم إن فيه قراءة تانية مطلوبة وبتتنفذ أول ما الحالية تخلص. */
+      if (state.loading) { fetchPending = true; return Promise.resolve(); }
       state.loading = true;
       var sid = state.sessionId;
       var sales = rpc('pos.payment', 'read_group', [[['session_id', '=', sid]], ['amount:sum'], ['payment_method_id']], { lazy: false });
@@ -2041,46 +2435,51 @@
       var collects = rpc('cash.customer.payment', 'search_read', [[['pos_session_id', '=', sid], ['journal_id', 'in', [7, 12, 13]]]], { fields: ['amount', 'partner_id', 'reference'], limit: 200, order: 'id asc' });
       return Promise.all([sales, moves, collects]).then(function (res) {
         state.loading = false;
+        if (fetchPending) { fetchPending = false; fetchTotals(); }
         if (sid !== state.sessionId) return;
-        var byMethod = sumsByMethod(res[0]);
-        var cashSales = byMethod.cash;
+        var list = sumsByMethod(res[0]);
         var moveRows = res[1] || [], collectRows = res[2] || [];
         var moveSum = 0, collectSum = 0;
         moveRows.forEach(function (r) { moveSum += +r.amount || 0; });
         collectRows.forEach(function (r) { collectSum += +r.amount || 0; });
-        state.cashSales = cashSales;
-        state.sig = sigOf(byMethod);
-        state.methods = {
-          cash: cashSales + moveSum + collectSum,
-          bank: byMethod.bank,
-          vodafone: byMethod.vodafone,
-          instapay: byMethod.instapay
-        };
-        state.total = state.methods.cash + state.methods.bank + state.methods.vodafone + state.methods.instapay;
+        var cashSeg = null;
+        list.forEach(function (m) { if (m.key === 'cash') cashSeg = m; });
+        state.cashSales = cashSeg ? cashSeg.value : 0;
+        if (!cashSeg) {
+          cashSeg = { key: 'cash', label: 'كاش', order: 0, value: 0 };
+          list.unshift(cashSeg);
+        }
+        cashSeg.value += moveSum + collectSum;
+        state.sig = sigOf(list);
+        state.methods = list;
+        state.total = list.reduce(function (t, m) { return t + (m.value || 0); }, 0);
         state.statement = moveRows;
         state.receipts = collectRows;
         paint();
-      }).catch(function () { state.loading = false; });
+      }).catch(function () {
+        state.loading = false;
+        if (fetchPending) { fetchPending = false; fetchTotals(); }
+      });
     }
 
     function paint() {
       if (!box) return;
       var segs = [];
       if (!state.sessionId) {
-        segs.push({ label: PAY_METHODS[0].label, value: '\u2014' });
+        segs.push({ label: 'كاش', value: '—' });
       } else {
-        PAY_METHODS.forEach(function (m) {
-          var v = +(state.methods[m.key] || 0);
+        (state.methods || []).forEach(function (m) {
+          var v = +(m.value || 0);
           if (Math.abs(v) >= 0.005) segs.push({ label: m.label, value: money(v) });
         });
-        if (!segs.length) segs.push({ label: PAY_METHODS[0].label, value: money(0) });
+        if (!segs.length) segs.push({ label: 'كاش', value: money(0) });
       }
       var single = segs.length === 1;
-      var totalTxt = state.sessionId ? money(state.total) : '\u2014';
+      var totalTxt = state.sessionId ? money(state.total) : '—';
       var sig = segs.map(function (x) { return x.label + '=' + x.value; }).join(',') + '#' + (single ? 'one' : totalTxt);
       if (state.text === sig) return;
       state.text = sig;
-      box.className = single ? 'pk-single' : '';
+      box.className = single ? 'pk-single' : (segs.length > 3 ? 'pk-many' : '');
       var row = box.querySelector('.pk-row');
       if (!row) return;
       row.textContent = '';
@@ -2198,7 +2597,12 @@
         '#posx-keep-shift-box.pk-single .pk-total{display:none}' +
         '#posx-keep-shift-box.pk-single .pk-row{justify-content:flex-start}' +
         '#posx-keep-shift-box.pk-single .pk-seg span{font-size:12px;font-weight:600;color:#4a5b66;margin-left:10px}' +
-        '#posx-keep-shift-box.pk-single .pk-seg b{font-size:12.5px}';
+        '#posx-keep-shift-box.pk-single .pk-seg b{font-size:12.5px}' +
+        '#posx-keep-shift-box.pk-many{max-width:560px}' +
+        '#posx-keep-shift-box.pk-many .pk-row{flex-wrap:wrap;height:auto;row-gap:0}' +
+        '#posx-keep-shift-box.pk-many .pk-seg span{font-size:9.5px;margin-left:5px}' +
+        '#posx-keep-shift-box.pk-many .pk-seg b{font-size:10.5px}' +
+        '#posx-keep-shift-box.pk-many .pk-div{margin:0 5px}';
       (document.head || document.documentElement).appendChild(st);
       cssAdded = true;
     }
@@ -2390,13 +2794,21 @@
         return true;
       } catch (e) { return false; }
     }
-    var tickTimer = null;
+    var tickTimer = null, tickBusy = false;
     function tick() {
-      if (!state.sessionId) { resolveSession().then(fetchTotals); return; }
+      if (tickBusy) return;
+      if (!state.sessionId) {
+        tickBusy = true;
+        resolveSession().then(fetchTotals).then(
+          function () { tickBusy = false; }, function () { tickBusy = false; });
+        return;
+      }
       if (state.loading) return;
+      tickBusy = true;
       rpc('pos.payment', 'read_group', [[['session_id', '=', state.sessionId]], ['amount:sum'], ['payment_method_id']], { lazy: false }).then(function (rows) {
+        tickBusy = false;
         if (sigOf(sumsByMethod(rows)) !== (state.sig || '')) fetchTotals();
-      }).catch(function () {});
+      }).catch(function () { tickBusy = false; });
     }
     function startTick() {
       if (tickTimer) return;
@@ -2937,11 +3349,19 @@ function bdi(txt){var b=document.createElement('bdi');b.textContent=txt;return b
 
 /* ---------- server ---------- */
 function kw(model,method,args,kwargs){
+ var ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+ var to=ctrl?setTimeout(function(){try{ctrl.abort();}catch(e){}},12000):null;
  return fetch('/web/dataset/call_kw/'+model+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+  signal:ctrl?ctrl.signal:undefined,
   body:JSON.stringify({jsonrpc:'2.0',method:'call',params:{model:model,method:method,args:args||[],kwargs:kwargs||{}},id:1})})
   .then(function(r){return r.json();}).then(function(j){
+   if(to)clearTimeout(to);
    if(j&&j.error){var d=(j.error.data||{});throw new Error(String(d.message||j.error.message||'rpc'));}
    return j.result;
+  }).catch(function(e){
+   if(to)clearTimeout(to);
+   if(e&&(e.name==='AbortError'))throw new Error('\u0627\u0644\u0633\u064a\u0631\u0641\u0631 \u0645\u0627 \u0631\u062f\u0634 \u0641\u064a \u0627\u0644\u0648\u0642\u062a \u0627\u0644\u0645\u062a\u0648\u0642\u0639. \u062d\u0627\u0648\u0644 \u062a\u0627\u0646\u064a');
+   throw e;
   });
 }
 function fieldsOf(model){
@@ -2950,25 +3370,24 @@ function fieldsOf(model){
 }
 // read only the fields this server really has, so a version without one of them never breaks the call
 function readSome(model,ids,names){
- return fieldsOf(model).then(function(f){
-  var keep=names.filter(function(n){return !!f[n];});
-  if(!keep.length)return [];
-  return kw(model,'read',[ids,keep]);
+ return kw(model,'read',[ids,names]).catch(function(e){
+  return fieldsOf(model).then(function(f){
+   var keep=names.filter(function(n){return !!f[n];});
+   if(!keep.length)return [];
+   return kw(model,'read',[ids,keep]);
+  });
  });
 }
 function num(v){return Math.round((+v||0)*100)/100;}
 
 // the invoice as it stands now, straight from the server
 function loadOrder(orderId){
- return Promise.all([
-  readSome('pos.order',[orderId],['name','state','amount_total','amount_paid','amount_return','session_id','payment_ids','partner_id','config_id','date_order','account_move','to_invoice','pos_reference']),
-  fieldsOf('pos.payment')
- ]).then(function(a){
-  var o=a[0]&&a[0][0];
+ return readSome('pos.order',[orderId],['name','state','amount_total','amount_paid','amount_return','session_id','payment_ids','partner_id','config_id','date_order','account_move','to_invoice','pos_reference'])
+ .then(function(rows){
+  var o=rows&&rows[0];
   if(!o)throw new Error('\u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0645\u0634 \u0645\u0648\u062c\u0648\u062f\u0629 \u0639\u0644\u0649 \u0627\u0644\u0633\u064a\u0631\u0641\u0631');
-  var pf=a[1]||{};
   var ids=o.payment_ids||[];
-  var p=ids.length?kw('pos.payment','read',[ids,['amount','payment_method_id','session_id','name','payment_date','card_type','cardholder_name','transaction_id'].filter(function(n){return !!pf[n];})]):Promise.resolve([]);
+  var p=ids.length?readSome('pos.payment',ids,['amount','payment_method_id','session_id','name','payment_date','card_type','cardholder_name','transaction_id']):Promise.resolve([]);
   var s=o.session_id?kw('pos.session','read',[[o.session_id[0]],['state','name','config_id']]).then(function(x){return (x&&x[0])||null;}):Promise.resolve(null);
   return Promise.all([p,s]).then(function(b){return {order:o,payments:b[0]||[],session:b[1]};});
  });
@@ -2994,8 +3413,10 @@ function methodList(){
   return out;
  }catch(e){return [];}
 }
+var _storeCache=null,_screenCache=null;
 function store(){
  try{
+  if(_storeCache&&_storeCache.get_order)return _storeCache;
   var root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root,found=null;
   function walk(n,d){
    if(!n||found||d>40)return;
@@ -3005,11 +3426,13 @@ function store(){
    for(var k in ch)walk(ch[k],d+1);
   }
   walk(root&&(root.__owl__||root),0);
+  if(found)_storeCache=found;
   return found;
  }catch(e){return null;}
 }
 function screenComp(){
  try{
+  if(_screenCache&&_screenCache._state&&_screenCache._state.syncedOrders)return _screenCache;
   var root=window.odoo&&window.odoo.__WOWL_DEBUG__&&window.odoo.__WOWL_DEBUG__.root,found=null;
   function walk(n,d){
    if(!n||found||d>40)return;
@@ -3019,6 +3442,7 @@ function screenComp(){
    for(var k in ch)walk(ch[k],d+1);
   }
   walk(root&&(root.__owl__||root),0);
+  if(found)_screenCache=found;
   return found;
  }catch(e){return null;}
 }
@@ -3179,6 +3603,7 @@ function toast(txt,bad){
 function removeBar(){var b=document.getElementById(BARID);if(b&&b.parentNode)b.parentNode.removeChild(b);}
 function mountBar(){
  try{
+  if(KEEP.quiet())return;
   var sc=document.querySelector('.ticket-screen.refund_order_screen');
   if(!sc){removeBar();return;}
   var pane=sc.querySelector('.rightpane'),controls=pane&&pane.querySelector('.controls');
@@ -3238,7 +3663,7 @@ function openDialog(){
  var ms=methodList();
  if(!ms.length){toast('\u0645\u0634 \u0644\u0627\u0642\u064a \u0637\u0631\u0642 \u0627\u0644\u062f\u0641\u0639 \u0641\u064a \u0627\u0644\u0634\u0627\u0634\u0629',true);return;}
  css();closeDialog();
- var ov=el('div');ov.id='posxPcOv';
+ var ov=el('div');ov.id='posxPcOv';ov.style.cssText='position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)';
  // other tools ask the page whether a popup is open before acting on a key; this marks ours as one
  var mark=el('span','popup');mark.style.cssText='position:absolute;width:0;height:0;overflow:hidden;opacity:0';ov.appendChild(mark);
  var dlg=el('div');dlg.id='posxPcDlg';
@@ -3275,8 +3700,16 @@ function openDialog(){
  function repaint(){
   okBtn.disabled=!(picked&&chosen&&!busy);
  }
+ linesBox.appendChild(el('div','pc-lbl','\u062c\u0627\u0631\u064a \u062a\u062d\u0645\u064a\u0644 \u0628\u064a\u0627\u0646\u0627\u062a \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629\u2026'));
+ var loadTimer=setTimeout(function(){
+  if(!ov.parentNode||linesBox.dataset.done)return;
+  linesBox.textContent='';
+  linesBox.appendChild(el('div','pc-lbl','\u0627\u0644\u062a\u062d\u0645\u064a\u0644 \u0623\u062e\u0630 \u0648\u0642\u062a \u0637\u0648\u064a\u0644. \u0627\u0642\u0641\u0644 \u0648\u062d\u0627\u0648\u0644 \u062a\u0627\u0646\u064a.'));
+ },15000);
  loadOrder(inv.id).then(function(st){
+  clearTimeout(loadTimer);
   if(!ov.parentNode)return;
+  linesBox.dataset.done='1';
   var o=st.order,ps=st.payments||[];
   totEl.textContent='\u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a '+num(o.amount_total);
   linesBox.textContent='';
@@ -3438,7 +3871,10 @@ function openDialog(){
   });
   repaint();
  }).catch(function(e){
+  clearTimeout(loadTimer);
   if(!ov.parentNode)return;
+  linesBox.dataset.done='1';
+  linesBox.textContent='';
   msg.className='pc-msg err';msg.textContent=String((e&&e.message)||e);
  });
 }
@@ -3607,7 +4043,7 @@ function refreshSoon(){
 
 /* ---------- lifecycle ---------- */
 function tick(){
- if(!on)return;
+ if(!on||KEEP.quiet())return;
  css();
  mountBar();
 }
@@ -3616,9 +4052,13 @@ function start(){
  var go=function(){
   if(!document.body){setTimeout(go,300);return;}
   if(mo||!on)return;
-  mo=new MutationObserver(function(){
-   if(timer)return;
-   timer=setTimeout(function(){timer=null;try{tick();}catch(e){}},120);
+  mo=new MutationObserver(function(records){
+   if(timer||KEEP.quiet())return;
+   var own=true;
+   for(var i=0;i<records.length;i++){var t=records[i].target;
+     if(!(t&&t.closest&&(t.closest('#posxPcOv')||t.closest('#'+BARID)))){own=false;break;}}
+   if(own)return;
+   timer=setTimeout(function(){timer=null;try{tick();}catch(e){}},250);
   });
   mo.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
   tick();
@@ -3839,17 +4279,53 @@ if(__pcGate())KEEP.apply('payment');
       var n = u / base;
       return n > 0 ? n : 1;
     }
+    function grossUnitPrice(line) {
+      var cands = [line.price_unit, line.price];
+      try { if (typeof line.get_unit_price === 'function') cands.push(line.get_unit_price()); } catch (e) {}
+      for (var i = 0; i < cands.length; i++) {
+        if (typeof cands[i] === 'number' && isFinite(cands[i])) return cands[i];
+      }
+      return priceOf(window.posmodel, line.product);
+    }
     function invoiceUnitPrice(line, unit) {
-      var gross = (typeof line.price_unit === 'number' && isFinite(line.price_unit))
-        ? line.price_unit : priceOf(window.posmodel, line.product);
-      var p = gross / unitsPerBox(line, unit);
+      var p = grossUnitPrice(line) / unitsPerBox(line, unit);
       return Math.round(p * 100) / 100;
     }
+    /* الخصم السالب جزء من اللي اتدفع: التل بيعبّر عن فرق سعر التشغيلة عن سعر
+       الجدول كخصم بالسالب (سرنجة جدولها 3 وتشغيلتها 5 = خصم ‎-66.67%‎).
+       تجاهل السالب كان بيرجّع سعر الجدول 3 بدل المدفوع 5 في المرتجع الكامل. */
     function lineNetFactor(line) {
       var d = Number(line.discount);
-      return (isFinite(d) && d > 0 && d < 100) ? 1 - d / 100 : 1;
+      try { if (!isFinite(d) && typeof line.get_discount === 'function') d = Number(line.get_discount()); } catch (e) {}
+      return (isFinite(d) && d <= 100 && d > -10000) ? 1 - d / 100 : 1;
+    }
+    function paidUnitPrice(line) {
+      try {
+        var q = Number(line.quantity != null ? line.quantity : line.qty);
+        try { if (!(q > 0) && typeof line.get_quantity === 'function') q = Number(line.get_quantity()); } catch (e) {}
+        if (!(q > 0)) return null;
+        var tot = null;
+        ['price_subtotal_incl', 'price_subtotal', 'subtotal', 'total'].forEach(function (k) {
+          if (tot === null && typeof line[k] === 'number' && isFinite(line[k])) tot = line[k];
+        });
+        if (tot === null) {
+          try { if (typeof line.get_price_with_tax === 'function') tot = Number(line.get_price_with_tax()); } catch (e) {}
+        }
+        if (tot === null || !isFinite(tot)) {
+          try {
+            var ap = (typeof line.get_all_prices === 'function') ? line.get_all_prices() : null;
+            if (ap && isFinite(Number(ap.priceWithTax))) tot = Number(ap.priceWithTax);
+          } catch (e) {}
+        }
+        if (tot === null || !isFinite(tot)) return null;
+        var p = Math.round((tot / q) * 100) / 100;
+        var expect = Math.round((grossUnitPrice(line) * lineNetFactor(line)) * 100) / 100;
+        return Math.abs(p - expect) > 0.005 ? p : null;
+      } catch (e) { return null; }
     }
     function netUnitPrice(line, unit) {
+      var paid = paidUnitPrice(line);
+      if (paid !== null) return Math.round((paid / unitsPerBox(line, unit)) * 100) / 100;
       return Math.round(invoiceUnitPrice(line, unit) * lineNetFactor(line) * 100) / 100;
     }
 
@@ -4278,7 +4754,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { return false; }
     }
     function paint() {
-      if (!state.on) return;
+      if (!state.on || KEEP.quiet()) return;
       if (sanitize()) {
         if (state.sanTimer) clearTimeout(state.sanTimer);
         state.sanTimer = setTimeout(function () {
@@ -4330,7 +4806,7 @@ if(__pcGate())KEEP.apply('payment');
           var prodId = (line.product && line.product.id) || detail.orderline.productId;
           if (prodId && detail.orderline.productId !== prodId) { detail.orderline.productId = prodId; changed = true; }
           /* 1.9.593 - \u0642\u064a\u0645\u0629 \u0633\u0637\u0631 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0628\u0639\u062f \u062e\u0635\u0645\u0647\u060c \u0639\u0634\u0627\u0646 \u0627\u0644\u0645\u0631\u062a\u062c\u0639 \u0627\u0644\u0643\u0627\u0645\u0644 \u064a\u0633\u0627\u0648\u064a \u0627\u0644\u0645\u062f\u0641\u0648\u0639 \u0641\u0639\u0644\u064b\u0627 */
-          var pr = ((typeof line.price_unit === 'number' && isFinite(line.price_unit)) ? line.price_unit : priceOf(pos, line.product)) * lineNetFactor(line);
+          var pr = netUnitPrice(line, line.product);
           pr = Math.round(pr * 100) / 100;
           if (pr != null && detail.orderline.price !== pr) { detail.orderline.price = pr; changed = true; }
           if (detail.qty !== free) { detail.qty = free; changed = true; }
@@ -4354,10 +4830,10 @@ if(__pcGate())KEEP.apply('payment');
         src.orderlines.forEach(function (l) {
           if (!l.product) return;
           var q = (typeof l.get_quantity === 'function') ? l.get_quantity() : (l.quantity != null ? l.quantity : l.qty);
-          byLine[String(l.id)] = { qty: q, refundedQty: l.refunded_qty };
+          byLine[String(l.id)] = { qty: q, refundedQty: l.refunded_qty, price: netUnitPrice(l, l.product) };
           var pid = String(l.product.id);
           if (byProduct[pid]) dupProduct[pid] = 1;
-          byProduct[pid] = { qty: q, refundedQty: l.refunded_qty };
+          byProduct[pid] = { qty: q, refundedQty: l.refunded_qty, price: netUnitPrice(l, l.product) };
         });
         var changed = false;
         ro.orderlines.forEach(function (rl) {
@@ -4373,6 +4849,9 @@ if(__pcGate())KEEP.apply('payment');
           var now = typeof rl.get_quantity === 'function' ? rl.get_quantity() : rl.qty;
           if (Math.abs(Number(now) - want) > 1e-9) { rl.set_quantity(want); changed = true; }
           /* 1.9.596 - سطر المرتجع سعره صافي (بعد خصم الفاتورة)، والتل بينسخ خصم السطر الأصلي عليه، فالخصم كان بيتحسب مرتين. بنصفّر الخصم بعد ما السعر بقى صافي. */
+          if (e.price != null && isFinite(Number(e.price)) && Math.abs(Number(rl.price) - Number(e.price)) > 1e-9) {
+            try { rl.set_unit_price(Number(e.price)); changed = true; } catch (er) {}
+          }
           var dc = (typeof rl.get_discount === 'function') ? Number(rl.get_discount() || 0) : Number(rl.discount || 0);
           if (dc && Math.abs(dc) > 1e-9) { try { rl.set_discount(0); changed = true; } catch (ed) {} }
         });
@@ -4709,14 +5188,14 @@ if(__pcGate())KEEP.apply('payment');
     function discountOf(d) {
       var ol = (d && d.orderline) || {};
       var pct = Number(ol.discount);
-      if (isFinite(pct) && pct > 0 && pct < 100) return pct;
+      if (isFinite(pct) && pct !== 0 && pct <= 100 && pct > -10000) return pct;
       try {
         var o = syncedOrder();
         var lines = (o && o.orderlines) || [];
         for (var i = 0; i < lines.length; i++) {
           if (String(lines[i].id) === String(ol.id)) {
             var d2 = Number(lines[i].discount);
-            if (isFinite(d2) && d2 > 0 && d2 < 100) return d2;
+            if (isFinite(d2) && d2 !== 0 && d2 <= 100 && d2 > -10000) return d2;
           }
         }
       } catch (e) {}
@@ -4731,7 +5210,23 @@ if(__pcGate())KEEP.apply('payment');
         /* \u0627\u0644\u0633\u0639\u0631 \u0628\u0639\u062f \u0627\u0644\u062e\u0635\u0645\u060c \u0645\u0634 \u0627\u0644\u0633\u0639\u0631 \u0627\u0644\u0623\u0635\u0644\u064a: \u0627\u0644\u0645\u0631\u062a\u062c\u0639 \u0628\u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0644\u064a \u0627\u062a\u062f\u0641\u0639 \u0628\u0627\u0644\u0638\u0628\u0637 */
         var price = +ol.price || 0;
         var pct = discountOf(d);
-        if (pct > 0) price = price * (1 - pct / 100);
+        /* السعر صافي أصلاً لو اختيار الوحدة كتبه بعد الخصم: ما نخصمش تاني */
+        var alreadyNet = false;
+        try {
+          var o2 = syncedOrder(), ls2 = (o2 && o2.orderlines) || [];
+          for (var i2 = 0; i2 < ls2.length; i2++) {
+            if (String(ls2[i2].id) === String(ol.id)) {
+              var gross2 = (typeof ls2[i2].price_unit === 'number') ? ls2[i2].price_unit
+                : (typeof ls2[i2].price === 'number' ? ls2[i2].price : null);
+              if (gross2 !== null) {
+                var netExpect = gross2 * (1 - pct / 100);
+                if (pct !== 0 && Math.abs(price - netExpect) <= Math.max(0.02, Math.abs(netExpect) * 0.02)) alreadyNet = true;
+                if (pct > 0 && price <= netExpect + 0.005 && ol.productId && String(ol.productId) !== String(ls2[i2].product && ls2[i2].product.id)) alreadyNet = true;
+              }
+            }
+          }
+        } catch (e) {}
+        if (pct !== 0 && !alreadyNet) price = price * (1 - pct / 100);
         var res = p.compute_all(taxes, price, q, rounding, true);
         return num(res && res.total_included);
       } catch (e) { return 0; }
@@ -4807,11 +5302,10 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { return null; }
     }
     /* \u0627\u0633\u0645 \u0627\u0644\u0648\u062d\u062f\u0629: \u0622\u062e\u0631 \u062d\u0627\u062c\u0629 \u0628\u064a\u0646 \u0642\u0648\u0633\u064a\u0646 \u0641\u064a \u0627\u0633\u0645 \u0627\u0644\u0635\u0646\u0641\u060c \u0648\u0625\u0644\u0627 "\u0648\u062d\u062f\u0629" */
-    function unitWord(p, line) {
+    function unitWord(p, line, productId) {
       var prod = null;
       try {
-        var u = window.__posxKeepUnits;
-        if (pick && p.db && p.db.get_product_by_id) prod = p.db.get_product_by_id(pick);
+        if (productId && p.db && p.db.get_product_by_id) prod = p.db.get_product_by_id(productId);
       } catch (e) { prod = null; }
       if (!prod) prod = line.product || (line.get_product ? line.get_product() : null);
       var m = /\(([^()]*)\)\s*$/.exec(String((prod && (prod.display_name || prod.name)) || ''));
@@ -4845,7 +5339,7 @@ if(__pcGate())KEEP.apply('payment');
           ex.appendChild(document.createElement('span'));
           ul.appendChild(ex);
         }
-        var left = '\u0645\u0631\u062A\u062C\u0639: ' + qtyText(item.qty) + ' ' + unitWord(p, l);
+        var left = '\u0645\u0631\u062A\u062C\u0639: ' + qtyText(item.qty) + ' ' + unitWord(p, l, item.det && item.det.orderline && item.det.orderline.productId);
         var right = '-' + item.amount.toFixed(2) + ' \u062C\u0646\u064A\u0647';
         if (ex.children[0].textContent !== left) ex.children[0].textContent = left;
         if (ex.children[1].textContent !== right) ex.children[1].textContent = right;
@@ -4867,6 +5361,7 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     function draw() {
+      if (KEEP.quiet()) return;
       var p = pos();
       if (!p || !refundScreen()) { clearAll(); return; }
       var list = marked(p);
@@ -5345,11 +5840,17 @@ if(__pcGate())KEEP.apply('payment');
            \u0642\u0628\u0644 \u0643\u062f\u0647 \u0643\u0627\u0646 \u0641\u064a \u0645\u0633\u0627\u0631 \u0627\u0644\u062c\u062f\u0648\u0644 \u0641\u0628\u064a\u0648\u0633\u0651\u0639 \u062e\u0627\u0646\u0629 \u0627\u0644\u0643\u0645\u064a\u0629\u060c \u0648\u0627\u0644\u0623\u0639\u0645\u062f\u0629 \u0643\u0627\u0646\u062a \u0628\u062a\u062a\u062d\u0631\u0643 \u0645\u0639 \u0627\u0644\u062a\u0627\u0628.
            \u0648\u0627\u0644\u0646\u0635 \u0645\u062d\u0635\u0648\u0631 \u0641\u064a \u0627\u0644\u062e\u0627\u0646\u0629: \u0644\u0648 \u0623\u0637\u0648\u0644 \u0645\u0646\u0647\u0627 \u0628\u064a\u062a\u0642\u0635\u0651 \u0628\u0627\u0644\u0646\u0642\u0637 \u0648\u0645\u0627\u0628\u064a\u062f\u062e\u0644\u0634 \u0639\u0644\u0649 \u0627\u0644\u0639\u0645\u0648\u062f \u0627\u0644\u0644\u064a \u062c\u0646\u0628\u0647. */
         try { td.style.position = 'relative'; } catch (e) {}
-        old.style.cssText = 'position:absolute;left:2px;right:2px;bottom:3px;font-size:12px;font-weight:400;'
-          + 'color:#8a8f98;line-height:1.2;text-align:center;box-sizing:border-box;overflow:hidden;'
-          + 'white-space:nowrap;text-overflow:ellipsis';
         td.appendChild(old);
       }
+      /* \u0637\u0644\u0628 \u0639\u0644\u0627\u0621: \u0627\u0644\u0646\u0635 \u064a\u062a\u0631\u0641\u0639 \u0633\u0646\u0629 \u0644\u0641\u0648\u0642 (bottom 3 \u2192 8) \u0648\u0627\u0644\u0633\u0637\u0631 \u064a\u062a\u0643\u062a\u0628 \u0643\u0627\u0645\u0644 \u0644\u062d\u062f \u0646\u0647\u0627\u064a\u0629 \u0627\u0644\u062e\u0627\u0646\u0629:
+         \u0645\u0641\u064a\u0634 nowrap/ellipsis \u0628\u064a\u0642\u0635 \u0627\u0644\u062a\u0641\u0635\u064a\u0644 \u0627\u0644\u0637\u0648\u064a\u0644 (\u0639\u0644\u0628 \u0648\u0634\u0631\u0627\u0626\u0637 \u0648\u0623\u0642\u0631\u0627\u0635) \u0628\u0627\u0644\u0646\u0642\u0637 \u0648\u064a\u062e\u0641\u064a \u0622\u062e\u0631\u0647 \u2014
+         \u0628\u064a\u0644\u0641 \u0644\u0633\u0637\u0631 \u062a\u0627\u0646\u064a \u062c\u0648\u0647 \u0646\u0641\u0633 \u0627\u0644\u062e\u0627\u0646\u0629 \u0648\u064a\u0643\u0628\u0631 \u0644\u0641\u0648\u0642 \u0645\u0646 \u0645\u0631\u0633\u0627\u062a\u0647 \u0627\u0644\u062a\u062d\u062a\u0627\u0646\u064a\u0629\u060c \u0641\u0645\u0627 \u064a\u062f\u062e\u0644\u0634 \u0639\u0644\u0649 \u0627\u0644\u062e\u0627\u0646\u0629 \u0627\u0644\u0644\u064a \u062c\u0646\u0628\u0647
+         \u0648\u0644\u0627 \u064a\u062a\u062e\u0641\u064a. \u0627\u0644\u0644\u0641 \u0628\u064a\u062d\u0635\u0644 \u0639\u0646\u062f \u00ab\u0648\u00bb \u0628\u064a\u0646 \u0627\u0644\u0623\u062c\u0632\u0627\u0621 \u0644\u0623\u0646 \u0627\u0644\u0631\u0642\u0645 \u0648\u0643\u0644\u0645\u062a\u0647 \u0645\u0631\u0628\u0648\u0637\u064a\u0646 \u0628\u0645\u0633\u0627\u0641\u0629 \u063a\u064a\u0631 \u0642\u0627\u0628\u0644\u0629 \u0644\u0644\u0643\u0633\u0631.
+         \u0627\u0644\u0633\u062a\u0627\u064a\u0644 \u0628\u064a\u062a\u0638\u0628\u0637 \u0643\u0644 \u0645\u0631\u0629 \u0639\u0634\u0627\u0646 \u0633\u0637\u0631 \u0645\u0631\u0633\u0648\u0645 \u0645\u0646 \u0646\u0633\u062e\u0629 \u0642\u062f\u064a\u0645\u0629 \u064a\u062a\u062d\u062f\u062b \u0645\u0643\u0627\u0646\u0647. */
+      var css = 'position:absolute;left:2px;right:2px;bottom:8px;font-size:12px;font-weight:400;'
+        + 'color:#8a8f98;line-height:1.25;text-align:center;box-sizing:border-box;'
+        + 'white-space:normal;overflow-wrap:break-word;pointer-events:none';
+      if (old.style.cssText !== css) old.style.cssText = css;
       if (old.textContent !== t) old.textContent = t;
     }
     function fixAll() {
@@ -5528,7 +6029,8 @@ if(__pcGate())KEEP.apply('payment');
     var ACT = '\u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
     /* \u0639\u0646\u0648\u0627\u0646 \u0628\u0644\u0648\u0643 \u0627\u0644\u0623\u062b\u0631 \u0643\u0645\u0627 \u0628\u064a\u0643\u062a\u0628\u0647 \u0627\u0644\u0642\u0633\u0645 14 \u0641\u064a \u0645\u0644\u0627\u062d\u0638\u0629 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 - \u0628\u0646\u0642\u0631\u0627 \u0628\u064a\u0647 \u0627\u0644\u062a\u0627\u0631\u064a\u062e \u0645\u0646 \u0627\u0644\u0645\u0644\u0627\u062d\u0638\u0629. */
     var HEAD = '\u0623\u062b\u0631 \u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639';
-    var state = { mo: null, timer: null, patched: null, shown: null, seq: 0, poll: null };
+    var state = { mo: null, timer: null, patched: null, shown: null, seq: 0, poll: null,
+                  cache: {}, pending: {}, failed: {}, gen: {} };
 
     function bar() { return document.getElementById(BAR_ID); }
     function line() { return document.getElementById(LINE_ID); }
@@ -5592,9 +6094,10 @@ if(__pcGate())KEEP.apply('payment');
         method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
         body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: 'pos.order', method: 'read', args: [[orderId], ['note']], kwargs: {} }, id: 1 })
       }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j && j.error) return null;
         var rows = j && j.result;
         return (rows && rows[0] && rows[0].note) ? String(rows[0].note) : '';
-      }).catch(function () { return ''; });
+      }).catch(function () { return null; });
     }
     function parseNote(note) {
       var out = [], parts = String(note || '').split(HEAD), i;
@@ -5611,14 +6114,12 @@ if(__pcGate())KEEP.apply('payment');
       }
       return out;
     }
-    function renderHistory(orderId) {
-      /* \u0631\u0642\u0645 \u062f\u0648\u0631\u0629: \u0644\u0648 \u0627\u0644\u0643\u0627\u0634\u064a\u0631 \u062f\u0627\u0633 \u0641\u0627\u062a\u0648\u0631\u0629 \u062a\u0627\u0646\u064a\u0629 \u0648\u0627\u0644\u0631\u062f \u0628\u062a\u0627\u0639 \u0627\u0644\u0623\u0648\u0644\u0649 \u0648\u0635\u0644 \u0645\u062a\u0623\u062e\u0631\u060c \u0628\u0646\u0631\u0645\u064a\u0647. */
-      var seq = ++state.seq;
-      readNote(orderId).then(function (note) {
-        if (seq !== state.seq) return;
-        var list = parseNote(note), h = host();
-        if (!h) return;                       /* \u0627\u0644\u0634\u0631\u064a\u0637 \u0644\u0633\u0647 \u0645\u0627\u062c\u0627\u0634: \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629 \u0627\u0644\u062c\u0627\u064a\u0629 \u062a\u062d\u0637\u0647\u0627 */
-        if (!list.length) { drop(); state.shown = String(orderId); return; }
+    /* الرسم من الكاش بس، من غير أي طلب للسيرفر. بيرجع false لو الشريط لسه
+       ما جاش، فالمحاولة الجاية ترسم من الكاش تاني من غير قراءة جديدة. */
+    function paintHistory(orderId, list) {
+        var h = host();
+        if (!h) return false;
+        if (!list.length) { drop(); state.shown = String(orderId); return true; }
         css();
         var l = line();
         if (!l) { l = document.createElement('div'); l.id = LINE_ID; }
@@ -5639,7 +6140,53 @@ if(__pcGate())KEEP.apply('payment');
         }
         if (l.innerHTML !== html) l.innerHTML = html;
         state.shown = String(orderId);
+        return true;
+    }
+    /* قراءة الملاحظة مرة واحدة لكل فاتورة: النتيجة بتتخزن في كاش بمفتاح رقم
+       الفاتورة، وأي اختيار تاني لنفس الفاتورة بيرسم من الكاش. طول ما فيه طلب
+       شغال لنفس الفاتورة مفيش طلب تاني بيطلع (ده كان سبب تكرار
+       pos.order/read ['note'] كل 400 مللي: shown ما كانتش بتتظبط غير بعد
+       الرد، فكل نبضة مؤقت كانت بتطلق قراءة جديدة فوق اللي لسه ما ردتش).
+       الخطأ مش بيتخزن كأنه ملاحظة فاضية؛ بيستنى 15 ثانية قبل إعادة المحاولة.
+       force = بعد تغيير طريقة دفع فعلي: الكاش بتاع الفاتورة دي بس بيتلغي
+       وبيتقرأ من السيرفر من جديد مرة واحدة. */
+    function renderHistory(orderId, force) {
+      var key = String(orderId);
+      if (!force && Object.prototype.hasOwnProperty.call(state.cache, key)) {
+        paintHistory(orderId, state.cache[key]);
+        return;
+      }
+      if (state.pending[key]) {
+        if (force) state.pending[key].again = true;
+        return;
+      }
+      if (!force && state.failed[key] && Date.now() - state.failed[key] < 15000) return;
+      var gen = state.gen[key] || 0;
+      state.pending[key] = { gen: gen, again: false };
+      readNote(orderId).then(function (note) {
+        var pend = state.pending[key];
+        delete state.pending[key];
+        /* الرد ده أقدم من آخر تغيير طريقة دفع على الفاتورة دي: ما يتخزنش،
+           وبنعيد القراءة مرة واحدة لو الفاتورة دي لسه هي المختارة. */
+        if (!pend || pend.gen !== (state.gen[key] || 0) || pend.again) {
+          var cur = selId();
+          if (bar() && (!cur || String(cur) === key)) renderHistory(orderId, true);
+          return;
+        }
+        if (note === null) { state.failed[key] = Date.now(); return; }
+        delete state.failed[key];
+        state.cache[key] = parseNote(note);
+        var keys = Object.keys(state.cache);
+        if (keys.length > 200) delete state.cache[keys[0]];
+        var sel = selId();
+        if (!sel || String(sel) === key) paintHistory(orderId, state.cache[key]);
       });
+    }
+    function invalidateNote(orderId) {
+      var key = String(orderId);
+      delete state.cache[key];
+      delete state.failed[key];
+      state.gen[key] = (state.gen[key] || 0) + 1;
     }
     function esc(t) {
       return String(t == null ? '' : t).replace(/[&<>]/g, function (c) { return c === '&' ? '&amp;' : (c === '<' ? '&lt;' : '&gt;'); });
@@ -5654,10 +6201,20 @@ if(__pcGate())KEEP.apply('payment');
        \u0648\u0644\u0648 \u0627\u062a\u063a\u064a\u0651\u0631\u062a \u0639\u0646 \u0627\u0644\u0644\u064a \u0645\u0639\u0631\u0648\u0636 \u0628\u0646\u0642\u0631\u0627 \u062a\u0627\u0631\u064a\u062e\u0647\u0627. \u0643\u062f\u0647 \u0627\u0644\u0633\u0637\u0631 \u0628\u064a\u0638\u0647\u0631 \u0645\u0639 \u0643\u0644 \u062f\u0648\u0633\u0629\u060c \u0645\u0634 \u0644\u0645\u0627 \u0627\u0644\u0635\u062f\u0641\u0629
        \u062a\u062c\u064a\u0628 \u062d\u0631\u0643\u0629 DOM \u0641\u064a \u0646\u0641\u0633 \u0627\u0644\u0644\u062d\u0638\u0629. */
     function tick() {
+      if (KEEP.quiet()) return;
+      if (!KEEP.isOn('refund.paychanged')) return;
       if (!bar()) { if (line()) drop(); state.shown = null; return; }
       var id = selId();
       if (!id) return;
-      if (String(id) === String(state.shown)) return;
+      var key = String(id);
+      if (Object.prototype.hasOwnProperty.call(state.cache, key)) {
+        var list = state.cache[key];
+        /* نفس الفاتورة والسطر في مكانه: مفيش شغل. لو إعادة رسم شالت السطر
+           بنرجعه من الكاش، من غير أي طلب للسيرفر. */
+        if (key === String(state.shown) && (list.length ? !!line() : !line())) return;
+        paintHistory(id, list);
+        return;
+      }
       renderHistory(id);
     }
     function sync() { try { tick(); } catch (e) {} }
@@ -5689,7 +6246,8 @@ if(__pcGate())KEEP.apply('payment');
         if (n) show(orderId, '\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0627\u062a\u063a\u064a\u0631\u062a: \u0645\u0646 ' + n.from + ' \u0625\u0644\u0649 ' + n.to);
         /* \u0628\u0639\u062f \u0623\u064a \u062a\u063a\u064a\u064a\u0631 \u0628\u0646\u0639\u064a\u062f \u0627\u0644\u0642\u0631\u0627\u0621\u0629 \u0645\u0646 \u0627\u0644\u0633\u064a\u0631\u0641\u0631\u060c \u0641\u0627\u0644\u0633\u0637\u0631 \u0628\u064a\u0628\u0642\u0649 \u0647\u0648 \u0627\u0644\u0644\u064a \u0639\u0644\u0649 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0645\u0634 \u0627\u0644\u0644\u064a \u0641\u064a \u0627\u0644\u0630\u0627\u0643\u0631\u0629 */
         state.shown = null;
-        setTimeout(function () { try { renderHistory(orderId); } catch (e) {} }, 600);
+        invalidateNote(orderId);
+        setTimeout(function () { try { renderHistory(orderId, true); } catch (e) {} }, 600);
       } catch (e) {}
     }
     function wrap() {
@@ -5745,9 +6303,11 @@ if(__pcGate())KEEP.apply('payment');
       if (state.mo) { try { state.mo.disconnect(); } catch (e) {} state.mo = null; }
       if (state.timer) { clearTimeout(state.timer); state.timer = null; }
       if (state.sweep) { clearInterval(state.sweep); state.sweep = null; }
+      stopPoll();
       unwrap();
       drop();
       state.shown = null;
+      state.cache = {}; state.pending = {}; state.failed = {}; state.gen = {};
     }
 
     KEEP.register({
@@ -6028,7 +6588,7 @@ if(__pcGate())KEEP.apply('payment');
        وفي الحالتين: في «تاريخ الطلب» اللابل بيبقى «تم الإلغاء» بدل «جاري». */
     var HIDE_IN_REFUND = true;
     var CLS = 'posx-cancel-row', CELL = 'posx-cancel-cell', LABEL = 'تم الإلغاء';
-    var state = { mo: null, timer: null, boot: null, busy: 0, states: {}, refs: '' };
+    var state = { mo: null, timer: null, boot: null, busy: 0, states: {}, refs: '', pending: {}, failed: {} };
   
     function css() {
       if (document.getElementById('posxCancelCss')) return;
@@ -6075,18 +6635,42 @@ if(__pcGate())KEEP.apply('payment');
       }).then(function (r) { return r.json(); }).then(function (j) { return j.result; });
     }
   
+    /* كاش لكل مرجع فاتورة لوحده وبيندمج، مش بيتبدل: التبديل كان بيخلي
+       المراجع القديمة تختفي من الكاش أول ما مراجع جديدة تظهر، فالرسم
+       يطلب القديمة تاني، وبعدين الجديدة، رايح جاي كل نبضة. اللي لسه
+       مطلوب ما بيطلبش تاني، واللي فشل بيستنى 15 ثانية. */
     function fetchStates(refs) {
-      if (!refs.length) return;
-      rpc('pos.order', 'search_read', [[['pos_reference', 'in', refs]], ['pos_reference', 'state']]).then(function (res) {
-        if (!res) return;
-        var map = {};
-        for (var i = 0; i < res.length; i++) map[res[i].pos_reference] = res[i].state;
-        state.states = map;
+      var want = [], seen = {}, i, ref, now = Date.now();
+      for (i = 0; i < refs.length; i++) {
+        ref = refs[i];
+        if (!ref || seen[ref] || (ref in state.states) || state.pending[ref]) continue;
+        if (state.failed[ref] && now - state.failed[ref] < 15000) continue;
+        seen[ref] = 1;
+        want.push(ref);
+      }
+      if (!want.length) return;
+      for (i = 0; i < want.length; i++) state.pending[want[i]] = 1;
+      rpc('pos.order', 'search_read', [[['pos_reference', 'in', want]], ['pos_reference', 'state']]).then(function (res) {
+        if (!res) throw new Error('rpc');
+        var got = {};
+        for (var i2 = 0; i2 < res.length; i2++) got[res[i2].pos_reference] = res[i2].state;
+        for (var j = 0; j < want.length; j++) {
+          delete state.pending[want[j]];
+          delete state.failed[want[j]];
+          /* مرجع السيرفر ما رجعوش: مش ملغي، وبيتخزن كده عشان ما يطلبش تاني */
+          state.states[want[j]] = (want[j] in got) ? got[want[j]] : '';
+        }
         paint();
-      }).catch(function () {});
+      }).catch(function () {
+        for (var j = 0; j < want.length; j++) {
+          delete state.pending[want[j]];
+          state.failed[want[j]] = Date.now();
+        }
+      });
     }
   
     function paint() {
+      if (KEEP.quiet()) return;
       var refs = [], i, ref, tr;
       /* شاشة الاسترداد */
       var rr = refundRows();
@@ -6128,8 +6712,7 @@ if(__pcGate())KEEP.apply('payment');
           }
         }
       }
-      var key = refs.join('|');
-      if (key && key !== state.refs) { state.refs = key; fetchStates(refs); }
+      if (refs.length) fetchStates(refs);
     }
   
     function start() {
@@ -6161,6 +6744,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       var hr = histRows();
       for (i = 0; i < hr.length; i++) hr[i].className = hr[i].className.replace(CLS, '').trim();
+      state.states = {}; state.pending = {}; state.failed = {}; state.refs = '';
     }
   
     K.register({
@@ -6264,7 +6848,7 @@ if(__pcGate())KEEP.apply('payment');
       on = true;
     }
     function stop() {
-      on = false; busy = 0;
+      on = false; dbg({ reason: 'disabled' }); busy = 0;
       if (kd) document.removeEventListener('keydown', kd, true);
       if (ku) document.removeEventListener('keyup', ku, true);
       kd = null; ku = null;
@@ -6393,6 +6977,7 @@ if(__pcGate())KEEP.apply('payment');
       else delClass(card, CLS);
     }
     function scan() {
+      if (KEEP.quiet()) return;
       state.busy = 1;
       CIC = null;
       try {
@@ -6851,6 +7436,7 @@ if(__pcGate())KEEP.apply('payment');
       host.insertBefore(b, host.firstChild);
     }
     function scan() {
+      if (KEEP.quiet()) return;
       state.busy = 1;
       try {
         var els = document.querySelectorAll('tr[data-product-id],article.product[data-product-id]');
@@ -7268,6 +7854,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     var tabWatch = null;
     function onTabChange(ev) {
+      try { if (!KEEP.isOn('hist.draft') && !KEEP.isOn('hist.all')) return; } catch (e) { return; }
       try {
         var t2 = ev && ev.target;
         if (!t2 || !t2.matches || !t2.matches(FILTER)) return;
@@ -7377,7 +7964,7 @@ if(__pcGate())KEEP.apply('payment');
       /* \u0623\u064a \u062a\u063a\u064a\u064a\u0631 \u0641\u064a \u0627\u0644\u0635\u0641\u062d\u0629 (\u0631\u0633\u0645\u0629 \u062c\u062f\u064a\u062f\u0629 \u0623\u0648 \u0625\u0639\u0627\u062f\u0629 \u0631\u0633\u0645) \u0628\u0646\u062a\u0623\u0643\u062f \u0641\u064a\u0647 \u0641\u064a \u0646\u0641\u0633 \u0627\u0644\u0644\u062d\u0638\u0629 \u0625\u0646 \u0627\u0644\u062a\u0627\u0628
          \u0639\u0644\u0649 \u00ab\u0645\u0633\u0648\u062f\u0629\u00bb\u060c \u0648\u0644\u0648 \u0627\u0644\u062a\u0644 \u0631\u062c\u0651\u0639\u0647 \u0644\u0623\u064a \u0633\u0628\u0628 \u0628\u0646\u0631\u062c\u0651\u0639\u0647 \u0639\u0644\u0649 \u0637\u0648\u0644 \u0642\u0628\u0644 \u0645\u0627 \u0627\u0644\u062c\u062f\u0648\u0644 \u064a\u0628\u0627\u0646. */
       function tryTab() {
-        if (landed) return;
+        if (landed || KEEP.quiet()) return;
         var s2 = filterSelect();
         if (!s2) return;
         var want = desiredTab();
@@ -7388,7 +7975,12 @@ if(__pcGate())KEEP.apply('payment');
       }
       if (window.MutationObserver) {
         try {
-          obs = new MutationObserver(function () { tryTab(); });
+          var _ttq = false;
+          obs = new MutationObserver(function () {
+            if (_ttq || KEEP.quiet()) return;
+            _ttq = true;
+            queueMicrotask(function () { _ttq = false; tryTab(); });
+          });
           obs.observe(document.body, { childList: true, subtree: true });
         } catch (e) { obs = null; }
       }
@@ -7520,9 +8112,18 @@ if(__pcGate())KEEP.apply('payment');
       var isP = (ev.code === 'KeyP') || ev.key === 'p' || ev.key === 'P';
       if (!isP) return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      var ae = document.activeElement;
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable)) return;
       var sel = filterSelect();
       if (!sel) return;
-      var icon = document.querySelector(PAY_ICON);
+      var icon = null;
+      try {
+        if (KEEP.isOn('hist.select')) {
+          var selRow = document.querySelector('table.sh_order_list tbody tr.posx-hist-sel, table.sh_order_list tbody tr.selected, table.sh_order_list tbody tr.highlight');
+          if (selRow) icon = selRow.querySelector(PAY_ICON);
+        }
+      } catch (e) {}
+      if (!icon) icon = document.querySelector(PAY_ICON);
       if (!icon || !shown(icon)) return;
       if (!hasCurrentOrder()) return;   /* \u0628\u064a\u0645\u0646\u0639 \u0643\u0631\u0627\u0634 \u0627\u0644\u062a\u064a\u0644: get_order().add_product */
       ev.preventDefault();
@@ -7682,6 +8283,7 @@ if(__pcGate())KEEP.apply('payment');
        \u0627\u0644\u0645\u0633\u0648\u062f\u0627\u062a \u0628\u0633\u060c \u0645\u0646 \u0646\u0641\u0633 \u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0627\u0644\u0644\u064a \u0627\u0644\u0634\u0627\u0634\u0629 \u0628\u062a\u0642\u0631\u0627 \u0645\u0646\u0647\u0627. */
     var pagerApplied = -1, pagerLocked = false, pagerLast = -1, pagerSelf = 0;
     function pagerClickGuard(ev) {
+      try { if (!KEEP.isOn('hist.pager')) return; } catch (e) { return; }
       try {
         var t = ev && ev.target;
         if (t && t.closest && t.closest('.sh_pagination')) pagerLocked = true;
@@ -7690,6 +8292,7 @@ if(__pcGate())KEEP.apply('payment');
     /* pager counts the filtered order rows in the table (not all_display_order) and hides
        itself entirely when every filtered order fits on one page. */
     function fixPager() {
+      if (KEEP.quiet()) return;
       try {
         var jq = window.jQuery || (window.odoo && window.odoo.$) || null;
         if (!jq) return;
@@ -7772,7 +8375,7 @@ if(__pcGate())KEEP.apply('payment');
        \u0628\u0646\u062d\u0645\u0651\u0644 \u0646\u0641\u0633 \u0627\u0644\u0631\u062f \u0641\u064a \u0627\u0644\u062e\u0644\u0641\u064a\u0629 \u0648\u0646\u0633\u064a\u0628\u0647 \u0641\u064a \u0627\u0644\u0630\u0627\u0643\u0631\u0629\u060c \u0648\u0644\u0645\u0627 \u0627\u0644\u0632\u0631\u0627\u0631 \u064a\u062a\u062f\u0648\u0633 \u0628\u0646\u0631\u062c\u0651\u0639 \u0646\u0641\u0633 \u0627\u0644\u0631\u062f \u0639\u0644\u0649
        \u0637\u0648\u0644 \u0645\u0646 \u063a\u064a\u0631 \u0623\u064a \u0627\u0646\u062a\u0638\u0627\u0631\u060c \u0648\u0628\u0639\u062f\u0647\u0627 \u0628\u0646\u0639\u0645\u0644 \u062a\u062d\u062f\u064a\u062b \u0635\u0627\u0645\u062a \u0648\u0628\u0646\u0631\u0633\u0645 \u0628\u0633 \u0644\u0648 \u0627\u0644\u0628\u064a\u0627\u0646\u0627\u062a \u0627\u062a\u063a\u064a\u0631\u062a.
        \u0627\u0644\u0643\u0627\u0634 \u0628\u064a\u062e\u062f\u0645 \u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629 \u0628\u0633 \u0644\u062d\u0638\u0629 \u0641\u062a\u062d \u0627\u0644\u0634\u0627\u0634\u0629: \u0623\u064a \u062f\u0641\u0639 \u0623\u0648 \u062a\u0639\u062f\u064a\u0644 \u0628\u064a\u0631\u0648\u062d \u0644\u0644\u0633\u064a\u0631\u0641\u0631 \u0632\u064a \u0645\u0627 \u0647\u0648. */
-    var hc = { payload: null, at: 0, busy: false, armed: false, hooked: false, timer: null, pushHooked: false };
+    var hc = { payload: null, at: 0, busy: false, armed: false, hooked: false, timer: null, pushHooked: false, rpcSvc: null, rpcOrig: null, rpcWrap: null, pushPos: null, pushOrig: null, pushWrap: null };
     function hcFetch(model, method, args) {
       return fetch('/web/dataset/call_kw', {
         method: 'POST',
@@ -7824,7 +8427,8 @@ if(__pcGate())KEEP.apply('payment');
         var svc = pos && pos.env && pos.env.services;
         if (!svc || typeof svc.rpc !== 'function') return false;
         var orig = svc.rpc;
-        svc.rpc = function (params, opts) {
+        hc.rpcSvc = svc; hc.rpcOrig = orig;
+        svc.rpc = hc.rpcWrap = function (params, opts) {
           try {
             if (hc.armed && hc.payload && params && params.model === 'pos.order' &&
                 params.method === 'search_order' && params.args && +params.args[1] === 1) {
@@ -7882,7 +8486,8 @@ if(__pcGate())KEEP.apply('payment');
         var pos = KEEP.pos();
         if (pos && typeof pos.push_orders === 'function' && !hc.pushHooked) {
           var origPush = pos.push_orders;
-          pos.push_orders = function () {
+          hc.pushPos = pos; hc.pushOrig = origPush;
+          pos.push_orders = hc.pushWrap = function () {
             var r = origPush.apply(pos, arguments);
             try { Promise.resolve(r).then(function () { setTimeout(hcLoad, 500); }); } catch (e) {}
             return r;
@@ -7905,6 +8510,13 @@ if(__pcGate())KEEP.apply('payment');
       hc.payload = null;
       hc.armed = false;
       hc.busy = false;
+      /* Undo = stock: restore rpc/push_orders when our wrap is still on top.
+         If another section wrapped above us, leave the stack intact (our wrap
+         is inert while off: armed=false and hcLoad checks isOn). */
+      try { if (hc.rpcSvc && hc.rpcWrap && hc.rpcSvc.rpc === hc.rpcWrap) hc.rpcSvc.rpc = hc.rpcOrig; } catch (e) {}
+      try { if (hc.pushPos && hc.pushWrap && hc.pushPos.push_orders === hc.pushWrap) hc.pushPos.push_orders = hc.pushOrig; } catch (e) {}
+      if (hc.rpcSvc && hc.rpcSvc.rpc === hc.rpcOrig) { hc.hooked = false; hc.rpcSvc = null; hc.rpcOrig = null; hc.rpcWrap = null; }
+      if (hc.pushPos && hc.pushPos.push_orders === hc.pushOrig) { hc.pushHooked = false; hc.pushPos = null; hc.pushOrig = null; hc.pushWrap = null; }
     }
 
     /* Enter \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u0625\u064a\u0635\u0627\u0644 = \u062f\u0648\u0633\u0629 \u0627\u0644\u0645\u0627\u0648\u0633 \u0639\u0644\u0649 \u00ab\u0623\u0645\u0631 \u062c\u062f\u064a\u062f\u00bb. \u0628\u0639\u062f\u0647\u0627 \u0628\u0646\u0631\u062c\u0639 \u0644\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 \u0639\u0644\u0649
@@ -7991,14 +8603,7 @@ if(__pcGate())KEEP.apply('payment');
     /* 1.9.516 - toggle: the history screen opens on the draft tab from the FIRST paint.
        The table stays hidden for those first frames instead of showing the whole list and
        then emptying it. Off = exactly the old behaviour. */
-    KEEP.register({
-      name: 'hist.first',
-      group: 'history',
-      label: '\u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628: \u0627\u0644\u0645\u0633\u0648\u062f\u0629 \u0645\u0646 \u0623\u0648\u0644 \u0631\u0633\u0645\u0629 \u0645\u0646 \u063a\u064a\u0631 \u0623\u064a \u062d\u0631\u0643\u0629',
-      install: function () { return true; },
-      remove: function () { try { document.documentElement.classList.remove('posx-hist-pre'); } catch (e) {} }
-    });
-    KEEP.apply('hist.first');
+    /* hist.first toggle removed: dead/dangerous, must not appear in panel. */
 
     KEEP.register({
       name: 'hist.pay',
@@ -8045,21 +8650,14 @@ if(__pcGate())KEEP.apply('payment');
     });
     KEEP.apply('hist.remaining');
 
-    KEEP.register({
-      name: 'hist.lastdirect',
-      group: 'history',
-      label: '\u0644\u0648 \u0627\u0644\u0645\u0633\u0648\u062f\u0629 \u0641\u064a\u0647\u0627 \u0637\u0644\u0628 \u0648\u0627\u062d\u062f \u0628\u0633\u060c \u0628\u0639\u062f \u0627\u0644\u062d\u0641\u0638 \u064a\u0631\u062c\u0639 \u0644\u0646\u0642\u0637\u0629 \u0627\u0644\u0628\u064a\u0639 \u0639\u0644\u0649 \u0637\u0648\u0644',
-      install: function () {},
-      remove: function () {}
-    });
-    KEEP.apply('hist.lastdirect');
+    /* hist.lastdirect toggle removed: dead/dangerous, must not appear in panel. */
 
     KEEP.register({
       name: 'hist.all',
       group: 'history',
       label: '\u0644\u0645\u0627 \u0627\u0644\u0645\u0633\u0648\u062f\u0629 \u062a\u0641\u0636\u0649\u060c \u062a\u0627\u0631\u064a\u062e \u0627\u0644\u0637\u0644\u0628 \u064a\u0641\u062a\u062d \u0639\u0644\u0649 \u0643\u0644 \u0627\u0644\u0637\u0644\u0628\u0627\u062a',
       install: function () {},
-      remove: stopWatch
+      remove: function () {}
     });
     KEEP.apply('hist.all');
 
@@ -8292,6 +8890,49 @@ if(__pcGate())KEEP.apply('payment');
       if (!quick) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
+      /* Stale payment line on the draft breaks quick sale (negative line or
+         refusal): drop negative/zero, block on a positive line with a message. */
+      try {
+        var qo = window.posmodel && window.posmodel.get_order ? window.posmodel.get_order() : null;
+        if (qo && qo.get_paymentlines && qo.remove_paymentline) {
+          var qtotal = Number(qo.get_total_with_tax ? qo.get_total_with_tax() : 0) || 0;
+          if (qtotal >= -0.005) {
+            var qlines = (qo.get_paymentlines() || []).slice(), qpos = false, qNonCash = 0, qWorst = null;
+            for (var qi = 0; qi < qlines.length; qi++) {
+              var qamt = 0;
+              try { qamt = Number(qlines[qi].get_amount ? qlines[qi].get_amount() : qlines[qi].amount) || 0; } catch (e) {}
+              if (qamt > 0.005) {
+                qpos = true;
+                var qm = qlines[qi].payment_method || qlines[qi].payment_method_id || {};
+                var qname = Array.isArray(qm) ? String(qm[1] || qlines[qi].name || '') : String(qm.name || qm.display_name || qlines[qi].name || '');
+                var qn = qname.toLowerCase().replace(/[\s_\-\.\/]/g, '');
+                var qCash = (!Array.isArray(qm) && qm.is_cash_count === true) ||
+                  (qn.indexOf('cash') >= 0 && qn.indexOf('vodafone') < 0);
+                var qKnownNonCash = /bank|vodafone|insta|insurance|customer|account/.test(qn) ||
+                  (!Array.isArray(qm) && qm.is_cash_count === false);
+                if (!qCash && qKnownNonCash) {
+                  qNonCash += qamt;
+                  if (!qWorst || qamt > qWorst.amount) qWorst = { name: qname || 'غير كاش', amount: qamt };
+                }
+              }
+              else { try { qo.remove_paymentline(qlines[qi]); } catch (e) {} }
+            }
+            if (qpos) {
+              var qmsg = document.getElementById('posx-pay-msg');
+              if (qmsg) qmsg.remove();
+              var qel = document.createElement('div');
+              qel.id = 'posx-pay-msg';
+              qel.textContent = (qNonCash > qtotal + 0.005 && qWorst)
+                ? 'سطر دفع ' + qWorst.name + ' بمبلغ ' + qWorst.amount.toFixed(2) + ' أكبر من إجمالي الفاتورة ' + qtotal.toFixed(2) + ' — الدفع غير الكاش ما يزيدش عن الإجمالي والباقي مش فكة. كمّل من شاشة الدفع وشيل السطر بالـ× أو عدّل مبلغه'
+                : 'فيه سطر دفع موجود على الفاتورة — كمّل من شاشة الدفع أو شيل السطر الأول';
+              qel.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:99999;background:#fff8e6;border:1px solid #ecd9a0;color:#7a5b12;padding:10px 18px;border-radius:8px;font:600 15px/1.5 Roboto,Arial,sans-serif;direction:rtl';
+              document.body.appendChild(qel);
+              setTimeout(function () { try { qel.remove(); } catch (e) {} }, 3500);
+              return;
+            }
+          }
+        }
+      } catch (e) {}
       click(quick);
     }
     function startQuickKey() {
@@ -8347,6 +8988,7 @@ if(__pcGate())KEEP.apply('payment');
           return;
         }
         if (ev.key === 'Enter') {
+          if (!pop.contains(document.activeElement)) return;
           var ok = find('.sh_discount_footer .button.confirm', pop) || find('.button.confirm', pop);
           if (!ok) return;
           ev.preventDefault();
@@ -8456,6 +9098,7 @@ if(__pcGate())KEEP.apply('payment');
       return null;
     }
     function custTick() {
+      if (KEEP.quiet()) return;
       try {
         var s = custScreen();
         if (!s) { custWasOpen = false; return; }
@@ -8539,7 +9182,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     function startCustScreen() {
       if (!custKey) { custKey = onCustKey; document.addEventListener('keydown', custKey, true); }
-      if (!custTimer) custTimer = setInterval(custTick, 300);
+      if (!custTimer) custTimer = setInterval(custTick, 500);
       try { custTick(); } catch (e) {}
     }
     function stopCustScreen() {
@@ -8604,13 +9247,22 @@ if(__pcGate())KEEP.apply('payment');
     }
     function markRefundRow(rows, row) {
       var all = refundMarkRows();
+      var changed = false;
       for (var i = 0; i < all.length; i++) {
-        try { all[i].classList.remove('posx-refund-sel'); } catch (e) {}
-        try { all[i].style.outline = ''; } catch (e) {}
+        if (all[i] === row) continue;
+        try { if (all[i].classList.contains('posx-refund-sel')) { all[i].classList.remove('posx-refund-sel'); changed = true; } } catch (e) {}
+        try { if (all[i].style.outline) { all[i].style.outline = ''; changed = true; } } catch (e) {}
       }
       if (row) {
-        try { row.classList.add('posx-refund-sel'); } catch (e) {}
-        try { row.style.outline = '2px solid #2b7cd3'; } catch (e) {}
+        try { if (!row.classList.contains('posx-refund-sel')) { row.classList.add('posx-refund-sel'); changed = true; } } catch (e) {}
+        try { if (row.style.outline !== '2px solid #2b7cd3') { row.style.outline = '2px solid #2b7cd3'; changed = true; } } catch (e) {}
+      }
+      /* Selection moved during a search: restore the deselected row's zebra
+         colour (and clear the selected row's inline colour so the blue
+         shows) in the SAME task, before paint. Without this the row stayed
+         blue/white until the next keystroke or timer repainted it. */
+      if (changed && typeof rsTerm !== 'undefined' && rsTerm) {
+        try { restripe(all, rsTerm); } catch (e) {}
       }
     }
     /* \u0643\u0644 \u0635\u0641\u0648\u0641 \u0627\u0644\u062c\u062f\u0648\u0644 (\u0627\u0644\u0638\u0627\u0647\u0631\u0629 \u0648\u0627\u0644\u0645\u062e\u0641\u064a\u0629) \u2014 \u0639\u0634\u0627\u0646 \u0646\u0639\u0631\u0641 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0627\u0644\u0644\u064a \u0648\u0631\u0627 \u0623\u064a \u0635\u0641. */
@@ -8789,6 +9441,7 @@ if(__pcGate())KEEP.apply('payment');
        \u0627\u0644\u0628\u062d\u062b (\u062a\u0627\u0628) \u0627\u0644\u0625\u0637\u0627\u0631 \u064a\u062a\u0634\u0627\u0644 \u0648\u064a\u0641\u0636\u0644 \u0645\u0634\u0627\u0644 \u0644\u062d\u062f \u0645\u0627 \u064a\u0631\u062c\u0639 \u0644\u0644\u0633\u0644\u0629. */
     var refundFrameOff = false;
     function refundFrameTick() {
+      if (KEEP.quiet()) return;
       try {
         if (!refundScreenEl()) return;
         /* \u0645\u0641\u064a\u0634 \u0625\u0637\u0627\u0631 \u0639\u0644\u0649 \u0633\u0637\u0631 \u0627\u0644\u0633\u0644\u0629 \u0637\u0648\u0644 \u0645\u0627 \u0647\u0648 \u0641\u064a \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u0641\u0648\u0627\u062a\u064a\u0631: \u0627\u0644\u0625\u0637\u0627\u0631 \u0628\u064a\u0638\u0647\u0631 \u0628\u0639\u062f \u00ab\u064a\u0645\u064a\u0646\u00bb \u0628\u0633\u060c
@@ -8814,6 +9467,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     function refundStateTick() {
+      if (KEEP.quiet()) return;
       try {
         var open = visible('.ticket-screen.refund_order_screen');
         if (open && !refundWasOpen) {
@@ -8879,18 +9533,8 @@ if(__pcGate())KEEP.apply('payment');
         }
         return;
       }
-      if (ev.key === 'Tab') {
-        var tin = refundSearchInput();
-        if (!tin) return;
-        ev.preventDefault();
-        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
-        try {
-          tin.focus({ preventScroll: true });
-          var tv = tin.value || '';
-          tin.setSelectionRange(tv.length, tv.length);
-        } catch (e) {}
-        return;
-      }
+      /* Tab مالكه الوحيد onRefundTabUp (keyup) تحت keys.refundsearch: دورة بحث/قائمة/سلة.
+         فرع Tab هنا اتشال عشان الدوسة الواحدة ما تعملش حركتين. */
       /* Enter \u0647\u0646\u0627 \u0628\u064a\u062f\u0648\u0633 \u00ab\u0623\u0645\u0631 \u062c\u062f\u064a\u062f\u00bb \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0641\u064a\u0646 \u0645\u0627 \u0643\u0627\u0646: \u0634\u0627\u0634\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639 \u0628\u062a\u0641\u062a\u062d \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u062c\u0648\u0647 \u062e\u0627\u0646\u0629
          \u0627\u0644\u0628\u062d\u062b \u0628\u062a\u0627\u0639\u062a\u0647\u0627\u060c \u0641\u0644\u0648 \u0627\u0633\u062a\u0646\u064a\u0646\u0627 \u0627\u0644\u0645\u0624\u0634\u0631 \u064a\u0637\u0644\u0639 \u0645\u0646\u0647\u0627 \u0627\u0644\u0645\u0641\u062a\u0627\u062d \u062f\u0647 \u0643\u0627\u0646 \u0645\u0634 \u0647\u064a\u0634\u062a\u063a\u0644 \u0623\u0635\u0644\u0627\u064b. \u0627\u0644\u0628\u062d\u062b \u0641\u064a
          \u0627\u0644\u0634\u0627\u0634\u0629 \u062f\u064a \u0634\u063a\u0627\u0644 \u0648\u0647\u0648 \u0628\u064a\u0643\u062a\u0628\u060c \u0645\u0634 \u0645\u062d\u062a\u0627\u062c Enter. */
@@ -8979,7 +9623,7 @@ if(__pcGate())KEEP.apply('payment');
       /* \u0639\u0644\u0649 window \u0641\u064a \u0645\u0631\u062d\u0644\u0629 \u0627\u0644\u0627\u0644\u062a\u0642\u0627\u0637: \u0627\u0644\u0623\u0633\u0647\u0645 \u0644\u0627\u0632\u0645 \u062a\u0648\u0635\u0644 \u0644\u0646\u0627 \u0642\u0628\u0644 \u0623\u064a \u0645\u0633\u062a\u0645\u0639 \u0639\u0644\u0649 document
          \u0623\u0648 \u0639\u0644\u0649 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b (\u0627\u0644\u0645\u0624\u0634\u0631 \u0641\u064a \u0634\u0627\u0634\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639 \u0628\u064a\u0628\u0642\u0649 \u062c\u0648\u0647 \u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b). */
       window.addEventListener('keydown', refundNavKey, true);
-      if (!refundTick) refundTick = setInterval(refundStateTick, 250);
+      if (!refundTick) refundTick = setInterval(refundStateTick, 400);
     }
     function stopRefundNavKey() {
       if (refundNavKey) { window.removeEventListener('keydown', refundNavKey, true); refundNavKey = null; }
@@ -9270,13 +9914,37 @@ if(__pcGate())KEEP.apply('payment');
         var n = 0;
         for (var i = 0; i < rows.length; i++) {
           var r = rows[i];
-          if (!on || !term) { try { r.style.removeProperty('background-color'); } catch (e) {} continue; }
-          if (r.getBoundingClientRect().height <= 2) { try { r.style.removeProperty('background-color'); } catch (e) {} continue; }
-          /* \u0644\u0648\u0646 \u0645\u0628\u0627\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0635\u0641 \u0628\u0640!important: \u062f\u0647 \u0628\u064a\u063a\u0644\u0628 \u0623\u064a \u0642\u0627\u0639\u062f\u0629 \u0641\u064a \u0627\u0644\u062a\u0644\u060c \u0639\u0634\u0627\u0646 \u0642\u0648\u0627\u0639\u062f \u0627\u0644\u062a\u0644
-             \u0639\u0644\u0649 nth-of-type \u0628\u0640!important \u0648\u0643\u0627\u0646\u062a \u0628\u062a\u063a\u0644\u0628 \u0643\u0644\u0627\u0633\u0627\u062a\u0646\u0627. */
-          try { r.style.setProperty('background-color', n % 2 ? '#e5e5e5' : '#ffffff', 'important'); } catch (e) {}
+          /* Hidden rows (local filter) do not count: colour is a pure function of
+             the VISIBLE row index, so the same visible list always paints the
+             same white/grey pattern. No layout reads (getBoundingClientRect
+             forced reflow per row and could flip parity mid-render). */
+          var hidden = !!(r.style && r.style.display === 'none');
+          if (!on || !term || hidden) {
+            try { if (r.style.getPropertyValue('background-color')) r.style.removeProperty('background-color'); } catch (e) {}
+            continue;
+          }
+          /* Selected row keeps the stock blue (.posx-refund-sel): inline
+             !important would override it. It still consumes its parity slot,
+             so neighbours never flip when selection moves. */
+          if (r.classList && r.classList.contains('posx-refund-sel')) {
+            try { if (r.style.getPropertyValue('background-color')) r.style.removeProperty('background-color'); } catch (e) {}
+            n++;
+            continue;
+          }
+          /* Inline !important beats the till nth-child rules. Write only on
+             change: an unconditional write is a mutation that wakes every
+             observer and repaints (visible flicker). */
+          try { var _bg = n % 2 ? '#e5e5e5' : '#ffffff'; if (r.style.getPropertyValue('background-color') !== _bg) r.style.setProperty('background-color', _bg, 'important'); } catch (e) {}
           n++;
         }
+      } catch (e) {}
+    }
+    /* Re-stripe the current list synchronously (microtask, before paint). */
+    function restripeNow() {
+      try {
+        if (!rsTerm) return;
+        var scr = refundScreenEl();
+        if (scr) restripe(scr.querySelectorAll('tbody tr'), rsTerm);
       } catch (e) {}
     }
     /* \u0627\u0644\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0641\u0648\u0631\u064a\u0629: \u0628\u062a\u062e\u0641\u064a \u0627\u0644\u0635\u0641\u0648\u0641 \u0627\u0644\u0644\u064a \u0645\u0634 \u0645\u0637\u0627\u0628\u0642\u0629 \u0641\u064a \u0646\u0641\u0633 \u0627\u0644\u0644\u062d\u0638\u0629. */
@@ -9287,14 +9955,14 @@ if(__pcGate())KEEP.apply('payment');
       /* \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u062f\u064a \u062c\u0627\u064a\u0629 \u0645\u0646 \u0628\u062d\u062b \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 \u0644\u0644\u0643\u0644\u0645\u0629 \u062f\u064a \u0628\u0627\u0644\u0638\u0628\u0637: \u0643\u0644 \u0635\u0641 \u0641\u064a\u0647\u0627 \u0645\u0637\u0627\u0628\u0642 \u0639\u0646\u062f \u0627\u0644\u062a\u0644\u060c
          \u0641\u0645\u0634 \u0628\u0646\u062e\u0641\u064a \u062d\u0627\u062c\u0629. \u0627\u0644\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0645\u062d\u0644\u064a\u0629 \u0643\u0627\u0646\u062a \u0628\u062a\u062e\u0641\u064a \u0635\u0641\u0648\u0641 \u0627\u0644\u062a\u0644 \u0631\u062c\u0651\u0639\u0647\u0627 (\u0664\u0662 \u0631\u062c\u0639\u062a\u060c \u0662\u0660 \u0638\u0627\u0647\u0631\u0629). */
       if (term && rsServerTerm && String(term) === rsServerTerm) {
-        for (var z = 0; z < rows.length; z++) { try { rows[z].style.display = ''; } catch (e) {} }
+        for (var z = 0; z < rows.length; z++) { try { if (rows[z].style.display) rows[z].style.display = ''; } catch (e) {} }
         /* \u062d\u062a\u0649 \u0628\u0639\u062f \u0645\u0627 \u0646\u062a\u064a\u062c\u0629 \u0627\u0644\u062a\u0644 \u062a\u064a\u062c\u064a: \u0627\u0644\u0635\u0641\u0648\u0641 \u0647\u064a \u0646\u0641\u0633 \u0639\u0646\u0627\u0635\u0631 \u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u0623\u0635\u0644\u064a\u0629\u060c \u0641\u062a\u0631\u062a\u064a\u0628
            nth-child \u0628\u062a\u0627\u0639\u0647\u0627 \u0642\u062f\u064a\u0645 \u2014 \u0628\u0646\u0639\u064a\u062f \u0627\u0644\u062a\u062e\u0637\u064a\u0637 \u0625\u062d\u0646\u0627 \u0639\u0644\u0649 \u0627\u0644\u0638\u0627\u0647\u0631. */
         restripe(rows, term);
         return;
       }
       if (!term) {
-        for (var i = 0; i < rows.length; i++) { try { rows[i].style.display = ''; } catch (e) {} }
+        for (var i = 0; i < rows.length; i++) { try { if (rows[i].style.display) rows[i].style.display = ''; } catch (e) {} }
         restripe(rows, null);
         return;
       }
@@ -9314,7 +9982,7 @@ if(__pcGate())KEEP.apply('payment');
             if (itext && itext.indexOf(t) >= 0) hit = true;
           } catch (e) {}
         }
-        try { rows[j].style.display = hit ? '' : 'none'; } catch (e) {}
+        try { var _d = hit ? '' : 'none'; if (rows[j].style.display !== _d) rows[j].style.display = _d; } catch (e) {}
       }
       restripe(rows, term);
       refundIdx = -1;
@@ -9343,7 +10011,9 @@ if(__pcGate())KEEP.apply('payment');
               /* \u0646\u0641\u0633 \u0645\u062c\u0627\u0644 \u0627\u0644\u062a\u0644 \u0628\u0627\u0644\u062d\u0631\u0641: \u062e\u064a\u0627\u0631 \u00abProduct Name\u00bb \u0639\u0646\u062f\u0647 modelField = lines.product_id
                  (\u0645\u0634 lines.product_id.name). \u0627\u0644\u0641\u0631\u0642 \u062f\u0647 \u0643\u0627\u0646 \u0628\u064a\u0642\u0644\u0651\u0644 \u0627\u0644\u0646\u062a\u0627\u064a\u062c: ilike \u0639\u0644\u0649
                  lines.product_id \u0628\u064a\u062f\u0648\u0651\u0631 \u0639\u0644\u0649 \u0627\u0633\u0645 \u0627\u0644\u0645\u0646\u062a\u062c \u0632\u064a \u0645\u0627 \u0627\u0644\u062a\u0644 \u0628\u064a\u0639\u0631\u0636\u0647. */
-              return [['lines.product_id', 'ilike', t]];
+              return ['|', '|', ['lines.product_id', 'ilike', t],
+                            ['name', 'ilike', t],
+                            ['pos_reference', 'ilike', t]];
             }
             return ['|', '|', ['lines.product_id.name', 'ilike', t],
                             ['name', 'ilike', t],
@@ -9368,7 +10038,7 @@ if(__pcGate())KEEP.apply('payment');
         var scr = refundScreenEl();
         if (scr) {
           var rows = scr.querySelectorAll('tbody tr');
-          for (var i = 0; i < rows.length; i++) { try { rows[i].style.display = ''; } catch (e) {} }
+          for (var i = 0; i < rows.length; i++) { try { if (rows[i].style.display) rows[i].style.display = ''; } catch (e) {} }
         }
         if (rsTerm) refundLocalFilter(rsTerm);
       } catch (e) {}
@@ -9444,6 +10114,10 @@ if(__pcGate())KEEP.apply('payment');
       /* \u0627\u0644\u0645\u0641\u062a\u0627\u062d \u0645\u0641\u062a\u0648\u062d: \u0627\u0644\u0643\u0644\u0645\u0629 \u0645\u0648\u062c\u0648\u062f\u0629 \u0648\u0645\u0641\u064a\u0634 \u0648\u0644\u0627 \u0641\u0627\u062a\u0648\u0631\u0629 \u0645\u062d\u0645\u0651\u0644\u0629 \u0641\u064a\u0647\u0627\u060c \u0648\u0628\u0639\u062f \u0645\u0647\u0644\u0629 \u0642\u0635\u064a\u0631\u0629 \u0639\u0634\u0627\u0646
          \u0645\u0627\u064a\u0628\u0642\u0627\u0634 \u0641\u064a\u0647 \u0646\u062f\u0627\u0621 \u0645\u0639 \u0643\u0644 \u062d\u0631\u0641. \u0627\u0644\u0640domain \u0648\u0642\u062a\u0647\u0627 \u0627\u0633\u0645 \u0627\u0644\u0635\u0646\u0641 \u0628\u0633 (\u0634\u0648\u0641 refundPatchDomain). */
       if (!term) return;
+      /* Arabic term: server search matches the English product name and
+         returns empty, wiping the locally filtered list. Local + index
+         filter above already shows the matches; do not call the server. */
+      if (refundIsArabic(term)) return;
       /* \u0645\u0641\u064a\u0634 \u0634\u0631\u0637 \u0639\u0644\u0649 localHits: \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 \u0628\u064a\u0633\u0623\u0644 \u0627\u0644\u0633\u064a\u0631\u0641\u0631 \u0648\u0628\u064a\u0639\u0631\u0636 \u0643\u0644 \u0627\u0644\u0641\u0648\u0627\u062a\u064a\u0631 \u0627\u0644\u0644\u064a \u0641\u064a\u0647\u0627 \u0627\u0644\u0635\u0646\u0641\u060c
          \u0648\u0625\u062d\u0646\u0627 \u0643\u0646\u0627 \u0628\u0646\u0642\u0641 \u0639\u0646\u062f \u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u0645\u062d\u0645\u0651\u0644\u0629 \u0644\u0645\u0627 \u0646\u0644\u0627\u0642\u064a \u0641\u064a\u0647\u0627 \u0645\u0637\u0627\u0628\u0642\u0629 \u2014 \u0641\u0627\u0644\u0639\u062f\u062f \u0643\u0627\u0646 \u0628\u064a\u0637\u0644\u0639 \u0623\u0642\u0644 \u0645\u0646
          \u0627\u0644\u062a\u0644 (\u0645\u062b\u0627\u0644: \u00abactylogluta\u00bb \u0662\u0663 \u0639\u0646\u062f\u0646\u0627 \u0648\u0664\u0662 \u0639\u0646\u062f \u0627\u0644\u062a\u0644). \u0627\u0644\u0641\u0644\u062a\u0631\u0629 \u0627\u0644\u0645\u062d\u0644\u064a\u0629 \u0641\u0636\u0644\u062a \u0645\u0639\u0627\u064a\u0646\u0629 \u0641\u0648\u0631\u064a\u0629 \u0628\u0633\u060c
@@ -9487,8 +10161,27 @@ if(__pcGate())KEEP.apply('payment');
     var refundDomObs = null;
     function refundDomWatchStart() {
       if (refundDomObs || !window.MutationObserver) return;
-      refundDomObs = new MutationObserver(function () {
-        try { refundFrameTick(); } catch (e) {}
+      var _rdt = null;
+      refundDomObs = new MutationObserver(function (records) {
+        if (KEEP.quiet()) return;
+        var own = true;
+        for (var i = 0; i < records.length; i++) {
+          var r = records[i];
+          if (r.type === 'attributes' && r.attributeName === 'class' &&
+              r.target && r.target.classList && r.target.classList.contains('orderline')) continue;
+          own = false; break;
+        }
+        if (own) return;
+        /* OWL re-rendered the list (server search result, selection change):
+           fresh rows carry the till nth-child colours by DOM index. Re-stripe
+           NOW, in the observer microtask, which runs before the browser
+           paints -- the old 120ms delay painted wrong colours first and
+           flipped them after (the flicker Alaa saw). Guarded writes inside
+           restripe make this a no-op when colours are already right, so it
+           cannot loop on its own mutations (style is not observed). */
+        try { restripeNow(); } catch (e) {}
+        if (_rdt) return;
+        _rdt = setTimeout(function () { _rdt = null; try { refundFrameTick(); } catch (e) {} }, 120);
       });
       try {
         var scr = refundScreenEl();
@@ -9499,6 +10192,7 @@ if(__pcGate())KEEP.apply('payment');
       if (refundDomObs) { try { refundDomObs.disconnect(); } catch (e) {} refundDomObs = null; }
     }
     function refundSearchTick() {
+      if (KEEP.quiet()) return;
       try { refundFrameTick(); } catch (e) {}
       try {
         if (refundScreenEl()) {
@@ -9693,6 +10387,7 @@ if(__pcGate())KEEP.apply('payment');
        \u0628\u0646\u0631\u0627\u0642\u0628 \u0638\u0647\u0648\u0631 \u0627\u0644\u0646\u0627\u0641\u0630\u0629 \u0648\u0628\u0646\u0643\u0631\u0631 \u0646\u0641\u0633 \u0627\u0644\u0646\u062f\u0627\u0621\u0627\u062a \u0628\u062a\u0627\u0639\u0629 ESC (0/400/1400 \u0645\u0644\u0644\u064a). \u0645\u0641\u064a\u0634 \u0623\u064a \u062a\u063a\u064a\u064a\u0631 \u0641\u064a \u0645\u0633\u0627\u0631 ESC \u0646\u0641\u0633\u0647. */
     var closeFocusTimer = null, closeFocusMo = null, closeFocusSeen = false;
     function closeFocusTick() {
+      if (KEEP.quiet()) return;
       try {
         var pop = find('.close-pos-popup');
         if (!pop) { closeFocusSeen = false; return; }
@@ -9704,7 +10399,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     function startCloseFocus() {
-      if (!closeFocusTimer) closeFocusTimer = setInterval(closeFocusTick, 200);
+      if (!closeFocusTimer) closeFocusTimer = setInterval(closeFocusTick, 400);
       if (!closeFocusMo && window.MutationObserver && document.body) {
         try {
           closeFocusMo = new MutationObserver(closeFocusTick);
@@ -9903,6 +10598,139 @@ if(__pcGate())KEEP.apply('payment');
        \u0627\u0644\u062d\u0644: \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0627\u0644\u062f\u0641\u0639 \u0628\u0633\u060c \u0628\u0646\u0634\u064a\u0644 \u062d\u0631\u0641 \u0632\u0631\u0627\u0631 \u0627\u0644\u0639\u0645\u064a\u0644 \u0645\u0646 \u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0627\u0644\u0645\u0648\u062f\u064a\u0648\u0644 \u0641\u064a \u0627\u0644\u0630\u0627\u0643\u0631\u0629 (\u0648\u0646\u0631\u062c\u0651\u0639\u0647
        \u0632\u064a \u0645\u0627 \u0643\u0627\u0646 \u0623\u0648\u0644 \u0645\u0627 \u0646\u062e\u0631\u062c \u0645\u0646 \u0627\u0644\u0634\u0627\u0634\u0629)\u060c \u0648\u0628\u0646\u0646\u0641\u0651\u0630 \u0625\u062d\u0646\u0627 \u0627\u0644\u062d\u0631\u0648\u0641 \u0627\u0644\u0644\u064a \u0641\u0648\u0642. \u0648\u0644\u0648 \u0627\u0644\u0645\u0648\u062f\u064a\u0648\u0644 \u0623\u0635\u0644\u0627\u064b
        \u062d\u0627\u0637\u0637 \u0646\u0641\u0633 \u0627\u0644\u062d\u0631\u0641 \u0644\u0646\u0641\u0633 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639\u060c \u0628\u0646\u0633\u064a\u0628\u0647 \u0647\u0648 \u064a\u0639\u0645\u0644\u0647\u0627 \u0639\u0634\u0627\u0646 \u0645\u0627\u064a\u062d\u0635\u0644\u0634 \u062f\u0648\u0633\u0629 \u0645\u0632\u062f\u0648\u062c\u0629. */
+
+    /* ---- stale/negative payment line guard (general rule) ----
+       Live: a draft kept an old 62 payment line, cart became 5, pressing C made
+       the till add a line for the remainder (5-62 = -57) and validate stalled.
+       The till sizes a new payment line as the due amount, so an old overpayment
+       yields a negative line. Guard: before a payment letter, validate, or quick
+       sale, drop negative/zero stale lines on a SALE order (refund lines are
+       negative by nature), and never add a new line when already covered.
+       A positive old line is left alone: it may be cash tendered, rest is change. */
+    /* Temporary harmless diagnostic: last keys.journal decision.
+       window.__posxJournalDbg = {installed, at, key, code, reason, ...} */
+    function journalDbg(reason, extra) {
+      try {
+        var d = { installed: !!journalDown, at: Date.now(), reason: reason };
+        if (extra) { for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) d[k] = extra[k]; } }
+        window.__posxJournalDbg = d;
+      } catch (e) {}
+    }
+    var journalPosCache = null;
+    function journalPos() {
+      try { var p0 = KEEP.pos(); if (p0 && p0.get_order) return p0; } catch (e) {}
+      try { if (journalPosCache && journalPosCache.get_order) return journalPosCache; } catch (e) {}
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root, found = null;
+        var walk = function (n, depth) {
+          if (!n || found || depth > 40) return;
+          var c = n.component || n;
+          if (c && c.env && c.env.pos && c.env.pos.get_order) { found = c.env.pos; return; }
+          var ch = (n.__owl__ && n.__owl__.children) || n.children || {};
+          for (var k in ch) walk(ch[k], depth + 1);
+        };
+        walk(root && (root.__owl__ || root), 0);
+        if (found) journalPosCache = found;
+        return found;
+      } catch (e) { return null; }
+    }
+    function payOrder() {
+      try { var pos = journalPos(); return pos && pos.get_order ? pos.get_order() : null; } catch (e) { return null; }
+    }
+    function payLineAmount(l) {
+      try { return Number(l && l.get_amount ? l.get_amount() : (l && l.amount)) || 0; } catch (e) { return 0; }
+    }
+    function payDue(o) {
+      try { if (o && o.get_due) return Number(o.get_due()) || 0; } catch (e) {}
+      try {
+        var total = o && o.get_total_with_tax ? Number(o.get_total_with_tax()) || 0 : 0;
+        var paid = o && o.get_total_paid ? Number(o.get_total_paid()) || 0 : 0;
+        return total - paid;
+      } catch (e) { return 0; }
+    }
+    function payMsg(txt) {
+      try {
+        var old = document.getElementById('posx-pay-msg');
+        if (old) old.remove();
+        var el = document.createElement('div');
+        el.id = 'posx-pay-msg';
+        el.textContent = txt;
+        el.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:99999;background:#fff8e6;border:1px solid #ecd9a0;color:#7a5b12;padding:10px 18px;border-radius:8px;font:600 15px/1.5 Roboto,Arial,sans-serif;direction:rtl';
+        document.body.appendChild(el);
+        setTimeout(function () { try { el.remove(); } catch (e) {} }, 3500);
+      } catch (e) {}
+    }
+    function cleanStalePaymentLines() {
+      var o = payOrder();
+      if (!o || !o.get_paymentlines || !o.remove_paymentline) return 0;
+      var total = 0;
+      try { total = Number(o.get_total_with_tax ? o.get_total_with_tax() : 0) || 0; } catch (e) { return 0; }
+      if (total < -0.005) return 0;
+      var lines = [];
+      try { lines = (o.get_paymentlines() || []).slice(); } catch (e) { return 0; }
+      var removed = 0;
+      for (var i = 0; i < lines.length; i++) {
+        var amt = payLineAmount(lines[i]);
+        if (amt < -0.005 || Math.abs(amt) <= 0.005) {
+          try { o.remove_paymentline(lines[i]); removed++; } catch (e) {}
+        }
+      }
+      if (removed) { try { if (o.trigger) o.trigger('change'); } catch (e) {} }
+      return removed;
+    }
+    function payLineMethod(l) {
+      var m = (l && (l.payment_method || l.payment_method_id)) || {};
+      if (Array.isArray(m)) return { id: m[0], name: String(m[1] || (l && l.name) || '') };
+      return { id: m.id, name: String(m.name || m.display_name || (l && l.name) || ''), is_cash_count: m.is_cash_count };
+    }
+    /* Non-cash overpayment has no logical change: Bank/Vodafone/InstaPay/
+       Customer/Insurance cannot exceed the invoice total. Cash may exceed
+       (change), and a split passes while total non-cash <= total, because
+       any excess is then covered by the cash tendered. */
+    function overNonCash(o) {
+      o = o || payOrder();
+      if (!o || !o.get_paymentlines) return null;
+      var total = 0;
+      try { total = Number(o.get_total_with_tax ? o.get_total_with_tax() : 0) || 0; } catch (e) { return null; }
+      if (total < -0.005) return null;
+      var lines = [];
+      try { lines = (o.get_paymentlines() || []).slice(); } catch (e) { return null; }
+      var nonCash = 0, worst = null;
+      for (var i = 0; i < lines.length; i++) {
+        var amt = payLineAmount(lines[i]);
+        if (amt <= 0.005) continue;
+        var m = payLineMethod(lines[i]);
+        var kind = journalKind(m.name);
+        var isCash = m.is_cash_count === true || kind === 'cash';
+        var knownNonCash = kind === 'bank' || kind === 'vodafone' || kind === 'insta' ||
+          kind === 'insurance' || kind === 'customer' || m.is_cash_count === false;
+        if (!isCash && knownNonCash) {
+          nonCash += amt;
+          if (!worst || amt > worst.amount) worst = { name: m.name || 'غير كاش', amount: amt };
+        }
+      }
+      if (nonCash > total + 0.005) return { total: total, nonCash: nonCash, worst: worst };
+      return null;
+    }
+    function overNonCashMsg(over) {
+      if (!over) return;
+      var w = over.worst || { name: 'غير كاش', amount: over.nonCash };
+      payMsg('سطر دفع ' + w.name + ' بمبلغ ' + w.amount.toFixed(2) + ' أكبر من إجمالي الفاتورة ' +
+        over.total.toFixed(2) + ' — الدفع غير الكاش ما يزيدش عن الإجمالي والباقي مش فكة. شيل السطر بالـ× أو عدّل مبلغه وبعدين كمّل');
+    }
+    function validateGuard() {
+      var removed = cleanStalePaymentLines();
+      var over = overNonCash();
+      if (over) { overNonCashMsg(over); return false; }
+      if (!removed) return true;
+      var o = payOrder();
+      if (o && payDue(o) > 0.005) {
+        payMsg('\u0634\u0644\u0646\u0627 \u0633\u0637\u0631 \u062f\u0641\u0639 \u0642\u062f\u064a\u0645 \u0645\u0646 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u2014 \u0627\u062e\u062a\u0627\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0644\u0644\u0645\u062a\u0628\u0642\u064a \u0648\u0628\u0639\u062f\u064a\u0646 \u0635\u062f\u0651\u0642');
+        return false;
+      }
+      return true;
+    }
+
     var JOURNAL_MAP = { C: 'cash', B: 'bank', N: 'insurance', V: 'vodafone', I: 'insta', A: 'customer' };
     var journalDown = null, journalTimer = null, journalGuard = null;
 
@@ -9921,16 +10749,17 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     function journalButtons() {
-      var box = null;
-      try { box = document.querySelector('.paymentmethods'); } catch (e) { box = null; }
-      if (!box) return [];
-      var items = box.querySelectorAll('.paymentmethod');
-      var out = [];
+      var items = [];
+      try { items = document.querySelectorAll('.payment-screen .paymentmethod, .paymentmethods .paymentmethod'); } catch (e) { items = []; }
+      var out = [], seen = [];
       for (var i = 0; i < items.length; i++) {
         var el = items[i];
+        if (seen.indexOf(el) >= 0) continue;
+        seen.push(el);
+        if (!isShown(el)) continue;
         var label = el.querySelector ? el.querySelector('.payment-name') : null;
-        var nm = label ? (label.innerText || '') : (el.innerText || '');
-        out.push({ el: el, kind: journalKind(nm) });
+        var nm = (label && (label.innerText || '').trim()) ? label.innerText : (el.innerText || el.textContent || '');
+        out.push({ el: el, kind: journalKind(nm), name: String(nm || '').trim() });
       }
       return out;
     }
@@ -9938,7 +10767,7 @@ if(__pcGate())KEEP.apply('payment');
     /* \u0627\u0644\u062d\u0631\u0641 \u0627\u0644\u0644\u064a \u0627\u0644\u0645\u0648\u062f\u064a\u0648\u0644 \u0646\u0641\u0633\u0647 \u062d\u0627\u0637\u0637\u0647 \u0644\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u062f\u064a\u060c \u0644\u0648 \u0645\u0648\u062c\u0648\u062f */
     function moduleLetter(kind) {
       try {
-        var pos = KEEP.pos();
+        var pos = journalPos();
         var list = (pos && pos.journal_key) || [];
         for (var i = 0; i < list.length; i++) {
           var it = list[i];
@@ -9950,18 +10779,120 @@ if(__pcGate())KEEP.apply('payment');
       return '';
     }
 
-    function clickJournal(kind) {
-      var list = journalButtons();
-      for (var i = 0; i < list.length; i++) {
-        if (list[i].kind === kind) {
-          try {
-            list[i].el.click();
-            /* \u0642\u0633\u0645 pay.reveal \u0628\u064a\u0632\u062d\u0651\u0641 \u0635\u0646\u062f\u0648\u0642 \u0637\u0631\u0642 \u0627\u0644\u062f\u0641\u0639 \u0644\u0644\u0632\u0631\u0627\u0631 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u060c \u0644\u0648 \u0627\u0644\u0633\u0648\u064a\u062a\u0634 \u0628\u062a\u0627\u0639\u0647 \u0645\u0641\u062a\u0648\u062d */
-            if (KEEP.payReveal) KEEP.payReveal(list[i].el);
-            return true;
-          } catch (e) { return false; }
+    function payTotal(o) {
+      try {
+        if (o && o.get_total_with_tax) return Number(o.get_total_with_tax()) || 0;
+        if (o && o.getTotalWithTax) return Number(o.getTotalWithTax()) || 0;
+      } catch (e) {}
+      return 0;
+    }
+    function journalMethod(kind, exactName) {
+      try {
+        var pos = journalPos();
+        if (!pos) return null;
+        var pools = [];
+        if (Array.isArray(pos.payment_methods)) pools.push(pos.payment_methods);
+        if (Array.isArray(pos.paymentMethods)) pools.push(pos.paymentMethods);
+        var dbm = pos.models && pos.models['pos.payment.method'];
+        if (dbm) {
+          if (Array.isArray(dbm)) pools.push(dbm);
+          else if (typeof dbm === 'object') {
+            var vals = [];
+            for (var dk in dbm) { if (dbm[dk] && typeof dbm[dk] === 'object') vals.push(dbm[dk]); }
+            if (vals.length) pools.push(vals);
+          }
         }
+        if (pos.db && pos.db.payment_method_by_id) {
+          var bv = [];
+          for (var bk in pos.db.payment_method_by_id) bv.push(pos.db.payment_method_by_id[bk]);
+          if (bv.length) pools.push(bv);
+        }
+        if (pos.payment_methods_by_id) {
+          var pv = [];
+          for (var pk in pos.payment_methods_by_id) pv.push(pos.payment_methods_by_id[pk]);
+          if (pv.length) pools.push(pv);
+        }
+        /* Exact visible-button name first: pools can hold other branches'
+           cash methods (Cash-Suzan on Oscar) and picking the first cash
+           kind made validation reject the refund line. */
+        if (exactName) {
+          for (var a0 = 0; a0 < pools.length; a0++) {
+            for (var i0 = 0; i0 < pools[a0].length; i0++) {
+              var m0 = pools[a0][i0];
+              if (m0 && String(m0.name || m0.display_name || '') === exactName) return m0;
+            }
+          }
+        }
+        for (var a = 0; a < pools.length; a++) {
+          for (var i = 0; i < pools[a].length; i++) {
+            var m = pools[a][i];
+            if (m && journalKind(m.name || m.display_name) === kind) return m;
+          }
+        }
+        /* Last resort: journal_key rows carry [id, name]; add_paymentline
+           only needs the method identity to size the due line. */
+        var list = pos.journal_key || [];
+        for (var j = 0; j < list.length; j++) {
+          var pm = list[j] && list[j].payment_method_id;
+          if (Array.isArray(pm) && journalKind(pm[1]) === kind) {
+            return { id: pm[0], name: String(pm[1] || ''), is_cash_count: kind === 'cash' };
+          }
+        }
+      } catch (e) {}
+      return null;
+    }
+    function payLines(o) {
+      try {
+        if (!o) return [];
+        if (o.get_paymentlines) return o.get_paymentlines() || [];
+        if (o.getPaymentlines) return o.getPaymentlines() || [];
+        if (Array.isArray(o.paymentlines)) return o.paymentlines;
+      } catch (e) {}
+      return [];
+    }
+    function addPayLine(o, m) {
+      if (!o || !m) return false;
+      if (o.add_paymentline) { o.add_paymentline(m); return true; }
+      if (o.addPaymentline) { o.addPaymentline(m); return true; }
+      return false;
+    }
+    function clickJournal(kind) {
+      var before = payLines(payOrder()).length;
+      var list = journalButtons();
+      var names = list.map(function (b) { return b.name + ':' + b.kind; });
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].kind !== kind) continue;
+        var el = list[i].el;
+        try { realPress(el); } catch (e) { try { el.click(); } catch (e2) {} }
+        var after = payLines(payOrder()).length;
+        journalDbg('clicked-button', { kind: kind, buttons: names, linesBefore: before, linesAfter: after });
+        if (KEEP.payReveal) { try { KEEP.payReveal(el); } catch (e) {} }
+        /* Refund fallback, checked after the click has had a tick to land:
+           if still no line and the order is a refund, add it through the
+           order API, which sizes it to the due amount (-5.00). */
+        setTimeout(function () {
+          try {
+            var o1 = payOrder();
+            var now = payLines(o1).length;
+            if (now > before) { journalDbg('line-added', { kind: kind, linesBefore: before, linesAfter: now }); return; }
+            if (!o1 || payTotal(o1) >= -0.005) {
+              journalDbg('no-line-not-refund', { kind: kind, total: payTotal(o1), linesBefore: before, linesAfter: now });
+              return;
+            }
+            var m = journalMethod(kind, list[i].name);
+            if (!m) { journalDbg('method-not-found', { kind: kind, total: payTotal(o1) }); return; }
+            var ok = addPayLine(o1, m);
+            journalDbg(ok ? 'line-added-api' : 'add-api-missing', {
+              kind: kind, method: String(m.name || m.display_name || ''), methodId: m.id,
+              total: payTotal(o1), linesBefore: before, linesAfter: payLines(payOrder()).length
+            });
+          } catch (e) {
+            journalDbg('fallback-error', { kind: kind, error: String(e && e.message || e) });
+          }
+        }, 180);
+        return true;
       }
+      journalDbg('button-not-found', { kind: kind, buttons: names });
       return false;
     }
 
@@ -9973,7 +10904,7 @@ if(__pcGate())KEEP.apply('payment');
     var JOURNAL_LETTERS = { C: 1, B: 1, N: 1, V: 1, I: 1, A: 1 };
     function shortcutSet() {
       try {
-        var pos = KEEP.pos();
+        var pos = journalPos();
         var sid = pos && pos.config && pos.config.select_shortcut && pos.config.select_shortcut[0];
         return (sid && pos.db && pos.db.shortcuts_by_id) ? pos.db.shortcuts_by_id[sid] : null;
       } catch (e) { return null; }
@@ -9988,8 +10919,9 @@ if(__pcGate())KEEP.apply('payment');
     var PAY_BUTTON_KEY = '';
     var guard = null;
     function guardApply() {
+      if (KEEP.quiet()) return;
       try {
-        var pos = KEEP.pos();
+        var pos = journalPos();
         var sid = pos && pos.config && pos.config.select_shortcut && pos.config.select_shortcut[0];
         var set = sid && pos.db && pos.db.shortcuts_by_id && pos.db.shortcuts_by_id[sid];
         if (!set) return;
@@ -10028,17 +10960,69 @@ if(__pcGate())KEEP.apply('payment');
       return JOURNAL_MAP[k] ? k : '';
     }
 
-    function onJournalDown(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
+    function onJournalDown(ev) {
+      var pressed0 = journalLetter(ev);
+      if (window.posxScanGuard && window.posxScanGuard(ev)) {
+        if (pressed0) journalDbg('scan-guard', { key: ev && ev.key, code: ev && ev.code });
+        return;
+      }
       if (!ev) return;
       if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      if (!visible('.payment-screen')) return;
-      if (typingInField(ev)) return;
-      var pressed = journalLetter(ev);
-      if (!pressed) return;
+      if (!pressed0) return;
+      if (!visible('.payment-screen')) {
+        journalDbg('no-payment-screen', { key: ev.key, code: ev.code });
+        return;
+      }
+      /* Only a VISIBLE text field blocks the letter: focus left in the
+         hidden product/customer search behind the payment screen must not. */
+      var fieldEl = isTextField(ev.target) ? ev.target
+        : (isTextField(document.activeElement) ? document.activeElement : null);
+      if (fieldEl && isShown(fieldEl)) {
+        journalDbg('typing-in-field', { key: ev.key, code: ev.code,
+          field: String(fieldEl.placeholder || fieldEl.className || fieldEl.tagName || '') });
+        return;
+      }
+      var pressed = pressed0;
       var kind = JOURNAL_MAP[pressed];
       if (!kind) return;
+      cleanStalePaymentLines();
+      var overL = overNonCash();
+      if (overL) {
+        ev.preventDefault();
+        if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        ev.stopPropagation();
+        journalDbg('over-noncash', { key: pressed, kind: kind });
+        overNonCashMsg(overL);
+        return;
+      }
+      var po = payOrder();
+      var refundOrder = po && payTotal(po) < -0.005;
+      /* Covered check is sign-aware: sale due <= 0, refund due >= 0
+         (a -5.00 refund with no line has due -5 and is NOT covered). */
+      if (po && (refundOrder ? payDue(po) >= -0.005 : payDue(po) <= 0.005)) {
+        var pl = [];
+        try { pl = po.get_paymentlines ? po.get_paymentlines() : []; } catch (e) {}
+        if (pl && pl.length) {
+          ev.preventDefault();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          ev.stopPropagation();
+          journalDbg('covered', { key: pressed, kind: kind, total: payTotal(po), due: payDue(po) });
+          payMsg('\u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0645\u062a\u063a\u0637\u064a\u0629 \u0628\u0633\u0637\u0631 \u062f\u0641\u0639 \u0645\u0648\u062c\u0648\u062f \u2014 \u0644\u0648 \u0627\u0644\u0633\u0637\u0631 \u062f\u0647 \u0642\u062f\u064a\u0645 \u0634\u064a\u0644\u0647 \u0628\u0627\u0644\u00d7 \u0627\u0644\u0623\u0648\u0644');
+          return;
+        }
+      }
       /* \u0627\u0644\u0645\u0648\u062f\u064a\u0648\u0644 \u0634\u0627\u064a\u0644 \u0646\u0641\u0633 \u0627\u0644\u062d\u0631\u0641 \u0644\u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639\u060c \u0648\u00ab\u0627\u0644\u0631\u062c\u0648\u0639\u00bb \u0645\u0634 \u0648\u0627\u062e\u062f \u0646\u0641\u0633 \u0627\u0644\u062d\u0631\u0641: \u0646\u0633\u064a\u0628\u0647 \u0647\u0648 \u064a\u062f\u0648\u0633. */
-      if (moduleLetter(kind) === pressed && backLetter() !== pressed) return;
+      /* Never delegate a refund letter to the module: its handler does
+         not add the negative line (live c102). We click/add it ourselves. */
+      /* Delegate ONLY a known sale (total > 0). Unknown/zero total used to
+         look like a sale and delegate a refund to the module, which adds
+         no negative line (live c102). */
+      if (po && payTotal(po) > 0.005 && moduleLetter(kind) === pressed && backLetter() !== pressed) {
+        journalDbg('delegated-module', { key: pressed, kind: kind, total: payTotal(po) });
+        return;
+      }
+      journalDbg('handling', { key: pressed, kind: kind, total: po ? payTotal(po) : null,
+        due: po ? payDue(po) : null, refund: !!refundOrder, orderFound: !!po });
       /* \u063a\u064a\u0631 \u0643\u062f\u0647 \u0627\u0644\u062d\u0631\u0641 \u0628\u062a\u0627\u0639\u0646\u0627 \u0648\u0645\u0627\u0628\u064a\u0648\u0635\u0644\u0634 \u0644\u0644\u062a\u0644 \u062e\u0627\u0644\u0635: \u0645\u0645\u0643\u0646 \u0627\u0644\u062a\u0644 \u064a\u0643\u0648\u0646 \u0631\u0627\u0628\u0637 \u0646\u0641\u0633 \u0627\u0644\u062d\u0631\u0641 \u0628\u0640\u00ab\u0631\u062c\u0648\u0639\u00bb\u060c
          \u0648\u0627\u0644\u0631\u062c\u0648\u0639 \u0628\u064a\u0641\u062a\u062d \u00ab\u0647\u0644 \u0623\u0646\u062a \u0645\u062a\u0623\u0643\u062f\u061f \u062d\u0630\u0641 \u0637\u0631\u0642 \u0627\u0644\u062f\u0641\u0639\u00bb. \u0628\u0646\u0642\u0641\u0644 \u0627\u0644\u062d\u062f\u062b \u0645\u0646 \u0647\u0646\u0627 (window capture) \u0642\u0628\u0644
          \u0645\u0627 \u064a\u0648\u0635\u0644 \u0644\u062d\u0631\u0648\u0641 \u0627\u0644\u062a\u0644\u060c \u0648\u0628\u0639\u062f\u0647\u0627 \u0628\u0646\u0636\u063a\u0637 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0628\u0646\u0641\u0633\u0646\u0627. */
@@ -10049,14 +11033,16 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     function startJournalKey() {
-      if (journalDown) return;
+      if (journalDown) { journalDbg('already-installed', {}); return; }
       journalDown = onJournalDown;
       window.addEventListener('keydown', journalDown, true);
+      journalDbg('installed', {});
       guardApply();
       journalTimer = setInterval(guardApply, 400);
     }
     function stopJournalKey() {
       if (journalDown) { window.removeEventListener('keydown', journalDown, true); journalDown = null; }
+      journalDbg('stopped', {});
       if (journalTimer) { clearInterval(journalTimer); journalTimer = null; }
       guardOff();
     }
@@ -10104,6 +11090,7 @@ if(__pcGate())KEEP.apply('payment');
       escBackUntil = 0;
     }
     function escBackSweep() {
+      if (KEEP.quiet()) return;
       try {
         if (!escBackUntil || Date.now() > escBackUntil) { escBackStop(); return; }
         var p = escConfirmBox();
@@ -10142,6 +11129,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!btn) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
+        if (!validateGuard()) return;
         realPress(btn.querySelector('a') || btn);
       } catch (e) {}
     }
@@ -10174,6 +11162,7 @@ if(__pcGate())KEEP.apply('payment');
         lastSaveAt = now;
         ev.preventDefault();
         ev.stopImmediatePropagation();
+        if (!validateGuard()) return;
         realPress(btn.querySelector('a') || btn);
       } catch (e) {}
     }
@@ -10195,13 +11184,28 @@ if(__pcGate())KEEP.apply('payment');
         realPress(btn.querySelector('a') || btn);
       } catch (e) {}
     }
+    var validateClickGuard = null;
+    function onValidateClick(ev) {
+      try {
+        var t = ev.target;
+        if (!t || !t.closest) return;
+        if (!t.closest('.payment-screen .button.next, .payment-screen .button.highlight')) return;
+        if (!validateGuard()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+        }
+      } catch (e) {}
+    }
     function startSadadKey() {
+      if (!validateClickGuard) { validateClickGuard = onValidateClick; document.addEventListener('click', validateClickGuard, true); }
       if (!sadadKey) { sadadKey = onSadad; document.addEventListener('keydown', sadadKey, true); }
       if (!tajaholKey) { tajaholKey = onTajahol; document.addEventListener('keydown', tajaholKey, true); }
       if (!saveKey) { saveKey = onSaveKey; document.addEventListener('keydown', saveKey, true); }
       if (!payButtonKey) { payButtonKey = onPayButtonKey; document.addEventListener('keydown', payButtonKey, true); }
     }
     function stopSadadKey() {
+      if (validateClickGuard) { document.removeEventListener('click', validateClickGuard, true); validateClickGuard = null; }
       if (sadadKey) { document.removeEventListener('keydown', sadadKey, true); sadadKey = null; }
       if (tajaholKey) { document.removeEventListener('keydown', tajaholKey, true); tajaholKey = null; }
       if (saveKey) { document.removeEventListener('keydown', saveKey, true); saveKey = null; }
@@ -10457,8 +11461,17 @@ if(__pcGate())KEEP.apply('payment');
         var v = inp.value || '';
         if (selectAll && v) inp.select();
         else inp.setSelectionRange(v.length, v.length);
+        /* التل/OWL ممكن يعيد رسم الخانة بعد التركيز فيشيل التحديد:
+           بنعيد التحديد مرة في الفريم اللي بعده لو المؤشر لسه فيها. */
+        if (selectAll && v && window.requestAnimationFrame) {
+          window.requestAnimationFrame(function () {
+            try {
+              if (document.activeElement === inp && inp.value) inp.select();
+            } catch (e) {}
+          });
+        }
       } catch (e) {}
-      return true;
+      return document.activeElement === inp;
     }
 
     /* \u0627\u0644\u0642\u0633\u0645 \u062f\u0647 \u0645\u0627\u0628\u064a\u0639\u0644\u0651\u0645\u0634 \u0635\u0641\u0648\u0641 \u0648\u0645\u0627\u0628\u064a\u0644\u0645\u0633\u0634 \u0627\u0644\u0633\u0644\u0629: \u062f\u0648\u0627\u0644 \u0627\u0644\u062a\u0639\u0644\u064a\u0645 \u0648\u0627\u0644\u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u062a\u0634\u0627\u0644\u062a \u0645\u0639 \u0627\u0644\u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a \u0627\u0644\u0644\u064a \u0645\u0634 \u0631\u0627\u062c\u0639\u0629\u060c \u0648\u0641\u0636\u0644 \u0647\u0646\u0627 \u0628\u0633 \u062a\u0635\u0641\u064a\u0631 \u0627\u0644\u062d\u0627\u0644\u0629. */
@@ -10473,7 +11486,7 @@ if(__pcGate())KEEP.apply('payment');
        \u062f\u062e\u0644 \u0627\u0644\u062e\u0627\u0646\u0629\u060c \u0641\u0645\u0641\u064a\u0634 \u0623\u064a \u062d\u0633\u0627\u0628 \u0632\u064a\u0627\u062f\u0629 \u0639\u0644\u0649 \u0645\u0633\u0627\u0631 \u0627\u0644\u062d\u0631\u0641: \u0634\u0648\u064a\u0629 \u0645\u0642\u0627\u0631\u0646\u0627\u062a \u0623\u0631\u0642\u0627\u0645 \u0628\u0633.
        \u0645\u0634 \u0628\u0646\u0642\u0635\u0651 \u063a\u064a\u0631 \u0644\u0648 \u0627\u0644\u062e\u0627\u0646\u0629 \u0643\u0627\u0646 \u0641\u064a\u0647\u0627 \u0646\u0635 \u0642\u062f\u064a\u0645 \u0642\u0628\u0644 \u0627\u0644\u0628\u064a\u0631\u0633\u062a \u2014 \u062f\u0647 \u0643\u0644 \u0627\u0644\u063a\u0631\u0636: \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0627\u0644\u062c\u062f\u064a\u062f
        \u064a\u0634\u064a\u0644 \u0627\u0644\u0628\u062d\u062b \u0627\u0644\u0642\u062f\u064a\u0645 \u0628\u062f\u0644 \u0645\u0627 \u064a\u0644\u0632\u0642 \u0641\u064a\u0647. */
-    var bcAttached = null, bcBurst = 0, bcOld = 0, bcLastAt = 0;
+    var bcAttached = null, bcKeyAttached = null, bcBurst = 0, bcOld = 0, bcStart = 0, bcLastAt = 0, bcEl = null, bcTrimmed = false, bcDispatching = false;
     function isTextField(el) {
       if (!el) return false;
       var tag = String(el.tagName || '').toUpperCase();
@@ -10484,40 +11497,66 @@ if(__pcGate())KEEP.apply('payment');
       }
       return !!el.isContentEditable;
     }
+    /* Enter بيقفل قراية السكانر: بنصفّر الجلسة عشان المسحة اللي بعدها على طول
+       (حتى لو جت في أقل من 250 مللي) تبدأ حسابها من النص اللي في الخانة وقتها،
+       فالباركود القديم يتشال والجديد يتحط مكانه بدل ما يلزق فيه. */
+    function onBarcodeEnter(ev) {
+      if (!ev || ev.key !== 'Enter') return;
+      bcBurst = 0; bcOld = 0; bcStart = 0; bcLastAt = 0; bcEl = null; bcTrimmed = false;
+    }
     function onBarcodeInput(ev) {
+      if (bcDispatching) return;
       var inp = ev.target;
       if (!isTextField(inp)) return;
       var v = inp.value || '';
       var now = Date.now();
-      if (now - bcLastAt < 40) { bcBurst++; }
-      else { bcBurst = 1; bcOld = v.length - 1; }
+      var gap = now - bcLastAt;
+      if (inp === bcEl && bcLastAt && gap < 40) { bcBurst++; }
+      else if (inp === bcEl && bcLastAt && gap < 250 && bcBurst >= 6) {
+        /* وقفة صغيرة في نص المسحة بعد ما اتعرفت سكانر (40-250 مللي):
+           دي نفس المسحة مكملة، مش مسحة جديدة. ما نعيدش حساب النص القديم،
+           عشان ما نقصش من الباركود الجديد نفسه. */
+        bcBurst++;
+      } else {
+        bcBurst = 1;
+        bcTrimmed = false;
+        bcOld = v.length - 1;
+        /* مكان دخول أول حرف: لو المؤشر في نص النص القديم، الباركود الجديد
+           بيتحط في النص، فبنفتكر المكان عشان القص ياخد الحروف الجديدة بس
+           ويشيل القديم من قبلها وبعدها. */
+        bcStart = (typeof inp.selectionStart === 'number' && inp.selectionStart > 0) ? inp.selectionStart - 1 : Math.max(0, v.length - 1);
+      }
+      bcEl = inp;
       bcLastAt = now;
       if (bcBurst < 6) return;
-      /* \u0644\u062d\u0638\u0629 \u0642\u0631\u0627\u0621\u0629 \u0633\u0643\u0627\u0646\u0631: \u0628\u062a\u0633\u062a\u0639\u0645\u0644\u0647\u0627 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a \u0634\u0627\u0634\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639 \u0639\u0634\u0627\u0646 \u0645\u0627 \u062a\u062a\u0635\u0631\u0641\u0634 \u0639\u0644\u0649 Enter \u0628\u062a\u0627\u0639 \u0627\u0644\u0642\u0627\u0631\u0626. */
       window.__posxScanAt = now;
-      if (bcOld <= 0) return;
-      var keep = v.slice(v.length - bcBurst);
+      if (bcTrimmed || bcOld <= 0) return;
+      var keep = v.slice(bcStart, bcStart + bcBurst);
       if (!keep || keep === v) return;
-      /* \u0627\u0644\u0646\u0635 \u0627\u0644\u0642\u062f\u064a\u0645 \u0627\u062a\u0634\u0627\u0644 \u062e\u0644\u0627\u0635\u060c \u0648\u062f\u0647 \u0628\u064a\u062a\u062d\u0637 \u0642\u0628\u0644 \u0645\u0627 \u0646\u0628\u0639\u062a \u0627\u0644\u062d\u062f\u062b: \u0627\u0644\u062d\u062f\u062b \u0628\u064a\u062f\u062e\u0644 \u0646\u0641\u0633 \u0627\u0644\u062f\u0627\u0644\u0629 \u062a\u0627\u0646\u064a\u060c
-         \u0648\u0644\u0648 \u0627\u0644\u0634\u0631\u0637 \u0644\u0633\u0647 \u0634\u063a\u0627\u0644 \u0643\u0627\u0646\u062a \u0647\u062a\u0642\u0635 \u062a\u0627\u0646\u064a \u0648\u062a\u0627\u0643\u0644 \u0623\u0631\u0642\u0627\u0645 \u0645\u0646 \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0646\u0641\u0633\u0647. */
+      bcTrimmed = true;
       bcOld = 0;
       try {
         inp.value = keep;
         inp.setSelectionRange(keep.length, keep.length);
+        bcDispatching = true;
         inp.dispatchEvent(new Event('input', { bubbles: true }));
-      } catch (e) {}
+      } catch (e) {} finally { bcDispatching = false; }
     }
     function startBarcodeKey() {
       window.__bcStarted = (window.__bcStarted || 0) + 1;
       if (bcAttached) return;
       bcAttached = onBarcodeInput;
+      bcKeyAttached = onBarcodeEnter;
       document.addEventListener('input', bcAttached, true);
+      document.addEventListener('keydown', bcKeyAttached, true);
     }
     function stopBarcodeKey() {
       if (!bcAttached) return;
       document.removeEventListener('input', bcAttached, true);
+      if (bcKeyAttached) document.removeEventListener('keydown', bcKeyAttached, true);
       bcAttached = null;
-      bcBurst = 0; bcOld = 0; bcLastAt = 0;
+      bcKeyAttached = null;
+      bcBurst = 0; bcOld = 0; bcStart = 0; bcLastAt = 0; bcEl = null; bcTrimmed = false;
     }
 
     /* Tab: \u0628\u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0645\u0624\u0634\u0631 \u0644\u062e\u0627\u0646\u0629 \u0627\u0644\u0628\u062d\u062b \u0645\u0646 \u0623\u064a \u0645\u0643\u0627\u0646 \u0648\u0627\u0644\u0646\u0635 \u0627\u0644\u0644\u064a \u0641\u064a\u0647\u0627 \u0645\u062a\u062d\u062f\u062f.
@@ -10531,6 +11570,15 @@ if(__pcGate())KEEP.apply('payment');
     /* \u062a\u0628\u062f\u064a\u0644 \u0627\u0644\u062a\u0627\u0628\u0627\u062a \u0639\u0644\u0649 PageUp (\u0642\u0631\u0627\u0631 \u0639\u0644\u0627\u0621 \u0627\u0644\u0646\u0647\u0627\u0626\u064a\u060c 17 \u062f\u064a\u0633\u0645\u0628\u0631: \u0645\u0641\u064a\u0634 \u062a\u063a\u064a\u064a\u0631 \u0647\u0646\u0627). */
     function isPageUpKey(ev) {
       return !!(ev && (ev.code === 'PageUp' || ev.key === 'PageUp' || ev.keyCode === 33));
+    }
+    function tabDbg(reason, inp) {
+      try {
+        window.__posxTabDbg = { at: Date.now(), reason: reason,
+          found: !!inp, focused: !!(inp && document.activeElement === inp),
+          value: inp ? String(inp.value || '') : '',
+          selStart: inp ? inp.selectionStart : null,
+          selEnd: inp ? inp.selectionEnd : null };
+      } catch (e) {}
     }
     function onTabKey(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
       try {
@@ -10548,13 +11596,16 @@ if(__pcGate())KEEP.apply('payment');
             inp.setSelectionRange(len, len);
           } catch (e) {}
           try { inp.blur(); } catch (e) {}
+          tabDbg('blur-second-press', inp);
           return;
         }
+
+        /* Tab \u0647\u0648 \u0637\u0631\u064a\u0642 \u0639\u0644\u0627\u0621 \u0644\u0644\u0631\u062c\u0648\u0639 \u0644\u0644\u0628\u062d\u062b: \u0628\u0646\u0644\u063a\u064a \u062d\u0627\u0631\u0633 \u00ab\u0627\u0644\u0645\u0624\u0634\u0631 \u064a\u0641\u0636\u0644 \u0641\u064a \u0627\u0644\u0633\u0644\u0629\u00bb \u0639\u0634\u0627\u0646 \u0645\u0627\u064a\u062a\u0639\u0627\u0631\u0636\u0634 \u0645\u0639\u0627\u0647 */
+        if (!inp) { tabDbg('search-input-not-found', null); return; }
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        /* Tab \u0647\u0648 \u0637\u0631\u064a\u0642 \u0639\u0644\u0627\u0621 \u0644\u0644\u0631\u062c\u0648\u0639 \u0644\u0644\u0628\u062d\u062b: \u0628\u0646\u0644\u063a\u064a \u062d\u0627\u0631\u0633 \u00ab\u0627\u0644\u0645\u0624\u0634\u0631 \u064a\u0641\u0636\u0644 \u0641\u064a \u0627\u0644\u0633\u0644\u0629\u00bb \u0639\u0634\u0627\u0646 \u0645\u0627\u064a\u062a\u0639\u0627\u0631\u0636\u0634 \u0645\u0639\u0627\u0647 */
         KEEP._noSearchFocusUntil = 0;
-        focusSearch(true);
+        tabDbg(focusSearch(true) ? 'focus-select-all' : 'focus-failed', inp);
       } catch (e) {}
     }
     function onTabsKey(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
@@ -10628,11 +11679,40 @@ if(__pcGate())KEEP.apply('payment');
       var lastAddAt = 0;
 
       function css() {
-        if (document.getElementById(CSS_ID)) return;
-        var st = document.createElement('style');
+        /* الإطار الأزرق لازم يفضل بنفس الشكل وهو بيتحرك بين الصفوف.
+           outline على <tr> نفسه مش ثابت في الجداول: خلفيات الخلايا والصفوف اللي جنبه
+           (الأبيض/الرمادي) ممكن تغطي حتت منه، وborder-radius على الصف بيتقص،
+           فالإطار يبان متاكل من النص أو شكله يتغير من صف لصف.
+           الحل: الإطار يترسم جوه كل خلية بطبقة فوق محتواها (::after):
+           فوق وتحت على كل الخلايا، والجنب الخارجي بس على أول وآخر خلية.
+           الجدول RTL: أول خلية على اليمين وآخر خلية على الشمال، فالجنب
+           بيتحدد بخصائص منطقية (inline-start/inline-end) مش left/right،
+           وإلا الخطوط تترسم على حدود الخلايا من جوه والإطار يبان متقسم.
+           كده الأربع جهات كاملين دايمًا، ومقاس الصف ومكانه ما بيتغيروش
+           (الطبقة absolute وpointer-events:none)، ومفيش transition يحرّك الشكل.
+           الكروت (article) مش جدول: ظل داخلي ثابت بنفس السمك واللون. */
+        var txt =
+          '.' + SEL + '{box-sizing:border-box !important;transition:none !important;}' +
+          'tr.' + SEL + '{outline:none !important;}' +
+          'tr.' + SEL + ' > td,tr.' + SEL + ' > th{position:relative !important;box-sizing:border-box !important;transition:none !important;}' +
+          'tr.' + SEL + ' > td::after,tr.' + SEL + ' > th::after{content:"" !important;position:absolute !important;' +
+          'inset:0 !important;box-sizing:border-box !important;pointer-events:none !important;z-index:5 !important;' +
+          'border-top:3px solid #2d7ff9 !important;border-bottom:3px solid #2d7ff9 !important;' +
+          'border-left:none !important;border-right:none !important;' +
+          'background:transparent !important;transition:none !important;}' +
+          'tr.' + SEL + ' > td:first-child::after,tr.' + SEL + ' > th:first-child::after{border-inline-start:3px solid #2d7ff9 !important;}' +
+          'tr.' + SEL + ' > td:last-child::after,tr.' + SEL + ' > th:last-child::after{border-inline-end:3px solid #2d7ff9 !important;}' +
+          'article.' + SEL + '{position:relative !important;z-index:2 !important;outline:none !important;' +
+          'box-shadow:inset 0 0 0 3px #2d7ff9 !important;border-radius:4px;}';
+        var st = document.getElementById(CSS_ID);
+        if (st) {
+          /* نسخة أقدم سابت ستايلها في الصفحة: حدّثه بدل ما الشكل القديم يفضل شغال */
+          if (st.textContent !== txt) st.textContent = txt;
+          return;
+        }
+        st = document.createElement('style');
         st.id = CSS_ID;
-        st.textContent = '.' + SEL + '{outline:3px solid #2d7ff9;outline-offset:-3px;border-radius:4px;}' +
-          '';
+        st.textContent = txt;
         (document.head || document.documentElement).appendChild(st);
       }
       function cssOff() {
@@ -11160,6 +12240,7 @@ if(__pcGate())KEEP.apply('payment');
         } catch (e) { return ''; }
       }
       function frameSync() {
+        if (KEEP.quiet()) return;
         try {
           if (!frameFeatureOn) return;
           var o = cartOrder();
@@ -11182,7 +12263,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       function frameStart() {
         if (framePoll) return;
-        framePoll = setInterval(function () { try { frameSync(); } catch (e) {} }, 70);
+        framePoll = setInterval(function () { try { frameSync(); } catch (e) {} }, 120);
       }
       function frameStop() {
         if (framePoll) { clearInterval(framePoll); framePoll = null; }
@@ -11197,7 +12278,7 @@ if(__pcGate())KEEP.apply('payment');
       KEEP.selectLastCartLine = function () {
         try {
           var o = cartOrder();
-          if (!o || !o.get_orderlines) return false;
+          if (!o || !o.get_orderlines) { dbg({ reason: 'no-order', posFound: !!pos() }); return false; }
           var ls = o.get_orderlines();
           if (!ls.length) return false;
           var last = ls[ls.length - 1];
@@ -11216,7 +12297,7 @@ if(__pcGate())KEEP.apply('payment');
       function moveCart(dir) {
         try {
           var o = cartOrder();
-          if (!o || !o.get_orderlines) return false;
+          if (!o || !o.get_orderlines) { dbg({ reason: 'no-order', posFound: !!pos() }); return false; }
           var ls = o.get_orderlines();
           if (!ls.length) return false;
           var i = cartIndex(o, ls);
@@ -11294,11 +12375,30 @@ if(__pcGate())KEEP.apply('payment');
           for (var i = 0; i < lots.length; i++) names.push(String(lots[i].name || ''));
           var pl = line.pack_lot_lines || [];
           var cur = pl[0] && (pl[0].get_lot_name ? String(pl[0].get_lot_name()) : String(pl[0].lot_name || '')) || null;
-          if (cur && names.indexOf(cur) >= 0) return;      /* \u0627\u0644\u062f\u0641\u0639\u0629 \u0628\u062a\u0627\u0639\u0629 \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u062c\u062f\u064a\u062f: \u0633\u064a\u0628\u0647\u0627 */
+          var lineQtyN = 0;
+          try { lineQtyN = Number(line.get_quantity()) || 0; } catch (e) { lineQtyN = 0; }
+          var curLotN = lots.filter(function (l) { return String(l.name || '') === cur; })[0];
+          var validN = null;
+          try { validN = line.has_valid_product_lot ? line.has_valid_product_lot() : null; } catch (e) {}
+          if (curLotN && validN !== false && (lineQtyN <= 0 || Number(curLotN.quantity) + 0.0001 >= lineQtyN)) return;
           /* \u0627\u0644\u062f\u0641\u0639\u0629 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0623\u0648 \u0645\u0641\u064a\u0634 \u062f\u0641\u0639\u0629: \u0628\u0646\u062d\u0637 \u062f\u0641\u0639\u0629 \u0645\u0646 \u062f\u0641\u0639\u0627\u062a \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u062c\u062f\u064a\u062f (\u0627\u0644\u0623\u0642\u0631\u0628 \u0627\u0646\u062a\u0647\u0627\u0621\u064b) */
-          var pick = lots[0].name;
-          try { line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: pick }] }); }
-          catch (e) {}
+          var enoughN = lots.filter(function (l) { return Number(l.quantity) + 0.0001 >= lineQtyN; });
+          var pickLotN = enoughN.filter(function (l) { return String(l.name || '') !== cur; })[0] || enoughN[0] || lots[0];
+          var pick = pickLotN.name;
+          try {
+            var modN = {}, usedN = false, plsN = [];
+            if (pl && pl.toArray) plsN = pl.toArray();
+            else if (pl && pl.forEach) pl.forEach(function (x) { plsN.push(x); });
+            else if (pl && pl.length) plsN = Array.prototype.slice.call(pl);
+            for (var pn = 0; pn < plsN.length; pn++) {
+              var idN = plsN[pn] && (plsN[pn].id != null ? plsN[pn].id : plsN[pn].cid);
+              if (idN == null) continue;
+              modN[idN] = { lot_name: usedN ? null : pick };
+              usedN = true;
+            }
+            if (usedN) line.setPackLotLines({ modifiedPackLotLines: modN, newPackLotLines: [] });
+            else line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: pick }] });
+          } catch (e) {}
           logEv('unit-switch-lot-fixed');
         } catch (e) {}
       }
@@ -11341,7 +12441,7 @@ if(__pcGate())KEEP.apply('payment');
         try {
           if (switchBusy) { logEv('unit-switch-busy'); return true; }
           var o = cartOrder();
-          if (!o || !o.get_orderlines) return false;
+          if (!o || !o.get_orderlines) { dbg({ reason: 'no-order', posFound: !!pos() }); return false; }
           var ls = o.get_orderlines();
           if (!ls.length) return false;
           var sel = o.get_selected_orderline ? o.get_selected_orderline() : null;
@@ -11376,7 +12476,7 @@ if(__pcGate())KEEP.apply('payment');
               seenAt = 0;
               if (now - t0 > 2500) { clearInterval(iv); switchBusy = false; logEv('unit-switch-timeout'); }
             } catch (e) { clearInterval(iv); switchBusy = false; }
-          }, 40);
+          }, 80);
           return true;
         } catch (e) { switchBusy = false; return false; }
       }
@@ -11398,7 +12498,7 @@ if(__pcGate())KEEP.apply('payment');
             try {
               var _t = ev.target;
               var _emptyField = !!(_t && _t.tagName === 'INPUT' && !String(_t.value || '').trim());
-              if (window.__posxKeepSwitchUnit && onProductScreen() && !popupOpen() && (!typingInField(ev) || _emptyField)) {
+              if (KEEP.isOn('cart.unit') && window.__posxKeepSwitchUnit && onProductScreen() && !popupOpen() && (!typingInField(ev) || _emptyField)) {
                 if (window.__posxKeepSwitchUnit()) {
                   ev.preventDefault();
                   if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
@@ -11526,7 +12626,7 @@ if(__pcGate())KEEP.apply('payment');
                  \u0648\u0647\u064a \u0641\u0627\u0636\u064a\u0629. \u0642\u0628\u0644 \u0643\u062f\u0647 \u0643\u0646\u0627 \u0628\u0646\u0639\u064a\u062f \u0627\u0644\u062f\u062e\u0648\u0644 \u0644\u0644\u0633\u0644\u0629\u060c \u0641\u0627\u0644\u0636\u063a\u0637\u0629 \u0643\u0627\u0646\u062a \u0628\u062a\u0636\u064a\u0639 \u0648\u0627\u0644\u0643\u0627\u0634\u064a\u0631
                  \u064a\u062d\u0633 \u0625\u0646 \u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u00ab\u0628\u064a\u0639\u0644\u0651\u0642\u00bb. \u0644\u0648 \u0627\u0644\u062e\u0627\u0646\u0629 \u0641\u064a\u0647\u0627 \u0646\u0635\u060c \u0628\u0646\u0633\u064a\u0628\u0647\u0627 \u0644\u0644\u0645\u062a\u0635\u0641\u062d (\u062a\u062d\u0631\u064a\u0643 \u0627\u0644\u0645\u0624\u0634\u0631). */
               if (zone === 'cart') {
-                switchUnitNow();
+                if (KEEP.isOn('cart.unit')) switchUnitNow();
                 try { if (KEEP.focusCart) KEEP.focusCart(); } catch (e) {}
                 return;
               }
@@ -11567,6 +12667,7 @@ if(__pcGate())KEEP.apply('payment');
           if (zone !== 'grid') return;
           if (!onProductScreen() || popupOpen()) return;
           if (k === 'Enter') {
+            if (isCustSearch(ev.target)) return;
             /* \u0641\u064a\u0647 \u0635\u0646\u0641 \u0645\u062d\u062f\u062f \u0628\u0627\u0644\u0623\u0633\u0647\u0645: \u0625\u0646\u062a\u0631 \u0628\u064a\u062e\u062a\u0627\u0631\u0647. \u0645\u0641\u064a\u0634: \u0625\u0646\u062a\u0631 \u0644\u0644\u062a\u064a\u0644 \u0632\u064a \u0645\u0627 \u0647\u0648 (\u0628\u0627\u0631\u0643\u0648\u062f/\u0628\u062d\u062b). */
             if (!current()) return;
             /* \u062f\u0648\u0633\u0629 \u0648\u0627\u062d\u062f\u0629 = \u0627\u062e\u062a\u064a\u0627\u0631 \u0648\u0627\u062d\u062f: \u062a\u0643\u0631\u0627\u0631 \u0627\u0644\u0625\u0646\u062a\u0631 (\u062f\u0648\u0633\u0629 \u0637\u0648\u064a\u0644\u0629) \u0643\u0627\u0646 \u0628\u064a\u0641\u062a\u062d \u0628\u0648\u0628\u0627\u0628 \u0627\u0644\u062f\u0641\u0639\u0629
@@ -11875,6 +12976,7 @@ if(__pcGate())KEEP.apply('payment');
         try { return document.querySelectorAll('.order-table tr').length; } catch (e) { return 0; }
       }
       function tick() {
+        if (KEEP.quiet()) return;
         try {
           var ready = refundScreen() && rowCount() > 0;
           var has = document.body.classList.contains('posx-refund-ready');
@@ -11895,7 +12997,7 @@ if(__pcGate())KEEP.apply('payment');
         if (running) return true;
         running = true;
         addCss();
-        timer = setInterval(tick, 120);
+        timer = setInterval(tick, 250);
         return true;
       }
       function stop() {
@@ -11951,13 +13053,12 @@ if(__pcGate())KEEP.apply('payment');
         } catch (e) {}
       }
       /* window capture runs before the other ESC handlers on document, which stop propagation */
-      window.addEventListener('keydown', onKey, true);
       KEEP.register({
         name: 'hist.escignore',
         group: 'keys',
         label: 'ESC \u0639\u0644\u0649 \u0634\u0627\u0634\u0629 \u0633\u062c\u0644 \u0627\u0644\u0637\u0644\u0628\u0627\u062a = \u062a\u062c\u0627\u0647\u0644',
-        install: function () { return true; },
-        remove: function () { }
+        install: function () { window.addEventListener('keydown', onKey, true); },
+        remove: function () { window.removeEventListener('keydown', onKey, true); }
       });
       KEEP.apply('hist.escignore');
     })();
@@ -12176,13 +13277,7 @@ if(__pcGate())KEEP.apply('payment');
         keyDown = null;
       }
 
-      KEEP.register({
-        name: 'popup.enter',
-        group: 'nav',
-        label: 'Enter \u064a\u0642\u0641\u0644 \u0631\u0633\u0627\u0644\u0629 \u0627\u0644\u062a\u0644 \u0648\u064a\u0643\u0645\u0651\u0644 \u0645\u0646 \u063a\u064a\u0631 \u0625\u0636\u0627\u0641\u0629',
-        install: start,
-        remove: stop
-      });
+    /* popup.enter toggle removed: dead/dangerous, must not appear in panel. */
       /* Enter \u0645\u0642\u0641\u0648\u0644: \u0633\u0627\u064a\u0628\u064a\u0646\u0647 \u0644\u0644\u062a\u0644 \u0628\u0627\u0644\u0643\u0627\u0645\u0644. \u0627\u0644\u062a\u0644 \u0628\u064a\u0639\u0627\u0644\u062c Enter \u0639\u0644\u0649 \u0627\u0644\u0631\u0633\u0627\u0626\u0644
        \u0648\u0628\u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0625\u0637\u0627\u0631 \u0628\u0646\u0641\u0633\u0647\u060c \u0648\u0623\u064a \u062a\u062f\u062e\u0651\u0644 \u0645\u0646\u0646\u0627 \u0643\u0627\u0646 \u0628\u064a\u0642\u0641\u0644 \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u0639\u0646 \u0637\u0631\u064a\u0642 bus \u0648\u064a\u062e\u0631\u0651\u0628
        \u0633\u0644\u0633\u0644\u0629 \u0627\u0644\u062a\u0623\u0643\u064a\u062f (\u0637\u0644\u0639 TypeError \u0641\u064a \u0627\u0644\u062a\u0644). */
@@ -12250,6 +13345,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       /* \u0623\u064a \u0633\u0637\u0631 \u062c\u062f\u064a\u062f \u0641\u064a \u0627\u0644\u0633\u0644\u0629 (\u0645\u0646 \u0623\u064a \u0645\u0633\u0627\u0631: \u0625\u0646\u062a\u0631\u060c \u0643\u0644\u064a\u0643\u060c \u062f\u0641\u0639\u0629) = \u0627\u0644\u0645\u0624\u0634\u0631 \u064a\u0641\u0636\u0644 \u0641\u064a \u0627\u0644\u0633\u0644\u0629 */
       function watchLines() {
+        if (KEEP.quiet()) return;
         var o = order();
         var n = o && o.get_orderlines ? o.get_orderlines().length : 0;
         if (lastCount === -1) { lastCount = n; return; }
@@ -12262,7 +13358,7 @@ if(__pcGate())KEEP.apply('payment');
         guard = onFocusIn;
         document.addEventListener('focusin', guard, true);
         document.addEventListener('pointerdown', onDown, true);
-        tick = setInterval(watchLines, 200);
+        tick = setInterval(watchLines, 300);
       }
       function stop() {
         if (guard) { document.removeEventListener('focusin', guard, true); guard = null; }
@@ -13946,8 +15042,7 @@ if(__pcGate())KEEP.apply('payment');
         if (!onProductScreen()) return;               /* \u0645\u0634 \u0634\u0627\u0634\u0629 \u0627\u0644\u0628\u064a\u0639: \u0645\u0641\u064a\u0634 \u0623\u064a \u0644\u0645\u0633\u0629 \u0644\u0637\u0644\u0628 \u062a\u0627\u0646\u064a */
         /* Delete \u0645\u0627\u0628\u064a\u0643\u062a\u0628\u0634 \u0641\u064a \u0623\u064a \u062e\u0627\u0646\u0629: \u0644\u0627 \u0628\u064a\u0645\u0633\u062d \u0631\u0642\u0645 \u0643\u0645\u064a\u0629 \u0648\u0644\u0627 \u062d\u0631\u0641 \u0628\u062d\u062b - \u0634\u063a\u0644\u0647 \u0627\u0644\u0648\u062d\u064a\u062f \u0635\u0641\u062d\u0629 \u0627\u0644\u0633\u0644\u0629. */
         if (typingInField(ev) || inOrderField(ev.target)) {
-          ev.preventDefault();
-          if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+          return;
         }
         /* Delete = \u062d\u0630\u0641 \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u0645\u062a\u062d\u062f\u062f\u060c \u0632\u064a Backspace. \u062d\u0630\u0641 \u0627\u0644\u0637\u0644\u0628 \u0643\u0644\u0647 \u0641\u0636\u0644 \u0632\u064a \u0645\u0627 \u0647\u0648 \u0639\u0644\u0649 \u0632\u0631\u0627\u0631
            \u00ab\u2212\u00bb \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a \u0628\u0627\u0644\u0645\u0627\u0648\u0633. \u0642\u0628\u0644 \u0643\u062f\u0647 \u0643\u0646\u0627 \u0628\u0646\u062f\u0648\u0633 \u00ab\u2212\u00bb \u0641\u0643\u0627\u0646 \u0628\u064a\u062d\u0630\u0641 \u0627\u0644\u0637\u0644\u0628 \u0643\u0644\u0647. */
@@ -14039,7 +15134,7 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.register({
       name: 'keys.minus',
       group: 'keys',
-      label: 'Delete \u2014 \u0632\u0631\u0627\u0631 \u00ab\u2212\u00bb: \u064a\u0634\u064a\u0644 \u0635\u0641\u062d\u0629 \u0627\u0644\u0633\u0644\u0629 \u0627\u0644\u0644\u064a \u0648\u0627\u0642\u0641 \u0639\u0644\u064a\u0647\u0627 \u0628\u0633',
+      label: 'Delete \u2014 \u064a\u062d\u0630\u0641 \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u0645\u062a\u062d\u062f\u062f \u0641\u064a \u0627\u0644\u0633\u0644\u0629',
       install: startMinus,
       remove: stopMinus
     });
@@ -14069,9 +15164,44 @@ if(__pcGate())KEEP.apply('payment');
      ===================================================================================== */
   (function cartUnit() {
     var busy = false, timer = null, lastTry = {}, seen = {}, allow = false;
+    var sweepCount = 0, lastFix = null, lastErr = null;
+    /* نبضة تشخيص: بتتكتب من أول لحظة وكل مسحة، حتى لو مفيش سطر محتاج
+       تصليح. قبل كده __posxLotDbg ما كانش بيتكتب غير لو السطر اتحكم عليه
+       إنه وحش، فـnull ما كانش بيفرق بين «المراقب مش شغال» و«شايف السطر
+       سليم». دلوقتي النبضة فيها pageKind والمفتاح وعدد السطور وحكم كل سطر. */
+    function heartbeat(extra) {
+      try {
+        var d = window.__posxLotDbg || {};
+        d.at = Date.now();
+        d.sweeps = sweepCount;
+        d.allow = allow;
+        try { d.pageKind = KEEP.pageKind(); } catch (e) { d.pageKind = 'err'; }
+        try { d.quiet = KEEP.quiet(); } catch (e) { d.quiet = null; }
+        try { d.cartUnitOn = KEEP.isOn ? KEEP.isOn('cart.unit') : null; } catch (e) { d.cartUnitOn = null; }
+        if (lastFix) d.lastFix = lastFix;
+        if (lastErr) d.lastErr = lastErr;
+        if (extra) { for (var k in extra) d[k] = extra[k]; }
+        window.__posxLotDbg = d;
+      } catch (e) {}
+    }
+    heartbeat({ action: 'cartUnit-init' });
+    try { arm(); } catch (e) { lastErr = 'early-arm:' + (e && e.message); heartbeat({ action: 'early-arm-error' }); }
 
     function currentPos() {
       try {
+        if (window.posmodel && window.posmodel.get_order) return window.posmodel;
+        if (KEEP.pos) { var kp = KEEP.pos(); if (kp && kp.get_order) return kp; }
+        var apps = window.owl && window.owl.App && window.owl.App.apps;
+        if (apps) {
+          var fromApp = null;
+          apps.forEach(function (a) {
+            try {
+              var env = a.env || (a.root && a.root.component && a.root.component.env);
+              if (env && env.pos && env.pos.get_order) fromApp = env.pos;
+            } catch (e) {}
+          });
+          if (fromApp) return fromApp;
+        }
         var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
         var found = null;
         (function walk(node, depth) {
@@ -14086,7 +15216,13 @@ if(__pcGate())KEEP.apply('payment');
     }
     function lotNames(line) {
       var out = [];
-      try { line.pack_lot_lines.forEach(function (x) { if (x && x.lot_name) out.push(String(x.lot_name)); }); } catch (e) {}
+      try {
+        packLines(line).forEach(function (x) {
+          if (!x) return;
+          var n = x.lot_name || (x.get_lot_name ? x.get_lot_name() : null);
+          if (n) out.push(String(n));
+        });
+      } catch (e) {}
       return out;
     }
     function lotsOf(product) {
@@ -14098,37 +15234,211 @@ if(__pcGate())KEEP.apply('payment');
           if (!(q > 0)) return;
           var ex = 0;
           try { ex = new Date(String(l.expiration_date)).getTime() || 0; } catch (e) { ex = 0; }
-          out.push({ name: String(l.name), exp: ex || 1e15 });
+          if (ex && ex < Date.now()) return; /* تشغيلة منتهية: ما تتختارش ولا تتحسب رصيد */
+          out.push({ name: String(l.name), exp: ex || 1e15, qty: q });
         });
       } catch (e) {}
       out.sort(function (a, b) { return a.exp - b.exp; });
       return out;
     }
+    /* المثلث الأحمر = حكم التل نفسه has_valid_product_lot()، مش حسابنا إحنا.
+       حساب الكمية لوحده ما كفاش حيًا (أبيمول بوكس 1 على 0026150 والمثلث فضل):
+       التشغيلة موجودة وكميتها في get_product_lots تكفي، بس التل شايف السطر
+       غير صالح لسبب عنده (كمية سطر الدفعة نفسها أو صلاحية الدفعة عنده).
+       فالتصليح بيشتغل على حكم التل، والاستبدال بيعدّي على سطور الدفعة
+       الموجودة بـmodifiedPackLotLines (طريقة نافذة الدفعات نفسها) وبعدين
+       يتحقق إن الاسم اتغير فعلًا وإن الحكم بقى صالح، وإلا يجرب الإضافة. */
+    function lotValid(line) {
+      try { return line && line.has_valid_product_lot ? line.has_valid_product_lot() : null; } catch (e) { return null; }
+    }
+    function packLines(line) {
+      var out = [];
+      try {
+        var p = line && line.pack_lot_lines;
+        if (p && p.toArray) out = p.toArray();
+        else if (p && p.forEach) p.forEach(function (x) { out.push(x); });
+        else if (p && p.length) out = Array.prototype.slice.call(p);
+      } catch (e) {}
+      return out;
+    }
+    function replaceLot(line, pickName) {
+      var before = lotNames(line);
+      try {
+        var mod = {}, pls = packLines(line), used = false;
+        for (var i = 0; i < pls.length; i++) {
+          var id = pls[i] && (pls[i].id != null ? pls[i].id : pls[i].cid);
+          if (id == null) continue;
+          mod[id] = { lot_name: used ? null : pickName };
+          used = true;
+        }
+        if (used) line.setPackLotLines({ modifiedPackLotLines: mod, newPackLotLines: [] });
+      } catch (e) {}
+      var after = lotNames(line);
+      if (after.indexOf(pickName) < 0 || (before.length && after.join(',') === before.join(',') && before.indexOf(pickName) < 0)) {
+        try { line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: pickName }] }); } catch (e) {}
+        after = lotNames(line);
+      }
+      return after;
+    }
+    function lotDbg(line, lots, action, pickName) {
+      try {
+        lastFix = {
+          at: Date.now(),
+          product: line && line.product ? (line.product.display_name || line.product.name || line.product.id) : null,
+          qty: line && line.get_quantity ? Number(line.get_quantity()) : null,
+          cur: lotNames(line),
+          packQty: packLines(line).map(function (x) { return x ? (x.quantity != null ? x.quantity : (x.qty != null ? x.qty : null)) : null; }),
+          lots: (lots || []).map(function (l) { return { name: l.name, qty: l.qty }; }),
+          valid: lotValid(line),
+          action: action || null,
+          pick: pickName || null
+        };
+        heartbeat({ action: action || null });
+      } catch (e) { lastErr = 'lotDbg:' + (e && e.message); }
+    }
+    /* المثلث ممكن يفضل بعد التحويل رغم valid=true وكمية الدفعة تكفي:
+       ده علم تحذير قديم عند التل (show_warning) اتحسب وقت الكمية الكبيرة
+       وما اتعادش حسابه بعد ما الكمية بقت 1. بنعيد حساب تحذيرات التل نفسه
+       updateAllShowWarnings، وبنصفر أي علم warn قديم، وبنعلم الصف
+       data-posx-valid عشان CSS يخفي مثلث سطر سليم بس. التشخيص في
+       lineInfo: domTri (class/title/outerHTML) وwarnFields. */
+    function triCss() {
+      try {
+        if (document.getElementById('__posxValidLineCss')) return;
+        var st = document.createElement('style');
+        st.id = '__posxValidLineCss';
+        st.textContent = '.orderline[data-posx-valid="1"] i.fa-exclamation-triangle,.orderline[data-posx-valid="1"] .fa-exclamation-triangle{display:none!important}';
+        (document.head || document.documentElement).appendChild(st);
+      } catch (e) {}
+    }
+    function domTri(idx) {
+      try {
+        var rows = document.querySelectorAll('.orderline');
+        var row = rows[idx];
+        if (!row) return null;
+        var tri = row.querySelector('.fa-exclamation-triangle,.fa-warning,[class*="warning"] i,i[class*="exclamation"]');
+        if (!tri) return { rowClass: String(row.className || ''), tri: null };
+        return {
+          rowClass: String(row.className || ''),
+          triClass: String(tri.className || ''),
+          triTitle: tri.getAttribute && (tri.getAttribute('title') || tri.getAttribute('data-tooltip') || null),
+          parentClass: tri.parentElement ? String(tri.parentElement.className || '') : null,
+          parentTitle: tri.parentElement && tri.parentElement.getAttribute ? (tri.parentElement.getAttribute('title') || null) : null,
+          html: String(tri.outerHTML || '').slice(0, 300)
+        };
+      } catch (e) { return { err: String(e && e.message) }; }
+    }
+    function warnFields(line) {
+      var out = {};
+      try {
+        Object.keys(line || {}).forEach(function (k) {
+          if (/warn|valid|margin|stock|expir/i.test(k)) {
+            var v = line[k];
+            if (typeof v !== 'function' && typeof v !== 'object') out[k] = v;
+          }
+        });
+        ['show_warning','showWarning','warning','has_warning','is_warning','price_warning'].forEach(function (k) {
+          if (k in line && typeof line[k] !== 'function') out[k] = line[k];
+        });
+        out.price = line.get_unit_price ? Number(line.get_unit_price()) : (line.price != null ? line.price : null);
+        out.discount = line.get_discount ? Number(line.get_discount()) : (line.discount != null ? line.discount : null);
+        out.lst_price = line.product && line.product.lst_price != null ? line.product.lst_price : null;
+      } catch (e) { out.err = String(e && e.message); }
+      return out;
+    }
+    function clearStaleWarning(line, order, idx) {
+      try {
+        triCss();
+        var rows = document.querySelectorAll('.orderline');
+        var row = rows[idx];
+        var valid = lotValid(line);
+        var qty = line.get_quantity ? Number(line.get_quantity()) : 0;
+        if (valid === true && qty > 0) {
+          if (order && order.updateAllShowWarnings) { try { order.updateAllShowWarnings(); } catch (e) {} }
+          ['show_warning','showWarning','has_warning','is_warning'].forEach(function (k) {
+            try { if (line[k] === true) line[k] = false; } catch (e) {}
+          });
+          if (row && row.getAttribute('data-posx-valid') !== '1') row.setAttribute('data-posx-valid', '1');
+        } else if (row && row.getAttribute('data-posx-valid')) {
+          row.removeAttribute('data-posx-valid');
+        }
+      } catch (e) {}
+    }
+    function lineReason(line, reason, lots, idx) {
+      try {
+        return {
+          product: line && line.product ? (line.product.display_name || line.product.name || line.product.id) : null,
+          tracking: line && line.product ? String(line.product.tracking || '') : null,
+          qty: line && line.get_quantity ? Number(line.get_quantity()) : null,
+          cur: lotNames(line),
+          packQty: packLines(line).map(function (x) { return x ? (x.quantity != null ? x.quantity : (x.qty != null ? x.qty : null)) : null; }),
+          lots: (lots || []).map(function (l) { return { name: l.name, qty: l.qty }; }),
+          valid: lotValid(line),
+          warnFields: warnFields(line),
+          domTri: domTri(idx),
+          reason: reason
+        };
+      } catch (e) { return { reason: reason, err: String(e && e.message) }; }
+    }
     function fixLine(line) {
       var product = line && line.product;
-      if (!product) return false;
+      if (!product) { line.__posxLotReason = 'no-product'; return false; }
       /* \u0635\u0646\u0641 \u0627\u0644\u0633\u064a\u0631\u064a\u0627\u0644 \u0645\u0627\u0628\u0646\u0644\u0645\u0633\u0648\u0634: \u0643\u0644 \u0642\u0637\u0639\u0629 \u0628\u0645\u0633\u0644\u0633\u0644\u0647\u0627\u060c \u0648\u0627\u062e\u062a\u064a\u0627\u0631 \u0645\u0633\u0644\u0633\u0644 \u0645\u0643\u0627\u0646 \u0645\u0633\u0644\u0633\u0644 \u063a\u0644\u0637.
          \u0627\u0644\u0644\u064a \u0628\u0646\u0635\u0644\u0651\u062d\u0647 \u0647\u0648 \u0635\u0646\u0641 \u0627\u0644\u062f\u0641\u0639\u0627\u062a: \u0633\u0637\u0631 \u0639\u0644\u064a\u0647 \u062f\u0641\u0639\u0629 \u0645\u0634 \u0628\u062a\u0627\u0639\u0629 \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u0644\u064a \u0639\u0644\u064a\u0647 \u062f\u0644\u0648\u0642\u062a\u064a\u060c
          \u0623\u0648 \u0633\u0637\u0631 \u0645\u0641\u064a\u0647\u0648\u0634 \u062f\u0641\u0639\u0629 \u062e\u0627\u0644\u0635 (\u0648\u062f\u0647 \u0627\u0644\u0644\u064a \u0628\u064a\u0637\u0644\u0651\u0639 \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0629 \u0627\u0644\u062d\u0645\u0631\u0627 \u0648\u064a\u0645\u0646\u0639 \u0627\u0644\u062f\u0641\u0639). */
-      if (String(product.tracking || '') !== 'lot') return false;
+      var tracking = String(product.tracking || '');
+      var preValid = lotValid(line);
+      /* لو التل شايف الدفعة غير صالحة أو السطر عليه سطور دفعة، نصلح حتى
+         لو tracking مش مكتوبة 'lot' على نسخة الصنف اللي على السطر. */
+      if (tracking !== 'lot' && preValid !== false && !packLines(line).length) {
+        line.__posxLotReason = 'not-lot:' + tracking;
+        return false;
+      }
+      if (tracking === 'serial') { line.__posxLotReason = 'serial'; return false; }
       var lots = lotsOf(product);
-      if (!lots.length) return false;             /* \u0645\u0634 \u0639\u0627\u0631\u0641\u064a\u0646 \u062f\u0641\u0639\u0627\u062a \u0627\u0644\u0635\u0646\u0641: \u0645\u0627\u0646\u0644\u0645\u0633\u0634 */
+      if (!lots.length) { line.__posxLotReason = 'no-usable-lots'; return false; }             /* \u0645\u0634 \u0639\u0627\u0631\u0641\u064a\u0646 \u062f\u0641\u0639\u0627\u062a \u0627\u0644\u0635\u0646\u0641: \u0645\u0627\u0646\u0644\u0645\u0633\u0634 */
       var cur = lotNames(line);
       var known = {};
       for (var i = 0; i < lots.length; i++) known[lots[i].name] = 1;
       var bad = false;
       for (var j = 0; j < cur.length; j++) { if (!known[cur[j]]) { bad = true; break; } }
       var missing = cur.length === 0;
-      if (!bad && !missing) return false;         /* \u0627\u0644\u0633\u0637\u0631 \u0633\u0644\u064a\u0645: \u0645\u0627\u0646\u0644\u0645\u0633\u0634 */
-      var key = String(product.id) + '|' + (cur.join(',') || 'empty');
+      var lineQty = 0;
+      try { lineQty = Number(line.get_quantity()) || 0; } catch (e) { lineQty = 0; }
+      var curQty = 0;
+      for (var cq = 0; cq < lots.length; cq++) { if (cur.indexOf(lots[cq].name) >= 0) curQty += Number(lots[cq].qty) || 0; }
+      var insufficient = lineQty > 0 && cur.length > 0 && curQty + 0.0001 < lineQty;
+      /* حكم التل نفسه: لو شايف الدفعة غير صالحة والمثلث ظاهر، السطر محتاج
+         تصليح حتى لو حساب كميتنا قال تكفي — ده اللي فات التصليح اللي فات. */
+      var invalid = lineQty > 0 && lotValid(line) === false;
+      if (!bad && !missing && !insufficient && !invalid) {
+        line.__posxLotReason = 'healthy valid=' + lotValid(line) + ' curQty=' + curQty;
+        return false;
+      }         /* \u0627\u0644\u0633\u0637\u0631 \u0633\u0644\u064a\u0645: \u0645\u0627\u0646\u0644\u0645\u0633\u0634 */
+      var key = String(product.id) + '|' + (cur.join(',') || 'empty') + '|' + lineQty + '|' + (invalid ? 'inv' : 'ok');
       var now = Date.now();
-      if (lastTry[key] && now - lastTry[key] < 4000) return false;
+      if (lastTry[key] && now - lastTry[key] < 4000) { line.__posxLotReason = 'throttled'; return false; }
       lastTry[key] = now;
-      /* \u062f\u0641\u0639\u0629 \u0648\u0627\u062d\u062f\u0629 \u0628\u0633\u060c \u0648\u0627\u0644\u0623\u0642\u0631\u0628 \u0627\u0646\u062a\u0647\u0627\u0621\u064b (\u0627\u0644\u0623\u0648\u0644\u0649 \u0628\u0627\u0644\u0635\u0631\u0641) \u2014 \u0646\u0641\u0633 \u0627\u0644\u0644\u064a \u0627\u0644\u062a\u064a\u0644 \u0628\u064a\u0639\u0645\u0644\u0647 \u0644\u0645\u0627 \u064a\u062e\u0637\u0637 \u0627\u0644\u062f\u0641\u0639\u0627\u062a */
-      var pick = [{ lot_name: lots[0].name }];
-      try { line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: pick }); }
-      catch (e) { return false; }
-      return true;
+      lotDbg(line, lots, invalid ? 'invalid-fix' : 'qty-fix', null);
+      /* دفعة واحدة بس، والأقرب انتهاءً بين اللي يكفوا. ولو التل شايف
+         الدفعة الحالية غير صالحة رغم إن كميتها تكفي، ما نختارهاش هي هي
+         تاني (مش هيتغير حاجة) — نختار دفعة تانية تكفي. */
+      var enough = lots.filter(function (l) { return Number(l.qty) + 0.0001 >= lineQty; });
+      var pickLot = null;
+      if (invalid && !insufficient && !bad && !missing) {
+        pickLot = enough.filter(function (l) { return cur.indexOf(l.name) < 0; })[0] || enough[0] || null;
+      } else {
+        pickLot = enough[0] || null;
+      }
+      if (!pickLot) {
+        var byQty = lots.slice().sort(function (a, b) { return Number(b.qty) - Number(a.qty); });
+        pickLot = byQty.filter(function (l) { return cur.indexOf(l.name) < 0; })[0] || byQty[0] || lots[0];
+      }
+      if (!pickLot) { line.__posxLotReason = 'no-pick'; return false; }
+      line.__posxLotReason = 'fixing:' + pickLot.name;
+      var after = replaceLot(line, pickLot.name);
+      lotDbg(line, lots, 'replaced:' + (after.join(',') || 'none'), pickLot.name);
+      return after.indexOf(pickLot.name) >= 0;
     }
     /* \u0627\u0644\u0645\u0641\u062a\u0627\u062d \u0645\u0642\u0641\u0648\u0644 = \u0645\u0641\u064a\u0634 \u062a\u0628\u062f\u064a\u0644 \u0648\u062d\u062f\u0629 \u062e\u0627\u0644\u0635: \u0623\u064a \u0633\u0637\u0631 \u0628\u064a\u062a\u063a\u064a\u0651\u0631 \u0635\u0646\u0641\u0647 \u0628\u064a\u0631\u062c\u0639 \u0644\u0635\u0646\u0641\u0647 \u0627\u0644\u0623\u0648\u0644
        \u0628\u0646\u0641\u0633 \u0627\u0644\u0644\u062d\u0638\u0629. \u0627\u0644\u0645\u0641\u062a\u0627\u062d \u0645\u0641\u062a\u0648\u062d = \u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u0628\u064a\u0645\u0634\u064a\u060c \u0648\u0627\u0644\u062f\u0641\u0639\u0629 \u062a\u062a\u0638\u0628\u0637 \u0639\u0644\u0649 \u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u062c\u062f\u064a\u062f\u0629. */
@@ -14146,12 +15456,20 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { return false; }
     }
     function sweep() {
-      if (busy) return;
+      sweepCount++;
+      if (busy) { heartbeat({ action: 'busy' }); return; }
+      if (KEEP.quiet()) { heartbeat({ action: 'quiet-dialog-open' }); return; }
       busy = true;
       try {
         var p = currentPos();
         var order = p && p.get_order ? p.get_order() : null;
         var lines = order && order.get_orderlines ? order.get_orderlines() : [];
+        var kind = 'other';
+        try { kind = KEEP.pageKind(); } catch (e) {}
+        if (kind !== 'pos') {
+          heartbeat({ action: 'not-pos', posFound: !!p, lines: lines.length, lineInfo: [] });
+          return;
+        }
         var live = {};
         for (var i = 0; i < lines.length; i++) {
           var line = lines[i];
@@ -14170,11 +15488,25 @@ if(__pcGate())KEEP.apply('payment');
               }
             }
             fixLine(line);
-          } catch (e) {}
+            clearStaleWarning(line, order, i);
+          } catch (e) { lastErr = 'line:' + (e && e.message); }
         }
         /* \u0633\u0637\u0648\u0631 \u0627\u062a\u0634\u0627\u0644\u062a \u0645\u0646 \u0627\u0644\u0633\u0644\u0629: \u0646\u0646\u0633\u0649 \u0623\u062b\u0631\u0647\u0627 */
         Object.keys(seen).forEach(function (k) { if (!live[k]) delete seen[k]; });
-      } catch (e) {} finally { busy = false; }
+        heartbeat({
+          action: 'sweep',
+          posFound: !!p,
+          lines: lines.length,
+          lineInfo: lines.map(function (l) {
+            var lots = [];
+            try { lots = (l && l.product && String(l.product.tracking || '') === 'lot') ? lotsOf(l.product) : []; } catch (e) {}
+            return lineReason(l, (l && l.__posxLotReason) || 'unseen', lots, lines.indexOf(l));
+          })
+        });
+      } catch (e) {
+        lastErr = 'sweep:' + (e && e.message);
+        heartbeat({ action: 'sweep-error' });
+      } finally { busy = false; }
     }
     /* \u0627\u0644\u0645\u0631\u0627\u0642\u0628 \u0628\u064a\u0641\u0636\u0644 \u0634\u063a\u0627\u0644 \u0641\u064a \u0627\u0644\u062d\u0627\u0644\u062a\u064a\u0646: \u0644\u0645\u0627 \u0627\u0644\u0645\u0641\u062a\u0627\u062d \u0645\u0642\u0641\u0648\u0644 \u0647\u0648 \u0627\u0644\u0644\u064a \u0628\u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0633\u0637\u0631 \u0644\u0635\u0646\u0641\u0647 \u0627\u0644\u0623\u0648\u0644\u060c
        \u0648\u0644\u0645\u0627 \u0645\u0641\u062a\u0648\u062d \u0647\u0648 \u0627\u0644\u0644\u064a \u0628\u064a\u0635\u0644\u0651\u062d \u0627\u0644\u062f\u0641\u0639\u0629. \u0639\u0634\u0627\u0646 \u0643\u062f\u0647 \u0627\u0644\u062a\u0634\u063a\u064a\u0644/\u0627\u0644\u0625\u064a\u0642\u0627\u0641 \u0628\u064a\u063a\u064a\u0651\u0631 `allow` \u0628\u0633. */
@@ -14182,7 +15514,7 @@ if(__pcGate())KEEP.apply('payment');
     function stop() { allow = false; }
     /* \u0627\u0644\u062d\u062c\u0628 \u0627\u0644\u0645\u0628\u0627\u0634\u0631: \u0633\u0647\u0645 \u062a\u0628\u062f\u064a\u0644 \u0627\u0644\u0648\u062d\u062f\u0629 \u0641\u064a \u0627\u0644\u062a\u064a\u0644 \u0647\u0648 ArrowRight \u0639\u0644\u0649 \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u0645\u062d\u062f\u062f.
        \u0644\u0645\u0627 \u0627\u0644\u0645\u0641\u062a\u0627\u062d \u0645\u0642\u0641\u0648\u0644 \u0628\u0646\u0644\u063a\u064a\u0647 \u0641\u064a \u0645\u0631\u062d\u0644\u0629 capture \u0642\u0628\u0644 \u0645\u0627 \u064a\u0648\u0635\u0644 \u0644\u0644\u062a\u064a\u0644\u060c \u0641\u0645\u0641\u064a\u0634 \u062a\u0628\u062f\u064a\u0644 \u0623\u0635\u0644\u0627\u064b. */
-    var keyDown = null;
+    var keyDown; /* arm المبكر ممكن يكون ربطه خلاص */
     /* \u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u0628\u064a\u062d\u0635\u0644 \u0641\u064a \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647. \u0625\u062d\u0646\u0627 \u0645\u0627\u0628\u0646\u0645\u0633\u0643\u0634 \u062f\u0641\u0639\u0629 \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u0642\u062f\u064a\u0645 \u0648\u0644\u0627 \u0628\u0646\u0631\u062c\u0651\u0639 \u0623\u064a \u0633\u0637\u0631
        \u0645\u0643\u0627\u0646\u0647 \u2014 \u062f\u0647 \u0627\u0644\u0644\u064a \u0643\u0627\u0646 \u0628\u064a\u062e\u0644\u064a \u0627\u0644\u062a\u0644 \u064a\u0631\u0641\u0636 \u0627\u0644\u062f\u0641\u0639\u0629 \u0648\u064a\u0631\u062c\u0651\u0639 \u0627\u0644\u0633\u0637\u0631 \u0632\u064a \u0645\u0627 \u0643\u0627\u0646. \u0628\u0639\u062f \u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u0628\u0633
        \u0628\u0646\u0634\u0648\u0641 \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u062c\u062f\u064a\u062f \u0648\u0646\u0638\u0628\u0651\u0637 \u0639\u0644\u064a\u0647 \u062f\u0641\u0639\u0629 \u0645\u0646 \u062f\u0641\u0639\u0627\u062a \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u062c\u062f\u064a\u062f \u0646\u0641\u0633\u0647 (fixLine). */
@@ -14198,6 +15530,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     function arm() {
+      heartbeat({ action: timer ? 'arm-already' : 'arm' });
       if (timer) return;
       timer = setInterval(sweep, 500);
       setTimeout(sweep, 300);
@@ -14213,6 +15546,7 @@ if(__pcGate())KEEP.apply('payment');
        \u0627\u0644\u0633\u0639\u0631 \u0648\u0627\u0644\u062f\u0641\u0639\u0629. \u0627\u0644\u0644\u064a \u0628\u064a\u062a\u063a\u064a\u0651\u0631 \u0639\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629: \u0627\u0633\u0645 \u0627\u0644\u0648\u062d\u062f\u0629 \u0648\u0633\u0639\u0631\u0647\u0627 \u0648\u0631\u0642\u0645 \u0627\u0644\u062f\u0641\u0639\u0629. \u0627\u0644\u0633\u0637\u0631
        \u0646\u0641\u0633\u0647 \u0645\u0627\u064a\u062a\u062d\u0631\u0643\u0634 \u0648\u0644\u0627 \u064a\u062a\u0634\u0627\u0644\u0634 \u0648\u0644\u0627 \u064a\u0631\u062c\u0639. */
     function switchUnitInPlace() {
+      if (!allow) return false;
       try {
         var pos = currentPos() || window.posmodel;
         var order = pos && pos.get_order ? pos.get_order() : null;
@@ -14235,10 +15569,58 @@ if(__pcGate())KEEP.apply('payment');
         if (at < 0) at = 0;
         var next = db[all[(at + 1) % all.length]];
         if (!next) { window.__posxWhy = 'no-next'; return false; }
+        /* الكمية بتفضل بنفس الرقم لما الرقم يكفي رصيد الوحدة الجديدة
+           (3 بوكس -> 3 يونيت). لو الرقم أكبر من الرصيد (200 قرص -> بوكس)
+           ما بنوقفش: بنحوّل بالقيمة المكافئة من نسب الوحدات في بيانات الصنف
+           (المكافئ = الكمية × نسبة الجديدة ÷ نسبة القديمة؛ البوكس نسبته 1
+           واليونيت/القرص أكبر). لو المكافئ مش عدد صحيح أو لسه أكبر من
+           الرصيد، الكمية تبقى 1. المرتجع والصفر زي ما هم، والرصيد المجهول
+           يخلي الرقم زي ما هو. */
+        var qtyNow = 0;
+        try { qtyNow = Number(line.get_quantity()) || 0; } catch (e) { qtyNow = 0; }
+        var qtyTarget = qtyNow;
+        if (qtyNow > 0) {
+          var avail = null;
+          if (String(next.tracking || '') === 'lot') {
+            var nl = lotsOf(next);
+            if (nl.length) { avail = 0; for (var li = 0; li < nl.length; li++) avail += Number(nl[li].qty) || 0; }
+            else if (next.get_product_lots) avail = 0;
+          } else {
+            var av0 = (typeof next.total_available_quantity === 'number') ? next.total_available_quantity : Number(next.qty_available);
+            if (isFinite(av0)) avail = av0;
+          }
+          if (avail !== null) {
+            var others = 0;
+            try {
+              (order.get_orderlines ? order.get_orderlines() : []).forEach(function (ol) {
+                if (ol && ol !== line && ol.product && ol.product.id === next.id) others += Math.max(0, Number(ol.get_quantity()) || 0);
+              });
+            } catch (e) {}
+            if (qtyNow + others > avail + 0.0001) {
+              var ratioOld = Number(cur.ratio) > 0 ? Number(cur.ratio) : 1;
+              var ratioNew = Number(next.ratio) > 0 ? Number(next.ratio) : 1;
+              var equiv = qtyNow * ratioNew / ratioOld;
+              var equivInt = Math.round(equiv);
+              qtyTarget = (equivInt >= 1 && Math.abs(equiv - equivInt) < 0.0001 && equivInt + others <= avail + 0.0001) ? equivInt : 1;
+              window.__posxWhy = 'equiv-qty:' + qtyNow + '->' + qtyTarget + '/' + avail;
+              try {
+                var oldMsg = document.getElementById('posx-unit-msg');
+                if (oldMsg) oldMsg.remove();
+                var mel = document.createElement('div');
+                mel.id = 'posx-unit-msg';
+                mel.textContent = 'اتحولت الكمية من ' + qtyNow + ' إلى ' + qtyTarget + ' مع تبديل الوحدة';
+                mel.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:99999;background:#fff8e6;border:1px solid #e6cf8a;color:#7a5b00;padding:10px 18px;border-radius:8px;font:600 15px/1.5 Roboto,Arial,sans-serif;direction:rtl';
+                document.body.appendChild(mel);
+                setTimeout(function () { try { mel.remove(); } catch (e) {} }, 3500);
+              } catch (e) {}
+            }
+          }
+        }
         /* \u0627\u0644\u0633\u0639\u0631: \u0645\u0646 \u0642\u0627\u0626\u0645\u0629 \u0623\u0633\u0639\u0627\u0631 \u0627\u0644\u0637\u0644\u0628\u060c \u0632\u064a \u0645\u0627 \u0627\u0644\u062a\u0644 \u0628\u064a\u0639\u0645\u0644 */
         var price = null;
-        try { price = next.get_price(order.pricelist, line.get_quantity()); } catch (e) { price = null; }
+        try { price = next.get_price(order.pricelist, qtyTarget); } catch (e) { price = null; }
         line.product = next;
+        if (qtyTarget !== qtyNow) { try { line.set_quantity(qtyTarget); } catch (e) {} }
         if (price != null) { try { line.set_unit_price(price); } catch (e) {} }
         /* \u0627\u0644\u062f\u0641\u0639\u0629: \u0644\u0648 \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u062c\u062f\u064a\u062f \u0628\u064a\u062a\u062a\u0628\u0639 \u0628\u0627\u0644\u062f\u0641\u0639\u0627\u062a\u060c \u0628\u0646\u0633\u064a\u0628 \u0627\u0644\u062f\u0641\u0639\u0629 \u0644\u0648 \u0645\u0648\u062c\u0648\u062f\u0629 \u0641\u064a \u062f\u0641\u0639\u0627\u062a\u0647\u060c \u0648\u0625\u0644\u0627
            \u0628\u0646\u062d\u0637 \u0623\u0648\u0644 \u062f\u0641\u0639\u0629 \u0645\u0646 \u062f\u0641\u0639\u0627\u062a\u0647 (\u0627\u0644\u0623\u0642\u0631\u0628 \u0627\u0646\u062a\u0647\u0627\u0621\u064b). */
@@ -14247,10 +15629,15 @@ if(__pcGate())KEEP.apply('payment');
             var lots = lotsOf(next);
             var names = lots.map(function (l) { return l.name; });
             var curNames = lotNames(line);
-            var okLot = curNames.length && names.indexOf(curNames[0]) >= 0;
+            var curLot = lots.filter(function (l) { return curNames.indexOf(l.name) >= 0; })[0];
+            var okLot = curLot && (qtyTarget <= 0 || Number(curLot.qty) + 0.0001 >= qtyTarget);
+            /* الكمية تكفي مش كفاية: لو التل شايف الدفعة غير صالحة (المثلث)
+               نبدلها بدفعة تانية تكفي، والاستبدال على سطور الدفعة الموجودة. */
+            if (okLot && qtyTarget > 0 && lotValid(line) === false) okLot = false;
             if (!okLot) {
-              var pick = names.length ? [{ lot_name: names[0] }] : [];
-              line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: pick });
+              var enoughL = lots.filter(function (l) { return Number(l.qty) + 0.0001 >= qtyTarget; });
+              var pickLot = enoughL.filter(function (l) { return curNames.indexOf(l.name) < 0; })[0] || enoughL[0] || lots[0];
+              if (pickLot) { replaceLot(line, pickLot.name); lotDbg(line, lots, 'switch-replaced', pickLot.name); }
             }
           } else {
             try { line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [] }); } catch (e) {}
@@ -14393,7 +15780,8 @@ if(__pcGate())KEEP.apply('payment');
                \u0627\u0644\u062a\u0644 \u0644\u0645\u0627 \u0628\u064a\u0639\u0645\u0644 \u062a\u0628\u062f\u064a\u0644\u0647 \u0647\u0648 \u0628\u064a\u0641\u062a\u062d \u0628\u0648\u0628\u0627\u0628 \u0627\u062e\u062a\u064a\u0627\u0631 \u0627\u0644\u062f\u0641\u0639\u0629 \u0639\u0644\u0649 \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u0627\u0644\u0645\u062a\u062a\u0628\u064e\u0651\u0639\u0629 \u2014
                \u0648\u0627\u0644\u0628\u0648\u0628\u0627\u0628 \u062f\u0647 \u0647\u0648 \u0627\u0644\u0644\u064a \u0643\u0627\u0646 \u0628\u064a\u0645\u0646\u0639 Backspace \u0625\u0646\u0647 \u064a\u0648\u0635\u0644 \u0644\u0644\u0633\u0637\u0631. \u0645\u0633\u0627\u0631\u0646\u0627 \u0645\u0627\u0628\u064a\u0641\u062a\u062d\u0634 \u0628\u0648\u0628\u0627\u0628. */
             if (guardOn() && line && line.product && guardLine && guardLine.product && line.product.id === guardLine.product.id) {
-              if (switchUnitInPlace()) { guardDid = true; window.__posxKeepOk = (window.__posxKeepOk || 0) + 1; return; }
+              var swRes = switchUnitInPlace();
+              if (swRes) { guardDid = (swRes === 'blocked') ? 'blocked' : true; window.__posxKeepOk = (window.__posxKeepOk || 0) + 1; return; }
             }
           } catch (e) {}
           return r0.apply(this, arguments);
@@ -14402,6 +15790,7 @@ if(__pcGate())KEEP.apply('payment');
           try {
             if (guardOn() && guardDid) {
               var sel = order.get_selected_orderline ? order.get_selected_orderline() : null;
+              if (guardDid === 'blocked') { guardDid = false; return sel || guardLine; }
               if (sel && product && sel.product && sel.product.id === product.id) {
                 guardDid = false;
                 return sel;
@@ -14636,7 +16025,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { return null; }
     }
     function paint() {
-      if (!on) return;
+      if (!on || KEEP.quiet()) return;
       try {
         var boxes = document.querySelectorAll('.entry.total');
         if (!boxes.length) return;
@@ -14670,13 +16059,13 @@ if(__pcGate())KEEP.apply('payment');
       on = true;
       paint();
       if (!obs && window.MutationObserver) {
-        obs = new MutationObserver(function () { try { paint(); } catch (e) {} });
+        obs = new MutationObserver(function () { if (obs._q) return; obs._q = true; queueMicrotask(function () { obs._q = false; try { paint(); } catch (e) {} }); });
         try { obs.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
       }
       if (!timer) timer = setInterval(function () { try { paint(); } catch (e) {} }, 600);
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
       if (timer) { clearInterval(timer); timer = null; }
       try {
@@ -14748,7 +16137,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* \u0627\u0644\u062d\u0627\u0644\u0629: \u0647\u0648 \u0641\u064a \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u0648\u0644\u0627 \u0641\u064a \u0627\u0644\u0633\u0644\u0629\u061f \u062f\u0647 \u0627\u0644\u0644\u064a \u0628\u064a\u062d\u062f\u062f \u0645\u064a\u0646 \u064a\u0627\u062e\u062f \u0627\u0644\u0623\u0632\u0631\u0642. */
     function tick() {
-      if (!on) return;
+      if (!on || KEEP.quiet()) return;
       ensureCss();
       try {
         var scr = document.querySelector('.ticket-screen.refund_order_screen');
@@ -14768,13 +16157,13 @@ if(__pcGate())KEEP.apply('payment');
       on = true;
       tick();
       if (!obs && window.MutationObserver) {
-        obs = new MutationObserver(function () { try { tick(); } catch (e) {} });
+        obs = new MutationObserver(function () { if (obs._q) return; obs._q = true; queueMicrotask(function () { obs._q = false; try { tick(); } catch (e) {} }); });
         try { obs.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
       }
       if (!timer) timer = setInterval(function () { try { tick(); } catch (e) {} }, 400);
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
       if (timer) { clearInterval(timer); timer = null; }
       try { var st = document.getElementById(CSS_ID); if (st && st.parentNode) st.parentNode.removeChild(st); } catch (e) {}
@@ -15113,7 +16502,7 @@ if(__pcGate())KEEP.apply('payment');
       }
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (inputFn) { try { document.removeEventListener('input', inputFn, true); } catch (e) {} inputFn = null; }
       if (obs) { try { obs.disconnect(); } catch (e) {} obs = null; }
@@ -15226,7 +16615,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
     }
 
@@ -15577,7 +16966,7 @@ if(__pcGate())KEEP.apply('payment');
         choose(pt);
         return;
       }
-      if (ev.key === 'Escape' || ev.key === 'Esc') { clear(); return; }
+      if (ev.key === 'Escape' || ev.key === 'Esc') { ev.preventDefault(); if (ev.stopImmediatePropagation) ev.stopImmediatePropagation(); clear(); return; }
     }
     function onInput(ev) {
       if (!on || guard) return;
@@ -15600,7 +16989,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!clickFn) { clickFn = onResultClick; document.addEventListener('mousedown', clickFn, true); }
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (clickFn) { try { document.removeEventListener('mousedown', clickFn, true); } catch (e) {} clickFn = null; }
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (inputFn) { try { document.removeEventListener('input', inputFn, true); } catch (e) {} inputFn = null; }
@@ -15636,7 +17025,19 @@ if(__pcGate())KEEP.apply('payment');
     var on = false, keyFn = null, clickFn = null;
     var buf = '', line = null, lastAt = 0, applyTimer = null;
 
-    function pos() { try { return KEEP.pos && KEEP.pos(); } catch (e) { return null; } }
+    function dbg(o) { try { window.__posxSuzanDbg = Object.assign({ at: Date.now(), on: on, busy: busy }, o || {}); } catch (e) {} }
+    function pos() {
+      try { var p = KEEP.pos && KEEP.pos(); if (p) return p; } catch (e) {}
+      try { if (window.posmodel) return window.posmodel; } catch (e) {}
+      try {
+        var apps = window.owl && window.owl.App && window.owl.App.apps, found = null;
+        if (apps) apps.forEach(function (a) {
+          try { var env = a.env || (a.root && a.root.component && a.root.component.env);
+            if (env && env.pos) found = env.pos; } catch (e) {}
+        });
+        return found;
+      } catch (e) { return null; }
+    }
     function curLine() {
       try {
         var p = pos();
@@ -15742,7 +17143,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!clickFn) { clickFn = onClick; document.addEventListener('click', clickFn, true); }
     }
     function stop() {
-      on = false; buf = ''; line = null;
+      on = false; dbg({ reason: 'disabled' }); buf = ''; line = null;
       if (applyTimer) { try { clearTimeout(applyTimer); } catch (e) {} applyTimer = null; }
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (clickFn) { try { document.removeEventListener('click', clickFn, true); } catch (e) {} clickFn = null; }
@@ -15791,7 +17192,19 @@ if(__pcGate())KEEP.apply('payment');
     var HOLD = 400;   /* how long his number stays on the line before the lot message */
     var maxCache = {}, maxBusy = {};
 
-    function pos() { try { return KEEP.pos && KEEP.pos(); } catch (e) { return null; } }
+    function dbg(o) { try { window.__posxSuzanDbg = Object.assign({ at: Date.now(), on: on, busy: busy }, o || {}); } catch (e) {} }
+    function pos() {
+      try { var p = KEEP.pos && KEEP.pos(); if (p) return p; } catch (e) {}
+      try { if (window.posmodel) return window.posmodel; } catch (e) {}
+      try {
+        var apps = window.owl && window.owl.App && window.owl.App.apps, found = null;
+        if (apps) apps.forEach(function (a) {
+          try { var env = a.env || (a.root && a.root.component && a.root.component.env);
+            if (env && env.pos) found = env.pos; } catch (e) {}
+        });
+        return found;
+      } catch (e) { return null; }
+    }
     function order() { try { var p = pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
     function lines() { try { var o = order(); return o && o.get_orderlines ? (o.get_orderlines() || []) : []; } catch (e) { return []; } }
     function selected() { try { var o = order(); return o && o.get_selected_orderline ? o.get_selected_orderline() : null; } catch (e) { return null; } }
@@ -15961,7 +17374,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     function armLotKill() {
       if (lotKillTimer) return;
-      lotKillTimer = setInterval(killLotError, 120);
+      lotKillTimer = setInterval(killLotError, 200);
     }
     function applyQty(ln, v) {
       /* 1.9.531 - بطلب علاء: مفيش سقف لوط ومفيش رسالة عربية مننا. الرقم بيتكتب زي ما هو،
@@ -16182,8 +17595,21 @@ if(__pcGate())KEEP.apply('payment');
       var inProd = !!(box && t === box);
       var empty = !!(box && String(box.value || '') === '');
       var ls = lines();
-      if (isInput && !inProd) { clearSession(); return; }
-      var take = (ls.length > 0) && (inProd ? empty : !isInput);
+      if (isInput && !inProd) {
+        clearSession();
+        /* الرقم ما يتسربش للتل فيتحسب خصم: خانة قيمة الخصم بس تكتب طبيعي */
+        var inDiscVal = !!(t.classList && t.classList.contains('sh_discount_value'));
+        if (!inDiscVal) stop(ev);
+        return;
+      }
+      if (document.querySelector('.sh_discount_popup') && !(t && t.classList && t.classList.contains('sh_discount_value'))) {
+        clearSession(); stop(ev); return;
+      }
+      /* الرقم والمؤشر جوه خانة بحث المنتجات بيكتب في البحث طبيعي دايمًا، حتى لو الخانة
+         فاضية والسلة فيها سطر: قبل كده أول رقم باركود كان بيتلقط كمية ويوقف الحدث،
+         فالخانة تفضل فاضية وكل أرقام الباركود تتاكل كمية لحد ما تتفتت «باركود غير معروف». */
+      if (inProd) { clearSession(); return; }
+      var take = (ls.length > 0) && !isInput;
       if (!take) { if (insertInto(box, k)) stop(ev); return; }
       var now = Date.now();
       if (!buf || now - lastAt > GAP) { startQty = qtyOf(liveLine()); buf = ''; }
@@ -16212,6 +17638,8 @@ if(__pcGate())KEEP.apply('payment');
       try {
         var k = (ev && ev.key) || '';
         if (!/^[0-9]$/.test(k)) return;
+        var tg = ev && ev.target;
+        if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
         var now = Date.now();
         if (!lastDigitAt || now - lastDigitAt > IDLE) {
           var o = order();
@@ -16248,7 +17676,7 @@ if(__pcGate())KEEP.apply('payment');
       clearSession();
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (window.__posxDigitResetKey) { try { window.removeEventListener('keydown', window.__posxDigitResetKey, true); } catch (e) {} window.__posxDigitResetKey = null; }
-      if (bufResetTimer) { try { clearTimeout(bufResetTimer); } catch (e) {} bufResetTimer = null; }
+      if (window.__posxBufResetTimer) { try { clearTimeout(window.__posxBufResetTimer); } catch (e) {} window.__posxBufResetTimer = null; }
     }
     KEEP.register({
       name: 'cart.qty_typed',
@@ -16349,12 +17777,12 @@ if(__pcGate())KEEP.apply('payment');
       setTimeout(function () { if (on) reveal(el); }, 400);
       return done;
     }
-    function start() { on = true; KEEP.payReveal = api; }
-    function stop() { on = false; if (KEEP.payReveal === api) KEEP.payReveal = null; }
+    function start() { on = true; dbg({ reason: 'enabled' }); KEEP.payReveal = api; try { KEEP.install('pay.scrollpick'); } catch (e) {} }
+    function stop() { on = false; if (KEEP.payReveal === api) KEEP.payReveal = null; try { KEEP.remove('pay.scrollpick'); } catch (e) {} }
     KEEP.register({
       name: 'pay.reveal',
       group: 'keys',
-      label: '\u0625\u0638\u0647\u0627\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u0629: \u0627\u0644\u062d\u0631\u0641 \u0628\u064a\u0632\u062d\u0651\u0641 \u0635\u0646\u062f\u0648\u0642 \u0637\u0631\u0642 \u0627\u0644\u062f\u0641\u0639 \u0644\u0644\u0632\u0631\u0627\u0631 \u0627\u0644\u0645\u062e\u062a\u0627\u0631',
+      label: '\u0625\u0638\u0647\u0627\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u0629: \u0627\u0644\u0642\u0627\u064a\u0645\u0629 \u0628\u062a\u062a\u0632\u062d\u0651\u0641 \u0644\u0644\u0632\u0631\u0627\u0631 \u0627\u0644\u0645\u062e\u062a\u0627\u0631 (\u0628\u0627\u0644\u062d\u0631\u0641 \u0623\u0648 \u0628\u0627\u0644\u0645\u0627\u0648\u0633)',
       install: start,
       remove: stop
     });
@@ -16461,7 +17889,7 @@ if(__pcGate())KEEP.apply('payment');
         setTimeout(function () { if (on) reveal(btn); }, 500);
       } catch (e) {}
     }
-    function start() { on = true; if (!clickFn) { clickFn = onClick; document.addEventListener('click', clickFn, true); } }
+    function start() { on = true; dbg({ reason: 'enabled' }); if (!clickFn) { clickFn = onClick; document.addEventListener('click', clickFn, true); } }
     function stop() { on = false; if (clickFn) { try { document.removeEventListener('click', clickFn, true); } catch (e) {} clickFn = null; } }
     KEEP.register({
       name: 'pay.scrollpick',
@@ -16471,7 +17899,11 @@ if(__pcGate())KEEP.apply('payment');
       install: start,
       remove: stop
     });
-    KEEP.apply('pay.scrollpick');
+    /* Merged into pay.reveal: follow its stored choice, not its own old one. */
+    try {
+      var __m = JSON.parse(localStorage.getItem('posxkeep.v1') || '{}') || {};
+      if (__m['pay.reveal'] !== 'off') KEEP.install('pay.scrollpick');
+    } catch (e) { KEEP.apply('pay.scrollpick'); }
   })();
 
   /* =====================================================================================
@@ -16496,7 +17928,7 @@ if(__pcGate())KEEP.apply('payment');
         else if (styleEl.parentNode) { styleEl.parentNode.removeChild(styleEl); }
       } catch (e) {}
     }
-    function start() { on = true; apply(); }
+    function start() { on = true; dbg({ reason: 'enabled' }); apply(); }
     function stop() { on = false; apply(); }
     KEEP.register({
       name: 'refund.nopad',
@@ -16608,8 +18040,39 @@ if(__pcGate())KEEP.apply('payment');
         if (!o || !o.get_orderlines) return;
         var ls = o.get_orderlines();
         if (!ls.length) return;
-        var d0 = ls[0].get_discount ? ls[0].get_discount() : 0;
+        var d0 = Number(ls[0].get_discount ? ls[0].get_discount() : 0) || 0;
         if (!(d0 > 0)) return;
+        /* خصم مثبت: مجموع خصم السطور = المبلغ المكتوب بالمليم، والباقي على أكبر سطر */
+        var fx = window.__posxFixedDisc;
+        if (fx && fx.amount > 0 && Date.now() - fx.at < 600000) {
+          var gross = 0, net = 0, bigF = null, bigNet = -1, j;
+          for (j = 0; j < ls.length; j++) {
+            var g = ls[j].get_unit_price() * ls[j].get_quantity();
+            var dn = Number(ls[j].get_discount ? ls[j].get_discount() : 0) || 0;
+            var nn = money(g * (1 - dn / 100));
+            gross += g; net += nn;
+            if (nn > bigNet) { bigNet = nn; bigF = ls[j]; }
+          }
+          gross = money(gross); net = money(net);
+          if (Math.abs(gross - fx.gross) <= 0.01 && bigF) {
+            var want = money(gross - fx.amount);
+            var diffF = money(want - net);
+            if (diffF && Math.abs(diffF) <= 0.50) {
+              var pqF = bigF.get_unit_price() * bigF.get_quantity();
+              var targetF = money(bigNet + diffF);
+              if (pqF > 0 && targetF >= 0) {
+                var ndF = (1 - targetF / pqF) * 100;
+                if (ndF >= 0 && ndF <= 100) {
+                  busy = true; applied++;
+                  try { bigF.set_discount(Number(ndF)); try { o.recalculate(); } catch (e) {} } catch (e) {}
+                  setTimeout(function () { busy = false; }, 250);
+                  return;
+                }
+              }
+            }
+            if (!diffF) return;
+          }
+        }
         var i, d;
         for (i = 0; i < ls.length; i++) {
           d = ls[i].get_discount ? ls[i].get_discount() : 0;
@@ -16626,7 +18089,7 @@ if(__pcGate())KEEP.apply('payment');
         exact = money(exact);
         sum = money(sum);
         var diff = money(exact - sum);
-        if (!diff || Math.abs(diff) > 0.02) return;   /* \u0645\u0641\u064a\u0634 \u0641\u0631\u0642\u060c \u0623\u0648 \u0627\u0644\u0641\u0631\u0642 \u0645\u0634 \u062a\u0642\u0631\u064a\u0628 */
+        if (!diff || Math.abs(diff) > 0.10) return;   /* \u0645\u0641\u064a\u0634 \u0641\u0631\u0642\u060c \u0623\u0648 \u0627\u0644\u0641\u0631\u0642 \u0645\u0634 \u062a\u0642\u0631\u064a\u0628 */
         if (!big) return;
         var pq = big.get_unit_price() * big.get_quantity();
         if (!(pq > 0)) return;
@@ -16643,8 +18106,25 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { busy = false; }
     }
 
+    function captureFixed(ev) {
+      try {
+        var t = ev.target;
+        if (!t || !t.closest || !t.closest('.sh_discount_popup .button.confirm')) return;
+        var inp = document.querySelector('.sh_discount_value');
+        var v = inp ? parseFloat(inp.value) : 0;
+        var pr = document.getElementById('discount_percentage_radio');
+        var isPct = pr ? !!pr.checked : false;
+        var pos0 = window.posmodel, ord0 = pos0 && pos0.get_order ? pos0.get_order() : null;
+        var ls0 = ord0 && ord0.get_orderlines ? ord0.get_orderlines() : [];
+        var gross0 = 0;
+        ls0.forEach(function (l) { gross0 += (l.get_unit_price ? l.get_unit_price() : 0) * (l.get_quantity ? l.get_quantity() : 0); });
+        if (!isPct && v > 0) window.__posxFixedDisc = { amount: v, gross: Math.round(gross0 * 100) / 100, at: Date.now() };
+        else window.__posxFixedDisc = null;
+      } catch (e) {}
+    }
     function start() {
       on = true;
+      document.addEventListener('click', captureFixed, true);
       if (mo) return;
       try {
         mo = new MutationObserver(function () {
@@ -16656,16 +18136,23 @@ if(__pcGate())KEEP.apply('payment');
         mo.observe(box, { childList: true, subtree: true, characterData: true });
       } catch (e) { mo = null; }
       setTimeout(fix, 400);
+      if (!start.payFn) {
+        start.payFn = function () { setTimeout(fix, 50); };
+        document.addEventListener('click', start.payFn, true);
+      }
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
+      document.removeEventListener('click', captureFixed, true);
+      try { window.__posxFixedDisc = null; } catch (e) {}
+      if (start.payFn) { try { document.removeEventListener('click', start.payFn, true); } catch (e) {} start.payFn = null; }
       if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
       if (timer) { clearTimeout(timer); timer = null; }
     }
     KEEP.register({
       name: 'disc.pct_exact',
       group: 'cart',
-      label: '\u0627\u0644\u062e\u0635\u0645 \u0628\u0627\u0644\u0646\u0633\u0628\u0629: \u0627\u0644\u0625\u062c\u0645\u0627\u0644\u064a \u064a\u0637\u0644\u0639 \u0628\u0627\u0644\u0645\u0644\u064a\u0645 \u0628\u0627\u0644\u0638\u0628\u0637 \u0632\u064a \u0627\u0644\u062d\u0633\u0627\u0628',
+      label: 'الخصم الثابت أو بالنسبة: الإجمالي يطلع بالمليم بالظبط زي الحساب',
       install: start,
       remove: stop
     });
@@ -16836,7 +18323,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!keyFn) { keyFn = onKey; document.addEventListener('keydown', keyFn, true); }
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (keyFn) { document.removeEventListener('keydown', keyFn, true); keyFn = null; }
       cssOff();
     }
@@ -16888,21 +18375,47 @@ if(__pcGate())KEEP.apply('payment');
   (function suzanKey() {
     var on = false, keyFn = null, busy = false, printed = false;
 
-    function pos() { try { return KEEP.pos && KEEP.pos(); } catch (e) { return null; } }
+    function dbg(o) { try { window.__posxSuzanDbg = Object.assign({ at: Date.now(), on: on, busy: busy }, o || {}); } catch (e) {} }
+    function pos() {
+      try { var p = KEEP.pos && KEEP.pos(); if (p) return p; } catch (e) {}
+      try { if (window.posmodel) return window.posmodel; } catch (e) {}
+      try {
+        var apps = window.owl && window.owl.App && window.owl.App.apps, found = null;
+        if (apps) apps.forEach(function (a) {
+          try { var env = a.env || (a.root && a.root.component && a.root.component.env);
+            if (env && env.pos) found = env.pos; } catch (e) {}
+        });
+        return found;
+      } catch (e) { return null; }
+    }
     function order() { try { var p = pos(); return p && p.get_order ? p.get_order() : null; } catch (e) { return null; } }
 
     function partner1395() {
       try {
         var p = pos(), db = p && p.db;
-        var pt = db && db.partner_by_id && db.partner_by_id[1395];
-        return pt || null;
-      } catch (e) { return null; }
+        var byId = db && (db.partner_by_id || db.partners_by_id);
+        if (byId && byId[1395]) return byId[1395];
+        var lists = [db && db.partners, db && db.partner, p && p.partners];
+        for (var j = 0; j < lists.length; j++) {
+          var arr = lists[j]; if (!arr) continue;
+          if (!Array.isArray(arr)) arr = Object.keys(arr).map(function (k) { return arr[k]; });
+          for (var i = 0; i < arr.length; i++) {
+            var pt = arr[i];
+            if (pt && (Number(pt.id) === 1395 || /تامين صح|تأمين صح/.test(String(pt.name || '')))) return pt;
+          }
+        }
+      } catch (e) {}
+      return null;
     }
     function methodCA() {
       try {
         var p = pos();
-        var arr = (p && (p.payment_methods || p.paymentMethods)) || [];
+        var src = (p && (p.payment_methods || p.paymentMethods || p.models && p.models['pos.payment.method'] || p.payment_methods_by_id)) || [];
+        var arr = Array.isArray(src) ? src : Object.keys(src).map(function (k) { return src[k]; });
         for (var i = 0; i < arr.length; i++) { if (Number(arr[i] && arr[i].id) === 3) return arr[i]; }
+        for (var j = 0; j < arr.length; j++) {
+          if (/customer account|حساب العميل/i.test(String(arr[j] && (arr[j].name || arr[j].journal_key) || ''))) return arr[j];
+        }
       } catch (e) {}
       return null;
     }
@@ -16919,27 +18432,42 @@ if(__pcGate())KEEP.apply('payment');
         return true;
       } catch (e) { try { el.click(); return true; } catch (e2) { return false; } }
     }
+    function visibleEl(el) { try { var r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2; } catch (e) { return false; } }
+    function byText(scope, re) {
+      try {
+        var els = scope.querySelectorAll('button, .button, .control-button');
+        for (var i = 0; i < els.length; i++) {
+          var tx = String(els[i].textContent || '').replace(/\s+/g, ' ').trim();
+          if (tx.length < 30 && re.test(tx) && visibleEl(els[i])) return els[i];
+        }
+      } catch (e) {}
+      return null;
+    }
     function payButton() {
-      return document.querySelector('.product-screen .button.pay') || document.querySelector('.button.pay');
+      return document.querySelector('.product-screen .button.pay') || document.querySelector('.button.pay') ||
+        byText(document, /^(الدفع|سداد|pay)$/i);
     }
     function saveButton() {
-      return document.querySelector('.payment-screen .button.next') || document.querySelector('.payment-screen .button.highlight');
+      return document.querySelector('.payment-screen .button.next') || document.querySelector('.payment-screen .button.highlight') ||
+        byText(document.querySelector('.payment-screen') || document, /^(تأكيد|حفظ|validate)$/i);
     }
 
     function run() {
-      if (busy) return false;
+      if (busy) { dbg({ reason: 'busy' }); return false; }
       var o = order();
-      if (!o || !o.get_orderlines) return false;
+      if (!o || !o.get_orderlines) { dbg({ reason: 'no-order', posFound: !!pos() }); return false; }
       var lines = o.get_orderlines() || [];
-      if (!lines.length) return false;                 /* مفيش أصناف: مفيش أي حاجة */
+      if (!lines.length) { dbg({ reason: 'empty-cart' }); return false; }
       var pt = partner1395();
       var m = methodCA();
       var b = payButton();
-      if (!pt || !m || !b) return false;               /* شرط ناقص: مفيش أي حاجة */
+      dbg({ reason: 'check', lines: lines.length, partner: !!(pt), partnerId: pt && pt.id, method: !!(m), methodId: m && m.id, payBtn: !!b });
+      if (!pt || !m || !b) return false;
       busy = true;
       printed = false;
       try {
-        o.set_partner(pt);
+        if (o.set_partner) o.set_partner(pt); else o.partner = pt;
+        dbg({ reason: 'started', partnerId: pt.id, methodId: m.id });
         press(b);
         var tries = 0;
         var t = setInterval(function () {
@@ -16947,7 +18475,11 @@ if(__pcGate())KEEP.apply('payment');
           try {
             if (document.querySelector('.payment-screen') && saveButton()) {
               clearInterval(t);
-              try { o.add_paymentline(m); } catch (e) {}
+              try {
+                var dueS = o.get_due ? Number(o.get_due()) || 0 : 1;
+                var existS = o.get_paymentlines ? o.get_paymentlines() : [];
+                if (!(existS && existS.length && dueS <= 0.005)) o.add_paymentline(m);
+              } catch (e) {}
               setTimeout(function () {
                 var v = saveButton();
                 if (v) press(v);
@@ -16956,9 +18488,9 @@ if(__pcGate())KEEP.apply('payment');
               }, 250);
             } else if (tries > 25) {
               clearInterval(t);
-              busy = false;
+              busy = false; dbg({ reason: 'pay-screen-timeout' });
             }
-          } catch (e) { clearInterval(t); busy = false; }
+          } catch (e) { clearInterval(t); busy = false; dbg({ reason: 'error', err: String(e && e.message || e) }); }
         }, 150);
       } catch (e) { busy = false; }
       return true;
@@ -17141,14 +18673,15 @@ if(__pcGate())KEEP.apply('payment');
 
     function onKey(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
       try {
-        if (!on || !ev) return;
+        if (!ev) return;
+        if (!on) { dbg({ reason: 'toggle-off' }); return; }
         if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
         var k = ev.key;
         /* 1.9.550 - نفس الزر الفيزيائي: T إنجليزي أو ف عربي (نفس مكان الحرف) */
         if (!(k === 'T' || k === 't' || k === '\u0641' || ev.code === 'KeyT')) return;
         if (ev.repeat) return;
         var t = ev.target;
-        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) && t.getBoundingClientRect && t.getBoundingClientRect().width > 2) { dbg({ reason: 'typing-in-field' }); return; }
         hookPrint();
         window.__posxSuzanPrint = true;
         var started = run();
@@ -17156,9 +18689,9 @@ if(__pcGate())KEEP.apply('payment');
         if (started) { try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {} }
       } catch (e) {}
     }
-    function start() { on = true; if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); } }
+    function start() { on = true; dbg({ reason: 'enabled' }); if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); } }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       window.__posxSuzanPrint = false;
     }
@@ -17170,6 +18703,8 @@ if(__pcGate())KEEP.apply('payment');
       install: start,
       remove: stop
     });
+    KEEP.apply('suzan.auto');
+    dbg({ reason: on ? 'enabled-at-load' : 'off-at-load (startsOff until panel enable)' });
   })();
 
   /* =====================================================================================
@@ -17221,22 +18756,48 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) { return null; }
     }
     function lotsOf(prod) {
-      try { return (prod.get_product_lots() || []).filter(function (l) { return l && l.name; }); } catch (e) { return []; }
+      try {
+        return (prod.get_product_lots() || []).filter(function (l) {
+          if (!l || !l.name || !(Number(l.quantity) > 0)) return false;
+          var ex = 0;
+          try { ex = new Date(String(l.expiration_date)).getTime() || 0; } catch (e) { ex = 0; }
+          return !(ex && ex < Date.now()); /* تشغيلة منتهية: ما تتختارش ولا تتحسب رصيد */
+        });
+      } catch (e) { return []; }
     }
     function lotName(line) {
       try { var pl = line.pack_lot_lines ? Array.from(line.pack_lot_lines) : []; return pl.length ? String(pl[0].lot_name || '') : ''; } catch (e) { return ''; }
     }
 
-    function canCover(prod, q) {
+    function availOf(prod) {
       try {
-        if (String(prod.tracking || '') !== 'lot') {
-          var av = Number(prod.qty_available);
-          return !isFinite(av) || av >= q;
+        if (String(prod.tracking || '') === 'lot') {
+          var ls = lotsOf(prod), t = 0;
+          for (var i = 0; i < ls.length; i++) t += Number(ls[i].quantity) || 0;
+          return ls.length || prod.get_product_lots ? t : null;
         }
-        var t = 0, ls = lotsOf(prod);
-        for (var i = 0; i < ls.length; i++) t += Number(ls[i].quantity) || 0;
-        return t >= q;
-      } catch (e) { return true; }
+        var av = (typeof prod.total_available_quantity === 'number') ? prod.total_available_quantity : Number(prod.qty_available);
+        return isFinite(av) ? av : null;
+      } catch (e) { return null; }
+    }
+    /* نفس قاعدة السهم اليمين: الرقم يفضل زي ما هو لو يكفي الرصيد،
+       ولو أكبر منه يتحول بالمكافئ من نسب الوحدات، ولو المكافئ مش عدد
+       صحيح أو لسه أكبر من الرصيد تبقى الكمية 1. مفيش وقوف ولا تخطي. */
+    function targetQty(line, cur, next, qKeep, order) {
+      var avail = availOf(next);
+      if (avail === null) return qKeep;
+      var others = 0;
+      try {
+        (order.get_orderlines ? order.get_orderlines() : []).forEach(function (ol) {
+          if (ol && ol !== line && ol.product && ol.product.id === next.id) others += Math.max(0, Number(ol.get_quantity()) || 0);
+        });
+      } catch (e) {}
+      if (qKeep + others <= avail + 0.0001) return qKeep;
+      var ratioOld = Number(cur.ratio) > 0 ? Number(cur.ratio) : 1;
+      var ratioNew = Number(next.ratio) > 0 ? Number(next.ratio) : 1;
+      var equiv = qKeep * ratioNew / ratioOld;
+      var equivInt = Math.round(equiv);
+      return (equivInt >= 1 && Math.abs(equiv - equivInt) < 0.0001 && equivInt + others <= avail + 0.0001) ? equivInt : 1;
     }
     function switchAll() {
       if (busy) return false;
@@ -17269,25 +18830,45 @@ if(__pcGate())KEEP.apply('payment');
           var next = null;
           for (var v2 = 0; v2 < it.vs.length; v2++) { if (kindOf(it.vs[v2]) === target) { next = it.vs[v2]; break; } }
           if (!next) continue;
-          var price = null;
-          try { price = next.get_price(o.pricelist, it.line.get_quantity()); } catch (e) { price = null; }
           var qKeep = 0;
           try { qKeep = Number(it.line.get_quantity()) || 0; } catch (e) { qKeep = 0; }
-          /* 1.9.537 - لو السطر كميته صفر، أو البديل الجديد مش هيقدر يغطي الكمية، السطر يتخطى:
-             كده مفيش رسالة خطأ من التل ومفيش كمية بتضيع. */
           if (!(qKeep > 0)) continue;
-          if (!canCover(next, qKeep)) continue;
+          var qTarget = targetQty(it.line, it.line.product, next, qKeep, o);
+          var price = null;
+          try { price = next.get_price(o.pricelist, qTarget); } catch (e) { price = null; }
           it.line.product = next;
           if (price != null) { try { it.line.set_unit_price(price); } catch (e) {} }
-          /* 1.9.536 - الكمية تفضل بنفس الرقم زي ما هي بعد التبديل */
-          try { if (qKeep > 0 && Math.abs(Number(it.line.get_quantity()) - qKeep) > 0.0001) it.line.set_quantity(qKeep); } catch (e) {}
+          /* الكمية بنفس الرقم لو تكفي، وإلا بالمكافئ أو 1 (targetQty) */
+          try { if (Math.abs(Number(it.line.get_quantity()) - qTarget) > 0.0001) it.line.set_quantity(qTarget); } catch (e) {}
           try {
             if (String(next.tracking || '') === 'lot') {
-              var names = lotsOf(next).map(function (x) { return x.name; });
+              var f7lots = lotsOf(next);
+              var names = f7lots.map(function (x) { return x.name; });
               var cur = lotName(it.line);
-              if (!(cur && names.indexOf(cur) >= 0)) {
-                var pick = names.length ? [{ lot_name: names[0] }] : [];
-                it.line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: pick });
+              var curLotF7 = f7lots.filter(function (x) { return x.name === cur; })[0];
+              var validF7 = null;
+              try { validF7 = it.line.has_valid_product_lot ? it.line.has_valid_product_lot() : null; } catch (e) {}
+              if (!(curLotF7 && Number(curLotF7.quantity) + 0.0001 >= qTarget) || validF7 === false) {
+                var enoughF7 = f7lots.filter(function (x) { return Number(x.quantity) + 0.0001 >= qTarget; });
+                var pickLot = enoughF7.filter(function (x) { return x.name !== cur; })[0] || enoughF7[0] || f7lots[0];
+                if (pickLot) {
+                  /* الاستبدال على سطور الدفعة الموجودة نفسها، مش إضافة فوقها */
+                  var modF7 = {}, plsF7 = [];
+                  try {
+                    var pp = it.line.pack_lot_lines;
+                    if (pp && pp.toArray) plsF7 = pp.toArray();
+                    else if (pp && pp.forEach) pp.forEach(function (x) { plsF7.push(x); });
+                  } catch (e) {}
+                  var usedF7 = false;
+                  for (var pf = 0; pf < plsF7.length; pf++) {
+                    var idF7 = plsF7[pf] && (plsF7[pf].id != null ? plsF7[pf].id : plsF7[pf].cid);
+                    if (idF7 == null) continue;
+                    modF7[idF7] = { lot_name: usedF7 ? null : pickLot.name };
+                    usedF7 = true;
+                  }
+                  if (usedF7) it.line.setPackLotLines({ modifiedPackLotLines: modF7, newPackLotLines: [] });
+                  else it.line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: pickLot.name }] });
+                }
               }
             } else {
               try { it.line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [] }); } catch (e) {}
@@ -17314,9 +18895,9 @@ if(__pcGate())KEEP.apply('payment');
       try { ok = switchAll(); } catch (e) { ok = false; }
       if (ok) { try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {} }
     }
-    function start() { on = true; if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); } }
+    function start() { on = true; dbg({ reason: 'enabled' }); if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); } }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
     }
     KEEP.register({
@@ -17381,7 +18962,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!inputH) { inputH = onInput; document.addEventListener('input', inputH, true); }
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (inputH) { document.removeEventListener('input', inputH, true); inputH = null; }
       for (var i = 0; i < timers.length; i++) { try { clearTimeout(timers[i]); } catch (e) {} }
       timers = [];
@@ -18312,6 +19893,7 @@ if(__pcGate())KEEP.apply('payment');
       st.armedUntil = Date.now() + 8000;
     }
     function branchTouch(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
+      try { var _k = window.__posxKeep; if (!_k || (!_k.isOn('po.oscar') && !_k.isOn('po.suzan') && !_k.isOn('po.matafy'))) return; } catch (e) { return; }
       if (!ev || !ev.isTrusted) return;   /* \u0627\u0644\u0644\u064a \u0625\u062d\u0646\u0627 \u0628\u0646\u0639\u0645\u0644\u0647 \u0645\u0634 \u0644\u0645\u0633\u0629 \u0625\u064a\u062f */
       var t = ev.target;
       if (!t || !t.closest) return;
@@ -18675,7 +20257,7 @@ if(__pcGate())KEEP.apply('payment');
       fieldHolds[id] = setInterval(function () {
         if (Date.now() > end) { clearInterval(fieldHolds[id]); fieldHolds[id] = null; return; }
         put();
-      }, 16);
+      }, 50);
     }
     /* \u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u0645\u062e\u0632\u0646 \u0628\u0625\u064a\u062f\u0647: \u0627\u0644\u0646\u0635 \u064a\u0638\u0647\u0631 \u0639\u0644\u0649 \u0637\u0648\u0644. */
     document.addEventListener('click', function (ev) {
@@ -19281,7 +20863,7 @@ if(__pcGate())KEEP.apply('payment');
     /* Tab \u0628\u0642\u0649 \u0632\u064a \u0645\u0627 \u0647\u0648 \u0641\u064a \u0623\u0648\u062f\u0648: \u0645\u0627\u0628\u0646\u0639\u0645\u0644\u0634 \u0628\u064a\u0647 \u0633\u0637\u0648\u0631 \u062e\u0644\u0627\u0635 \u2014 \u0627\u0644\u0644\u064a \u0628\u064a\u0639\u0645\u0644 \u0643\u062f\u0647 \u0647\u0648 Enter. */
     function installTabAny() { window.addEventListener('keydown', onEnterAny, true); window.addEventListener('keydown', onDeleteKey, true); }
     function removeTabAny() { window.removeEventListener('keydown', onEnterAny, true); window.removeEventListener('keydown', onDeleteKey, true); }
-    KEEP.register({ name: 'po.tabline', group: 'purchase', label: 'Tab \u0641\u064a \u0623\u064a \u062e\u0627\u0646\u0629 = \u0633\u0637\u0631 \u062c\u062f\u064a\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0646\u062a\u062c', install: installTabAny, remove: removeTabAny });
+    KEEP.register({ name: 'po.tabline', group: 'purchase', label: 'Enter \u0641\u064a \u0623\u064a \u062e\u0627\u0646\u0629 = \u0633\u0637\u0631 \u062c\u062f\u064a\u062f \u0648\u0627\u0644\u0645\u0624\u0634\u0631 \u0639\u0644\u0649 \u0627\u0644\u0645\u0646\u062a\u062c\u060c \u0648 Delete \u064a\u062d\u0630\u0641 \u0633\u0637\u0631 \u0641\u0627\u0636\u064a', install: installTabAny, remove: removeTabAny });
     KEEP.register({ name: 'po.disc', group: 'purchase', label: '\u062e\u0635\u0645 \u0623\u0641\u0627\u0642 \u0633\u062a\u0648\u0631 6.90% \u0639\u0644\u0649 \u0643\u0644 \u0633\u0637\u0631', install: installDisc, remove: removeDisc });
     KEEP.register({ name: 'po.chip', group: 'purchase', label: '\u0631\u0642\u0645 \u0627\u0644\u0646\u0633\u062e\u0629 \u0648\u0627\u0644\u062a\u0631\u0633 \u0639\u0644\u0649 \u0627\u0644\u0645\u0634\u062a\u0631\u064a\u0627\u062a', install: installChip, remove: removeChip });
 
@@ -19301,9 +20883,11 @@ if(__pcGate())KEEP.apply('payment');
          \u0627\u0644\u062c\u062f\u064a\u062f\u0629 \u0628\u062a\u0631\u062c\u0639 \u0644\u0645\u062e\u0632\u0646\u0647\u0627 \u0627\u0644\u0627\u0641\u062a\u0631\u0627\u0636\u064a (\u0633\u0648\u0632\u0627\u0646) \u2014 \u0648\u062f\u0647 \u0627\u0644\u0644\u064a \u062d\u0635\u0644 \u0639\u0646\u062f\u0647. */
       /* \u0628\u0646\u0634\u063a\u0651\u0644 \u0643\u0644 \u0627\u0644\u0644\u064a \u0627\u062a\u0633\u062c\u0651\u0644 \u0641\u0639\u0644\u0627\u064b\u060c \u0645\u0634 \u0642\u0627\u0626\u0645\u0629 \u0623\u0633\u0645\u0627\u0621 \u062b\u0627\u0628\u062a\u0629 \u2014 \u0639\u0634\u0627\u0646 \u0623\u064a \u0645\u0641\u062a\u0627\u062d \u062c\u062f\u064a\u062f \u064a\u062a\u0634\u063a\u0651\u0644
          \u0645\u0646 \u063a\u064a\u0631 \u0645\u0627 \u062d\u062f \u064a\u0646\u0633\u0649 \u064a\u0636\u064a\u0641\u0647 \u0647\u0646\u0627. */
-      var names = ['po.enter', 'po.down', 'po.tab', 'po.keyup', 'po.new', 'po.end', 'po.checks', 'po.pricing', 'po.disc', 'po.chip', 'po.nofocus', 'po.oscar', 'po.suzan', 'po.matafy', 'po.tax', 'po.tax0', 'po.tabline'];
+      /* Purchases page: ONLY purchase-scope switches. POS sale/refund/keyboard
+         features must never install here (page scoping). */
+      var names = [];
       for (var i = 0; i < KEEP.entries.length; i++) {
-        if (names.indexOf(KEEP.entries[i].name) < 0) names.push(KEEP.entries[i].name);
+        if ((KEEP.entries[i].scope || 'pos') === 'purchase') names.push(KEEP.entries[i].name);
       }
       for (var j = 0; j < names.length; j++) {
         try { KEEP.apply(names[j]); } catch (e) { showChipError(e && e.message); }
@@ -19418,7 +21002,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     function start() {
-      if (!timer) timer = setInterval(tick, 80);
+      if (!timer) timer = setInterval(tick, 160);
       if (!clickFn) { clickFn = onClick; document.addEventListener('click', clickFn, true); }
       if (!keyFn) { keyFn = onKey; window.addEventListener('keydown', keyFn, true); }
     }
@@ -19505,10 +21089,10 @@ if(__pcGate())KEEP.apply('payment');
       on = true;
       keyFn = onKey;
       window.addEventListener('keydown', keyFn, true);
-      timer = setInterval(remember, 150);
+      timer = setInterval(remember, 300);
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (keyFn) { window.removeEventListener('keydown', keyFn, true); keyFn = null; }
       if (timer) { clearInterval(timer); timer = null; }
       lastLine = null;
@@ -19679,14 +21263,18 @@ if(__pcGate())KEEP.apply('payment');
    list, the columns or the row heights changes. */
 (function () {
   if (window.__posxRowSnap) return;
+  if (window.__posxKeepSwitch && window.__posxKeepSwitch.pageKind() !== 'pos') return;
   window.__posxRowSnap = true;
+  var cachedBox = null;
   function box() {
+    if (cachedBox && cachedBox.isConnected) return cachedBox;
+    cachedBox = null;
     var t = document.querySelector('table:has(tr[data-product-id])');
     if (!t) return null;
     var el = t.parentElement;
     while (el && el !== document.body) {
       var cs = getComputedStyle(el);
-      if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 5) return el;
+      if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 5) { cachedBox = el; return el; }
       el = el.parentElement;
     }
     return null;
@@ -19710,7 +21298,7 @@ if(__pcGate())KEEP.apply('payment');
     if (b.style.scrollSnapType !== 'y proximity') b.style.scrollSnapType = 'y proximity';
   }
   style();
-  setInterval(apply, 400);
+  setInterval(apply, 1500);
   apply();
 })();
 
@@ -19725,6 +21313,7 @@ if(__pcGate())KEEP.apply('payment');
    ===================================================================================== */
 (function printControl() {
   if (window.__posxPrintCtl) return;
+  if (window.__posxKeepSwitch && window.__posxKeepSwitch.pageKind() !== 'pos') return;
   window.__posxPrintCtl = true;
   var origPrint = window.print ? window.print.bind(window) : function () {};
   var allowOnce = false;
@@ -19854,22 +21443,31 @@ if(__pcGate())KEEP.apply('payment');
   /* 1.9.484 - the sale-screen module lives in another closure and cannot see afterSave,
      so its call threw and was swallowed. Publish it. */
   window.__posxAutoPrintAfterSave = afterSave;
-  function onKey(e) {if(window.posxScanGuard&&window.posxScanGuard(e))return;
-    try {
-      if (!e || e.key !== 'F9') return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (popupOpen()) return;
-      var b = receiptButton();
-      if (!b) return;
-      allowOnce = true;
-      try { window.__posxF9Handled = true; } catch (e1) {}
-      b.click();
-      setTimeout(function () { allowOnce = false; }, 2000);
-    } catch (err) {}
+  /* F9 مالكه الوحيد معالج شاشة البيع تحت (f9SaleScreen): زرار الإيصال لو ظاهر،
+     وإلا آخر فاتورة مدفوعة. المعالج اللي كان هنا اتشال عشان الدوسة ما تتعالجش مرتين
+     وما تتبتلعش لما مفيش حاجة تتطبع. بننشر زرار الإيصال والسماح مرة واحدة له. */
+  window.__posxReceiptButton = receiptButton;
+  window.__posxPrintLast = printLast;
+  window.__posxPrintAllowOnceBtn = function () { allowOnce = true; setTimeout(function () { allowOnce = false; }, 2000); };
+  function start() {
+    installWrap();
+    if (!window.__posxPrintClickBound) {
+      window.__posxPrintClickBound = 1;
+      document.addEventListener('click', onReceiptClick, true);
+    }
+    autoOn = true;
   }
-  function start() { installWrap(); autoOn = true; }
-  function stop() { autoOn = false; }
+  function stop() {
+    autoOn = false;
+    allowOnce = false;
+    pendingOrder = null;
+    if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+    if (watcher) { try { watcher.disconnect(); } catch (e) {} watcher = null; }
+    /* F9 manual receipt print has no switch by design and stays; only the
+       auto-print wrap is removed so window.print returns to natural. */
+    try { document.removeEventListener('click', onReceiptClick, true); window.__posxPrintClickBound = 0; } catch (e) {}
+    removeWrap();
+  }
   window.__posxPrintAuto = function (on) { autoOn = !!on; };
   window.__posxPrintAllowOnce = function () { allowOnce = true; };
   window.__posxPrintAutoOn = function () { return autoOn; };
@@ -19889,15 +21487,6 @@ if(__pcGate())KEEP.apply('payment');
       }
     } catch (e) {}
   }
-  if (!window.__posxPrintClickBound) {
-    window.__posxPrintClickBound = 1;
-    document.addEventListener('click', onReceiptClick, true);
-  }
-  if (!window.__posxPrintBound) {          /* إعادة التشغيل ماتزودش نسخة تانية من الليسنر */
-    window.__posxPrintBound = 1;
-    installWrap();
-    document.addEventListener('keydown', onKey, true);
-  }
   var K = window.__posxKeep || null;
   if (!K) return;
   K.register({
@@ -19908,7 +21497,7 @@ if(__pcGate())KEEP.apply('payment');
     install: start,
     remove: stop
   });
-  installWrap();
+  K.apply('print.auto');
 })();
 
 /* =====================================================================================
@@ -19922,6 +21511,7 @@ if(__pcGate())KEEP.apply('payment');
    ===================================================================================== */
 (function f9SaleScreen() {
   if (window.__posxF9Sale) return;
+  if (window.__posxKeepSwitch && window.__posxKeepSwitch.pageKind() !== 'pos') return;
   window.__posxF9Sale = true;
   var last = null;
   var validated = [];
@@ -20089,18 +21679,23 @@ if(__pcGate())KEEP.apply('payment');
     try {
       if (!e || e.key !== 'F9') return;
       if (e.__posxF9Sale) return;
-      e.__posxF9Sale = true;
-      e.preventDefault();
-      e.stopPropagation();
       var pop = document.querySelectorAll('.popup, .modal, .modal-dialog');
       for (var i = 0; i < pop.length; i++) {
         var r = pop[i].getBoundingClientRect();
         if (r.height > 12 && r.width > 12) return;
       }
-      if (window.__posxF9Handled) { window.__posxF9Handled = false; return; }
-      var order = canPrint();
-      if (!order) return;
-      printLast(order);
+      var btn = window.__posxReceiptButton ? window.__posxReceiptButton() : null;
+      var order = btn ? null : canPrint();
+      if (!btn && !order) return;
+      e.__posxF9Sale = true;
+      e.preventDefault();
+      e.stopPropagation();
+      if (btn) {
+        if (window.__posxPrintAllowOnceBtn) window.__posxPrintAllowOnceBtn();
+        btn.click();
+        return;
+      }
+      if (window.__posxPrintLast) window.__posxPrintLast(order);
     } catch (err) {}
   }
 
@@ -20216,19 +21811,21 @@ if(__pcGate())KEEP.apply('payment');
     }, 900);
   }
 
+  function lotPrefetchOn() { try { var k = window.__posxKeep; return !!(k && k.isOn('refund.lotprefetch')); } catch (e) { return false; } }
   function wrapOrder(order) {
+    if (!lotPrefetchOn()) return;
     if (!order || order.__posxRefundLotWrapped || typeof order.add_product !== 'function') return;
     var orig = order.add_product;
     order.add_product = function (product, options) {
       try {
-        if (options && options.refunded_orderline_id && product && product.tracking && product.tracking !== 'none' && !options.draftPackLotLines) {
+        if (lotPrefetchOn() && options && options.refunded_orderline_id && product && product.tracking && product.tracking !== 'none' && !options.draftPackLotLines) {
           var p = P();
           var name = sourceLot(p, options.refunded_orderline_id) || pickLot(product);
           if (name) options.draftPackLotLines = { modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: name }] };
         }
       } catch (e) {}
       var res = orig.apply(this, arguments);
-      try { if (options && options.refunded_orderline_id) scheduleCollapse(); } catch (e) {}
+      try { if (lotPrefetchOn() && options && options.refunded_orderline_id) scheduleCollapse(); } catch (e) {}
       return res;
     };
     order.__posxRefundLotWrapped = true;
@@ -20367,6 +21964,7 @@ if(__pcGate())KEEP.apply('payment');
        \u0641\u0627\u0644\u0646\u0635 \u0643\u0627\u0646 \u064a\u0638\u0647\u0631 \u0648\u064a\u062e\u062a\u0641\u064a. \u0628\u0642\u0649: \u0643\u0644 \u0633\u0637\u0631 \u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629 \u0628\u0633\u060c \u0648\u0627\u0644\u0639\u0644\u0627\u0645\u0629 \u0627\u0644\u062d\u0645\u0631\u0627 \u0628\u062a\u062a\u062e\u0641\u0649
        \u0628\u0623\u062a\u0631\u0628\u064a\u0648\u062a \u062b\u0627\u0628\u062a \u0639\u0644\u0649 \u0627\u0644\u0635\u0641 (\u0645\u0634 \u0643\u0644\u0627\u0633 \u0628\u064a\u062a\u0634\u0627\u0644 \u0648\u064a\u062a\u062d\u0637). */
     var written = {};
+    var paintQueued = false;
     /* 1.9.528 - \u0644\u0648 \u0627\u0644\u0635\u0641 \u0645\u0639\u0644\u0651\u0645 \u0628\u0627\u0644\u0641\u0639\u0644 \u0645\u0627\u0646\u0644\u0645\u0633\u0647\u0648\u0634 \u062e\u0627\u0644\u0635 (\u0645\u0641\u064a\u0634 \u0623\u064a \u062a\u063a\u064a\u064a\u0631 \u0641\u064a \u0627\u0644\u0640DOM \u064a\u0639\u0645\u0644 \u0625\u0639\u0627\u062f\u0629 \u0631\u0633\u0645 \u0644\u0644\u0633\u0637\u0631). */
     function markRow(row) {
       try {
@@ -20376,6 +21974,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     function paint() {
+      if (KEEP.quiet()) return;
       try {
         var p = P(), ls = lines();
         if (!p || !ls.length) return;
@@ -20406,9 +22005,9 @@ if(__pcGate())KEEP.apply('payment');
     }
     function start() {
       css();
-      if (!poll) poll = setInterval(paint, 40);
+      if (!poll) poll = setInterval(paint, 400);
       if (!mo) {
-        mo = new MutationObserver(function () { paint(); });
+        mo = new MutationObserver(function () { if (paintQueued) return; paintQueued = true; setTimeout(function () { paintQueued = false; paint(); }, 0); });
         try { mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
       }
       paint();
@@ -20646,16 +22245,51 @@ if(__pcGate())KEEP.apply('payment');
         try { l.set_custom_discount(value); } catch (e) {}
       }
     }
+    function discMsg(txt) {
+      try {
+        var old = document.getElementById('posx-disc-msg');
+        if (old) old.remove();
+        var el = document.createElement('div');
+        el.id = 'posx-disc-msg';
+        el.textContent = txt;
+        el.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:99999;background:#fdeceb;border:1px solid #f2c4bf;color:#a4342b;padding:10px 18px;border-radius:8px;font:600 15px/1.5 Roboto,Arial,sans-serif;direction:rtl';
+        document.body.appendChild(el);
+        setTimeout(function () { try { el.remove(); } catch (e) {} }, 3500);
+      } catch (e) {}
+    }
     function onConfirmClick(ev) {
       var t = ev.target;
       if (!t || !t.closest) return;
       if (t.closest('.button.confirm')) {
         var v = 0;
         try { v = parseFloat(document.querySelector('.sh_discount_value').value); } catch (e) {}
-        pending = { pct: (readChoice() === 'pct'), value: v };
+        var isPct = (readChoice() === 'pct');
+        /* الخصم أكبر من إجمالي الفاتورة: رسالة واضحة ومفيش تأكيد صامت */
+        try {
+          var pos0 = window.posmodel, ord0 = pos0 && pos0.get_order ? pos0.get_order() : null;
+          var ls0 = ord0 && ord0.get_orderlines ? ord0.get_orderlines() : [];
+          var gross0 = 0;
+          ls0.forEach(function (l) { gross0 += (l.get_unit_price ? l.get_unit_price() : 0) * (l.get_quantity ? l.get_quantity() : 0); });
+          if (!isPct && v > 0 && gross0 > 0 && v > gross0 + 0.005 && KEEP.isOn('disc.overwarn')) {
+            ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+            discMsg('الخصم أكبر من إجمالي الفاتورة (' + gross0.toFixed(2) + ' جنيه) — الخصم ما اتطبقش');
+            pending = null;
+            return;
+          }
+          if (!isPct && v > 0) window.__posxFixedDisc = { amount: v, gross: Math.round(gross0 * 100) / 100, at: Date.now() };
+          else window.__posxFixedDisc = null;
+          /* التأكيد يبدّل مش يركّب: صفّر خصم السطور القديم (رقم مش نص) قبل ما التل يطبق الجديد */
+          ls0.forEach(function (l) {
+            if (!l || l.from_promotion) return;
+            try { if (typeof l.discount === 'string') l.discount = Number(l.discount) || 0; } catch (e) {}
+            try { l.set_discount(0); } catch (e) {}
+            try { if (l.set_global_discount) l.set_global_discount(0); } catch (e) {}
+            try { if (l.set_custom_discount) l.set_custom_discount(0); } catch (e) {}
+          });
+        } catch (e) {}
+        pending = { pct: isPct, value: v };
         if (pending.pct && v > 0) {
           setTimeout(function () { applyPercent(v); }, 80);
-          setTimeout(function () { applyPercent(v); }, 400);
         }
       } else if (t.closest('.button.cancel')) {
         pending = null;
@@ -20688,8 +22322,8 @@ if(__pcGate())KEEP.apply('payment');
       if (popEl) { try { popEl.removeEventListener('click', onConfirmClick, true); } catch (e) {} }
       if (apply !== null) {
         setTimeout(function () { applyPercent(apply); }, 60);
-        setTimeout(function () { applyPercent(apply); }, 400);
       }
+      try { window.posmodel.numpadMode = 'quantity'; } catch (e) {}
       if (popMo) { try { popMo.disconnect(); } catch (e) {} popMo = null; }
       popEl = null; choice = null;
       try { if (origDefault !== null && window.posmodel && window.posmodel.config) window.posmodel.config.discount_by_default = origDefault; } catch (e) {}
@@ -20697,7 +22331,7 @@ if(__pcGate())KEEP.apply('payment');
       unpatchOrder();
     }
     function scan() {
-      if (!on) return;
+      if (!on || KEEP.quiet()) return;
       var p = popup();
       if (p && !popEl) open(p);
       else if (!p && popEl) close();
@@ -20708,7 +22342,7 @@ if(__pcGate())KEEP.apply('payment');
       scan();
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
       close();
     }
@@ -20720,6 +22354,57 @@ if(__pcGate())KEEP.apply('payment');
       remove: stop
     });
     KEEP.apply('disc.stickymode');
+  })();
+
+  /* خصم ثابت أكبر من إجمالي الفاتورة (disc.overwarn): رسالة واضحة والخصم ما يتطبقش.
+     مفتاحه لوحده في فئة «الخصم» — disc.limitwarn تحذير حد الموظف بس وما بيمنعش،
+     فده مش نفس الشغلانة. مستمعه مستقل عشان يشتغل حتى لو disc.stickymode مقفول،
+     ونسخة الحارس اللي جوه stickymode مربوطة بنفس المفتاح فمفيش شغل دائم. */
+  (function discOverWarn() {
+    function msg(gross) {
+      try {
+        var old = document.getElementById('posx-disc-msg');
+        if (old) old.remove();
+        var el = document.createElement('div');
+        el.id = 'posx-disc-msg';
+        el.textContent = 'الخصم أكبر من إجمالي الفاتورة (' + gross.toFixed(2) + ' جنيه) — الخصم ما اتطبقش';
+        el.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:99999;background:#fdeceb;border:1px solid #f2c4bf;color:#a4342b;padding:10px 18px;border-radius:8px;font:600 15px/1.5 Roboto,Arial,sans-serif;direction:rtl';
+        document.body.appendChild(el);
+        setTimeout(function () { try { el.remove(); } catch (e) {} }, 3500);
+      } catch (e) {}
+    }
+    function onConfirm(ev) {
+      try {
+        var t = ev.target;
+        if (!t || !t.closest || !t.closest('.sh_discount_popup .button.confirm')) return;
+        var inp = document.querySelector('.sh_discount_value');
+        var v = inp ? parseFloat(inp.value) : 0;
+        var pr = document.getElementById('discount_percentage_radio');
+        if (pr && pr.checked) return;
+        var pos0 = window.posmodel, ord0 = pos0 && pos0.get_order ? pos0.get_order() : null;
+        var ls0 = ord0 && ord0.get_orderlines ? ord0.get_orderlines() : [];
+        var gross0 = 0;
+        ls0.forEach(function (l) { gross0 += (l.get_unit_price ? l.get_unit_price() : 0) * (l.get_quantity ? l.get_quantity() : 0); });
+        if (v > 0 && gross0 > 0 && v > gross0 + 0.005) {
+          ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+          msg(gross0);
+        }
+      } catch (e) {}
+    }
+    function start() { document.addEventListener('click', onConfirm, true); }
+    function stop() {
+      document.removeEventListener('click', onConfirm, true);
+      var el = document.getElementById('posx-disc-msg');
+      if (el) el.remove();
+    }
+    KEEP.register({
+      name: 'disc.overwarn',
+      group: 'cart',
+      label: 'خصم أكبر من الفاتورة: رسالة والخصم ما يتطبقش',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('disc.overwarn');
   })();
 
   /* =====================================================================================
@@ -20835,7 +22520,7 @@ if(__pcGate())KEEP.apply('payment');
       blk = null; hero = null; sub = null; was = null; cut = null; popEl = null; lastKey = '';
     }
     function scan() {
-      if (!on) return;
+      if (!on || KEEP.quiet()) return;
       var p = popup();
       if (!p) { if (blk) drop(); return; }
       if (p !== popEl || !blk || !blk.parentNode) { drop(); popEl = p; build(p); }
@@ -20853,7 +22538,7 @@ if(__pcGate())KEEP.apply('payment');
       } catch (e) {}
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (timer) { clearInterval(timer); timer = null; }
       try {
         document.removeEventListener('input', scan, true);
@@ -21018,7 +22703,7 @@ if(__pcGate())KEEP.apply('payment');
       if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
     }
     function tick() {
-      if (!on) return;
+      if (!on || KEEP.quiet()) return;
       var p = popup();
       if (!p) { pop = null; dropRow(); return; }
       if (p !== pop) { pop = p; dropRow(); }
@@ -21035,11 +22720,11 @@ if(__pcGate())KEEP.apply('payment');
     function start() {
       on = true;
       css();
-      if (!timer) timer = setInterval(tick, 150);
+      if (!timer) timer = setInterval(tick, 300);
       tick();
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       if (timer) { clearInterval(timer); timer = null; }
       pop = null;
       dropRow();
@@ -21158,6 +22843,7 @@ if(__pcGate())KEEP.apply('payment');
       try { r.scrollIntoView({ block: 'nearest' }); } catch (e) {}
     }
     function ensure() {
+      if (KEEP.quiet()) return;
       if (!screen()) { clear(); return; }
       var list = rows();
       if (!list.length) { clear(); return; }
@@ -21201,16 +22887,9 @@ if(__pcGate())KEEP.apply('payment');
           move(ev.key === 'ArrowDown' ? 1 : -1);
           return;
         }
-        var isP = ev.code ? ev.code === 'KeyP' : String(ev.key).toUpperCase() === 'P';
-        if (!isP) return;
-        if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-        var r = (sel && sel.isConnected) ? sel : null;
-        if (!r) return;
-        var pay = r.querySelector(PAY);
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        if (!pay) return;
-        pay.click();
+        /* P مالكه الوحيد hist.pay: بيدفع السطر المتحدد هنا لو المفتاح ده مفتوح،
+           وإلا أول صف. مفيش معالج P تاني عشان الدوسة ما تتدفعش مرتين. */
+        return;
       } catch (e) {}
     }
     function start() {
@@ -21224,7 +22903,7 @@ if(__pcGate())KEEP.apply('payment');
       timer = setInterval(function () { try { ensure(); } catch (e) {} }, 400);
     }
     function stop() {
-      on = false;
+      on = false; dbg({ reason: 'disabled' });
       stopGuard();
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (timer) { clearInterval(timer); timer = null; }
@@ -21355,5 +23034,69 @@ if(__pcGate())KEEP.apply('payment');
   })();
 
 
+
+
+  /* حارس الاسترداد من غير اختيار طلب (refund.noselect): الأصل بيقع TypeError، هنا رسالة واضحة.
+     مفيش مفتاح مرتجع موجود بيغطي الشغلانة دي، فده مفتاحها الوحيد في فئة «الاسترداد والمرتجع». */
+  (function fullyRefundGuard() {
+    function msg() {
+      try {
+        var old = document.getElementById('posx-refund-msg');
+        if (old) old.remove();
+        var el = document.createElement('div');
+        el.id = 'posx-refund-msg';
+        el.textContent = 'اختار طلب الأول وبعدين دوس الاسترداد';
+        el.style.cssText = 'position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:99999;background:#fff8e6;border:1px solid #e6cf8a;color:#7a5b00;padding:10px 18px;border-radius:8px;font:600 15px/1.5 Roboto,Arial,sans-serif;direction:rtl';
+        document.body.appendChild(el);
+        setTimeout(function () { try { el.remove(); } catch (e) {} }, 3500);
+      } catch (e) {}
+    }
+    function selectedOrder() {
+      try {
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        if (!root || !root.__owl__) return undefined;
+        var found = undefined;
+        var walk = function (n, d) {
+          if (!n || found !== undefined || d > 18) return;
+          var c = n.component;
+          if (c && typeof c.getSelectedSyncedOrder === 'function') { found = c.getSelectedSyncedOrder() || null; return; }
+          var ch = n.children || {};
+          for (var k in ch) walk(ch[k], d + 1);
+        };
+        walk(root.__owl__, 0);
+        return found;
+      } catch (e) { return undefined; }
+    }
+    function onClick(ev) {
+      try {
+        var t = ev.target;
+        var btn = t && t.closest ? t.closest('button, .button') : null;
+        if (!btn) return;
+        if (!document.querySelector('.ticket-screen')) return;
+        var label = String(btn.textContent || '').replace(/[\s\u0640]/g, '');
+        if (label !== 'الاسترداد' && label !== 'مرتجعبالكامل') return;
+        var sel = selectedOrder();
+        if (sel === undefined) return; /* مش قادرين نتأكد: ما نمنعش مرتجع شرعي */
+        if (!sel) {
+          ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+          msg();
+        }
+      } catch (e) {}
+    }
+    function start() { document.addEventListener('click', onClick, true); }
+    function stop() {
+      document.removeEventListener('click', onClick, true);
+      var el = document.getElementById('posx-refund-msg');
+      if (el) el.remove();
+    }
+    KEEP.register({
+      name: 'refund.noselect',
+      group: 'refund',
+      label: 'الاسترداد من غير اختيار طلب: رسالة بدل ما السيستم يقع',
+      install: start,
+      remove: stop
+    });
+    KEEP.apply('refund.noselect');
+  })();
 
 })();
