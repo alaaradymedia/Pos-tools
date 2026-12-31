@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.626';
+  var NEWVER = '1.9.632';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -553,7 +553,7 @@
       "print.auto": "الإيصال بيطبع لوحده بعد حفظ الفاتورة من غير ما تدوس طباعة.",
       "version": "رقم نسخة الأدوات بيظهر فوق جنب اللوجو، وجنبه زرار الترس.",
       "shift": "إجمالي مبيعات الشيفت في الشريط العلوي: كاش وبنك وفودافون كاش وإنستاباي، كل الخانات باينة دايمًا حتى اللي بصفر، والإجمالي مجموع الأربعة تحتها، وبيتحدث مع كل فاتورة وتغيير طريقة دفع.",
-      "refresh": "زرار تحديث في الشريط العلوي يحدّث الأصناف والأسعار.",
+      "refresh": "زرار تحديث في الشريط العلوي يجيب كل تعديلات الباك إند: الاسم والسعر والباركود والمرجع والكمية والتشغيلات وتواريخها ومتغيرات المنتجات وقيمها وأسعارها.",
       "refresh.defer": "تحديث الأصناف بيستنى الشاشة اللي بتحمّل تخلص قبل ما يبدأ.",
       "loyalty.guard": "بيمنع رسالة خطأ المكافآت اللي كانت بتطلع عند فتح شاشة البيع.",
       "neworder.focus": "بعد «أمر جديد» المؤشر بيروح على بحث الأصناف جاهز للكتابة.",
@@ -831,8 +831,8 @@
     var normCache = {};
     function normNameOf(p) {
       var id = p.id, c = normCache[id];
-      if (c) return c.v;
       var raw = nameOf(p);
+      if (c && c.r === raw) return c.v;
       var v = stripPackWords(normalize(raw));
       normCache[id] = { r: raw, v: v };
       return v;
@@ -840,7 +840,7 @@
     var codeCache = {};
     function codesOf(p) {
       var id = p.id, c = codeCache[id];
-      if (c) return c;
+      if (c && c.dc === p.default_code && c.bc === p.barcode) return c;
       c = { dc: p.default_code, bc: p.barcode,
             d: String(p.default_code || '').toLowerCase(),
             b: String(p.barcode || '').toLowerCase() };
@@ -851,11 +851,15 @@
     var indexMap = {}, indexArr = null, indexDb = null, indexLen = -1;
     function entryFor(p) {
       var e = indexMap[p.id];
-      if (e) return e;
+      if (e) { e.p = p; e.name = normNameOf(p); e.active = p.active; e.avail = p.available_in_pos; return e; }
       e = { p: p, name: normNameOf(p), active: p.active, avail: p.available_in_pos };
       indexMap[p.id] = e;
       return e;
     }
+    try { window.__posxKeepSearchInvalidate = function (ids) {
+      (ids || []).forEach(function (id) { delete normCache[id]; delete codeCache[id]; delete indexMap[id]; });
+      indexArr = null; indexLen = -1;
+    }; } catch (e) {}
     function indexOf(db) {
       var ids = db.product_by_category_id[0] || [];
       if (indexArr && indexDb === db && indexLen === ids.length) return indexArr;
@@ -2240,7 +2244,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.626';
+    var VERSION = '1.9.632';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -2370,7 +2374,22 @@
       return String(name || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*POS\s*\d+\s*/i, ' ').replace(/\s+/g, ' ').trim();
     }
 
+    function adoptSession(sid) {
+      if (sid !== state.sessionId) {
+        state.sessionId = sid; state.total = 0; state.methods = []; state.sig = '';
+        state.statement = []; state.receipts = []; state.text = ''; paint();
+      }
+      return sid;
+    }
     function resolveSession() {
+      /* جلسة الكاشير الرئيسي اتقفلت واتفتحت واحدة جديدة على جهاز تاني:
+         نعيد اكتشاف الجلسة المفتوحة كل مرة، مش نمسك القديمة. */
+      if (state.configId) {
+        return rpc('pos.session', 'search_read', [[['config_id', '=', state.configId], ['state', '=', 'opened']]],
+          { fields: ['id', 'name'], limit: 1, order: 'id desc' }).then(function (rows) {
+            return adoptSession(rows && rows[0] ? rows[0].id : 0);
+          }).catch(function () { return state.sessionId; });
+      }
       return rpc('pos.config', 'search_read', [[]], { fields: ['id', 'name', 'user_type'], limit: 50 }).then(function (configs) {
         var myId = currentConfigId(), mine = null, i;
         for (i = 0; i < configs.length; i++) if (configs[i].id === myId) mine = configs[i];
@@ -2387,17 +2406,7 @@
         state.configId = cashConfig.id;
         return rpc('pos.session', 'search_read', [[['config_id', '=', cashConfig.id], ['state', '=', 'opened']]], { fields: ['id', 'name'], limit: 1, order: 'id desc' }).then(function (rows) {
           var row = rows && rows[0];
-          var sid = row ? row.id : 0;
-          if (sid !== state.sessionId) {
-            state.sessionId = sid;
-            state.total = 0;
-            state.methods = [];
-            state.sig = '';
-            state.statement = [];
-            state.receipts = [];
-            state.text = '';
-          }
-          return sid;
+          return adoptSession(row ? row.id : 0);
         });
       });
     }
@@ -2853,9 +2862,13 @@
       }
       if (state.loading) return;
       tickBusy = true;
-      rpc('pos.payment', 'read_group', [[['session_id', '=', state.sessionId]], ['amount:sum'], ['payment_method_id']], { lazy: false }).then(function (rows) {
-        tickBusy = false;
-        if (sigOf(sumsByMethod(rows)) !== (state.sig || '')) fetchTotals();
+      var prevSid = state.sessionId;
+      resolveSession().then(function (sid) {
+        if (!sid || sid !== prevSid || !state.sig) { tickBusy = false; fetchTotals(); return null; }
+        return rpc('pos.payment', 'read_group', [[['session_id', '=', sid]], ['amount:sum'], ['payment_method_id']], { lazy: false }).then(function (rows) {
+          tickBusy = false;
+          if (sigOf(sumsByMethod(rows)) !== (state.sig || '')) fetchTotals();
+        });
       }).catch(function () { tickBusy = false; });
     }
     function startTick() {
@@ -2882,7 +2895,7 @@
       resolveSession().then(fetchTotals);
       /* \u062a\u063a\u064a\u064a\u0631 \u0637\u0631\u064a\u0642\u0629 \u0627\u0644\u062f\u0641\u0639 \u0628\u064a\u062d\u0631\u0651\u0643 \u0627\u0644\u0634\u064a\u0641\u062a \u0632\u064a \u0627\u0644\u0645\u062d\u0641\u0638\u0629: \u0627\u0644\u0642\u0633\u0645 6 \u0628\u064a\u0646\u0627\u062f\u064a \u0627\u0644\u062f\u0627\u0644\u0629 \u062f\u064a \u0628\u0639\u062f \u0645\u0627 \u0627\u0644\u062a\u063a\u064a\u064a\u0631
          \u064a\u062a\u0623\u0643\u062f \u0639\u0644\u0649 \u0627\u0644\u0633\u064a\u0631\u0641\u0631\u060c \u0641\u0627\u0644\u0634\u064a\u0641\u062a \u0628\u064a\u0642\u0631\u0627 \u0623\u0631\u0642\u0627\u0645\u0647 \u0645\u0646 \u0627\u0644\u0633\u064a\u0631\u0641\u0631 \u0641\u064a \u0627\u0644\u0644\u062d\u0638\u0629 \u0646\u0641\u0633\u0647\u0627 \u0645\u0634 \u0645\u0639 \u0627\u0644\u0645\u0624\u0642\u062a. */
-      try { window.__posxShiftRefresh = fetchTotals; } catch (e) {}
+      try { window.__posxShiftRefresh = function () { lastReadAt = 0; readTotals('refresh-button'); }; } catch (e) {}
       /* \u0627\u0644\u0634\u0631\u064a\u0637 \u0628\u064a\u062a\u062d\u0631\u0643 \u0645\u0639 \u0631\u0633\u0645 \u0627\u0644\u0634\u0627\u0634\u0629\u060c \u0641\u0628\u0646\u062b\u0628\u0651\u062a \u0627\u0644\u0628\u0648\u0643\u0633 \u0643\u0644 1500 \u0645\u0644\u0644\u064a. \u0627\u0644\u062f\u0647 \u0645\u0634 \u0642\u0631\u0627\u0621\u0629 \u0645\u0646 \u0627\u0644\u0633\u064a\u0631\u0641\u0631\u060c
          \u062f\u0647 \u0628\u0633 \u0645\u0643\u0627\u0646 \u0627\u0644\u0628\u0648\u0643\u0633 \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637. */
       placeTimer = setInterval(mount, 1500);
@@ -2900,7 +2913,7 @@
     function stopShift() {
       stopReceiptWatch();
       if (hookTimer) { clearInterval(hookTimer); hookTimer = null; }
-      try { if (window.__posxShiftRefresh === fetchTotals) delete window.__posxShiftRefresh; } catch (e) {}
+      try { delete window.__posxShiftRefresh; } catch (e) {}
       if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
       if (placeTimer) { clearInterval(placeTimer); placeTimer = null; }
       if (hookTimer) { clearInterval(hookTimer); hookTimer = null; }
@@ -2944,7 +2957,7 @@
      \u0648\u0627\u0644\u0644\u0648\u0637\u0627\u062a\u060c \u0648\u0646\u0641\u0633 \u0627\u0644\u062a\u0631\u062a\u064a\u0628. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0629 \u0645\u0634 \u0628\u062a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function refreshButton() {
-    var state = { busy: false, last: Date.now(), button: null, observer: null, observerTimer: null, toast: null, toastTimer: null };
+    var state = { busy: false, last: 0, lastInit: false, button: null, observer: null, observerTimer: null, toast: null, toastTimer: null };
     var cssAdded = false;
 
     /* 1.9.509 - a loading screen (refund and the like) and the product refresh used to
@@ -3115,6 +3128,7 @@
       var env = environment();
       if (!env || !env.pos) { toast('\u062a\u0639\u0630\u0651\u0631 \u0627\u0644\u062a\u062d\u062f\u064a\u062b', 'err'); return; }
       state.busy = true;
+      try { if (window.__posxShiftRefresh) window.__posxShiftRefresh(); } catch (e) {}
       spin(true);
       toast('\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u062d\u062f\u064a\u062b...', 'busy');
       var startedAt = performance.now();
@@ -3133,6 +3147,12 @@
         var sessionId = (pos.pos_session && pos.pos_session.id) || (pos.session && pos.session.id) ||
                         (window.odoo && window.odoo.pos_session_id) || 0;
         var now = Date.now();
+        if (!state.lastInit) {
+          state.lastInit = true;
+          var storedLast = 0;
+          try { storedLast = Number(localStorage.getItem('posxkeep.refreshLast.' + (pos.config && pos.config.id)) || 0); } catch (e) {}
+          state.last = (storedLast && storedLast < now) ? storedLast : (now - 7200000);
+        }
         var offset = 0;
         try {
           var head = await fetch('/web/static/src/img/favicon.ico', { method: 'HEAD', cache: 'no-store' });
@@ -3140,7 +3160,7 @@
           if (dateHeader) offset = new Date(dateHeader).getTime() - Date.now();
         } catch (e) {}
         info.clockOffsetSec = Math.round(offset / 1000);
-        var since = odooDateTime(state.last + offset - 1800000);
+        var since = odooDateTime(state.last + offset - 120000);
         var maxQuantId = 0;
         for (var pid in db.quant_by_product) {
           var arr = db.quant_by_product[pid];
@@ -3159,18 +3179,48 @@
           return res;
         }
 
+        var pricelistIds = (pos.config.available_pricelist_ids && pos.config.available_pricelist_ids.length)
+          ? pos.config.available_pricelist_ids
+          : (pos.config.pricelist_id ? [pos.config.pricelist_id[0]] : []);
+        function safeCall(tag, params) {
+          return call(tag, params).catch(function (e) { info[tag + 'Err'] = String(e && e.message || e); return []; });
+        }
         var first = await Promise.all([
           call('ids', { model: 'product.product', method: 'search', args: [[['available_in_pos', '=', true]]] }),
-          call('changed', { model: 'product.product', method: 'search', args: [[['available_in_pos', '=', true], ['write_date', '>=', since]]] }),
+          call('changed', { model: 'product.product', method: 'search', args: [[['available_in_pos', '=', true],
+            '|', '|', '|', '|', '|',
+            ['write_date', '>=', since],
+            ['product_tmpl_id.write_date', '>=', since],
+            /* متغيرات المنتجات: سعر/قيمة المتغير واسم القيمة والخاصية وخط الخصائص
+               بتتعدل على موديلات تانية ومش بتبان في write_date الصنف نفسه */
+            ['product_template_variant_value_ids.write_date', '>=', since],
+            ['product_template_variant_value_ids.product_attribute_value_id.write_date', '>=', since],
+            ['product_template_variant_value_ids.attribute_id.write_date', '>=', since],
+            ['product_tmpl_id.attribute_line_ids.write_date', '>=', since]]] }),
           call('quantsNew', { model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params', args: [sessionId, { domain: [['location_id', '=', locationId], '|', ['write_date', '>=', since], ['id', '>', maxQuantId]] }] })
         ]);
+        /* barcode lines, pricelist items, lot dates and rare renames are fetched
+           on the same click too, right after the main refresh lands, so the
+           cashier is never waiting on them; anything they find is applied and
+           the list redrawn a moment later. */
+        var extraPromise = null;
+        function startExtra() {
+          if (extraPromise) return extraPromise;
+          extraPromise = Promise.all([
+            safeCall('barcodeLines', { model: 'product.template.barcode', method: 'search_read', args: [[['write_date', '>=', since]], ['product_id']], kwargs: {} }),
+            pricelistIds.length ? safeCall('pricelistItems', { model: 'product.pricelist.item', method: 'search_read', args: [[['pricelist_id', 'in', pricelistIds], ['write_date', '>=', since]], ['product_id', 'product_tmpl_id', 'categ_id', 'pricelist_id']], kwargs: {} }) : Promise.resolve([]),
+            safeCall('lotsChanged', { model: 'stock.lot', method: 'search_read', args: [[['write_date', '>=', since]], ['id', 'name', 'product_id', 'expiration_date', 'lot_tag_name']], kwargs: {} }),
+            safeCall('posCategs', { model: 'pos.category', method: 'search_read', args: [[['write_date', '>=', since]], ['id', 'name', 'parent_id']], kwargs: {} }),
+            safeCall('taxes', { model: 'account.tax', method: 'search_read', args: [[['write_date', '>=', since]], ['id', 'name', 'amount', 'amount_type', 'price_include', 'type_tax_use']], kwargs: {} }),
+            safeCall('uoms', { model: 'uom.uom', method: 'search_read', args: [[['write_date', '>=', since]], ['id', 'name']], kwargs: {} }),
+            safeCall('packaging', { model: 'product.packaging', method: 'search_read', args: [[['write_date', '>=', since]], ['id', 'name', 'barcode', 'product_id', 'qty']], kwargs: {} })
+          ]);
+          return extraPromise;
+        }
         var allIds = first[0], changedIds = first[1], newQuants = first[2];
-
+        var lotsChanged = [];
+        var posCategs = [], taxesChanged = [], uomsChanged = [], packagingChanged = [];
         var wanted = {};
-        try {
-          var barcodeLines = await call('barcodeLines', { model: 'product.template.barcode', method: 'search_read', args: [[['write_date', '>=', since]], ['product_id']], kwargs: {} });
-          barcodeLines.forEach(function (row) { if (row.product_id && row.product_id[0]) wanted[row.product_id[0]] = 1; });
-        } catch (e) { info.barcodeLinesErr = String(e && e.message || e); }
 
         var brandNew = 0;
         allIds.forEach(function (id) { if (!db.product_by_id[id]) { wanted[id] = 1; brandNew++; } });
@@ -3187,6 +3237,13 @@
           var master = masterId && db.product_by_id[masterId];
           var siblings = (master && master.non_master_variant_ids || []).concat(prod.non_master_variant_ids || []);
           siblings.forEach(function (sid) { wanted[sid] = 1; });
+          var tmpl = prod.product_tmpl_id;
+          tmpl = Array.isArray(tmpl) ? tmpl[0] : tmpl;
+          if (tmpl) templates[tmpl] = 1;
+        });
+        changedIds.forEach(function (id) {
+          var prod = db.product_by_id[id];
+          if (!prod) return;
           var tmpl = prod.product_tmpl_id;
           tmpl = Array.isArray(tmpl) ? tmpl[0] : tmpl;
           if (tmpl) templates[tmpl] = 1;
@@ -3210,7 +3267,7 @@
         }
         info.waitedMs = gateWaitMs;
 
-        var freshProducts = [], freshQuants = [];
+        var freshProducts = [], freshQuants = [], arabicNames = {};
         if (wantedIds.length) {
           var pending = [];
           for (var off = 0; off < wantedIds.length; off += 500) {
@@ -3220,6 +3277,11 @@
               }));
             })(wantedIds.slice(off, off + 500));
           }
+          pending.push(safeCall('namesAr', { model: 'product.product', method: 'search_read',
+            args: [[['id', 'in', wantedIds]], ['name', 'display_name']],
+            kwargs: { context: { lang: 'ar_001', active_test: false } } }).then(function (rows) {
+            (rows || []).forEach(function (r) { arabicNames[r.id] = r; });
+          }));
           pending.push(call('quantsOfNew', { model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params', args: [sessionId, { domain: [['location_id', '=', locationId], ['product_id', 'in', wantedIds]] }] }).then(function (rows) {
             freshQuants = rows;
           }));
@@ -3228,27 +3290,88 @@
 
         /* \u062f\u0645\u062c \u0627\u0644\u0623\u0635\u0646\u0627\u0641 \u0641\u064a \u0642\u0627\u0639\u062f\u0629 \u0627\u0644\u062a\u064a\u0644 \u0645\u0639 \u0627\u0644\u062d\u0641\u0627\u0638 \u0639\u0644\u0649 \u0641\u0647\u0631\u0633 \u0627\u0644\u0628\u0627\u0631\u0643\u0648\u062f \u0645\u0638\u0628\u0648\u0637 */
         var toLoad = [], updated = 0;
-        var copyFields = ['has_bom_lines', 'is_master', 'is_master_variant', 'master_variant_id', 'non_master_variant_ids', 'ratio', 'lst_price', 'tracking', 'taxes_id', 'is_pack', 'max_qty_for_sell', 'barcode', 'default_code', 'multi_barcodes', 'display_name', 'name'];
+        var touchedIds = [];
+        function multiList(v) {
+          return v ? String(v).split('|').map(function (x) { return x.trim(); }).filter(Boolean) : [];
+        }
         freshProducts.forEach(function (row) {
           var existing = db.product_by_id[row.id];
-          if (!existing) { toLoad.push(row); return; }
-          var oldBarcode = existing.barcode, oldCode = existing.default_code, oldMulti = existing.multi_barcodes, oldName = existing.display_name;
-          copyFields.forEach(function (field) {
-            if (field in row) { try { existing[field] = row[field]; } catch (e) {} }
+          if (!existing) { toLoad.push(row); touchedIds.push(row.id); return; }
+          var oldBarcode = existing.barcode, oldMulti = existing.multi_barcodes, oldName = existing.display_name, oldPlainName = existing.name;
+          var oldPosCateg = existing.pos_categ_id && existing.pos_categ_id[0];
+          /* every card field the backend sent: name, price, barcode, internal ref,
+             qty, dates, taxes, uom, category, image, arabic name, instructions... */
+          Object.keys(row).forEach(function (field) {
+            if (field === 'id') return;
+            try { existing[field] = row[field]; } catch (e) {}
           });
+          /* صف الباك إند فيه name ومفيهوش display_name، فالاسم المعروض كان
+             يفضل قديم بعد تعديل الاسم ورا. نزامنه من name. */
+          try { if (row.name && !row.display_name) existing.display_name = row.name; } catch (e) {}
           try {
             if (typeof existing.display_name === 'string' && typeof oldName === 'string' && !/^\s*\[/.test(oldName)) {
               existing.display_name = existing.display_name.replace(/^\s*\[[^\]]*\]\s*/, '');
             }
           } catch (e) {}
+          /* تعديل الاسم من الباك إند العربي بيغيّر الترجمة العربية بس، وصف
+             نقطة البيع بييجي بالإنجليزي فيفضل الاسم القديم. لو الاسم
+             الإنجليزي ما اتغيرش والعربي مختلف، ناخد العربي. */
           try {
-            if (existing.barcode !== oldBarcode && db.product_by_barcode) {
-              if (oldBarcode && db.product_by_barcode[oldBarcode] === existing) delete db.product_by_barcode[oldBarcode];
-              if (existing.barcode) db.product_by_barcode[existing.barcode] = existing;
+            var arRow = arabicNames[row.id];
+            if (arRow && arRow.name && row.name && arRow.name !== row.name && row.name === oldPlainName) {
+              existing.name = arRow.name;
+              if (arRow.display_name) existing.display_name = String(arRow.display_name).replace(/^\s*\[[^\]]*\]\s*/, '');
+              else existing.display_name = arRow.name;
             }
           } catch (e) {}
+          try {
+            if (db.product_by_barcode) {
+              [oldBarcode].concat(multiList(oldMulti)).forEach(function (bc) {
+                if (bc && db.product_by_barcode[bc] === existing) delete db.product_by_barcode[bc];
+              });
+              [existing.barcode].concat(multiList(existing.multi_barcodes)).forEach(function (bc) {
+                if (bc) db.product_by_barcode[bc] = existing;
+              });
+            }
+          } catch (e) {}
+          try {
+            var newPosCateg = existing.pos_categ_id && existing.pos_categ_id[0];
+            if (newPosCateg !== oldPosCateg && db.product_by_category_id) {
+              Object.keys(db.product_by_category_id).forEach(function (cid) {
+                var arr = db.product_by_category_id[cid];
+                if (!Array.isArray(arr)) return;
+                var at = arr.indexOf(existing.id);
+                if (at >= 0 && Number(cid) !== 0) arr.splice(at, 1);
+              });
+              if (newPosCateg) {
+                if (!db.product_by_category_id[newPosCateg]) db.product_by_category_id[newPosCateg] = [];
+                if (db.product_by_category_id[newPosCateg].indexOf(existing.id) < 0) db.product_by_category_id[newPosCateg].push(existing.id);
+              }
+            }
+          } catch (e) {}
+          touchedIds.push(existing.id);
           updated++;
         });
+        /* products removed from POS in the backend disappear from search/grid */
+        var allIdSet = {};
+        allIds.forEach(function (id) { allIdSet[id] = 1; });
+        var removed = 0;
+        Object.keys(db.product_by_id).forEach(function (id) {
+          var prod = db.product_by_id[id];
+          if (!prod || allIdSet[id] || prod.available_in_pos === false) return;
+          prod.available_in_pos = false;
+          try {
+            if (db.product_by_barcode) {
+              [prod.barcode].concat(multiList(prod.multi_barcodes)).forEach(function (bc) {
+                if (bc && db.product_by_barcode[bc] === prod) delete db.product_by_barcode[bc];
+              });
+            }
+          } catch (e) {}
+          touchedIds.push(prod.id);
+          removed++;
+        });
+        info.removed = removed;
+        try { if (window.__posxKeepSearchInvalidate) window.__posxKeepSearchInvalidate(touchedIds); } catch (e) {}
         info.updatedProducts = updated;
         toLoad.forEach(function (row) {
           try {
@@ -3256,9 +3379,31 @@
           } catch (e) {}
         });
         if (toLoad.length) { try { pos._loadProductProduct(toLoad); } catch (e) {} }
+        /* صنف جديد من غير فئة POS ما بيدخلش قائمة الكل [0] اللي البحث بيبني
+           فهرسه منها، فيوصل البيانات ومايتلاقاش بالبحث. نضمن وجود كل صنف
+           اتلمس ومتاح في نقطة البيع في [0]، ونبطل فهرس البحث بعد التحميل. */
+        try {
+          var allCat = db.product_by_category_id && db.product_by_category_id[0];
+          if (Array.isArray(allCat)) {
+            var inAll = {};
+            allCat.forEach(function (cid2) { inAll[cid2] = 1; });
+            touchedIds.forEach(function (tid) {
+              var tp = db.product_by_id[tid];
+              if (tp && tp.available_in_pos !== false && !inAll[tid]) { allCat.push(tid); inAll[tid] = 1; }
+            });
+          }
+        } catch (e) {}
+        try { if (window.__posxKeepSearchInvalidate) window.__posxKeepSearchInvalidate(touchedIds); } catch (e) {}
 
         /* \u0627\u0644\u0623\u0631\u0635\u062f\u0629 \u0648\u0644\u0648\u0637\u0627\u062a\u0647\u0627 */
         var seenQuant = {};
+        var freshByProduct = {};
+        freshQuants.forEach(function (q) {
+          var fp = q.product_id[0];
+          if (!freshByProduct[fp]) freshByProduct[fp] = [];
+          freshByProduct[fp].push(q);
+        });
+        wantedIds.forEach(function (pid4) { db.quant_by_product[pid4] = freshByProduct[pid4] || []; });
         var allQuants = newQuants.concat(freshQuants);
         allQuants.forEach(function (q) {
           if (seenQuant[q.id]) return;
@@ -3276,7 +3421,13 @@
         info.quants = Object.keys(seenQuant).length;
 
         var lotIds = {};
-        allQuants.forEach(function (q) { if (q.lot_id && q.lot_id[0]) lotIds[q.lot_id[0]] = 1; });
+        allQuants.forEach(function (q) {
+          if (!q.lot_id || !q.lot_id[0]) return;
+          var knownLots = db.lot_by_product && db.lot_by_product[q.product_id[0]];
+          var known = false;
+          if (knownLots) for (var li = 0; li < knownLots.length; li++) if (knownLots[li].id === q.lot_id[0]) { known = true; break; }
+          if (!known) lotIds[q.lot_id[0]] = 1;
+        });
         var lotList = Object.keys(lotIds).map(Number);
         info.lotsNeeded = lotList.length;
         info.lotsAdded = 0;
@@ -3294,7 +3445,36 @@
           } catch (e) { info.lotsErr = String(e && e.message || e); }
         }
 
+        /* lot names/dates, POS categories, taxes, uoms, packaging barcodes */
+        try {
+          lotsChanged.forEach(function (lot) {
+            var pid5 = lot.product_id && lot.product_id[0];
+            var known = pid5 && db.lot_by_product && db.lot_by_product[pid5];
+            var found = null;
+            if (known) for (var j2 = 0; j2 < known.length; j2++) if (known[j2].id === lot.id) { found = known[j2]; break; }
+            if (found) Object.keys(lot).forEach(function (f) { try { found[f] = lot[f]; } catch (e) {} });
+            else if (pid5 && db.product_by_id[pid5]) { try { pos._add_or_delete_lot(lot, true); } catch (e) {} }
+          });
+          posCategs.forEach(function (cat) {
+            var cur = db.category_by_id && db.category_by_id[cat.id];
+            if (cur) Object.keys(cat).forEach(function (f) { try { cur[f] = cat[f]; } catch (e) {} });
+            else if (db.category_by_id) db.category_by_id[cat.id] = cat;
+          });
+          taxesChanged.forEach(function (tax) {
+            var store = pos.taxes_by_id || db.tax_by_id;
+            if (store && store[tax.id]) Object.keys(tax).forEach(function (f) { try { store[tax.id][f] = tax[f]; } catch (e) {} });
+          });
+          uomsChanged.forEach(function (uom) {
+            var store2 = pos.units_by_id || db.unit_by_id || db.uom_by_id;
+            if (store2 && store2[uom.id]) Object.keys(uom).forEach(function (f) { try { store2[uom.id][f] = uom[f]; } catch (e) {} });
+          });
+          packagingChanged.forEach(function (pack) {
+            if (db.product_packaging_by_barcode && pack.barcode) db.product_packaging_by_barcode[pack.barcode] = pack;
+          });
+        } catch (e) { info.metaErr = String(e && e.message || e); }
+
         state.last = now;
+        try { localStorage.setItem('posxkeep.refreshLast.' + (pos.config && pos.config.id), String(now)); } catch (e) {}
 
         /* \u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0631\u0633\u0645: \u0628\u062d\u062b\u0646\u0627 \u0627\u0644\u0623\u0648\u0644\u060c \u0648\u0625\u0644\u0627 keyup \u0628\u062a\u0627\u0639 \u0627\u0644\u062a\u064a\u0644 \u0639\u0644\u0649 \u0627\u0644\u062e\u0627\u0646\u0629 */
         try {
@@ -3311,7 +3491,81 @@
 
         info.ms = Math.round(performance.now() - startedAt);
         window.__posxKeepRefreshLast = info;
-        toast('\u062a\u0645 \u0627\u0644\u062a\u062d\u062f\u064a\u062b', 'ok');
+        startExtra().then(async function (extra) {
+          try {
+            var extraWanted = {};
+            (extra[0] || []).forEach(function (row) { if (row.product_id && row.product_id[0]) extraWanted[row.product_id[0]] = 1; });
+            var extraTmpl = {};
+            (extra[1] || []).forEach(function (row) {
+              if (row.product_id && row.product_id[0]) extraWanted[row.product_id[0]] = 1;
+              else if (row.product_tmpl_id && row.product_tmpl_id[0]) extraTmpl[row.product_tmpl_id[0]] = 1;
+            });
+            info.pricelistItems = (extra[1] || []).length;
+            info.lotsChanged = (extra[2] || []).length;
+            var extraTmplIds = Object.keys(extraTmpl).map(Number);
+            if (extraTmplIds.length) {
+              var ev = await safeCall('extraVariants', { model: 'product.product', method: 'search', args: [[['product_tmpl_id', 'in', extraTmplIds], ['available_in_pos', '=', true]]] });
+              ev.forEach(function (id) { extraWanted[id] = 1; });
+            }
+            var extraIds = Object.keys(extraWanted).map(Number).filter(function (id) { return !wanted[id]; });
+            if (extraIds.length) {
+              var rows = await safeCall('extraProducts', { model: 'pos.session', method: 'get_pos_ui_product_product_by_params', args: [sessionId, { domain: [['id', 'in', extraIds]] }] });
+              var extraTouched = [];
+              rows.forEach(function (row) {
+                var existing = db.product_by_id[row.id];
+                if (!existing) { try { pos._loadProductProduct([row]); } catch (e) {} extraTouched.push(row.id); return; }
+                var oldBc = existing.barcode, oldMulti2 = existing.multi_barcodes;
+                var oldName2 = existing.display_name;
+                Object.keys(row).forEach(function (f) { if (f !== 'id') { try { existing[f] = row[f]; } catch (e) {} } });
+                try { if (row.name && !row.display_name) existing.display_name = row.name; } catch (e) {}
+                try {
+                  if (typeof existing.display_name === 'string' && typeof oldName2 === 'string' && !/^\s*\[/.test(oldName2)) {
+                    existing.display_name = existing.display_name.replace(/^\s*\[[^\]]*\]\s*/, '');
+                  }
+                } catch (e) {}
+                try {
+                  if (db.product_by_barcode) {
+                    [oldBc].concat(multiList(oldMulti2)).forEach(function (bc) { if (bc && db.product_by_barcode[bc] === existing) delete db.product_by_barcode[bc]; });
+                    [existing.barcode].concat(multiList(existing.multi_barcodes)).forEach(function (bc) { if (bc) db.product_by_barcode[bc] = existing; });
+                  }
+                } catch (e) {}
+                extraTouched.push(row.id);
+              });
+              try { if (window.__posxKeepSearchInvalidate) window.__posxKeepSearchInvalidate(extraTouched); } catch (e) {}
+              info.extraUpdated = rows.length;
+            }
+            if ((extra[1] || []).length && pos._loadPricelistItems) {
+              try { await pos._loadPricelistItems(pos.pricelists || []); info.pricelistReloaded = true; } catch (e) { info.pricelistReloadErr = String(e && e.message || e); }
+            }
+            (extra[2] || []).forEach(function (lot) {
+              var pid6 = lot.product_id && lot.product_id[0];
+              var known = pid6 && db.lot_by_product && db.lot_by_product[pid6];
+              var found = null;
+              if (known) for (var j3 = 0; j3 < known.length; j3++) if (known[j3].id === lot.id) { found = known[j3]; break; }
+              if (found) Object.keys(lot).forEach(function (f) { try { found[f] = lot[f]; } catch (e) {} });
+              else if (pid6 && db.product_by_id[pid6]) { try { pos._add_or_delete_lot(lot, true); } catch (e) {} }
+            });
+            (extra[3] || []).forEach(function (cat) {
+              var cur = db.category_by_id && db.category_by_id[cat.id];
+              if (cur) Object.keys(cat).forEach(function (f) { try { cur[f] = cat[f]; } catch (e) {} });
+              else if (db.category_by_id) db.category_by_id[cat.id] = cat;
+            });
+            (extra[4] || []).forEach(function (tax) {
+              var store = pos.taxes_by_id || db.tax_by_id;
+              if (store && store[tax.id]) Object.keys(tax).forEach(function (f) { try { store[tax.id][f] = tax[f]; } catch (e) {} });
+            });
+            (extra[5] || []).forEach(function (uom) {
+              var store2 = pos.units_by_id || db.unit_by_id || db.uom_by_id;
+              if (store2 && store2[uom.id]) Object.keys(uom).forEach(function (f) { try { store2[uom.id][f] = uom[f]; } catch (e) {} });
+            });
+            (extra[6] || []).forEach(function (pack) {
+              if (db.product_packaging_by_barcode && pack.barcode) db.product_packaging_by_barcode[pack.barcode] = pack;
+            });
+            info.metaApplied = (extra[3] || []).length + (extra[4] || []).length + (extra[5] || []).length + (extra[6] || []).length;
+            try { if (window.__posxKeepSearch && window.__posxKeepSearch.rerender) window.__posxKeepSearch.rerender(); } catch (e) {}
+          } catch (e) { info.metaErr = String(e && e.message || e); }
+        });
+        toast('\u062a\u0645 \u0627\u0644\u062a\u062d\u062f\u064a\u062b (' + (updated + toLoad.length) + ')', 'ok');
       } catch (e) {
         info.err = String(e && e.message || e);
         window.__posxKeepRefreshLast = info;
