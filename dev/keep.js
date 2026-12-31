@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.641';
+  var NEWVER = '1.9.644';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2244,7 +2244,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.641';
+    var VERSION = '1.9.644';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16015,11 +16015,16 @@ if(__pcGate())KEEP.apply('payment');
         try { price = next.get_price(order.pricelist, qtyTarget); } catch (e) { price = null; }
         window.__posxSwitchBusy = true;
         try { if (window.__posxLotGuard) window.__posxLotGuard(true); } catch (e) {}
+        /* 1.9.643 root: never let qty exceed its lot even momentarily. Park qty at 1
+           (direct write, no trigger) BEFORE changing product/lot, assign the new lot
+           first, then write only a qty that lot can hold. lots.merge distribution
+           (final set_quantity below) spreads the full total afterwards. */
+        var qtyParked = qtyNow;
+        try { if (qtyTarget > 0) line.quantity = 1; } catch (e) {}
         line.product = next;
         if (lmGroup) {
           lmGroup.forEach(function (ol) { if (ol !== line) { try { order.remove_orderline(ol); } catch (e) {} } });
-          try { line.quantity = qtyTarget; } catch (e) {}
-        } else if (qtyTarget !== qtyNow) { try { line.set_quantity(qtyTarget); } catch (e) {} }
+        }
         if (price != null) { try { line.set_unit_price(price); } catch (e) {} }
         /* \u0627\u0644\u062f\u0641\u0639\u0629: \u0644\u0648 \u0627\u0644\u0635\u0646\u0641 \u0627\u0644\u062c\u062f\u064a\u062f \u0628\u064a\u062a\u062a\u0628\u0639 \u0628\u0627\u0644\u062f\u0641\u0639\u0627\u062a\u060c \u0628\u0646\u0633\u064a\u0628 \u0627\u0644\u062f\u0641\u0639\u0629 \u0644\u0648 \u0645\u0648\u062c\u0648\u062f\u0629 \u0641\u064a \u062f\u0641\u0639\u0627\u062a\u0647\u060c \u0648\u0625\u0644\u0627
            \u0628\u0646\u062d\u0637 \u0623\u0648\u0644 \u062f\u0641\u0639\u0629 \u0645\u0646 \u062f\u0641\u0639\u0627\u062a\u0647 (\u0627\u0644\u0623\u0642\u0631\u0628 \u0627\u0646\u062a\u0647\u0627\u0621\u064b). */
@@ -16041,6 +16046,17 @@ if(__pcGate())KEEP.apply('payment');
           } else {
             try { line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [] }); } catch (e) {}
           }
+        } catch (e) {}
+        try {
+          var safeQ = qtyTarget;
+          if (String(next.tracking || '') === 'lot' && qtyTarget > 0) {
+            var lotsS = lotsOf(next), nmS = lotNames(line), avS = 0;
+            lotsS.forEach(function (l) { if (nmS.indexOf(l.name) >= 0) avS = Math.max(avS, Number(l.qty) || 0); });
+            if (avS > 0) safeQ = Math.min(qtyTarget, avS);
+            else safeQ = 1;
+          }
+          line.quantity = safeQ;
+          void qtyParked;
         } catch (e) {}
         try { order.recalculate(); } catch (e) {}
         /* \u0644\u0648 \u0627\u0644\u062a\u0644 \u0631\u062a\u0651\u0628 \u0627\u0644\u0633\u0637\u0648\u0631 \u062a\u0627\u0646\u064a (\u0623\u0648 \u0634\u0627\u0644 \u0648\u0623\u0636\u0627\u0641)\u060c \u0628\u0646\u0631\u062c\u0651\u0639 \u0627\u0644\u0633\u0637\u0631 \u0644\u0645\u0643\u0627\u0646\u0647 \u0627\u0644\u0623\u0635\u0644\u064a \u0641\u064a \u0627\u0644\u0645\u0648\u062f\u064a\u0644
@@ -17781,7 +17797,16 @@ if(__pcGate())KEEP.apply('payment');
         if (log.length > 20) log.splice(0, log.length - 20);
       } catch (e) {}
     }
+    var lotValidateAt = 0;
     function afterSaveScreen() {
+      /* 1.9.643 - فيديو علاء: الرسالة طلعت فوق شاشة الدفع بعد ما الطلب اتحفظ
+         (إشعار order created باين) وقعدت ثواني لحد ما الإيصال فتح، لأن الحارس
+         كان بيشتغل على الإيصال/التاريخ بس. من لحظة دوسة الحفظ/التأكيد في الدفع
+         الرسالة دي متأخرة ومش هتظهر: شاشة الدفع نفسها بقت ضمن الحارس 20 ثانية. */
+      if (lotValidateAt && Date.now() - lotValidateAt < 20000) {
+        var pay = document.querySelector('.payment-screen');
+        try { if (pay && !pay.classList.contains('oe_hidden') && pay.getBoundingClientRect().height > 10) return '.payment-screen'; } catch (e) {}
+      }
       var sels = ['.receipt-screen', '.ticket-screen'];
       for (var i = 0; i < sels.length; i++) {
         var el = document.querySelector(sels[i]);
@@ -17835,14 +17860,39 @@ if(__pcGate())KEEP.apply('payment');
         if (seenEl.indexOf(p) >= 0) continue;
         seenEl.push(p);
         var txt = String(p.innerText || p.textContent || '');
+        /* 1.9.644 - خطأ سيستم أصلي بيطلع للكاشير: TypeError getElementsByTagName of null
+           من point_of_sale.assets. مش من كودنا، وبيعطل الشغل. الحارس بيخفيه ويقفله فورًا. */
+        if (/getElementsByTagName/i.test(txt) && /Cannot read propert/i.test(txt) && !p.__posxErrKilled) { p.__posxErrKilled = true;
+          try { p.style.setProperty('display', 'none', 'important'); } catch (e) {}
+          try { (window.__posxErrorKillLog = window.__posxErrorKillLog || []).push({ at: Date.now(), text: txt.replace(/\s+/g, ' ').slice(0, 160) }); } catch (e) {}
+          var eb = [].slice.call(p.querySelectorAll('div,button,.button')).filter(function (e) {
+            return /^(\u062a\u0623\u0643\u064a\u062f|\u062d\u0633\u0646\u064b\u0627|\u0645\u0648\u0627\u0641\u0642|\u0625\u063a\u0644\u0627\u0642|OK|Close)$/.test((e.innerText || '').trim());
+          }).pop();
+          if (eb) { try { eb.click(); } catch (e) {} }
+          killed++; continue;
+        }
         if (txt.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') < 0) continue;
         if (!screen) {
-          if (txt.indexOf('[object Object]') >= 0) {
+          /* 1.9.643 - أصل المشكلة: الكمية بتتكتب لحظيًا أكبر من التشغيلة (توزيع/تبديل/كتابة)
+             فالتل يولد الرسالة، وبعدين الكمية تتصلح وترجع جوه التشغيلة والرسالة تفضل واقفة
+             وتسافر مع الكاشير للدفع والإيصال. لو مفيش سطر حاليًا كميته أكبر من تشغيلته،
+             الرسالة بقت قديمة وملهاش لازمة: تتقفل. لو لسه في سطر أكبر فعلًا، تفضل زي الأصل. */
+          var genuine = false;
+          try {
+            var ls3 = lines();
+            for (var li3 = 0; li3 < ls3.length; li3++) {
+              var ln3 = ls3[li3], q3 = qtyOf(ln3);
+              if (!(q3 > 0) || !ln3.product || String(ln3.product.tracking || '') !== 'lot') continue;
+              if (q3 > lotAvail(ln3, ln3.product) + 0.0001) { genuine = true; break; }
+            }
+          } catch (e) { genuine = true; }
+          if (!genuine && lines().length) screen = 'obsolete-qty-fixed';
+          else if (txt.indexOf('[object Object]') >= 0) {
             var lotNm = '';
             try { var ls2 = lines(); for (var li2 = 0; li2 < ls2.length && !lotNm; li2++) lotNm = lotNameOf(ls2[li2]); } catch (e) {}
             if (lotNm) { try { p.innerHTML = p.innerHTML.split('[object Object]').join(lotNm); } catch (e) {} }
           }
-          continue;
+          if (!screen) continue;
         }
         /* بعد الحفظ: اخفي فورًا قبل ما العين تشوفها، وبعدين اقفل من الباب */
         try { p.style.setProperty('display', 'none', 'important'); } catch (e) {}
@@ -17871,7 +17921,46 @@ if(__pcGate())KEEP.apply('payment');
       }
       return killed;
     }
+    function armValidate(ev) {
+      try {
+        var t = ev && ev.target;
+        var btn = t && t.closest ? t.closest('.payment-screen .button.next, .payment-screen .button.highlight, .payment-screen .validation') : null;
+        if (btn) { lotValidateAt = Date.now(); guardLotService(); }
+      } catch (e) {}
+    }
+    function guardLotService() {
+      /* منع من المنبع: الرسالة ما تترسمش أصلًا وقت الحفظ/بعده، مش تتخفى بعد ما تظهر.
+         بنقرأ props كلها كنص عشان لو body جاي object ما يعديش من الفحص. */
+      try {
+        var pp = window.posmodel, svcs = pp && pp.env && pp.env.services;
+        ['popup', 'dialog'].forEach(function (svcName) {
+          var svc = svcs && svcs[svcName];
+          if (!svc || typeof svc.add !== 'function' || svc.__posxLotSvcGuarded) return;
+          var origAdd = svc.add;
+          svc.add = function (C, props) {
+            try {
+              var armed = lotValidateAt && Date.now() - lotValidateAt < 20000;
+              var onReceipt = !!document.querySelector('.receipt-screen:not(.oe_hidden), .ticket-screen:not(.oe_hidden)');
+              if (armed || onReceipt) {
+                var nm = String((C && (C.name || C.template)) || '');
+                var body = '';
+                try { body = JSON.stringify(props || {}); } catch (e1) { body = String((props && (props.body || props.message)) || ''); }
+                if (/ErrorPopup|AlertPopup|WarningPopup|NotificationPopup/i.test(nm) &&
+                    body.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') >= 0) {
+                  lotKillLog({ at: Date.now(), screen: armed ? 'payment-validate' : 'receipt', text: 'suppressed-at-source', viaBus: false });
+                  return Promise.resolve();
+                }
+              }
+            } catch (e2) {}
+            return origAdd.apply(svc, arguments);
+          };
+          svc.__posxLotSvcGuarded = 1;
+        });
+      } catch (e) {}
+    }
     function armLotKill() {
+      try { document.addEventListener('click', armValidate, true); } catch (e) {}
+      guardLotService();
       if (!lotKillTimer) lotKillTimer = setInterval(killLotError, 100);
       if (!lotKillMo && window.MutationObserver && document.body) {
         lotKillMo = new MutationObserver(function () {
@@ -18118,7 +18207,18 @@ if(__pcGate())KEEP.apply('payment');
       var ln = liveLine();
       var vNow = parseFloat(buf);
       if (ln && isFinite(vNow) && vNow > 0) {
-        if (writeQty(ln, vNow)) { reselect(ln); }
+        /* 1.9.643 root: intermediate typed qty never exceeds its lot momentarily
+           (that transient write is what generated the delayed lot message).
+           buf keeps the full number; commit/distribution decides the final qty. */
+        var vSafe = vNow;
+        try {
+          var prodT = ln.get_product ? ln.get_product() : ln.product;
+          if (prodT && String(prodT.tracking || '') === 'lot') {
+            var avT = lotAvail(ln, prodT);
+            if (avT > 0 && vSafe > avT) vSafe = avT;
+          }
+        } catch (e) {}
+        if (writeQty(ln, vSafe)) { reselect(ln); }
       }
       /* the till's own numpad writes the digit too and raises its lot dialog when that number
          does not fit, even though this section's number does. the dialog is closed either way. */
@@ -19342,14 +19442,13 @@ if(__pcGate())KEEP.apply('payment');
           var qTarget = targetQty(it.line, it.line.product, next, qKeep, o);
           var price = null;
           try { price = next.get_price(o.pricelist, qTarget); } catch (e) { price = null; }
+          /* 1.9.643 root: park qty at 1 before product/lot change, assign lot first,
+             then write only what that lot holds (distribution spreads total after). */
+          try { if (qTarget > 0) it.line.quantity = 1; } catch (e) {}
           it.line.product = next;
           if (price != null) { try { it.line.set_unit_price(price); } catch (e) {} }
-          /* الكمية بنفس الرقم لو تكفي، وإلا بالمكافئ أو 1 (targetQty) */
           if (it.group && it.group.length > 1) {
             it.group.forEach(function (ol) { if (ol !== it.line) { try { o.remove_orderline(ol); } catch (e) {} } });
-            try { it.line.quantity = qTarget; } catch (e) {}
-          } else {
-            try { if (Math.abs(Number(it.line.get_quantity()) - qTarget) > 0.0001) it.line.set_quantity(qTarget); } catch (e) {}
           }
           if (KEEP.isOn && KEEP.isOn('lots.merge') && String(next.tracking || '') === 'lot' && qTarget > 0) switchedLot.push({ line: it.line, q: qTarget });
           try {
@@ -19385,6 +19484,15 @@ if(__pcGate())KEEP.apply('payment');
             } else {
               try { it.line.setPackLotLines({ modifiedPackLotLines: {}, newPackLotLines: [] }); } catch (e) {}
             }
+          } catch (e) {}
+          try {
+            var safeQF = qTarget;
+            if (String(next.tracking || '') === 'lot' && qTarget > 0) {
+              var lotsF = lotsOf(next), nmF = lotName(it.line), avF = 0;
+              lotsF.forEach(function (l) { if (l.name === nmF) avF = Number(l.quantity) || 0; });
+              safeQF = avF > 0 ? Math.min(qTarget, avF) : 1;
+            }
+            it.line.quantity = safeQF;
           } catch (e) {}
           changed++;
         }
@@ -25540,7 +25648,7 @@ if(__pcGate())KEEP.apply('payment');
               if (svc.__posxOn) {
                 var nm = String((C && (C.name || C.template)) || '');
                 var body = '';
-                try { body = String((props && (props.body || props.message)) || '') + ' ' + String((props && props.title) || ''); } catch (e1) {}
+                try { body = JSON.stringify(props || {}); } catch (e1) { body = String((props && (props.body || props.message)) || ''); }
                 if (/ErrorPopup|AlertPopup|WarningPopup|NotificationPopup/i.test(nm) && /غير متاحة|التشغيلة|الدفعة/.test(body)) return Promise.resolve();
               }
             } catch (e2) {}
