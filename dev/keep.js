@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.645';
+  var NEWVER = '1.9.647';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2244,7 +2244,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.645';
+    var VERSION = '1.9.647';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -5664,7 +5664,7 @@ if(__pcGate())KEEP.apply('payment');
       if (s && s.parentNode) s.parentNode.removeChild(s);
     }
 
-    /* 1.9.645 - إجمالي الطلب المحدد: التل كان بيخلي رقم أول طلب ثابت
+    /* 1.9.646 - إجمالي الطلب المحدد: التل كان بيخلي رقم أول طلب ثابت
        (140) وانت بتتنقل بين الطلبات والأصناف بتتغير. بنكتب إجمالي
        الطلب المحدد نفسه فوق الرقم الثابت مع كل رسم. */
     function syncSummaryTotal(p) {
@@ -16515,8 +16515,73 @@ if(__pcGate())KEEP.apply('payment');
         }
       } catch (e) {}
     }
+
+    /* 1.9.647 root: dawa_pos_stock Orderline.set_quantity generates the lot
+       popup+sound whenever qty + other same-lot lines > LOCAL quant_by_product
+       lot qty. That local quant goes stale (_loadStockQuant skips products
+       already loaded; refresh only replaces wanted products), so choosing an
+       existing lot that the server has still generated the error, and every
+       keep restore/distribute/unit set_quantity re-generated it (sound+delay).
+       Fix generation, not hiding: if the local check would fail, do NOT call
+       the till yet. Fetch this product's fresh quants from the server, replace
+       quant_by_product, then call set_quantity once. Genuine over-lot still
+       errors like stock. Log __posxLotSyncLog. */
+    var lotSyncBusy = {};
+    function wrapSetQuantity() {
+      try {
+        var m = window.odoo && window.odoo.__DEBUG__ && window.odoo.__DEBUG__.services;
+        if (!m) return false;
+        var R = m['point_of_sale.Registries'], M = m['point_of_sale.models'];
+        if (!R || !M || !R.Model || !M.Orderline) return false;
+        var C = R.Model.get(M.Orderline);
+        var proto = C && C.prototype;
+        if (!proto || proto.__posxLotSyncWrapped || typeof proto.set_quantity !== 'function') return !!proto;
+        var orig = proto.set_quantity;
+        proto.__posxLotSyncOrig = orig;
+        proto.set_quantity = function (q, keepPrice) {
+          var self = this, args = arguments;
+          try {
+            if (!on || q === 'remove' || !(Number(q) > 0)) return orig.apply(self, args);
+            var prod = self.product;
+            if (!prod || prod.type !== 'product' || String(prod.tracking || '') !== 'lot') return orig.apply(self, args);
+            if (self.pos && self.pos.should_bypass_qty_check && self.pos.should_bypass_qty_check()) return orig.apply(self, args);
+            var lotName = '';
+            try { lotName = self.pack_lot_lines && self.pack_lot_lines[0] ? self.pack_lot_lines[0].get_lot_name() : ''; } catch (e) {}
+            if (!lotName || !prod.get_product_quantity) return orig.apply(self, args);
+            var other = 0;
+            try { other = self.lines_with_used_quantities_by_lots ? self.lines_with_used_quantities_by_lots(prod.id, lotName) : 0; } catch (e) {}
+            var localAvail = Number(prod.get_product_quantity(lotName)) || 0;
+            if (localAvail - Number(q) - other >= -0.0001) return orig.apply(self, args);
+            var key = prod.id + '|' + lotName;
+            if (lotSyncBusy[key]) return orig.apply(self, args);
+            lotSyncBusy[key] = true;
+            var pp = self.pos || pos();
+            var rpc = pp && pp.env && pp.env.services && pp.env.services.rpc;
+            var sessionId = (pp.pos_session && pp.pos_session.id) || (window.odoo && window.odoo.pos_session_id);
+            var locationId = pp.config && pp.config.location_id && pp.config.location_id[0];
+            if (!rpc || !sessionId || !locationId) { lotSyncBusy[key] = false; return orig.apply(self, args); }
+            rpc({ model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params',
+                  args: [sessionId, { domain: [['product_id', '=', prod.id], ['location_id', '=', locationId]] }] })
+              .then(function (rows) {
+                try { if (pp.db) pp.db.quant_by_product[prod.id] = rows || []; } catch (e) {}
+                var fresh = 0;
+                try { fresh = Number(prod.get_product_quantity(lotName)) || 0; } catch (e) {}
+                try { (window.__posxLotSyncLog = window.__posxLotSyncLog || []).push({ at: Date.now(), lot: lotName, q: Number(q), other: other, localAvail: localAvail, freshAvail: fresh }); } catch (e) {}
+                lotSyncBusy[key] = false;
+                try { orig.apply(self, args); } catch (e) {}
+                try { reselect(self); } catch (e) {}
+              })
+              .catch(function () { lotSyncBusy[key] = false; try { orig.apply(self, args); } catch (e) {} });
+            return undefined;
+          } catch (e) { return orig.apply(self, args); }
+        };
+        proto.__posxLotSyncWrapped = true;
+        return true;
+      } catch (e) { return false; }
+    }
     function start() {
       on = true;
+      try { wrapSetQuantity(); } catch (e) {}
       paint();
       if (!obs && window.MutationObserver) {
         obs = new MutationObserver(function () { if (obs._q) return; obs._q = true; queueMicrotask(function () { obs._q = false; try { paint(); } catch (e) {} }); });
@@ -17920,7 +17985,7 @@ if(__pcGate())KEEP.apply('payment');
               if (q3 > lotAvail(ln3, ln3.product) + 0.0001) { genuine = true; break; }
             }
           } catch (e) { genuine = true; }
-          if (!genuine && lines().length) screen = 'obsolete-qty-fixed';
+          if (!genuine) screen = 'obsolete-qty-fixed';
           else if (txt.indexOf('[object Object]') >= 0) {
             var lotNm = '';
             try { var ls2 = lines(); for (var li2 = 0; li2 < ls2.length && !lotNm; li2++) lotNm = lotNameOf(ls2[li2]); } catch (e) {}
@@ -17962,9 +18027,70 @@ if(__pcGate())KEEP.apply('payment');
         if (btn) { lotValidateAt = Date.now(); guardLotService(); }
       } catch (e) {}
     }
+    function genuineOverLot() {
+      try {
+        var ls = lines();
+        for (var i = 0; i < ls.length; i++) {
+          var ln = ls[i], q = qtyOf(ln);
+          if (!(q > 0) || !ln.product || String(ln.product.tracking || '') !== 'lot') continue;
+          if (q > lotAvail(ln, ln.product) + 0.0001) return true;
+        }
+        return false;
+      } catch (e) { return true; }
+    }
+    /* 1.9.646 - علاء: الرسالة اختفت بس صوت الخطأ لسه بييجي. الصوت بيتشغل لحظة
+       ما نافذة الخطأ تتركب، قبل ما الحارس يقفلها. الحل من الجذر شقين:
+       (1) منع النافذة نفسها من المنبع في guardLotService فما تتركبش ولا تصوّت.
+       (2) حارس على play لملف error.wav بس: بيأجل التشغيل 150ms ويشوف لو في
+       نافذة خطأ من اللي بنقفلها (تشغيلة قديمة/بعد الحفظ، أو getElements) يلغي
+       الصوت، ولو خطأ حقيقي يتشغل زي الأصل. سجل __posxSoundKillLog. */
+    var origPlay = null;
+    function killableErrorPresent() {
+      try {
+        var ps = document.querySelectorAll('.popup, .o_dialog, [role="dialog"]');
+        for (var i = 0; i < ps.length; i++) {
+          var txt = String(ps[i].innerText || ps[i].textContent || '');
+          if (/getElementsByTagName/i.test(txt) && /Cannot read propert/i.test(txt)) return 'getElements';
+          if (txt.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') >= 0 &&
+              (afterSaveScreen() || !genuineOverLot())) return 'lot';
+        }
+      } catch (e) {}
+      return '';
+    }
+    function installSoundGuard() {
+      try {
+        if (origPlay || !window.HTMLMediaElement) return;
+        origPlay = window.HTMLMediaElement.prototype.play;
+        window.HTMLMediaElement.prototype.play = function () {
+          var src = '';
+          try { src = String(this.currentSrc || this.src || ''); } catch (e) {}
+          if (src.indexOf('error.wav') < 0) return origPlay.apply(this, arguments);
+          var el = this, args = arguments;
+          return new Promise(function (res, rej) {
+            setTimeout(function () {
+              var why = killableErrorPresent();
+              if (why) {
+                try { (window.__posxSoundKillLog = window.__posxSoundKillLog || []).push({ at: Date.now(), why: why }); } catch (e1) {}
+                res(); return;
+              }
+              try {
+                var p = origPlay.apply(el, args);
+                if (p && p.then) p.then(res, rej); else res();
+              } catch (e2) { rej(e2); }
+            }, 150);
+          });
+        };
+      } catch (e) { origPlay = null; }
+    }
+    function removeSoundGuard() {
+      try { if (origPlay) window.HTMLMediaElement.prototype.play = origPlay; } catch (e) {}
+      origPlay = null;
+    }
     function guardLotService() {
-      /* منع من المنبع: الرسالة ما تترسمش أصلًا وقت الحفظ/بعده، مش تتخفى بعد ما تظهر.
-         بنقرأ props كلها كنص عشان لو body جاي object ما يعديش من الفحص. */
+      /* منع من المنبع: الرسالة ما تترسمش أصلًا، فلا تتشاف ولا تصوّت، مش تتخفى
+         بعد ما تظهر. بنقرأ props كلها كنص عشان لو body جاي object ما يعديش.
+         1.9.646: المنع بقى على أي شاشة طول ما مفيش سطر كميته أكبر من تشغيلته
+         فعلًا، وخطأ getElementsByTagName بيتمنع من المنبع كمان. */
       try {
         var pp = window.posmodel, svcs = pp && pp.env && pp.env.services;
         ['popup', 'dialog'].forEach(function (svcName) {
@@ -17973,15 +18099,19 @@ if(__pcGate())KEEP.apply('payment');
           var origAdd = svc.add;
           svc.add = function (C, props) {
             try {
+              var body = '';
+              try { body = JSON.stringify(props || {}); } catch (e1) { body = String((props && (props.body || props.message)) || ''); }
+              if (/getElementsByTagName/i.test(body) && /Cannot read propert/i.test(body)) {
+                try { (window.__posxErrorKillLog = window.__posxErrorKillLog || []).push({ at: Date.now(), text: 'suppressed-at-source' }); } catch (e3) {}
+                return Promise.resolve();
+              }
               var armed = lotValidateAt && Date.now() - lotValidateAt < 20000;
               var onReceipt = !!document.querySelector('.receipt-screen:not(.oe_hidden), .ticket-screen:not(.oe_hidden)');
-              if (armed || onReceipt) {
+              if (armed || onReceipt || !genuineOverLot()) {
                 var nm = String((C && (C.name || C.template)) || '');
-                var body = '';
-                try { body = JSON.stringify(props || {}); } catch (e1) { body = String((props && (props.body || props.message)) || ''); }
                 if (/ErrorPopup|AlertPopup|WarningPopup|NotificationPopup/i.test(nm) &&
                     body.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') >= 0) {
-                  lotKillLog({ at: Date.now(), screen: armed ? 'payment-validate' : 'receipt', text: 'suppressed-at-source', viaBus: false });
+                  lotKillLog({ at: Date.now(), screen: armed ? 'payment-validate' : (onReceipt ? 'receipt' : 'obsolete-qty-fixed'), text: 'suppressed-at-source', viaBus: false });
                   return Promise.resolve();
                 }
               }
@@ -17990,12 +18120,42 @@ if(__pcGate())KEEP.apply('payment');
           };
           svc.__posxLotSvcGuarded = 1;
         });
+        /* نافذة التشغيلة في التل بتعدي من posbus show-popup مش من خدمة popup:
+           نفس المنع من المنبع على الباب ده كمان فلا تتركب ولا تصوّت. */
+        var bus = pp && pp.env && pp.env.posbus;
+        if (bus && typeof bus.trigger === 'function' && !bus.__posxLotBusGuarded) {
+          var origTrigger = bus.trigger;
+          bus.trigger = function (ev, payload) {
+            try {
+              if (ev === 'show-popup' && payload) {
+                var txt = '';
+                try { txt = JSON.stringify(payload.props || payload); } catch (e1) {}
+                if (/getElementsByTagName/i.test(txt) && /Cannot read propert/i.test(txt)) {
+                  try { (window.__posxErrorKillLog = window.__posxErrorKillLog || []).push({ at: Date.now(), text: 'suppressed-at-source-bus' }); } catch (e3) {}
+                  return;
+                }
+                var armed2 = lotValidateAt && Date.now() - lotValidateAt < 20000;
+                var onReceipt2 = !!document.querySelector('.receipt-screen:not(.oe_hidden), .ticket-screen:not(.oe_hidden)');
+                if (/^(ErrorPopup|AlertPopup|WarningPopup|NotificationPopup)$/.test(String(payload.name || '')) &&
+                    txt.indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') >= 0 &&
+                    (armed2 || onReceipt2 || !genuineOverLot())) {
+                  lotKillLog({ at: Date.now(), screen: armed2 ? 'payment-validate' : (onReceipt2 ? 'receipt' : 'obsolete-qty-fixed'), text: 'suppressed-at-source-bus', viaBus: true });
+                  if (typeof payload.resolve === 'function') { try { payload.resolve(); } catch (e4) {} }
+                  return;
+                }
+              }
+            } catch (e2) {}
+            return origTrigger.apply(bus, arguments);
+          };
+          bus.__posxLotBusGuarded = 1;
+        }
       } catch (e) {}
     }
     function armLotKill() {
       try { document.addEventListener('click', armValidate, true); } catch (e) {}
       guardLotService();
-      if (!lotKillTimer) lotKillTimer = setInterval(killLotError, 100);
+      installSoundGuard();
+      if (!lotKillTimer) lotKillTimer = setInterval(function () { killLotError(); guardLotService(); }, 100);
       if (!lotKillMo && window.MutationObserver && document.body) {
         lotKillMo = new MutationObserver(function () {
           if (lotKillQueued) return;
@@ -18289,7 +18449,7 @@ if(__pcGate())KEEP.apply('payment');
       try {
         if (!start.hookTimer) {
           start.hookTimer = setInterval(function () {
-            try { hookScreen(); } catch (e) {}
+            try { hookScreen(); wrapSetQuantity(); } catch (e) {}
                 }, 1500);
         }
       } catch (e) {}
@@ -18302,6 +18462,7 @@ if(__pcGate())KEEP.apply('payment');
       on = false;
       if (lotKillTimer) { try { clearInterval(lotKillTimer); } catch (e) {} lotKillTimer = null; }
       if (lotKillMo) { try { lotKillMo.disconnect(); } catch (e) {} lotKillMo = null; }
+      removeSoundGuard();
       clearSession();
       if (keyFn) { try { window.removeEventListener('keydown', keyFn, true); } catch (e) {} keyFn = null; }
       if (window.__posxDigitResetKey) { try { window.removeEventListener('keydown', window.__posxDigitResetKey, true); } catch (e) {} window.__posxDigitResetKey = null; }
