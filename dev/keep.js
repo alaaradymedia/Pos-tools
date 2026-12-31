@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.644';
+  var NEWVER = '1.9.645';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -527,7 +527,7 @@
       "lot.qty": "الكمية اللي كتبتها قبل اختيار الدفعة بتتحفظ على السطر الجديد.",
       "refund.units": "المرتجع بالشريط أو الوحدة مش بالعلبة بس، وتختار الكمية بالوحدات.",
       "refund.pname": "بحث الاسترداد باسم الصنف ورقم الطلب، والقائمة بتتفلتر وانت بتكتب.",
-      "refund.total": "سطر مرتجع أحمر تحت الإجمالي وتحت كل صنف بيبين قيمة اللي راجع.",
+      "refund.total": "سطر مرتجع أحمر تحت الإجمالي وتحت كل صنف بيبين قيمة اللي راجع، وإجمالي الطلب المحدد بيتحدث وانت بتتنقل بين الطلبات.",
       "refund.nomethod": "بيكمّل المرتجع حتى لو الفاتورة الأصلية مالهاش طريقة دفع محددة.",
       "refund.cancelled": "الطلبات الملغية بتظهر مميزة في الاسترداد وتاريخ الطلب.",
       "refund.linefix": "بيصلّح مرجع سطر المرتجع وقت الحفظ عشان المرتجع يتربط بالفاتورة الأصلية صح.",
@@ -2244,7 +2244,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.644';
+    var VERSION = '1.9.645';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -5664,10 +5664,44 @@ if(__pcGate())KEEP.apply('payment');
       if (s && s.parentNode) s.parentNode.removeChild(s);
     }
 
+    /* 1.9.645 - إجمالي الطلب المحدد: التل كان بيخلي رقم أول طلب ثابت
+       (140) وانت بتتنقل بين الطلبات والأصناف بتتغير. بنكتب إجمالي
+       الطلب المحدد نفسه فوق الرقم الثابت مع كل رسم. */
+    function syncSummaryTotal(p) {
+      var box = totalHost(); if (!box) return;
+      var order = syncedOrder(); if (!order) return;
+      var total = null;
+      /* إجمالي سطر الطلب المحدد هو اللي الكاشير شايفه؛ amount_total في
+         الطلب المتزامن بييجي صفر فما ينفعش مصدر. */
+      var selRow = document.querySelector('.ticket-screen.refund_order_screen .rightpane .orders .order-table tbody tr.highlight_focus, .ticket-screen.refund_order_screen .rightpane .orders .order-table tbody tr.posx-refund-sel');
+      if (selRow) {
+        var m = /(-?[\d,]+(?:\.\d+)?)\s*EGP/.exec(selRow.textContent || '');
+        if (m) total = parseFloat(m[1].replace(/,/g, ''));
+      }
+      if (total === null && order.orderlines && order.orderlines.length) {
+        total = 0;
+        for (var i = 0; i < order.orderlines.length; i++) {
+          var l = order.orderlines[i];
+          total += Number(l.price_subtotal_incl != null ? l.price_subtotal_incl : (l.price_subtotal || 0)) || 0;
+        }
+      }
+      if ((total === null || total === 0) && typeof order.amount_total === 'number' && order.amount_total !== 0) total = order.amount_total;
+      if (total === null || !isFinite(total)) return;
+      var vals = box.querySelectorAll('.value'), target = null;
+      for (var j = 0; j < vals.length; j++) {
+        if (!vals[j].closest || !vals[j].closest('#' + BOX_ID)) { target = vals[j]; break; }
+      }
+      if (!target) return;
+      var txt;
+      try { txt = p.format_currency ? p.format_currency(total) : null; } catch (e) { txt = null; }
+      if (!txt) txt = total.toFixed(2) + NB + ((p.currency && p.currency.name) || '');
+      if (target.textContent !== txt) target.textContent = txt;
+    }
     function draw() {
       if (KEEP.quiet()) return;
       var p = pos();
       if (!p || !refundScreen()) { clearAll(); return; }
+      try { syncSummaryTotal(p); } catch (e) {}
       var list = marked(p);
       drawTotal(p, list);
       drawNotes(p, list);
