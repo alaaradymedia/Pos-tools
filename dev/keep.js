@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.667';
+  var NEWVER = '1.9.669';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -552,7 +552,7 @@
       "print": "بيمنع نافذة الطباعة اللي بتطلع لوحدها بعد الحفظ.",
       "print.auto": "الإيصال بيطبع لوحده بعد حفظ الفاتورة من غير ما تدوس طباعة.",
       "version": "رقم نسخة الأدوات بيظهر فوق جنب اللوجو، وجنبه زرار الترس.",
-      "shift": "إجمالي مبيعات الشيفت في الشريط العلوي: كاش وبنك وفودافون كاش وإنستاباي، الكاش باين دايمًا، وبنك وفودافون كاش وإنستاباي بيظهروا بس لو فيهم رصيد وبيختفوا لو صفر، والإجمالي يظهر بس لو أكتر من خانة، ولو مفيش مبيعات شرطة فاضية، وبيتحدث مع كل فاتورة وتغيير طريقة دفع.",
+      "shift": "إجمالي مبيعات الشيفت في الشريط العلوي: كاش وبنك وفودافون كاش وإنستاباي، أي طريقة دفع بتظهر بس لما يندفع فيها وبتختفي لو صفر، والإجمالي يظهر بس لو أكتر من خانة، وقبل أي دفع شرطة بس من غير اسم طريقة، وبيتحدث مع كل فاتورة وتغيير طريقة دفع.",
       "refresh": "زرار تحديث في الشريط العلوي يجيب كل تعديلات الباك إند: الاسم والسعر والباركود والمرجع والكمية والتشغيلات وتواريخها ومتغيرات المنتجات وقيمها وأسعارها.",
       "refresh.defer": "تحديث الأصناف بيستنى الشاشة اللي بتحمّل تخلص قبل ما يبدأ.",
       "loyalty.guard": "بيمنع رسالة خطأ المكافآت اللي كانت بتطلع عند فتح شاشة البيع.",
@@ -2244,7 +2244,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.667';
+    var VERSION = '1.9.669';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -2512,20 +2512,18 @@
     function paint() {
       if (!box) return;
       var segs = [];
-      if (!state.sessionId) {
-        segs.push({ label: 'كاش', value: '—' });
-      } else {
-        /* Alaa 2026-12-31: الكاش دايمًا، وبنك/فودافون/إنستا يظهروا بس لو غير صفر */
+      if (state.sessionId) {
+        /* Alaa 2027-01-01: أي طريقة دفع تظهر بس لما يندفع فيها؛
+           قبل أي دفع شرطة بس من غير اسم طريقة. */
         ['كاش', 'بنك', 'فودافون كاش', 'إنستاباي'].forEach(function (label) {
           var m = null;
           (state.methods || []).forEach(function (x) { if (x.label === label) m = x; });
           var v = m ? +(m.value || 0) : 0;
-          if (label !== 'كاش' && Math.round(v * 100) === 0) return;
+          if (Math.round(v * 100) === 0) return;
           segs.push({ label: label, value: money(v) });
         });
       }
-      /* 1.9.655: الإجمالي يظهر بس لو أكتر من خانة، ومفيش مبيعات = شرطة فاضية */
-      if (state.sessionId && segs.length === 1 && Math.round(state.total * 100) === 0) segs[0].value = '—';
+      if (!segs.length) segs.push({ label: '', value: '—' });
       var single = segs.length <= 1;
       var totalTxt = state.sessionId ? money(state.total) : '—';
       var sig = segs.map(function (x) { return x.label + '=' + x.value; }).join(',') + '#' + (single ? 'one' : totalTxt);
@@ -2538,9 +2536,9 @@
       segs.forEach(function (x, i) {
         if (i) { var d = document.createElement('span'); d.className = 'pk-div'; row.appendChild(d); }
         var seg = document.createElement('span'); seg.className = 'pk-seg';
-        var l = document.createElement('span'); l.textContent = x.label;
+        if (x.label) { var l = document.createElement('span'); l.textContent = x.label; seg.appendChild(l); }
         var b = document.createElement('b'); b.textContent = x.value;
-        seg.appendChild(l); seg.appendChild(b); row.appendChild(seg);
+        seg.appendChild(b); row.appendChild(seg);
       });
       var tb = box.querySelector('.pk-total b');
       if (tb) tb.textContent = totalTxt;
@@ -4787,18 +4785,63 @@ if(__pcGate())KEEP.apply('payment');
     function setQty(screen, ctx, qty) {
       var detail = detailOf(screen, ctx);
       if (!detail || detail.destinationOrderUid) return;
-      detail.qty = qty;
-      if (detail.orderline) detail.orderline.orderUid = ctx.order.uid;
+      /* 1.9.668: الكمية تتوزع على سطور الدفعات بحدود متاح كل سطر، عشان
+         اختيار أكبر من أول دفعة ما يعديش المسموح لسطرها */
+      var chosenId = detail.orderline && detail.orderline.productId;
+      var pos = screen.env.pos;
+      var chosen = chosenId ? productById(pos, chosenId) : null;
+      var baseRatio = ratioOf(ctx.line.product);
+      var left = qty;
+      siblings(ctx).forEach(function (l) {
+        var d = detailOf(screen, { order: ctx.order, line: l });
+        if (!d || d.destinationOrderUid) return;
+        var cap = tidy(freeOf(l) * (chosen ? ratioOf(chosen) : 1) / baseRatio);
+        var take = Math.max(0, Math.min(left, cap));
+        d.qty = take;
+        left -= take;
+        if (d.orderline) {
+          d.orderline.orderUid = ctx.order.uid;
+          if (chosenId) {
+            d.orderline.productId = chosenId;
+            d.orderline.price = netUnitPrice(l, chosen);
+          }
+        }
+      });
       refreshTill(screen);
       redraw(screen);
+    }
+
+    /* 1.9.668: مع lots.merge الكارت المدمج = سطور دفعات نفس الصنف، فالمتاح
+       والكمية المختارة على مجموعهم (كان المتاح 90 من أول دفعة والإجمالي 100).
+       المفتاح مقفول = سطر واحد زي الأصل بالحرف. */
+    function siblings(ctx) {
+      try {
+        if (!(KEEP.isOn && KEEP.isOn('lots.merge'))) return [ctx.line];
+        var pid = ctx.line.product && ctx.line.product.id;
+        var sib = (ctx.order.orderlines || []).filter(function (l) {
+          return l && l.product && String(l.product.id) === String(pid);
+        });
+        return sib.length ? sib : [ctx.line];
+      } catch (e) { return [ctx.line]; }
+    }
+    function freeOf(line) { return line.quantity - (line.refunded_qty || 0); }
+    function freeTotal(ctx) {
+      var t = 0;
+      siblings(ctx).forEach(function (l) { t += freeOf(l); });
+      return t;
     }
 
     function clearChoice(screen, ctx) {
       var detail = detailOf(screen, ctx);
       if (!detail || detail.destinationOrderUid) return;
-      state.choice[ctx.line.id] = null;
-      detail.qty = 0;
-      if (detail.orderline) detail.orderline.orderUid = ctx.order.uid;
+      siblings(ctx).forEach(function (l) {
+        state.choice[l.id] = null;
+        var d = detailOf(screen, { order: ctx.order, line: l });
+        if (d && !d.destinationOrderUid) {
+          d.qty = 0;
+          if (d.orderline) d.orderline.orderUid = ctx.order.uid;
+        }
+      });
       refreshTill(screen);
       redraw(screen);
     }
@@ -4811,7 +4854,7 @@ if(__pcGate())KEEP.apply('payment');
       var unit = productById(pos, productId);
       if (!unit) return;
       /* \u0627\u0644\u0636\u063a\u0637 \u0639\u0644\u0649 \u0646\u0641\u0633 \u0627\u0644\u0648\u062d\u062f\u0629 \u062a\u0627\u0646\u064a \u0645\u0634 \u0628\u064a\u0644\u063a\u064a\u060c \u0627\u0644\u0625\u0644\u063a\u0627\u0621 \u0628\u0632\u0631 \u0627\u0644\u0645\u0633\u062d \u0623\u0648 \u0628\u0627\u0644\u0636\u063a\u0637 \u0639\u0644\u0649 \u0627\u0644\u0643\u0645\u064a\u0629 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u0629 */
-      var free = line.quantity - (line.refunded_qty || 0);
+      var free = freeTotal(ctx); /* 1.9.668: مجموع دفعات الكارت المدمج */
       var available = tidy(free * ratioOf(unit) / baseRatio);
       /* 1.9.591 - \u0627\u0644\u0642\u064a\u0645\u0629 \u0627\u0644\u0645\u0631\u062a\u062c\u0639\u0629 \u0644\u0627\u0632\u0645 \u062a\u0633\u0627\u0648\u064a \u0642\u064a\u0645\u0629 \u0633\u0637\u0631 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0628\u0627\u0644\u0638\u0628\u0637 \u0645\u0646 \u063a\u064a\u0631 \u0643\u0633\u0648\u0631 \u0641\u064a \u062e\u0627\u0646\u0629 \u0627\u0644\u0643\u0645\u064a\u0629: \u0644\u0648 \u0627\u0644\u0643\u0645\u064a\u0629 \u0628\u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u0629 \u0645\u0634 \u0639\u062f\u062f \u0635\u062d\u064a\u062d (\u0645\u062b\u0644\u0627\u064b 6 \u0648\u062d\u062f\u0627\u062a = 1.5 \u0639\u0644\u0628\u0629)\u060c \u0628\u0646\u0633\u062a\u062e\u062f\u0645 \u0623\u0635\u063a\u0631 \u0648\u062d\u062f\u0629 \u0628\u062a\u062f\u0651\u064a \u0639\u062f\u062f \u0635\u062d\u064a\u062d \u2014 \u0639\u0627\u062f\u0629\u064b \u0627\u0644\u0648\u062d\u062f\u0629 \u0646\u0641\u0633\u0647\u0627 \u2014 \u0628\u062f\u0644 \u0645\u0627 \u0646\u0642\u0635\u0651\u0647\u0627 \u0644\u0639\u0644\u0628\u0629 \u0648\u0627\u062d\u062f\u0629 \u0646\u062e\u0633\u0631 \u0627\u0644\u0641\u0631\u0642. \u0645\u0641\u064a\u0634 \u0623\u064a \u0639\u0646\u0635\u0631 \u062c\u062f\u064a\u062f \u0639\u0644\u0649 \u0627\u0644\u0634\u0627\u0634\u0629. */
       if (available > 0 && Math.abs(available - Math.round(available)) > 1e-9) {
@@ -4821,9 +4864,18 @@ if(__pcGate())KEEP.apply('payment');
           if (alt > 0 && Math.abs(alt - Math.round(alt)) < 1e-9) { unit = fallback[fi]; available = alt; break; }
         }
       }
-      state.choice[line.id] = unit.id;
       var detail = detailOf(screen, ctx);
       if (!detail || detail.destinationOrderUid) return;
+      siblings(ctx).forEach(function (l) {
+        state.choice[l.id] = unit.id;
+        var d = detailOf(screen, { order: ctx.order, line: l });
+        if (d && !d.destinationOrderUid) {
+          d.qty = 0;
+          d.orderline.productId = unit.id;
+          d.orderline.price = netUnitPrice(l, unit);
+          d.orderline.orderUid = ctx.order.uid;
+        }
+      });
       detail.qty = 0;
       detail.orderline.productId = unit.id;
       /* 1.9.593 - \u0627\u0644\u0633\u0639\u0631 \u0627\u0644\u0644\u064a \u0627\u0644\u062a\u0644 \u0628\u064a\u0643\u062a\u0628\u0647 \u0641\u064a \u0633\u0637\u0631 \u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f = \u0633\u0639\u0631 \u0633\u0637\u0631 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u00f7 \u0639\u062f\u062f \u0627\u0644\u0648\u062d\u062f\u0627\u062a \u0641\u064a \u0627\u0644\u0639\u0644\u0628\u0629\u060c \u0628\u0639\u062f \u062e\u0635\u0645 \u0627\u0644\u0633\u0637\u0631 */
@@ -4873,9 +4925,15 @@ if(__pcGate())KEEP.apply('payment');
       /* \u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0645\u062e\u062a\u0627\u0631\u0629 \u0628\u0646\u0642\u0631\u0627\u0647\u0627 \u0645\u0646 \u062a\u0641\u0635\u064a\u0644\u0629 \u0627\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f \u0646\u0641\u0633\u0647\u0627\u060c \u0645\u0634 \u0645\u0646 \u0630\u0627\u0643\u0631\u0629 \u0627\u0644\u0635\u0641\u062d\u0629 */
       var chosenId = (detail && detail.orderline && detail.orderline.productId) || null;
       var chosen = chosenId ? productById(pos, chosenId) : null;
-      var free = line.quantity - (line.refunded_qty || 0);
+      var free = freeTotal(ctx); /* 1.9.668: المتاح = مجموع الدفعات، مش أول دفعة */
       var available = tidy(free * (chosen ? ratioOf(chosen) : 1) / baseRatio);
-      var qty = (detail && detail.qty) || 0;
+      var qty = 0, qtyValue = 0;
+      siblings(ctx).forEach(function (l) {
+        var d = detailOf(screen, { order: ctx.order, line: l });
+        var q = (d && d.qty) || 0;
+        qty += q;
+        qtyValue += q * netUnitPrice(l, chosen || l.product);
+      });
       /* \u0633\u0639\u0631 \u0627\u0644\u0648\u062d\u062f\u0629 \u0628\u0639\u062f \u0627\u0644\u062e\u0635\u0645: \u0646\u0641\u0633 \u0646\u0633\u0628\u0629 \u0627\u0644\u062e\u0635\u0645 \u0627\u0644\u0644\u064a \u0639\u0644\u0649 \u0627\u0644\u0633\u0637\u0631 \u0627\u0644\u0623\u0635\u0644\u064a */
       /* 1.9.593 - \u0627\u0644\u0642\u064a\u0645\u0629 \u0627\u0644\u0645\u0639\u0631\u0648\u0636\u0629 \u0645\u0646 \u0633\u0639\u0631 \u0633\u0637\u0631 \u0627\u0644\u0641\u0627\u062a\u0648\u0631\u0629 \u0646\u0641\u0633\u0647 (\u00f7 \u0639\u062f\u062f \u0627\u0644\u0648\u062d\u062f\u0627\u062a \u0641\u064a \u0627\u0644\u0639\u0644\u0628\u0629) \u0648\u0628\u0646\u0641\u0633 \u062e\u0635\u0645 \u0627\u0644\u0633\u0637\u0631 */
       var unitPrice = netUnitPrice(line, chosen || line.product);
@@ -4984,7 +5042,7 @@ if(__pcGate())KEEP.apply('payment');
         ? '\u0627\u0644\u0645\u062a\u0627\u062d \u0644\u0644\u0627\u0633\u062a\u0631\u062f\u0627\u062f: ' + num(available) + ' ' + label
         : '\u0627\u062e\u062a\u0627\u0631 \u0627\u0644\u0648\u062d\u062f\u0629 \u0627\u0644\u0623\u0648\u0644\u060c \u0648\u0628\u0639\u062f\u064a\u0646 \u0627\u062e\u062a\u0627\u0631 \u0627\u0644\u0643\u0645\u064a\u0629';
       if (chosen && qty > 0) {
-        msg += '  |  \u0627\u0644\u0645\u0637\u0644\u0648\u0628: ' + num(qty) + ' ' + label + '  |  \u0627\u0644\u0642\u064a\u0645\u0629: ' + num(qty * unitPrice) + ' \u062c\u0646\u064a\u0647';
+        msg += '  |  \u0627\u0644\u0645\u0637\u0644\u0648\u0628: ' + num(qty) + ' ' + label + '  |  \u0627\u0644\u0642\u064a\u0645\u0629: ' + num(qtyValue) + ' \u062c\u0646\u064a\u0647';
       }
       text.textContent = msg;
       info.appendChild(text);
@@ -26243,17 +26301,119 @@ if(__pcGate())KEEP.apply('payment');
       return s;
     }
 
+    /* 1.9.668: هوفر الاسترداد كان مكتوب فيه شرط ثابت لرقم التشغيلة والتاريخ.
+       الرقم من سطر الفاتورة المزامن نفسه، والتاريخ من دفعات الصنف، ولو مش
+       موجودين محليًا بييجوا من السيرفر (نفس طريق تاريخ الطلب) ويتحدث الهوفر. */
+    var refundLotCache = {}, refundCompCache = null;
+    function refundSyncedLines() {
+      try {
+        /* 1.9.668: الدمج بيتنادى مع كل تغيير في الشاشة، ومسح شجرة Owl كلها
+           كل مرة كان بيعلّق شاشة الاسترداد. المكوّن بيتحفظ ويتعاد استخدامه،
+           والمسح بيحصل بس لو المحفوظ بطل يرد. */
+        if (refundCompCache) {
+          var ord0 = refundCompCache.getSelectedSyncedOrder();
+          if (ord0 && ord0.orderlines) return ord0.orderlines;
+          refundCompCache = null;
+        }
+        var root = window.odoo && window.odoo.__WOWL_DEBUG__ && window.odoo.__WOWL_DEBUG__.root;
+        if (!root) return [];
+        var found = null;
+        (function walk(n, d) {
+          if (!n || found || d > 60) return;
+          var c = n.component || (n.__owl__ && n.__owl__.component);
+          if (c && typeof c.getSelectedSyncedOrder === 'function' &&
+              typeof c._getToRefundDetail === 'function') { found = c; return; }
+          var ch = n.children || (n.__owl__ && n.__owl__.children) || {};
+          Object.keys(ch).forEach(function (k) { walk(ch[k], d + 1); });
+        })(root.__owl__ ? root.__owl__ : root, 0);
+        refundCompCache = found;
+        var ord = found && found.getSelectedSyncedOrder();
+        return (ord && ord.orderlines) || [];
+      } catch (e) { return []; }
+    }
+    function syncedLotName(sl) {
+      if (!sl) return '';
+      try {
+        var cached = refundLotCache[sl.id];
+        if (cached && cached.lot) return cached.lot;
+        var pre = window.__posxRefundLotCache && window.__posxRefundLotCache[sl.id];
+        if (pre) return String(pre);
+        var pa = sl.pack_lot_lines || [];
+        if (pa.toArray) pa = pa.toArray();
+        for (var i = 0; i < pa.length; i++) {
+          if (pa[i] && pa[i].lot_name) return String(pa[i].lot_name.name || pa[i].lot_name);
+        }
+        var valid = sl.get_valid_lots ? sl.get_valid_lots() : [];
+        if (valid && valid.length && valid[0] && valid[0].lot_name) {
+          return String(valid[0].lot_name.name || valid[0].lot_name);
+        }
+        var ids = sl.pack_lot_ids || [];
+        for (var j = 0; j < ids.length; j++) {
+          if (ids[j] && ids[j].lot_name) return String(ids[j].lot_name);
+        }
+      } catch (e) {}
+      return '';
+    }
+    function syncedLotDate(sl, lot) {
+      if (!sl || !lot) return '';
+      try {
+        var cached = refundLotCache[sl.id];
+        if (cached && cached.date) return cached.date;
+        if (sl.product) {
+          var t = expiryOf(sl.product, lot);
+          if (t && t < 1e15) return new Date(t).toISOString().slice(0, 10);
+        }
+      } catch (e) {}
+      return '';
+    }
+    function fetchRefundLot(sl, entry, lots, badgeEl) {
+      var id = sl && sl.id;
+      if (!id || refundLotCache[id + ':busy']) return;
+      refundLotCache[id + ':busy'] = 1;
+      function rpc(model, method, args, kwargs) {
+        return fetch('/web/dataset/call_kw', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args, kwargs: kwargs || {} } }) })
+          .then(function (r) { return r.json(); }).then(function (j) { return j.result; });
+      }
+      function apply() {
+        var c = refundLotCache[id] || {};
+        if (c.lot) entry.lot = c.lot;
+        if (c.date) entry.date = c.date;
+        if (badgeEl && badgeEl.isConnected) {
+          badgeEl.setAttribute('data-posx-lm-rows', encodeURIComponent(JSON.stringify(lots)));
+        }
+      }
+      rpc('pos.order.line', 'read', [[Number(id)], ['pack_lot_ids']]).then(function (res) {
+        var ids = (res && res[0] && res[0].pack_lot_ids) || [];
+        if (!ids.length) return null;
+        return rpc('pos.pack.operation.lot', 'read', [ids, ['lot_name']]);
+      }).then(function (lotsRes) {
+        var name = lotsRes && lotsRes[0] && lotsRes[0].lot_name;
+        if (!name) return null;
+        refundLotCache[id] = { lot: String(name), date: syncedLotDate(sl, String(name)) };
+        apply();
+        if (refundLotCache[id].date) return null;
+        return rpc('stock.lot', 'search_read', [[['name', '=', String(name)]]],
+          { fields: ['name', 'expiration_date'], limit: 1 });
+      }).then(function (lots2) {
+        if (lots2 && lots2[0] && lots2[0].expiration_date && refundLotCache[id]) {
+          refundLotCache[id].date = String(lots2[0].expiration_date).slice(0, 10);
+          apply();
+        }
+      }).catch(function () {}).then(function () { delete refundLotCache[id + ':busy']; });
+    }
     function mergeRefundLines() {
       var scr = document.querySelector('.ticket-screen.refund_order_screen');
       if (!scr) return;
       var rows = [].slice.call(scr.querySelectorAll('li.orderline'));
       if (rows.length < 2) return;
-      var sig = rows.map(function (r) { var nm2=r.querySelector('.product-name'); return (nm2?nm2.textContent.replace('!','').trim():'')+'|'+(r.getAttribute('data-posx-lm-oq')||'')+'|'+(r.getAttribute('data-posx-lm-op')||''); }).join('#'); /* 1.9.667: تحديد سطر بيغير info، ما يعيدش فك الدمج */
+      var synced = refundSyncedLines();
+      var sig = rows.map(function (r, i) { var nm2=r.querySelector('.product-name'); return (nm2?nm2.textContent.replace('!','').trim():'')+'|'+(r.getAttribute('data-posx-lm-oq')||'')+'|'+(r.getAttribute('data-posx-lm-op')||'')+'|'+syncedLotName(synced[i]); }).join('#'); /* 1.9.667: تحديد سطر بيغير info، ما يعيدش فك الدمج */
       if (scr.getAttribute('data-posx-lm-refund') === sig &&
           scr.querySelector('.posx-lm-hidden, .posx-lm-badge')) return; /* إعادة رسم بعد الرجوع: الدمج يتعاد */
       scr.setAttribute('data-posx-lm-refund', sig);
       var map = {}, order = [];
-      rows.forEach(function (r) {
+      rows.forEach(function (r, ri) {
         var nm = r.querySelector('.product-name');
         var name = nm ? nm.textContent.replace('!', '').trim() : (r.innerText || '').split('\n')[0].trim();
         var qEl = r.querySelector('.info');
@@ -26266,10 +26426,20 @@ if(__pcGate())KEEP.apply('payment');
         }
         var q = parseFloat(r.getAttribute('data-posx-lm-oq')) || 0;
         var pr = parseFloat(r.getAttribute('data-posx-lm-op')) || 0;
-        if (!map[name]) { r.classList.remove('posx-lm-hidden'); map[name] = { row: r, q: q, pr: pr, n: 1, lots: [{ q: qtyText(Math.abs(q)), lot: '—', date: '—', price: q ? money(Math.abs(pr / q)) : '—' }] }; order.push(name); }
+        var sl = synced[ri] || null;
+        /* تطابق الصف مع سطر الفاتورة بالاسم، وإلا ما ناخدش تشغيلة سطر تاني */
+        if (sl && sl.product) {
+          var sname = String(sl.product.display_name || sl.product.name || '').trim();
+          if (sname && name && sname !== name) sl = null;
+        }
+        var lot = syncedLotName(sl);
+        var entry = { q: qtyText(Math.abs(q)), lot: lot || '—',
+          date: syncedLotDate(sl, lot) || '—', price: q ? money(Math.abs(pr / q)) : '—' };
+        if (!map[name]) { r.classList.remove('posx-lm-hidden'); map[name] = { row: r, q: q, pr: pr, n: 1, lots: [entry], pending: [] }; order.push(name); }
         else { var g = map[name]; g.q += q; g.pr += pr; g.n++;
-          g.lots.push({ q: qtyText(Math.abs(q)), lot: '—', date: '—', price: q ? money(Math.abs(pr / q)) : '—' });
+          g.lots.push(entry);
           r.classList.add('posx-lm-hidden'); }
+        if (sl && (!lot || entry.date === '—')) map[name].pending.push({ sl: sl, entry: entry });
       });
       order.forEach(function (name) {
         var g = map[name]; if (g.n < 2) return;
@@ -26279,11 +26449,15 @@ if(__pcGate())KEEP.apply('payment');
         var infoEl = g.row.querySelector('.info'); if (infoEl) infoEl.innerHTML = infoEl.innerHTML.replace(/\d[\d.,]*/, qtyText(g.q));
         var pEl = g.row.querySelector('.price'); if (pEl) pEl.textContent = money(g.pr);
         var nm = g.row.querySelector('.product-name');
-        if (nm && !nm.querySelector('.posx-lm-badge')) {
-          var b = document.createElement('span');
-          b.className = 'posx-lm-badge'; b.textContent = '!';
+        if (nm) {
+          var b = nm.querySelector('.posx-lm-badge');
+          if (!b) {
+            b = document.createElement('span');
+            b.className = 'posx-lm-badge'; b.textContent = '!';
+            nm.appendChild(b);
+          }
           b.setAttribute('data-posx-lm-rows', encodeURIComponent(JSON.stringify(g.lots)));
-          nm.appendChild(b);
+          g.pending.forEach(function (pend) { fetchRefundLot(pend.sl, pend.entry, g.lots, b); });
         }
       });
     }
@@ -26558,25 +26732,76 @@ if(__pcGate())KEEP.apply('payment');
     }
 
     /* تاريخ الطلب: سطور نفس الصنف تتجمع سطر واحد + ! بالدفعات المباعة (من السيرفر) */
-    var histLotCache = {};
-    function fetchHistLots(ref, badgeEl) {
+    var histLotCache = {}, histLotWait = {}, histLotTry = {};
+    function fetchHistLots(ref, badgeEl, prodName) {
       if (!ref) return;
-      if (histLotCache[ref]) { badgeEl.setAttribute('data-posx-lm-rows', encodeURIComponent(histLotCache[ref])); return; }
-      if (histLotCache[ref + ':busy']) return;
-      histLotCache[ref + ':busy'] = 1;
+      var key = ref + '|' + (prodName || '');
+      if (histLotCache[key]) {
+        badgeEl.setAttribute('data-posx-lm-rows', encodeURIComponent(histLotCache[key]));
+        /* البادج ممكن تتبدل بإعادة رسم قبل وصول التاريخ: سجلها مستنية،
+           ولو التاريخ لسه شرط اجلبه لوحده وحدث الكل */
+        var waiters = (histLotWait[key] = histLotWait[key] || []); if (waiters.indexOf(badgeEl) < 0) waiters.push(badgeEl);
+        if (histLotCache[key].indexOf('"date":"—"') >= 0 && !histLotCache[key + ':busy'] &&
+            !(histLotTry[key] && Date.now() - histLotTry[key] < 4000)) {
+          histLotTry[key] = Date.now();
+          histLotCache[key + ':busy'] = 1;
+          var rows0 = [];
+          try { rows0 = JSON.parse(histLotCache[key]); } catch (e) {}
+          var names0 = rows0.map(function (r) { return r.lot; }).filter(function (n) { return n && n !== '—'; });
+          fetch('/web/dataset/call_kw', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: 'stock.lot', method: 'search_read',
+              args: [[['name', 'in', names0]]], kwargs: { fields: ['name', 'expiration_date'] } } }) })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+              var expBy = {};
+              ((j && j.result) || []).forEach(function (l) {
+                if (l.expiration_date) expBy[l.name] = String(l.expiration_date).slice(0, 10);
+              });
+              rows0.forEach(function (r) { if (expBy[r.lot]) r.date = expBy[r.lot]; });
+              histLotCache[key] = JSON.stringify(rows0);
+              (histLotWait[key] || []).forEach(function (b) {
+                if (b && b.isConnected) b.setAttribute('data-posx-lm-rows', encodeURIComponent(histLotCache[key]));
+              });
+            }).catch(function () {}).then(function () { delete histLotCache[key + ':busy']; });
+        }
+        return;
+      }
+      var waiters = (histLotWait[key] = histLotWait[key] || []); if (waiters.indexOf(badgeEl) < 0) waiters.push(badgeEl);
+      if (histLotCache[key + ':busy']) return;
+      /* 1.9.668: الجلب كان لو فشل أو المرجع ما اتلقاش البادج تفضل «...» للأبد
+         (busy ما بيتمسحش والجلب بيحصل مرة واحدة عند إنشاء البادج بس).
+         دلوقتي: busy بيتمسح دايمًا، وكل بادج مستنية بتتحدث، والمحاولة
+         بتتعاد من mergeHistory لحد ما البيانات توصل. */
+      if (histLotTry[key] && Date.now() - histLotTry[key] < 4000) return;
+      histLotTry[key] = Date.now();
+      histLotCache[key + ':busy'] = 1;
       function rpc(model, method, args, kwargs) {
         return fetch('/web/dataset/call_kw', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { model: model, method: method, args: args, kwargs: kwargs || {} } }) })
-          .then(function (r) { return r.json(); }).then(function (j) { return j.result; });
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (j && j.error) throw new Error('rpc'); return j.result; });
+      }
+      function deliver(rows) {
+        histLotCache[key] = JSON.stringify(rows);
+        /* ما نمسحش المستنيين: التاريخ بييجي في نداء تاني ولازم يوصل لنفس البادج */
+        (histLotWait[key] || []).forEach(function (b) {
+          if (b && b.isConnected) b.setAttribute('data-posx-lm-rows', encodeURIComponent(histLotCache[key]));
+        });
       }
       rpc('pos.order', 'search_read', [[['pos_reference', 'like', ref]]], { fields: ['lines'], limit: 1 }).then(function (o) {
-        if (!o || !o.length) return null;
+        if (!o || !o.length) throw new Error('no order');
         return rpc('pos.order.line', 'read', [o[0].lines], { fields: ['product_id', 'qty', 'price_unit', 'pack_lot_ids'] });
       }).then(function (lines) {
-        if (!lines) return;
+        if (!lines || !lines.length) throw new Error('no lines');
+        /* سطور الصنف ده بس، مش كل سطور الفاتورة */
+        var mine = lines.filter(function (l) {
+          var pn = String((l.product_id && l.product_id[1]) || '').trim();
+          var want = String(prodName || '').trim();
+          return pn && want && (pn === want || want.indexOf(pn) >= 0 || pn.indexOf(want) >= 0);
+        });
+        if (mine.length) lines = mine;
         var ids = [];
         lines.forEach(function (l) { (l.pack_lot_ids || []).forEach(function (i) { ids.push(i); }); });
-        var byLine = {};
         var done = function (lots) {
           var nameById = {};
           (lots || []).forEach(function (l) { nameById[l.id] = l.lot_name; });
@@ -26587,8 +26812,8 @@ if(__pcGate())KEEP.apply('payment');
                 price: money(Math.abs(Number(l.price_unit) || 0)) });
             });
           });
-          histLotCache[ref] = rows.length ? JSON.stringify(rows) : '—';
-          badgeEl.setAttribute('data-posx-lm-rows', encodeURIComponent(histLotCache[ref]));
+          if (!rows.length) throw new Error('no lots');
+          deliver(rows);
           var names = rows.map(function (r) { return r.lot; }).filter(function (n) { return n !== '—'; });
           if (names.length) rpc('stock.lot', 'search_read', [[['name', 'in', names]]],
             { fields: ['name', 'expiration_date'] }).then(function (lots2) {
@@ -26597,13 +26822,24 @@ if(__pcGate())KEEP.apply('payment');
               if (l.expiration_date) expBy[l.name] = String(l.expiration_date).slice(0, 10);
             });
             rows.forEach(function (r) { if (expBy[r.lot]) r.date = expBy[r.lot]; });
-            histLotCache[ref] = JSON.stringify(rows);
-            badgeEl.setAttribute('data-posx-lm-rows', encodeURIComponent(histLotCache[ref]));
+            deliver(rows);
           }).catch(function () {});
         };
-        if (ids.length) rpc('pos.pack.operation.lot', 'read', [ids], { fields: ['lot_name'] }).then(done);
-        else done([]);
-      }).catch(function () {});
+        if (ids.length) return rpc('pos.pack.operation.lot', 'read', [ids], { fields: ['lot_name'] }).then(done);
+        done([]);
+      }).catch(function () {
+        /* ما نخزنش فشل: المحاولة الجاية من mergeHistory تعيد الجلب */
+      }).then(function () { delete histLotCache[key + ':busy']; });
+    }
+    function histRefFor(tr) {
+      var allRows = [].slice.call(document.querySelectorAll('tr.sh_order_line'));
+      for (var ri = allRows.length - 1; ri >= 0; ri--) {
+        if (allRows[ri].compareDocumentPosition(tr) & Node.DOCUMENT_POSITION_FOLLOWING) {
+          var m = (allRows[ri].innerText || '').match(/\d{4,}-\d+-\d+/);
+          if (m) return m[0];
+        }
+      }
+      return '';
     }
     function mergeHistory() {
       /* 1.9.657: فتح طلب في التاريخ كان يعرض سطور الدفعات لحظة ثم سطر واحد.
@@ -26625,7 +26861,7 @@ if(__pcGate())KEEP.apply('payment');
         var name = (cells[0].innerText || '').replace('!', '').trim();
         var cont = tr.closest('table') || tr.parentNode;
         var key = (cont.__posxLmId || (cont.__posxLmId = 'c' + Math.random())) + '|' + name;
-        if (!map[key]) { map[key] = { tr: tr, cells: cells, q: Number(orig[0]) || 0, t: Number(orig[1]) || 0, n: 1 }; order.push(key); }
+        if (!map[key]) { map[key] = { tr: tr, cells: cells, q: Number(orig[0]) || 0, t: Number(orig[1]) || 0, n: 1, name: name }; order.push(key); }
         else { map[key].q += Number(orig[0]) || 0; map[key].t += Number(orig[1]) || 0; map[key].n++; if (tr.style.display !== 'none') tr.style.display = 'none'; }
         tr.setAttribute('data-posx-lm-hist', '1');
       });
@@ -26636,21 +26872,17 @@ if(__pcGate())KEEP.apply('payment');
         if (g.cells[1].innerText !== qTxt) g.cells[1].innerText = qTxt;
         if (g.cells[4].innerText !== tTxt) g.cells[4].innerText = tTxt;
         if (g.q) { var uTxt = (Math.abs(g.t / g.q)).toFixed(2) + ' EGP'; if (g.cells[3].innerText !== uTxt) g.cells[3].innerText = uTxt; }
-        if (!g.cells[0].querySelector('.posx-lm-badge')) {
-          var b = document.createElement('span');
+        var b = g.cells[0].querySelector('.posx-lm-badge');
+        if (!b) {
+          b = document.createElement('span');
           b.className = 'posx-lm-badge'; b.textContent = '!';
           b.setAttribute('data-posx-lm-rows', encodeURIComponent('...'));
           g.cells[0].appendChild(b);
-          var ref = '';
-          var allRows = [].slice.call(document.querySelectorAll('tr.sh_order_line'));
-          for (var ri = allRows.length - 1; ri >= 0; ri--) {
-            if (allRows[ri].compareDocumentPosition(g.tr) & Node.DOCUMENT_POSITION_FOLLOWING) {
-              var m = (allRows[ri].innerText || '').match(/\d{5}-\d+-\d+/);
-              if (m) { ref = m[0]; break; }
-            }
-          }
-          fetchHistLots(ref, b);
         }
+        /* 1.9.668: لو الهوفر لسه فاضي/«...» نعيد الجلب كل دورة (بتهدئة 4 ثواني) */
+        var raw = '';
+        try { raw = decodeURIComponent(b.getAttribute('data-posx-lm-rows') || ''); } catch (e) {}
+        if (!raw || raw === '...' || raw === '—' || raw.indexOf('"date":"—"') >= 0) fetchHistLots(histRefFor(g.tr), b, g.name);
       });
     }
     function onPayClick(ev) {
