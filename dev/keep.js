@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.690';
+  var NEWVER = '1.9.691';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.690';
+    var VERSION = '1.9.691';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -18523,6 +18523,51 @@ if(__pcGate())KEEP.apply('payment');
        لو التل مش لاقي لوط للسطر بيرجّع 0 والرقم كان يغيب والسعر ما يتحسبش. */
     /* أقرب انتهاء الأول، وبعدها الأكبر رصيدًا — عشان التل يقبل الكمية */
     /* رسالة قصيرة على الشاشة (من غير نافذة ولا تغيير في شكل السطر) */
+    /* 1.9.691: قفل العرض أثناء الكتابة — أي إعادة رسم من التل بترجع الرقم والسعر
+       اللي الكاشير كتبهم، فالسطر يثبت من أول ضغطة بدل ما يتحرك وبعدين يتعدل. */
+    var holdMo = null;
+    function holdStart() {
+      try {
+        if (holdMo) return;
+        var host = document.querySelector('.order-container');
+        if (!host || !window.MutationObserver) return;
+        holdMo = new MutationObserver(function () {
+          try {
+            if (!buf) { holdStop(); return; }
+            var ln = liveLine();
+            if (!ln) return;
+            var v = parseFloat(buf);
+            if (!isFinite(v)) return;
+            var r = rowOf(ln);
+            var inf = r && r.querySelector('.info em');
+            if (inf && String(inf.textContent) !== buf) inf.textContent = buf;
+            paintTyped(ln, v);
+          } catch (e) {}
+        });
+        holdMo.observe(host, { childList: true, subtree: true, characterData: true });
+      } catch (e) {}
+    }
+    function holdStop() {
+      try { if (holdMo) { holdMo.disconnect(); holdMo = null; } } catch (e) {}
+    }
+    /* 1.9.691: سطر تشخيص على الشاشة وقت الرفض — من صورة واحدة نعرف السبب */
+    function posxDiag(msg) {
+      try {
+        var el = document.getElementById('__posxDiag');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = '__posxDiag';
+          el.style.cssText = 'position:fixed;z-index:2147483000;bottom:26px;left:6px;max-width:46vw;background:rgba(140,20,20,.92);color:#fff;' +
+            'font:600 11px/1.45 Roboto,Arial,sans-serif;padding:5px 9px;border-radius:6px;direction:rtl;pointer-events:none';
+          document.body.appendChild(el);
+        }
+        el.textContent = String(msg);
+        el.style.display = 'block';
+        clearTimeout(posxDiag._t);
+        posxDiag._t = setTimeout(function () { try { el.style.display = 'none'; } catch (e) {} }, 12000);
+        try { (window.__posxDiagLog = window.__posxDiagLog || []).push({ at: Date.now(), msg: String(msg) }); } catch (e2) {}
+      } catch (e) {}
+    }
     function posxToast(msg) {
       try {
         var el = document.getElementById('__posxToast');
@@ -18622,12 +18667,24 @@ if(__pcGate())KEEP.apply('payment');
         try { _tot = lotTotal(lotsNow(prod0)); } catch (eL) { _tot = 0; }
         if (_tot > 0 && v > _tot) {
           try { posxToast('\u0627\u0644\u0643\u0645\u064a\u0629 \u0641\u0648\u0642 \u0627\u0644\u0645\u062e\u0632\u0648\u0646 \u0627\u0644\u0645\u062a\u0627\u062d (' + _tot + ')'); } catch (eS) {}
+          try { posxDiag('رفض: المتاح ' + _tot + ' — المطلوب ' + v + ' — اللوط ' + (lotNameOf(ln) || '—') + ' — set_quantity مش هيتكتب'); } catch (eD) {}
+          try {
+            var _r = rowOf(ln), _i = _r && _r.querySelector('.info em');
+            if (_i) _i.textContent = String(qtyOf(ln));
+          } catch (eI) {}
           try { repaintFromModel(); } catch (eR) {}
+          try { buf = ''; clearSession(); } catch (eC) {}
           return false;
         }
         ensureLotFor(ln, prod0, function () {
           var okS = writeQty(ln, v);
           if (okS) { try { reselect(ln); } catch (e) {} }
+          else {
+            try {
+              posxDiag('رفض: المطلوب ' + v + ' — set_quantity رجّع ' + qtyOf(ln) +
+                       ' — اللوط ' + (lotNameOf(ln) || '—') + ' — متاح ' + lotTotal(lotsNow(prod0)));
+            } catch (eD2) {}
+          }
         }, v);
         return true;
       }
@@ -18658,7 +18715,7 @@ if(__pcGate())KEEP.apply('payment');
       return ok;
     }
     /* 1.9.531 - armLotKill اتشال بطلب علاء */
-    function clearSession() { buf = ''; lastAt = 0; if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; } }
+    function clearSession() { buf = ''; lastAt = 0; if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; } try { holdStop(); } catch (e) {} }
     /* the line is looked up fresh every time: the till replaces the order line object when it
        redraws, so a remembered one goes stale and the writes land on nothing. */
     function liveLine() {
@@ -18995,6 +19052,7 @@ if(__pcGate())KEEP.apply('payment');
          التأكيد (وقفة/Enter/دفع) بيكتب الرقم الكلي مرة واحدة ويتوزع. */
       try { window.__posxTypingUntil = Date.now() + 2000; window.__posxTypingBuf = buf; } catch (e) {}
       try { paintTyped(ln, parseFloat(buf)); } catch (e0) {}
+      try { holdStart(); } catch (eH) {}
       try {
         (window.__posxKeyTrace = window.__posxKeyTrace || []).push({
           at: Date.now(), k: k, buf: buf, v: parseFloat(buf), qty: qtyOf(ln),
@@ -27867,5 +27925,24 @@ if(__pcGate())KEEP.apply('payment');
     }
     paint();
     setInterval(paint, 2000);
+    try {
+      setTimeout(function () {
+        try {
+          var on = window.__posxKeep && window.__posxKeep.isOn ? (window.__posxKeep.isOn('cart.qty_typed') ? 'qty:on' : 'qty:off') : 'qty:?';
+          var el = document.getElementById('__posxStartToast');
+          if (!el) {
+            el = document.createElement('div');
+            el.id = '__posxStartToast';
+            el.style.cssText = 'position:fixed;z-index:2147483001;top:10px;left:50%;transform:translateX(-50%);' +
+              'background:#0b6b3a;color:#fff;font:700 14px/1.5 Roboto,Arial,sans-serif;padding:9px 16px;border-radius:9px;' +
+              'direction:rtl;box-shadow:0 6px 18px rgba(0,0,0,.28);pointer-events:none';
+            document.body.appendChild(el);
+          }
+          el.textContent = 'اشتغلت النسخة ' + ver() + ' — ' + on;
+          el.style.display = 'block';
+          setTimeout(function () { try { el.style.display = 'none'; } catch (e) {} }, 5000);
+        } catch (e) {}
+      }, 600);
+    } catch (e) {}
   } catch (e) {}
 })();
