@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.687';
+  var NEWVER = '1.9.688';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -196,12 +196,36 @@
       d.removeAttribute('data-posx-keep-standdown');
     } catch (err) {}
     KEEP.installed = false;
+    /* 1.9.688: تنظيف أي بقايا من نسخة قديمة شغالة في نفس التاب */
+    try { if (window.__posxQtyWatch) { clearInterval(window.__posxQtyWatch); window.__posxQtyWatch = null; } } catch (e9) {}
+    try { window.__posxTypingBuf = ''; window.__posxTypingUntil = 0; } catch (e9) {}
   }
   if (KEEP.installed) {
     var RUNVER = '';
     try { RUNVER = KEEP.version || window.__posxKeepVer || ''; } catch (err) {}
-    if (!(_vnum(NEWVER) > _vnum(RUNVER))) return;   /* \u0646\u0641\u0633 \u0627\u0644\u0646\u0633\u062e\u0629 \u0623\u0648 \u0623\u0642\u062f\u0645: \u0632\u064a \u0627\u0644\u0623\u0648\u0644 */
+    /* 1.9.688: نسخة تانية من مصدر تاني (الاكستنشن) برقم مختلف ما تمنعش البوكمارك من التثبيت.
+       قبل كده المقارنة كانت رقم ضد رقم، ونسخة الاكستنشن (2.x) كانت أعلى فالبوكمارك (1.9.x)
+       كان بيرجع من غير ما يثبت، والكاشير يفضل على الكود القديم. */
+    var _sp1 = String(RUNVER).split('.'), _sp2 = String(NEWVER).split('.');
+    var _sameSeries = (_sp1[0] === _sp2[0]) && (_sp1[1] === _sp2[1]);
+    if (_sameSeries && !(_vnum(NEWVER) > _vnum(RUNVER))) return;   /* نفس السلسلة وأقدم/نفس النسخة */
     _uninstallOld();
+    /* 1.9.688: إعلان واضح إن النسخة القديمة اتشالت والجديدة اشتغلت */
+    try { window.__posxTakeover = { from: RUNVER, to: NEWVER, at: Date.now() }; } catch (e8) {}
+    try {
+      setTimeout(function () {
+        try {
+          if (document.getElementById('__posxTakeover')) return;
+          var d = document.createElement('div');
+          d.id = '__posxTakeover';
+          d.style.cssText = 'position:fixed;z-index:2147483000;bottom:16px;left:16px;background:#0b6b3a;color:#fff;' +
+            'font:600 13px/1.5 Roboto,Arial,sans-serif;padding:10px 14px;border-radius:8px;direction:rtl;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+          d.textContent = 'اشتغلت النسخة ' + NEWVER + ' فوق ' + (RUNVER || '—') + ' — لو لسه فيه مشاكل اعمل Refresh';
+          document.body.appendChild(d);
+          setTimeout(function () { try { d.remove(); } catch (e7) {} }, 15000);
+        } catch (e6) {}
+      }, 800);
+    } catch (e5) {}
   }
   KEEP.installed = true;
 
@@ -2255,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.687';
+    var VERSION = '1.9.688';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -18915,6 +18939,14 @@ if(__pcGate())KEEP.apply('payment');
          التأكيد (وقفة/Enter/دفع) بيكتب الرقم الكلي مرة واحدة ويتوزع. */
       try { window.__posxTypingUntil = Date.now() + 2000; window.__posxTypingBuf = buf; } catch (e) {}
       try { paintTyped(ln, parseFloat(buf)); } catch (e0) {}
+      try {
+        (window.__posxKeyTrace = window.__posxKeyTrace || []).push({
+          at: Date.now(), k: k, buf: buf, v: parseFloat(buf), qty: qtyOf(ln),
+          popup: !!window.__posxPopEl,
+          price: (function () { try { var r = rowOf(ln); var pe = r && r.querySelector('span.price'); return pe ? String(pe.textContent).trim() : null; } catch (e) { return null; } })()
+        });
+        if (window.__posxKeyTrace.length > 40) window.__posxKeyTrace.splice(0, window.__posxKeyTrace.length - 40);
+      } catch (eT) {}
       /* 1.9.687 (طلب علاء): التأكيد فوري مع كل رقم، والرقم ما يغيبش من السطر.
          بنكتب الموديل على طول وبنسيب العرض على الرقم المكتوب لحد التأكيد النهائي. */
       var lmTyping = false;
@@ -19112,7 +19144,12 @@ if(__pcGate())KEEP.apply('payment');
       if (!window.__posxQtyWatch) {
         window.__posxQtyWatch = setInterval(function () {
           try {
-            if (keyFn) return;
+            /* 1.9.688: الحارس بيفحص الحالتين — المستمع مربوط والموديول شغّال.
+               قبل كده كان بيقف عند «المستمع مربوط» فلو الموديول اتقفل (on=false)
+               والليسّنر لسه في الصفحة، الكتابة تفضل ميتة ومافيش أي إعادة تثبيت. */
+            var onNow = true;
+            try { onNow = !!on; } catch (e1) { onNow = true; }
+            if (keyFn && onNow) return;
             if (window.__posxKeep && window.__posxKeep.isOn && !window.__posxKeep.isOn('cart.qty_typed')) return;
             start();
           } catch (e) {}
@@ -27743,4 +27780,36 @@ if(__pcGate())KEEP.apply('payment');
     KEEP.apply('lots.merge');
   })();
 
+})();
+
+/* 1.9.688 — مؤشر صغير في الركن: النسخة الشغالة فعلاً + حالة موديول الكتابة. */
+(function posxLiveBadge() {
+  try {
+    function ver() {
+      try { return (window.__posxKeep && window.__posxKeep.version) || window.__posxKeepVer || '?'; } catch (e) { return '?'; }
+    }
+    function qtyState() {
+      try {
+        var on = window.__posxKeep && window.__posxKeep.isOn ? !!window.__posxKeep.isOn('cart.qty_typed') : null;
+        if (on === null) return '?';
+        return on ? 'on' : 'off';
+      } catch (e) { return '?'; }
+    }
+    function paint() {
+      try {
+        var el = document.getElementById('__posxLiveBadge');
+        if (!el) {
+          if (!document.body) return;
+          el = document.createElement('div');
+          el.id = '__posxLiveBadge';
+          el.style.cssText = 'position:fixed;z-index:2147483000;bottom:6px;left:6px;background:rgba(0,0,0,.72);color:#fff;' +
+            'font:600 11px/1.4 Roboto,Arial,sans-serif;padding:3px 7px;border-radius:6px;direction:ltr;pointer-events:none;opacity:.9';
+          document.body.appendChild(el);
+        }
+        el.textContent = 'qty:' + qtyState() + ' v' + ver();
+      } catch (e) {}
+    }
+    paint();
+    setInterval(paint, 2000);
+  } catch (e) {}
 })();
