@@ -18543,8 +18543,9 @@ if(__pcGate())KEEP.apply('payment');
       try {
         if (!el || !el.classList || !el.classList.contains('opening-cash-control')) return false;
         var p = pos();
-        var ses = p && (p.pos_session || (p.get_session ? p.get_session() : null));
-        if (!ses || String(ses.state || '') !== 'opened') return false;
+        var raw = p && (p.pos_session || p.session || (p.get_session ? p.get_session() : null));
+        var st = (typeof raw === 'string') ? raw : (raw && (raw.state || raw.status));
+        if (String(st || '') !== 'opened') return false;
         return !!saleScreen();
       } catch (e) { return false; }
     }
