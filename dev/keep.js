@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.685';
+  var NEWVER = '1.9.686';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2255,7 +2255,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.685';
+    var VERSION = '1.9.686';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -18538,6 +18538,16 @@ if(__pcGate())KEEP.apply('payment');
        تتسرق للسلة وتتأكد تحت النافذة، ونتيجة النافذة بعدها تقلب الكمية
        صفر (500 والنافذة مفتوحة طلعت qty 0، و100 بعد قفلها اشتغلت).
        .modal-dialog وعاء دائم فما يتحسبش؛ النافذة نفسها .popup الظاهرة. */
+    /* 1.9.686: النافذة القديمة بتاعة فتح الجلسة مش حاجزة للكتابة */
+    function staleCashPopup(el) {
+      try {
+        if (!el || !el.classList || !el.classList.contains('opening-cash-control')) return false;
+        var p = pos();
+        var ses = p && (p.pos_session || (p.get_session ? p.get_session() : null));
+        if (!ses || String(ses.state || '') !== 'opened') return false;
+        return !!saleScreen();
+      } catch (e) { return false; }
+    }
     function popupOpenQty() {
       try {
         var list = document.querySelectorAll('.popup, #posxPcOv, #__posxKeepPanel');
@@ -18553,10 +18563,65 @@ if(__pcGate())KEEP.apply('payment');
           /* نافذة خطأ «الكمية غير متاحة» على مسارها القديم (Enter بيقفلها
              وfallback بيكمل)، مش نافذة اختيار تمنع الكتابة. */
           if (String(el.innerText || '').indexOf('\u0627\u0644\u0643\u0645\u064a\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629') >= 0) continue;
+          /* 1.9.686: نافذة \u00abالتحكم في المبلغ الافتتاحي\u00bb بتفضل في الصفحة بعد ما الجلسة تفتح،
+             فكانت بتخلي كل رقم يتحسب \u00abبتاع النافذة\u00bb والكتابة تتوقف والتل يكتب الكمية غلط.
+             لو الجلسة مفتوحة فعلاً والشاشة شاشة بيع، النافذة دي قديمة ومش حاجزة. */
+          if (staleCashPopup(el)) continue;
+          try { window.__posxPopEl = el; } catch (e0) {}
           return true;
         }
       } catch (e) {}
       return false;
+    }
+    /* 1.9.686 (طلب علاء): سعر السطر والإجمالي يتحدثوا فورًا مع كل رقم مكتوب */
+    function fmtLike(el, num) {
+      try {
+        var m = String((el && el.textContent) || '').match(/[^\d.,\s]+$/);
+        var suf = m ? m[0] : '';
+        return (Math.round(num * 100) / 100).toFixed(2) + suf;
+      } catch (e) { return String(num); }
+    }
+    function unitPriceOf(ln, curQ, curTot) {
+      try {
+        if (curQ > 0 && curTot > 0) return curTot / curQ;
+        var u = ln && ln.get_unit_price ? Number(ln.get_unit_price()) : 0;
+        if (!isFinite(u) || u <= 0) u = Number(ln && ln.price) || 0;
+        return u;
+      } catch (e) { return 0; }
+    }
+    function paintTyped(ln, q) {
+      try {
+        if (!ln || !isFinite(q)) return;
+        var o = order();
+        if (!o) return;
+        var row = rowOf(ln);
+        var pe = row && row.querySelector('span.price');
+        var curQ = qtyOf(ln) || 0;
+        var curTot = 0;
+        try { curTot = Number(ln.get_display_price ? ln.get_display_price() : 0) || 0; } catch (e1) { curTot = 0; }
+        var newTot = q * unitPriceOf(ln, curQ, curTot);
+        if (pe) pe.textContent = fmtLike(pe, newTot);
+        var te = document.querySelector('.summary .entry.total .value');
+        if (te) {
+          var ordTot = 0;
+          try { ordTot = Number(o.get_total_with_tax ? o.get_total_with_tax() : 0) || 0; } catch (e2) { ordTot = 0; }
+          te.textContent = fmtLike(te, ordTot - curTot + newTot);
+        }
+      } catch (e) {}
+    }
+    function repaintFromModel() {
+      try {
+        var o = order(); if (!o) return;
+        var te = document.querySelector('.summary .entry.total .value');
+        if (te) te.textContent = fmtLike(te, Number(o.get_total_with_tax ? o.get_total_with_tax() : 0) || 0);
+        var ls = lines();
+        for (var i = 0; i < ls.length; i++) {
+          var r = rowOf(ls[i]); var pe = r && r.querySelector('span.price');
+          if (!pe) continue;
+          var d = 0; try { d = Number(ls[i].get_display_price ? ls[i].get_display_price() : 0) || 0; } catch (e1) {}
+          pe.textContent = fmtLike(pe, d);
+        }
+      } catch (e) {}
     }
     function commit() {
       if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; }
@@ -18582,6 +18647,7 @@ if(__pcGate())KEEP.apply('payment');
           try { ln.trigger('change', ln); } catch (e1) {}
           try { if (typeof ln.set_quantity === 'function' && Math.abs(Number(ln.get_quantity ? ln.get_quantity() : 0)) > 1e-9) ln.set_quantity(0); } catch (e2) {}
         } catch (e) {}
+        try { repaintFromModel(); } catch (e3) {}
         return;
       }
       if (refusedLine === ln && Math.abs(refusedVal - v) < 0.0001) return;
@@ -18590,6 +18656,7 @@ if(__pcGate())KEEP.apply('payment');
       refusedLine = null; refusedVal = 0; refusedMax = 0;
       try { window.__posxTypingUntil = 0; window.__posxTypingBuf = ''; } catch (e) {} /* 1.9.655 */
       try { applyQty(ln, v); } catch (e) {}
+      try { repaintFromModel(); } catch (e4) {}
     }
     function lotNameOf(ln) {
       try {
@@ -18752,8 +18819,16 @@ if(__pcGate())KEEP.apply('payment');
       else if (/^[\u06f0-\u06f9]$/.test(k)) k = String(k.charCodeAt(0) - 1776);
       if (!/^[0-9]$/.test(k)) { return; }
       if (popupOpenQty()) {
+        var __owns = false;
+        try {
+          var __pe = window.__posxPopEl, __ae = document.activeElement;
+          __owns = !!(__pe && __ae && __pe.contains && __pe.contains(__ae));
+        } catch (e0) {}
         clearSession();
         try { window.__posxTypingUntil = 0; window.__posxTypingBuf = ''; } catch (e) {}
+        /* 1.9.686: لو التركيز مش جوه النافذة، الرقم ما يوصلش لهاندلر التل — كان بيكتبه
+           على سطر غلط أو يصفّر الكمية. بنبلعه بدل ما نسيبه يخرب السلة. */
+        if (!__owns) { stop(ev); return; }
         return; /* الرقم يروح للنافذة زي الأصل، من غير stop */
       }
       /* 1.9.526 - \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0633\u0631\u064a\u0639\u0629 = \u0628\u0627\u0631\u0643\u0648\u062f: \u0645\u0627\u0646\u0627\u062e\u062f\u0647\u0627\u0634 \u0643\u0645\u064a\u0629 \u0648\u0645\u0627\u0646\u0648\u0642\u0641\u0634 \u0627\u0644\u062d\u062f\u062b\u060c \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 \u0628\u064a\u0645\u0633\u0643\u0647\u0627 \u0648\u064a\u0636\u064a\u0641
@@ -18784,6 +18859,7 @@ if(__pcGate())KEEP.apply('payment');
          ولا reselect ولا توزيع مع كل رقم، فكتابة 4-5 أرقام (1320) ما تقطعش.
          التأكيد (وقفة/Enter/دفع) بيكتب الرقم الكلي مرة واحدة ويتوزع. */
       try { window.__posxTypingUntil = Date.now() + 2000; window.__posxTypingBuf = buf; } catch (e) {}
+      try { paintTyped(ln, parseFloat(buf)); } catch (e0) {}
       var lmTyping = false;
       try {
         var prodLm = ln && (ln.get_product ? ln.get_product() : ln.product);
@@ -18856,6 +18932,7 @@ if(__pcGate())KEEP.apply('payment');
         buf += d; if (buf.length > 6) buf = buf.slice(-6);
         lastAt = now;
         try { window.__posxTypingUntil = Date.now() + 2000; window.__posxTypingBuf = buf; } catch (e) {}
+        try { paintTyped(ln, parseFloat(buf)); } catch (e0) {}
         var row = rowOf(ln); var info = row && row.querySelector('.info em');
         if (info) info.textContent = buf;
         if (timer) { try { clearTimeout(timer); } catch (e) {} }
