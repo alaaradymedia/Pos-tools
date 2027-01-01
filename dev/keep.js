@@ -18495,13 +18495,48 @@ if(__pcGate())KEEP.apply('payment');
       }
       try { killLotError(); } catch (e) {}
     }
+    /* 1.9.687 (طلب علاء): الكمية ما تتكتبش غير لما السطر يكون ماسك تشغيلة.
+       لو التل مش لاقي لوط للسطر بيرجّع 0 والرقم كان يغيب والسعر ما يتحسبش. */
+    function ensureLotFor(ln, prod, cb) {
+      try {
+        if (!ln || !prod || String(prod.tracking || '') !== 'lot') { cb(true); return; }
+        var hasLot = false;
+        try { hasLot = !!(ln.pack_lot_lines && ln.pack_lot_lines[0] && ln.pack_lot_lines[0].get_lot_name()); } catch (e0) {}
+        if (hasLot) { cb(true); return; }
+        var lots = lotsNow(prod);
+        if (lots && lots.length && lots[0] && lots[0].id) {
+          try { ln.set_product_lot(lots[0]); } catch (e1) {}
+          cb(true); return;
+        }
+        if (prod.__posxLotsBusy) { cb(false); return; }
+        var pp = pos();
+        var rpc = pp && pp.env && pp.env.services && pp.env.services.rpc;
+        if (!rpc) { cb(false); return; }
+        prod.__posxLotsBusy = true;
+        rpc({ model: 'stock.lot', method: 'search_read',
+              args: [[['product_id', '=', prod.id], ['product_qty', '>', 0]], ['name', 'product_qty', 'product_id']] }, { silent: true })
+          .then(function (rows) {
+            prod.lots = (rows || []).map(function (r) {
+              return { id: r.id, name: r.name, quantity: r.product_qty, product_qty: r.product_qty, product_id: r.product_id };
+            });
+            prod.__posxLotsBusy = false;
+            if (prod.lots.length) { try { ln.set_product_lot(prod.lots[0]); } catch (e2) {} }
+            cb(true);
+          })
+          .catch(function () { prod.__posxLotsBusy = false; cb(false); });
+      } catch (e) { cb(true); }
+    }
     function applyQty(ln, v) {
       /* 1.9.531 - بطلب علاء: مفيش سقف لوط ومفيش رسالة عربية مننا. الرقم بيتكتب زي ما هو،
          والتل هو اللي يرفض لو أكبر من المتاح - زي الأصل بالظبط. */
       if (ln && v > 0) {
-        var okS = writeQty(ln, v);
-        if (okS) { try { reselect(ln); } catch (e) {} }
-        return okS;
+        var prod0 = null;
+        try { prod0 = ln.get_product ? ln.get_product() : ln.product; } catch (e00) {}
+        ensureLotFor(ln, prod0, function () {
+          var okS = writeQty(ln, v);
+          if (okS) { try { reselect(ln); } catch (e) {} }
+        });
+        return true;
       }
       return false;
       if (!ln || !(v > 0)) return false;
