@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.670';
+  var NEWVER = '1.9.673';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -525,7 +525,7 @@
       "disc.overwarn": "خصم ثابت أكبر من إجمالي الفاتورة ما يتطبقش، وتظهر رسالة بالمبلغ بدل الصمت.",
       "lot.guard": "الدفعة المنتهية الصلاحية ما تتضافش للسلة أصلاً.",
       "lot.qty": "الكمية اللي كتبتها قبل اختيار الدفعة بتتحفظ على السطر الجديد.",
-      "refund.units": "المرتجع بالشريط أو الوحدة مش بالعلبة بس، وتختار الكمية بالوحدات.",
+      "refund.units": "المرتجع بالشريط أو الوحدة مش بالعلبة بس، وتختار الكمية بالوحدات. التنقل لطلب تاني أو الخروج من الاسترداد يصفّر الاختيارات، فالإجمالي اللي تحت ما يفضلش ثابت.",
       "refund.pname": "بحث الاسترداد باسم الصنف ورقم الطلب، والقائمة بتتفلتر وانت بتكتب.",
       "refund.total": "سطر مرتجع أحمر تحت الإجمالي وتحت كل صنف بيبين قيمة اللي راجع، وإجمالي الطلب المحدد بيتحدث وانت بتتنقل بين الطلبات.",
       "refund.nomethod": "بيكمّل المرتجع حتى لو الفاتورة الأصلية مالهاش طريقة دفع محددة.",
@@ -2244,7 +2244,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.670';
+    var VERSION = '1.9.673';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -4557,7 +4557,7 @@ if(__pcGate())KEEP.apply('payment');
   (function unitRefund() {
     var BOX_ID = 'posx-unit-box';
     var CSS_ID = '__posxKeepUnitCss';
-    var state = { on: false, observer: null, screenEl: null, choice: {}, orderUid: null, renderTimer: null };
+    var state = { on: false, observer: null, screenEl: null, choice: {}, orderUid: null, renderTimer: null, wasRefund: false };
 
     /* ---------- \u062f\u0648\u0627\u0644 \u0635\u063a\u064a\u0631\u0629 \u0628\u062a\u0642\u0631\u0627 \u0645\u0646 \u0627\u0644\u062a\u064a\u0644 ---------- */
 
@@ -5115,8 +5115,36 @@ if(__pcGate())KEEP.apply('payment');
         return changed;
       } catch (e) { return false; }
     }
+    /* 1.9.673: اختيارات الاسترداد ما تعيشش بعد طلبها. التنقل لطلب تاني
+       أو الخروج من شاشة الاسترداد يصفّر كميات الاختيار (اللي لسه ما اتنفذتش)،
+       فإجمالي المرتجع اللي تحت ما يفضلش ثابت على رقم الطلب القديم.
+       اللي اتنفذ فعلًا (destinationOrderUid) ما بيتلمسش. */
+    function clearSelections(exceptUid) {
+      try {
+        var pos = window.posmodel;
+        if (!pos || !pos.toRefundLines) return;
+        var changed = false;
+        Object.keys(pos.toRefundLines).forEach(function (k) {
+          var d = pos.toRefundLines[k];
+          if (!d || d.destinationOrderUid) return;
+          if (exceptUid && d.orderline && d.orderline.orderUid === exceptUid) return;
+          if (Number(d.qty || 0) !== 0) { d.qty = 0; changed = true; }
+        });
+        state.choice = {};
+        if (changed) { try { pos.db.save('TO_REFUND_LINES', pos.toRefundLines); } catch (e2) {} }
+      } catch (e) {}
+    }
     function paint() {
-      if (!state.on || KEEP.quiet()) return;
+      if (!state.on) return;
+      var refundEl = document.querySelector('.ticket-screen.refund_order_screen');
+      if (refundEl) state.wasRefund = true;
+      else if (state.wasRefund) {
+        state.wasRefund = false;
+        state.orderUid = null;
+        state.partialMap = null;
+        clearSelections(null);
+      }
+      if (KEEP.quiet()) return;
       if (sanitize()) {
         if (state.sanTimer) clearTimeout(state.sanTimer);
         state.sanTimer = setTimeout(function () {
@@ -5136,7 +5164,10 @@ if(__pcGate())KEEP.apply('payment');
       }
       var screen = findScreen();
       if (!screen) return;
-      if (!currentLine(screen)) { dropBox(); return; }
+      var ctxNow = currentLine(screen);
+      if (!ctxNow) { dropBox(); return; }
+      if (state.orderUid && ctxNow.order.uid !== state.orderUid) clearSelections(ctxNow.order.uid);
+      state.orderUid = ctxNow.order.uid;
       redraw(screen);
     }
 
@@ -10116,14 +10147,14 @@ if(__pcGate())KEEP.apply('payment');
       Promise.resolve()
         .then(function () {
           return ts.rpc({ model: 'pos.order', method: 'search_paid_order_ids',
-            kwargs: { config_id: cfg, domain: [], limit: 5000, offset: 0 }, context: ctx });
+            kwargs: { config_id: cfg, domain: [], limit: 5000, offset: 0 }, context: ctx }, { silent: true });
         })
         .then(function (r) {
           var ids = (r && r.ids) || [];
           rxIndex.ids = ids;
           if (!ids.length) return null;
           return ts.rpc({ model: 'pos.order.line', method: 'search_read',
-            args: [[['order_id', 'in', ids]], ['order_id', 'product_id']], context: ctx })
+            args: [[['order_id', 'in', ids]], ['order_id', 'product_id']], context: ctx }, { silent: true })
             .then(function (lines) {
               for (var i = 0; i < lines.length; i++) {
                 var l = lines[i];
@@ -10147,7 +10178,7 @@ if(__pcGate())KEEP.apply('payment');
         .then(function () {
           if (!rxIndex.ids.length) return null;
           return ts.rpc({ model: 'pos.order', method: 'search_read',
-            args: [[['id', 'in', rxIndex.ids]], ['id', 'name', 'date_order', 'amount_total']], context: ctx })
+            args: [[['id', 'in', rxIndex.ids]], ['id', 'name', 'date_order', 'amount_total']], context: ctx }, { silent: true })
             .then(function (rows) {
               for (var i = 0; i < rows.length; i++) {
                 var o = rows[i];
@@ -10286,7 +10317,7 @@ if(__pcGate())KEEP.apply('payment');
       if (!Order || typeof Order.create !== 'function') return false;
       Promise.resolve()
         .then(function () {
-          return ts.rpc({ model: 'pos.order', method: 'export_for_ui', args: [[id]], context: ctx });
+          return ts.rpc({ model: 'pos.order', method: 'export_for_ui', args: [[id]], context: ctx }, { silent: true });
         })
         .then(function (json) {
           var arr = json || [];
@@ -16644,7 +16675,7 @@ if(__pcGate())KEEP.apply('payment');
             var locationId = pp.config && pp.config.location_id && pp.config.location_id[0];
             if (!rpc || !sessionId || !locationId) { lotSyncBusy[key] = false; return orig.apply(self, args); }
             rpc({ model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params',
-                  args: [sessionId, { domain: [['product_id', '=', prod.id], ['location_id', '=', locationId]] }] })
+                  args: [sessionId, { domain: [['product_id', '=', prod.id], ['location_id', '=', locationId]] }] }, { silent: true })
               .then(function (rows) {
                 try { if (pp.db) pp.db.quant_by_product[prod.id] = rows || []; } catch (e) {}
                 var fresh = 0;
@@ -18381,7 +18412,7 @@ if(__pcGate())KEEP.apply('payment');
       maxBusy[name] = true;
       try {
         var pp = pos();
-        pp.env.services.rpc({ model: 'stock.lot', method: 'search_read', args: [[['name', '=', name]], ['name', 'product_qty']] })
+        pp.env.services.rpc({ model: 'stock.lot', method: 'search_read', args: [[['name', '=', name]], ['name', 'product_qty']] }, { silent: true })
           .then(function (r) {
             var q = (r && r[0] && typeof r[0].product_qty === 'number') ? r[0].product_qty : 0;
             maxCache[name] = q; maxBusy[name] = false;
@@ -22940,11 +22971,11 @@ if(__pcGate())KEEP.apply('payment');
       if (busy[id] || !p || !p.rpc) return;
       busy[id] = 1;
       try {
-        p.rpc({ model: 'pos.order.line', method: 'read', args: [[Number(id)], ['pack_lot_ids']] }).then(function (res) {
+        p.rpc({ model: 'pos.order.line', method: 'read', args: [[Number(id)], ['pack_lot_ids']] }, { silent: true }).then(function (res) {
           try {
             var ids = (res && res[0] && res[0].pack_lot_ids) || [];
             if (!ids.length) { delete busy[id]; return; }
-            p.rpc({ model: 'pos.pack.operation.lot', method: 'read', args: [ids, ['lot_name']] }).then(function (lots) {
+            p.rpc({ model: 'pos.pack.operation.lot', method: 'read', args: [ids, ['lot_name']] }, { silent: true }).then(function (lots) {
               try {
                 var name = lots && lots[0] && lots[0].lot_name;
                 if (name && line && !lotNames(line).length && line.setPackLotLines) {
@@ -26393,8 +26424,22 @@ if(__pcGate())KEEP.apply('payment');
         refundLotCache[id] = { lot: String(name), date: syncedLotDate(sl, String(name)) };
         apply();
         if (refundLotCache[id].date) return null;
-        return rpc('stock.lot', 'search_read', [[['name', '=', String(name)]]],
-          { fields: ['name', 'expiration_date'], limit: 1 });
+        /* 1.9.672: دفعة خلصت رصيدها (زي 0018756) بتختفي من دفعات الصنف
+           المحلية فتاريخها يبقى شرط. الجلب بالاسم لوحده limit 1 ممكن يجيب
+           تشغيلة صنف تاني بنفس الاسم من غير تاريخ. بنطابق الصنف نفسه،
+           ولو ما لقيناش بنجيب كل اللي بنفس الاسم وناخد اللي له تاريخ. */
+        var pid = sl && sl.product && sl.product.id;
+        var dom = [['name', '=', String(name)]];
+        if (pid) dom.push(['product_id', '=', Number(pid)]);
+        return rpc('stock.lot', 'search_read', [dom],
+          { fields: ['name', 'expiration_date', 'product_id'] }).then(function (lots2) {
+          var dated = (lots2 || []).filter(function (l) { return l.expiration_date; });
+          if (dated.length || !pid) return dated;
+          return rpc('stock.lot', 'search_read', [[['name', '=', String(name)]]],
+            { fields: ['name', 'expiration_date', 'product_id'] }).then(function (all) {
+            return (all || []).filter(function (l) { return l.expiration_date; });
+          });
+        });
       }).then(function (lots2) {
         if (lots2 && lots2[0] && lots2[0].expiration_date && refundLotCache[id]) {
           refundLotCache[id].date = String(lots2[0].expiration_date).slice(0, 10);
@@ -26410,7 +26455,15 @@ if(__pcGate())KEEP.apply('payment');
       var synced = refundSyncedLines();
       var sig = rows.map(function (r, i) { var nm2=r.querySelector('.product-name'); return (nm2?nm2.textContent.replace('!','').trim():'')+'|'+(r.getAttribute('data-posx-lm-oq')||'')+'|'+(r.getAttribute('data-posx-lm-op')||'')+'|'+syncedLotName(synced[i]); }).join('#'); /* 1.9.667: تحديد سطر بيغير info، ما يعيدش فك الدمج */
       if (scr.getAttribute('data-posx-lm-refund') === sig &&
-          scr.querySelector('.posx-lm-hidden, .posx-lm-badge')) return; /* إعادة رسم بعد الرجوع: الدمج يتعاد */
+          scr.querySelector('.posx-lm-hidden, .posx-lm-badge')) {
+        /* 1.9.672: لو تاريخ دفعة لسه شرط (جلب فشل/اتأخر) ما نقفش عند
+           البصمة الثابتة للأبد: إعادة الدمج كل 4 ثواني تعيد الجلب لحد ما يوصل */
+        var b0 = scr.querySelector('.posx-lm-badge');
+        var rows0 = b0 ? decodeURIComponent(b0.getAttribute('data-posx-lm-rows') || '') : '';
+        var lastTry = Number(scr.getAttribute('data-posx-lm-date-try')) || 0;
+        if (rows0.indexOf('"date":"—"') < 0 || Date.now() - lastTry < 4000) return;
+        scr.setAttribute('data-posx-lm-date-try', String(Date.now()));
+      }
       scr.setAttribute('data-posx-lm-refund', sig);
       var map = {}, order = [];
       rows.forEach(function (r, ri) {
@@ -26477,7 +26530,13 @@ if(__pcGate())KEEP.apply('payment');
         /* 1.9.656: أثناء كتابة الرقم العرض = اللي بيتكتب بس، الدمج ما يرجعش الرقم القديم */
         if (window.__posxTypingBuf && window.__posxTypingUntil && Date.now() < window.__posxTypingUntil) {
           var sel = null; try { sel = order() && order().get_selected_orderline(); } catch (e) {}
-          var sidx = sel ? ls.indexOf(sel) : -1;
+          /* 1.9.672: السطر المحدد ممكن يكون سطر دفعة مخفي، فالرقم المكتوب
+             (500) كان بيتحط عليه والكارت الظاهر يفضل بكمية أول دفعة (101).
+             الرقم بيتحط على سطر الكارت الظاهر نفسه. */
+          var sgrp = null;
+          gs.forEach(function (g) { if (sel && g.lines.indexOf(sel) >= 0) sgrp = g; });
+          if (!sgrp) sgrp = gs[0];
+          var sidx = sgrp ? ls.indexOf(sgrp.lines[0]) : -1;
           var srow = sidx >= 0 ? rows[sidx] : rows[0];
           var sinfo = srow && srow.querySelector('.info em');
           if (sinfo && sinfo.textContent !== String(window.__posxTypingBuf)) sinfo.textContent = String(window.__posxTypingBuf);
@@ -26501,7 +26560,7 @@ if(__pcGate())KEEP.apply('payment');
             }
             if (idx.length > 1) {
               var info = rep && rep.querySelector('.info em');
-              if (!info || Math.abs((parseFloat(info.textContent) || 0) - totalOf(grp)) > 0.0001) intact = false; /* 1.9.670: مقارنة رقمية، صيغة العرض ما تفكش الدمج */
+              if (!info || Math.abs((parseFloat(info.textContent) || 0) - totalOf(grp)) > 0.0001) intact = false; /* 1.9.671: مقارنة رقمية، صيغة العرض ما تفكش الدمج */
             }
           });
           if (intact) return;
@@ -27006,7 +27065,7 @@ if(__pcGate())KEEP.apply('payment');
       var locationId = pp && pp.config && pp.config.location_id && pp.config.location_id[0];
       if (!rpc || !sessionId || !locationId) return Promise.resolve(null);
       return rpc({ model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params',
-            args: [sessionId, { domain: [['product_id', '=', product.id], ['location_id', '=', locationId]] }] })
+            args: [sessionId, { domain: [['product_id', '=', product.id], ['location_id', '=', locationId]] }] }, { silent: true })
         .then(function (rows) {
           try { if (pp.db) pp.db.quant_by_product[product.id] = rows || []; } catch (e) {}
           return pickLot(product);
@@ -27069,7 +27128,7 @@ if(__pcGate())KEEP.apply('payment');
         mergeMo = new MutationObserver(function (records) {
           /* 1.9.667: فتح التاريخ بيبدل style، تجاهله كان يفك الدمج لحد tick */
           if (!on || mergeBusy) return;
-          /* 1.9.670: تجميد الشاشة عند تفعيل المفتاح — المراقب كان بيشوف
+          /* 1.9.671: تجميد الشاشة عند تفعيل المفتاح — المراقب كان بيشوف
              تعديلات الدمج نفسه (إخفاء سطور/بادج/كتابة مجموع) فيعيد الدمج،
              ولو العرض ما ثبتش يدخل لفة microtask لا نهائية والشاشة تقف كلها.
              الحل: ما نتفاعلش غير مع تغييرات تخص سطور السلة/الاسترداد/التاريخ/
