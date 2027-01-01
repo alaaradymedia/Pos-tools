@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.662';
+  var NEWVER = '1.9.664';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2244,7 +2244,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.662';
+    var VERSION = '1.9.664';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -4905,8 +4905,6 @@ if(__pcGate())KEEP.apply('payment');
         ev.preventDefault(); ev.stopPropagation();
         clearChoice(screen, ctx);
       });
-      /* 1.9.651 - العنوان وأزرار الوحدات (الشريط الأزرق) ما بيترسموش أصلًا،
-         مش مخفيين بـCSS، فمفيش حاجة ترجع تظهر بعد حذف المرتجع والرجوع للاسترداد */
 
       /* \u0623\u0632\u0631\u0627\u0631 \u0627\u0644\u0648\u062d\u062f\u0627\u062a */
       var row = document.createElement('div');
@@ -4927,6 +4925,7 @@ if(__pcGate())KEEP.apply('payment');
       });
 
       /* \u0633\u0637\u0631 \u0627\u0644\u0643\u0645\u064a\u0629 */
+      box.appendChild(row);
       var qrow = document.createElement('div');
       qrow.className = 'pu-n';
       box.appendChild(qrow);
@@ -4988,7 +4987,7 @@ if(__pcGate())KEEP.apply('payment');
         msg += '  |  \u0627\u0644\u0645\u0637\u0644\u0648\u0628: ' + num(qty) + ' ' + label + '  |  \u0627\u0644\u0642\u064a\u0645\u0629: ' + num(qty * unitPrice) + ' \u062c\u0646\u064a\u0647';
       }
       text.textContent = msg;
-      /* نص «المتاح للاسترداد» ما بيترسمش أصلًا زي الشريط الأزرق */
+      info.appendChild(text);
       info.appendChild(clear);
       box.appendChild(info);
 
@@ -5014,12 +5013,12 @@ if(__pcGate())KEEP.apply('payment');
         '.ticket-screen .order-container .order .orderlines{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important}' +
         '.ticket-screen .order-container .order>:not(.orderlines){flex:0 0 auto!important}' +
         '#posx-unit-box{box-sizing:border-box;height:auto;overflow:hidden;padding:4px 12px;border-top:1px solid #d9d9d9;border-bottom:1px solid #d9d9d9;text-align:right;direction:rtl}' +
-        '#posx-unit-box .pu-t{display:none!important;/*display:flex;*/align-items:center;justify-content:space-between;height:18px;font-size:12px;line-height:1.2;margin-bottom:1px}' +
+        '#posx-unit-box .pu-t{display:flex;align-items:center;justify-content:space-between;height:18px;font-size:12px;line-height:1.2;margin-bottom:1px}' +
         '#posx-unit-box .pu-t span{opacity:.75}' +
         '#posx-unit-box .pu-x{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;flex:none;width:30px;min-width:30px;height:28px;min-height:28px;margin:0;padding:0;overflow:hidden;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:#6c6c6c;cursor:pointer}' +
         '#posx-unit-box .pu-x:disabled{opacity:.35;cursor:default}' +
         '#posx-unit-box .pu-x svg{display:block!important;width:16px!important;height:16px!important;max-width:16px!important;max-height:16px!important;flex:none!important;margin:0!important}' +
-        '#posx-unit-box .pu-r{display:none!important}' +
+        '#posx-unit-box .pu-r{display:flex;gap:4px;margin-top:2px}' +
         '#posx-unit-box .pu-b{flex:1 1 0;min-width:70px;padding:2px 6px;border:1px solid #cfcfcf;border-radius:4px;background:#f0eeee;color:inherit;cursor:pointer;text-align:center;font:inherit;line-height:1.25}' +
         '#posx-unit-box .pu-b small{display:block;opacity:.7;font-size:11px}' +
         '#posx-unit-box .pu-b.sel{background:#337ab7;color:#fff;border-color:#337ab7}' +
@@ -5028,7 +5027,7 @@ if(__pcGate())KEEP.apply('payment');
         '#posx-unit-box .pu-n button.sel{background:#337ab7;color:#fff;border-color:#337ab7}' +
         '#posx-unit-box .pu-n .pu-q{flex:1.4 1 0;min-width:0;box-sizing:border-box;height:100%;margin:0;padding:0 4px;text-align:center;font:inherit;font-size:16px;font-weight:bold;color:inherit;background:#fff;border:1px solid #cfcfcf;border-radius:4px;outline:none;direction:ltr}' +
         '#posx-unit-box .pu-i{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;height:28px;font-size:12px;line-height:1.3}' +
-        '#posx-unit-box .pu-it{display:none!important}';
+        '#posx-unit-box .pu-it{display:inline}';
       document.head.appendChild(style);
     }
 
@@ -13839,29 +13838,13 @@ if(__pcGate())KEEP.apply('payment');
           var o = p.get_order ? p.get_order() : null;
           if (!o || !o.add_product) return false;
           qBusy = true;
-          /* 1.9.661: مع lots.merge المسحة ما تفتحش نافذة تشغيلة: أقرب دفعة
-             سارية على طول. المفتاح مقفول = سلوك الأصل بالحرف زي ما هو. */
-          var lmOn = !!(KEEP.isOn && KEEP.isOn('lots.merge') && prod && String(prod.tracking || '') === 'lot');
-          var lmOpts = { quantity: 1 };
-          if (lmOn) {
-            try {
-              var ll = (prod.get_product_lots ? (prod.get_product_lots() || []) : []).filter(function (x) {
-                var t = new Date(String(x.expiration_date)).getTime();
-                return x && x.name && !(t && t < Date.now() - 86400000);
-              }).sort(function (a, b) {
-                return (new Date(String(a.expiration_date)).getTime() || 1e15) - (new Date(String(b.expiration_date)).getTime() || 1e15);
-              });
-              var lp = ll.filter(function (x) { return Number(x.quantity) > 0; })[0] || ll[0];
-              if (lp) lmOpts.draftPackLotLines = { modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: String(lp.name) }] };
-            } catch (e) {}
-          }
-          try { o.add_product(prod, lmOpts); } finally { setTimeout(function () { qBusy = false; }, 400); }
+          try { o.add_product(prod, { quantity: 1 }); } finally { setTimeout(function () { qBusy = false; }, 400); }
           /* 1.9.529 - الصنف اللي محتاج لوط: بنفتح شاشة اللوط بتاعة التل نفسها
              (أيقونة .line-lot-icon على السطر) — نفس النافذة اللي بتطلع في الأصل. مفيش أي شاشة من عندنا. */
           /* 1.9.529 - قرار شاشة اللوط من البيانات مش من الأيقونة:
              أكتر من لوط ⇒ نفتح شاشة اللوط بتاعة التل · لوط واحد أو صفر ⇒ سطر بس، زي الأصل. */
           try {
-            var needLot = !lmOn && prod && prod.tracking && prod.tracking !== 'none';
+            var needLot = prod && prod.tracking && prod.tracking !== 'none';
             if (needLot) {
               var line = o.get_orderlines()[o.get_orderlines().length - 1];
               var openLot = function () {
@@ -26143,16 +26126,11 @@ if(__pcGate())KEEP.apply('payment');
           if (Math.abs(safe - qtyOf(self)) < 0.0001 && Math.abs(want - totalOf(grp)) < 0.0001) {
             return orig.call(self, safe);      /* مفيش تغيير يستاهل التوزيع */
           }
-          /* 1.9.662: ما نكتبش safe على السطر أبدًا قبل التوزيع. safe دي كمية
-             أول دفعة (Alphintern: 101) وكانت بتترسم على الكارت لحظة قبل ما
-             التوزيع المؤجل يوصل للكمية الكلية (500) — الرقم الوسيط اللي علاء
-             شافه في الفيديو. التوزيع بيحصل متزامن في نفس النداء: trigger
-             مكتوم أثناء إضافة سطور الدفعات وبيطلع مرة واحدة في الآخر، فأول
-             رسم بعد الكتابة هو الكمية الكلية نفسها، من غير أي رقم وسيط. */
-          if (distTimer) { clearTimeout(distTimer); distTimer = null; }
+          var r = orig.call(self, safe);
           distJob = { pid: prod.id, total: want, order: order() };
-          runDist();
-          return true;
+          if (distTimer) clearTimeout(distTimer);
+          distTimer = setTimeout(runDist, 300);
+          return r;
         } catch (e) {}
         return orig.apply(this, arguments);
       };
@@ -26666,7 +26644,6 @@ if(__pcGate())KEEP.apply('payment');
       /* الدفع قبل ما التوزيع يخلص = فاتورة بكمية ناقصة: نخلّصه فورًا على شاشة الدفع */
       if (distJob && document.querySelector('.payment-screen')) flushDist();
       try { lines().forEach(hookLine); } catch (e) {}
-      wrapAddOptions(); /* 1.9.661: مكوّن شاشة المنتجات بيتبدل مع التنقل، اللف مرة واحدة كان بيخلي النافذة ترجع */
       ensureLots();
       keepSelection(); apply(); if (document.querySelector('.receipt-screen')) mergeReceipt(); mergeHistory(); fixCounter();
     }
@@ -26755,14 +26732,10 @@ if(__pcGate())KEEP.apply('payment');
       if (delOrig && KEEP.basketDeleteLine && KEEP.basketDeleteLine.__posxLm) KEEP.basketDeleteLine = delOrig;
       delOrig = null;
     }
-    var addComps = [], addTimer = null;
+    var addComp = null, addOrig = null, addTimer = null;
     function pickLot(product) {
-      var lots = lotsOf(product);
-      var avail = lots.filter(function (x) { return x.avail > 0; });
-      /* 1.9.661: رصيد محلي قديم بصفر كان بيعدي للأصل فتطلع نافذة التشغيلة
-         (Alphintern) رغم إن الدفعات موجودة على السيرفر. أقرب دفعة سارية
-         حتى لو المحلي صفر، والمزامنة/التوزيع بيظبطوا الكمية بعدين. */
-      return avail.length ? avail[0] : (lots.length ? lots[0] : null);
+      var lots = lotsOf(product).filter(function (x) { return x.avail > 0; });
+      return lots.length ? lots[0] : null;
     }
     function wrapAddOptions() {
       var c = findComp();
@@ -26773,49 +26746,23 @@ if(__pcGate())KEEP.apply('payment');
       if (addTimer) { clearInterval(addTimer); addTimer = null; }
       if (c.__posxLmAdd) return;
       c.__posxLmAdd = true;
-      var orig = c._getAddProductOptions;
-      addComps.push({ c: c, orig: orig });
+      addComp = c; addOrig = c._getAddProductOptions;
       c._getAddProductOptions = function (product) {
-        var self = this, args = arguments;
         try {
           if (on && product && String(product.tracking || '') === 'lot') {
             var pick = pickLot(product);
             if (pick) {
-              /* من غير بوباب دفعات: أقرب انتهاءً على طول، والكمية تتوزع بعدين */
               return Promise.resolve({ draftPackLotLines: { modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: pick.name }] } });
-            }
-            /* مفيش دفعات محليًا خالص: نجيب رصيد طازج من السيرفر بدل نافذة الاختيار */
-            var pp = pos(), rpc = pp && pp.env && pp.env.services && pp.env.services.rpc;
-            var sessionId = pp && ((pp.pos_session && pp.pos_session.id) || (window.odoo && window.odoo.pos_session_id));
-            var locationId = pp && pp.config && pp.config.location_id && pp.config.location_id[0];
-            if (rpc && sessionId && locationId) {
-              return rpc({ model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params',
-                    args: [sessionId, { domain: [['product_id', '=', product.id], ['location_id', '=', locationId]] }] })
-                .then(function (rows) {
-                  try { if (pp.db) pp.db.quant_by_product[product.id] = rows || []; } catch (e) {}
-                  var p2 = pickLot(product);
-                  if (p2) return { draftPackLotLines: { modifiedPackLotLines: {}, newPackLotLines: [{ lot_name: p2.name }] } };
-                  return orig.apply(self, args);
-                })
-                .catch(function () { return orig.apply(self, args); });
             }
           }
         } catch (e) {}
-        return orig.apply(this, arguments);
+        return addOrig.apply(this, arguments);
       };
     }
     function unwrapAddOptions() {
       if (addTimer) { clearInterval(addTimer); addTimer = null; }
-      addComps.forEach(function (x) { try { x.c._getAddProductOptions = x.orig; x.c.__posxLmAdd = false; } catch (e) {} });
-      addComps = [];
-    }
-    /* أيقونة التشغيلة على سطر السلة كانت بتفتح نافذة التعديل رغم lots.merge */
-    function onLotIconClick(ev) {
-      try {
-        if (!on) return;
-        var t = ev && ev.target;
-        if (t && t.closest && t.closest('.line-lot-icon')) { ev.preventDefault(); ev.stopImmediatePropagation(); }
-      } catch (e) {}
+      if (addComp && addOrig) { try { addComp._getAddProductOptions = addOrig; addComp.__posxLmAdd = false; } catch (e) {} }
+      addComp = null; addOrig = null;
     }
     function start() {
       if (on) return;
@@ -26860,7 +26807,6 @@ if(__pcGate())KEEP.apply('payment');
       killLotPopupDom();
       window.addEventListener('keydown', onDeleteKey, true);
       document.addEventListener('click', onPayClick, true);
-      document.addEventListener('click', onLotIconClick, true);
       wrapDeleteLine();
       wrapAddOptions();
       document.addEventListener('mouseover', onOver, true);
@@ -26880,7 +26826,6 @@ if(__pcGate())KEEP.apply('payment');
       if (msgEl) msgEl.style.display = 'none';
       window.removeEventListener('keydown', onDeleteKey, true);
       document.removeEventListener('click', onPayClick, true);
-      document.removeEventListener('click', onLotIconClick, true);
       unwrapDeleteLine();
       unwrapAddOptions();
       document.removeEventListener('mouseover', onOver, true);
