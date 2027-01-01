@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.686';
+  var NEWVER = '1.9.687';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2255,7 +2255,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.686';
+    var VERSION = '1.9.687';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -17295,7 +17295,7 @@ if(__pcGate())KEEP.apply('payment');
         }
         var pEl = g.row.querySelector('.price'); if (pEl) pEl.textContent = money(g.pr);
         var nm = g.row.querySelector('.product-name');
-        if (nm && !nm.querySelector('.posx-lm-badge')) {
+        if (false && nm && !nm.querySelector('.posx-lm-badge')) {
           var b = document.createElement('span');
           b.className = 'posx-lm-badge'; b.textContent = '!';
           b.setAttribute('data-posx-lm-rows', encodeURIComponent(JSON.stringify(g.lots)));
@@ -18861,17 +18861,24 @@ if(__pcGate())KEEP.apply('payment');
          التأكيد (وقفة/Enter/دفع) بيكتب الرقم الكلي مرة واحدة ويتوزع. */
       try { window.__posxTypingUntil = Date.now() + 2000; window.__posxTypingBuf = buf; } catch (e) {}
       try { paintTyped(ln, parseFloat(buf)); } catch (e0) {}
+      /* 1.9.687 (طلب علاء): التأكيد فوري مع كل رقم، والرقم ما يغيبش من السطر.
+         بنكتب الموديل على طول وبنسيب العرض على الرقم المكتوب لحد التأكيد النهائي. */
       var lmTyping = false;
       try {
-        var prodLm = ln && (ln.get_product ? ln.get_product() : ln.product);
-        lmTyping = !!(ln && KEEP.isOn && KEEP.isOn('lots.merge') && prodLm && String(prodLm.tracking || '') === 'lot');
-        if (lmTyping) {
-          var rowLm = rowOf(ln);
-          var infoLm = rowLm && rowLm.querySelector('.info em');
-          if (infoLm) infoLm.textContent = buf;
+        if (ln && isFinite(vNow)) {
+          if (vNow === 0) {
+            try { ln.quantity = 0; } catch (e01) {}
+            try { if (ln.get_quantity && Math.abs(Number(ln.get_quantity())) > 1e-9) ln.set_quantity(0); } catch (e02) {}
+          } else {
+            try { applyQty(ln, vNow); } catch (e03) {}
+          }
+          var rowNow = rowOf(ln);
+          var infoNow = rowNow && rowNow.querySelector('.info em');
+          if (infoNow) infoNow.textContent = buf;
+          paintTyped(ln, vNow);
         }
       } catch (e) { lmTyping = false; }
-      if (!lmTyping && ln && isFinite(vNow) && vNow > 0) {
+      if (false) {
         /* 1.9.643 root: intermediate typed qty never exceeds its lot momentarily
            (that transient write is what generated the delayed lot message).
            buf keeps the full number; commit/distribution decides the final qty. */
@@ -26937,7 +26944,7 @@ if(__pcGate())KEEP.apply('payment');
         var pEl = g.row.querySelector('.price'); if (pEl) pEl.textContent = money(g.pr);
         var nm = g.row.querySelector('.product-name');
         if (nm) {
-          var b = nm.querySelector('.posx-lm-badge');
+          var b = null; /* 1.9.687: شيلنا علامتنا نهائيًا — علامة السيستم بس */
           if (!b) {
             b = document.createElement('span');
             b.className = 'posx-lm-badge'; b.textContent = '!';
