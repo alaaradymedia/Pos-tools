@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.691';
+  var NEWVER = '1.9.692';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.691';
+    var VERSION = '1.9.692';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -19042,7 +19042,20 @@ if(__pcGate())KEEP.apply('payment');
       decSeq++;
       if (buf.length > 6) buf = buf.slice(-6);
       lastAt = now;
+      /* 1.9.692: الحدث بيمشي للتل زي الأصل — إحنا مش بنوقفه ومش بنرسم.
+         بنسيب التل يكتب الكمية ويحدّث السعر في نفس اللحظة. */
+      /* الأرقام غير الصفر: التل بيتصرف بنفسه زي الأصل، مفيش بافر ولا كتابة من عندنا */
+      if (k !== '0') { clearSession(); return; }
+      /* الصفر بس: إحنا بنكتبه من غير ما السطر يتمسح (قاعدة علاء) */
+      try {
+        var lnZ = liveLine();
+        if (lnZ) {
+          try { lnZ.quantity = 0; } catch (eZ1) {}
+          try { if (lnZ.get_quantity && Math.abs(Number(lnZ.get_quantity())) > 1e-9) lnZ.set_quantity(0); } catch (eZ2) {}
+        }
+      } catch (eZ) {}
       stop(ev);
+      return;
       /* the number goes on the line as it is typed, so the line never shows the till's own
          number and the till's write is overwritten at once instead of raising a lot dialog. */
       var ln = liveLine();
@@ -19052,7 +19065,7 @@ if(__pcGate())KEEP.apply('payment');
          التأكيد (وقفة/Enter/دفع) بيكتب الرقم الكلي مرة واحدة ويتوزع. */
       try { window.__posxTypingUntil = Date.now() + 2000; window.__posxTypingBuf = buf; } catch (e) {}
       try { paintTyped(ln, parseFloat(buf)); } catch (e0) {}
-      try { holdStart(); } catch (eH) {}
+      /* 1.9.692: مفيش قفل عرض — التل بيرسم مرة واحدة */
       try {
         (window.__posxKeyTrace = window.__posxKeyTrace || []).push({
           at: Date.now(), k: k, buf: buf, v: parseFloat(buf), qty: qtyOf(ln),
@@ -19061,23 +19074,8 @@ if(__pcGate())KEEP.apply('payment');
         });
         if (window.__posxKeyTrace.length > 40) window.__posxKeyTrace.splice(0, window.__posxKeyTrace.length - 40);
       } catch (eT) {}
-      /* 1.9.687 (طلب علاء): التأكيد فوري مع كل رقم، والرقم ما يغيبش من السطر.
-         بنكتب الموديل على طول وبنسيب العرض على الرقم المكتوب لحد التأكيد النهائي. */
-      var lmTyping = false;
-      try {
-        if (ln && isFinite(vNow)) {
-          if (vNow === 0) {
-            try { ln.quantity = 0; } catch (e01) {}
-            try { if (ln.get_quantity && Math.abs(Number(ln.get_quantity())) > 1e-9) ln.set_quantity(0); } catch (e02) {}
-          } else {
-            try { applyQty(ln, vNow); } catch (e03) {}
-          }
-          var rowNow = rowOf(ln);
-          var infoNow = rowNow && rowNow.querySelector('.info em');
-          if (infoNow) infoNow.textContent = buf;
-          paintTyped(ln, vNow);
-        }
-      } catch (e) { lmTyping = false; }
+      /* 1.9.692: مفيش كتابة ولا رسم من عندنا — التل بيعملها. الحالة الوحيدة اللي
+         بنتدخل فيها هي الصفر، ودي تحت. */
       if (false) {
         /* 1.9.643 root: intermediate typed qty never exceeds its lot momentarily
            (that transient write is what generated the delayed lot message).
