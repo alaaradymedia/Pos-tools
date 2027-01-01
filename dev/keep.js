@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.689';
+  var NEWVER = '1.9.690';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.689';
+    var VERSION = '1.9.690';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -18522,7 +18522,43 @@ if(__pcGate())KEEP.apply('payment');
     /* 1.9.687 (طلب علاء): الكمية ما تتكتبش غير لما السطر يكون ماسك تشغيلة.
        لو التل مش لاقي لوط للسطر بيرجّع 0 والرقم كان يغيب والسعر ما يتحسبش. */
     /* أقرب انتهاء الأول، وبعدها الأكبر رصيدًا — عشان التل يقبل الكمية */
-    function pickLots(list) {
+    /* رسالة قصيرة على الشاشة (من غير نافذة ولا تغيير في شكل السطر) */
+    function posxToast(msg) {
+      try {
+        var el = document.getElementById('__posxToast');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = '__posxToast';
+          el.style.cssText = 'position:fixed;z-index:2147483000;top:14px;left:50%;transform:translateX(-50%);' +
+            'background:#a4342b;color:#fff;font:600 13px/1.5 Roboto,Arial,sans-serif;padding:8px 14px;border-radius:8px;' +
+            'direction:rtl;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none';
+          document.body.appendChild(el);
+        }
+        el.textContent = String(msg);
+        el.style.display = 'block';
+        clearTimeout(posxToast._t);
+        posxToast._t = setTimeout(function () { try { el.style.display = 'none'; } catch (e) {} }, 3000);
+      } catch (e) {}
+    }
+    function lotTotal(list) {
+      var t = 0; for (var i = 0; i < (list || []).length; i++) t += Number(list[i].quantity) || 0; return t;
+    }
+    function pickLots(list, need) {
+      try {
+        var arr = (list || []).filter(function (x) { return x && Number(x.quantity) > 0; }).slice();
+        arr.sort(function (a, b) {
+          var ea = a.expiration_date || '9999-12-31', eb = b.expiration_date || '9999-12-31';
+          if (ea !== eb) return ea < eb ? -1 : 1;
+          return (Number(b.quantity) || 0) - (Number(a.quantity) || 0);
+        });
+        /* 1.9.690: لو في لوط واحد يكفي الرقم، ناخده هو (سطر واحد زي ما علاء عايز) */
+        if (need > 0) {
+          for (var i = 0; i < arr.length; i++) if ((Number(arr[i].quantity) || 0) >= need) return [arr[i]];
+        }
+        return arr;
+      } catch (e) { return list || []; }
+    }
+    function _oldPickLots(list) {
       try {
         var arr = (list || []).filter(function (x) { return x && Number(x.quantity) > 0; }).slice();
         arr.sort(function (a, b) {
@@ -18533,13 +18569,13 @@ if(__pcGate())KEEP.apply('payment');
         return arr;
       } catch (e) { return list || []; }
     }
-    function ensureLotFor(ln, prod, cb) {
+    function ensureLotFor(ln, prod, cb, need) {
       try {
         if (!ln || !prod || String(prod.tracking || '') !== 'lot') { cb(true); return; }
         var hasLot = false;
         try { hasLot = !!(ln.pack_lot_lines && ln.pack_lot_lines[0] && ln.pack_lot_lines[0].get_lot_name()); } catch (e0) {}
         if (hasLot) { cb(true); return; }
-        var lots = pickLots(lotsNow(prod));
+        var lots = pickLots(lotsNow(prod), need);
         if (lots.length && lots[0] && lots[0].id) {
           try { ln.set_product_lot(lots[0]); } catch (e1) {}
           cb(true); return;
@@ -18568,7 +18604,7 @@ if(__pcGate())KEEP.apply('payment');
               return { id: r.id, name: r.name, quantity: r.product_qty, product_qty: r.product_qty, product_id: r.product_id, expiration_date: r.expiration_date };
             });
             prod.__posxLotsBusy = false;
-            var pl = pickLots(prod.lots);
+            var pl = pickLots(prod.lots, need);
             if (pl.length) { try { ln.set_product_lot(pl[0]); } catch (e2) {} }
             cb(true);
           })
@@ -18581,10 +18617,18 @@ if(__pcGate())KEEP.apply('payment');
       if (ln && v > 0) {
         var prod0 = null;
         try { prod0 = ln.get_product ? ln.get_product() : ln.product; } catch (e00) {}
+        /* 1.9.690: لو الرقم أكبر من إجمالي رصيد الصنف، مايتكتبش ورسالة واضحة */
+        var _tot = 0;
+        try { _tot = lotTotal(lotsNow(prod0)); } catch (eL) { _tot = 0; }
+        if (_tot > 0 && v > _tot) {
+          try { posxToast('\u0627\u0644\u0643\u0645\u064a\u0629 \u0641\u0648\u0642 \u0627\u0644\u0645\u062e\u0632\u0648\u0646 \u0627\u0644\u0645\u062a\u0627\u062d (' + _tot + ')'); } catch (eS) {}
+          try { repaintFromModel(); } catch (eR) {}
+          return false;
+        }
         ensureLotFor(ln, prod0, function () {
           var okS = writeQty(ln, v);
           if (okS) { try { reselect(ln); } catch (e) {} }
-        });
+        }, v);
         return true;
       }
       return false;
