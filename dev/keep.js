@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.693';
+  var NEWVER = '1.9.694';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.693';
+    var VERSION = '1.9.694';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -19044,23 +19044,55 @@ if(__pcGate())KEEP.apply('payment');
       lastAt = now;
       /* 1.9.692: الحدث بيمشي للتل زي الأصل — إحنا مش بنوقفه ومش بنرسم.
          بنسيب التل يكتب الكمية ويحدّث السعر في نفس اللحظة. */
-      /* الأرقام غير الصفر: التل بيتصرف بنفسه زي الأصل، مفيش بافر ولا كتابة من عندنا */
-      if (k !== '0') { clearSession(); return; }
-      /* الصفر بس: إحنا بنكتبه من غير ما السطر يتمسح (قاعدة علاء) */
+      /* 1.9.694: التل هنا مش بيمسك الأرقام والتركيز في السلة، فإحنا بنكتب —
+         بس بشكل متزامن في نفس الحدث، فالتل يرسم مرة واحدة بالسعر الصح (زي الأصلي). */
       try {
-        var lnZ = liveLine();
-        if (lnZ) {
-          /* 1.9.693: الصفر مايمسحش السطر — مفيش set_quantity(0) خالص (دي كانت بتحذف السطر) */
-          try { lnZ.quantity = 0; } catch (eZ1) {}
-          try { if (typeof lnZ.trigger === 'function') lnZ.trigger('change', lnZ); } catch (eZ3) {}
+        var lnW = liveLine();
+        var prodW = lnW && (lnW.get_product ? lnW.get_product() : lnW.product);
+        if (lnW && isFinite(vNow)) {
+          if (vNow === 0) {
+            try { lnW.quantity = 0; } catch (eZ1) {}
+            try { if (typeof lnW.trigger === 'function') lnW.trigger('change', lnW); } catch (eZ3) {}
+            wrote = true;
+          } else {
+            var lotsW = lotsNow(prodW);
+            var totW = lotTotal(lotsW);
+            var hasLotW = false;
+            try { hasLotW = !!(lnW.pack_lot_lines && lnW.pack_lot_lines[0] && lnW.pack_lot_lines[0].get_lot_name()); } catch (eW1) {}
+            if (totW > 0 && vNow > totW) {
+              try { posxToast('\u0627\u0644\u0643\u0645\u064a\u0629 \u0641\u0648\u0642 \u0627\u0644\u0645\u062e\u0632\u0648\u0646 \u0627\u0644\u0645\u062a\u0627\u062d (' + totW + ')'); } catch (eW2) {}
+              try { posxDiag('رفض: المتاح ' + totW + ' — المطلوب ' + vNow + ' — اللوط ' + (lotNameOf(lnW) || '—')); } catch (eW3) {}
+              try { var _rW = rowOf(lnW), _iW = _rW && _rW.querySelector('.info em'); if (_iW) _iW.textContent = String(qtyOf(lnW)); } catch (eW4) {}
+              try { repaintFromModel(); } catch (eW5) {}
+              clearSession();
+              stop(ev);
+              return;
+            }
+            if (!hasLotW) {
+              var plW = pickLots(lotsW, vNow);
+              if (plW.length && plW[0] && plW[0].id) { try { lnW.set_product_lot(plW[0]); } catch (eW6) {} }
+            }
+            wrote = writeQty(lnW, vNow);
+          }
         }
-      } catch (eZ) {}
+      } catch (eW) { wrote = false; }
+      /* لو الكتابة ما ثبتتش (لوطات لسه بتتحمّل أو التل رفض) بنعرض الرقم عندنا مؤقتًا */
+      if (!wrote) {
+        try {
+          var rw2 = rowOf(lnW);
+          var iw2 = rw2 && rw2.querySelector('.info em');
+          if (iw2) iw2.textContent = buf;
+          paintTyped(lnW, vNow);
+          if (k !== '0') applyQty(lnW, vNow);
+        } catch (eW7) {}
+      }
       stop(ev);
       return;
       /* the number goes on the line as it is typed, so the line never shows the till's own
          number and the till's write is overwritten at once instead of raising a lot dialog. */
       var ln = liveLine();
       var vNow = parseFloat(buf);
+      var wrote = false;
       /* 1.9.655: مع lots.merge الكتابة عرض بس لحد التأكيد: مفيش كتابة موديل
          ولا reselect ولا توزيع مع كل رقم، فكتابة 4-5 أرقام (1320) ما تقطعش.
          التأكيد (وقفة/Enter/دفع) بيكتب الرقم الكلي مرة واحدة ويتوزع. */
