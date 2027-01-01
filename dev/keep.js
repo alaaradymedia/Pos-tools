@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.683';
+  var NEWVER = '1.9.684';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2255,7 +2255,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.683';
+    var VERSION = '1.9.684';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -2314,79 +2314,6 @@
     KEEP.apply('version');
   })();
 
-  /* =====================================================================================
-     1.9.683 — «!» الحمرا اللي في بادج «الطلبات» في الشريط العلوي تتشال، والرقم/العداد يفضل زي ما هو.
-     طلب علاء (1/1/2027): العلامة اللي فوق في الشريط تتشال، والعلامة اللي على سطر السلة تفضل.
-
-     بنلمس الشريط العلوي (.pos-topheader) بس:
-       - أي عنصر نصه «!» لوحده ⇒ بيتخفي.
-       - أي بادج نصه «!» وراه أرقام (زي «!1») ⇒ بيتشال منه «!» والرقم يفضل.
-     مفيش أي لمس لكارت الأصناف ولا لسطر السلة ولا لأزرارنا (زر التحديث ورقم النسخة).
-     ===================================================================================== */
-  (function topExclam() {
-    var on = false, mo = null, timer = null, pend = null;
-    var HIDDEN = 'data-posx-noexcl';
-
-    function header() {
-      try { return document.querySelector('.pos-topheader'); } catch (e) { return null; }
-    }
-    function sweep() {
-      try {
-        var h = header();
-        if (!h) return;
-        var all = h.querySelectorAll('*');
-        for (var i = 0; i < all.length; i++) {
-          var el = all[i];
-          if (!el || el.id === '__posxKeepBtn' || el.id === '__posxKeepRefresh' || el.id === '__posxKeepVer') continue;
-          var txt = String(el.textContent || '').trim();
-          if (!txt || txt.indexOf('!') < 0) continue;
-          if (txt === '!') {
-            if (el.getAttribute(HIDDEN) !== '1') {
-              el.setAttribute(HIDDEN, '1');
-              el.style.setProperty('display', 'none', 'important');
-            }
-            continue;
-          }
-          if (el.children.length === 0 && /^!\s*\d+$/.test(txt)) {
-            el.textContent = txt.replace(/^!\s*/, '');
-          }
-        }
-      } catch (e) {}
-    }
-    function schedule() {
-      if (pend) return;
-      pend = setTimeout(function () { pend = null; sweep(); }, 150);
-    }
-    function start() {
-      if (on) return;
-      on = true;
-      sweep();
-      try {
-        mo = new MutationObserver(schedule);
-        mo.observe(document.body, { childList: true, subtree: true });
-      } catch (e) { mo = null; }
-      timer = setInterval(sweep, 1500);
-    }
-    function stop() {
-      on = false;
-      if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; }
-      if (timer) { clearInterval(timer); timer = null; }
-      if (pend) { clearTimeout(pend); pend = null; }
-      try {
-        var all = document.querySelectorAll('[' + HIDDEN + ']');
-        for (var i = 0; i < all.length; i++) { all[i].removeAttribute(HIDDEN); all[i].style.removeProperty('display'); }
-      } catch (e) {}
-    }
-    KEEP.register({
-      name: 'top.noexclam',
-      group: 'display',
-      label: '\u0634\u064a\u0644 \u0639\u0644\u0627\u0645\u0629 \u0627\u0644\u062a\u0639\u062c\u0628 \u0645\u0646 \u0628\u0627\u062f\u062c \u0627\u0644\u0637\u0644\u0628\u0627\u062a \u0641\u064a \u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a',
-      note: '\u0627\u0644\u0634\u0631\u064a\u0637 \u0627\u0644\u0639\u0644\u0648\u064a \u0628\u0633\u061b \u0627\u0644\u0631\u0642\u0645/\u0627\u0644\u0639\u062f\u0627\u062f \u0628\u064a\u0641\u0636\u0644 \u0632\u064a \u0645\u0627 \u0647\u0648',
-      install: start,
-      remove: stop
-    });
-    KEEP.apply('top.noexclam');
-  })();
 
 
   /* =====================================================================================
@@ -18243,7 +18170,52 @@ if(__pcGate())KEEP.apply('payment');
        (نفس مكان الكمية اللي التل بيرسمه جوه .info)، وأول ما الرقم يتأكد أو يتغيّر بنرجّع
        العرض لكمية السطر الحقيقية. */
     var ZERO_ATTR = 'data-posx-typed-zero';
+
+    /* 1.9.684 - التل بيكتب الصفر على السطر بنفسه قبل ما إحنا نشوف الحدث.
+       بنرجّع الكمية اللي كانت قبل الكتابة (من غير مسح للسطر ولا recalculate). */
+    function restoreQty(l, want) {
+      try {
+        if (!l || !(Number(want) > 0)) return false;
+        if (Math.abs(qtyOf(l) - Number(want)) < 1e-9) return true;
+        try { l.set_quantity(Number(want)); } catch (e) {}
+        try { if (l.quantity !== undefined && Math.abs(Number(l.quantity) - Number(want)) > 1e-9) l.quantity = Number(want); } catch (e2) {}
+        try { l.trigger('change', l); } catch (e3) {}
+        return Math.abs(qtyOf(l) - Number(want)) < 1e-9;
+      } catch (e) { return false; }
+    }
     function qtyTextOf(v) { var n = Number(v); return isFinite(n) ? String(Math.round(n * 1000) / 1000) : '0'; }
+    function zeroCss() {
+      try {
+        if (document.getElementById('posx-zero-badge-css')) return;
+        var st = document.createElement('style');
+        st.id = 'posx-zero-badge-css';
+        st.textContent =
+          '.orderline .posx-zero-badge{position:absolute;left:6px;bottom:4px;width:22px;height:22px;border-radius:50%;' +
+          'background:#d32f2f;color:#fff;font:900 15px/22px Tahoma,Arial,sans-serif;text-align:center;z-index:5;pointer-events:none}' +
+          '.orderline[data-posx-typed-zero="1"]{position:relative}' +
+          '.orderline[data-posx-typed-zero="1"] i.fa-warning,.orderline[data-posx-typed-zero="1"] .fa-exclamation-triangle,' +
+          '.orderline[data-posx-typed-zero="1"] .line-warning,.orderline[data-posx-typed-zero="1"] .warning{display:none!important}';
+        (document.head || document.documentElement).appendChild(st);
+      } catch (e) {}
+    }
+    function showZeroBadge(row) {
+      try {
+        if (!row) return;
+        zeroCss();
+        if (row.querySelector('.posx-zero-badge')) return;
+        var b = document.createElement('span');
+        b.className = 'posx-zero-badge';
+        b.textContent = '!';
+        row.appendChild(b);
+      } catch (e) {}
+    }
+    function hideZeroBadge(row) {
+      try {
+        if (!row) return;
+        var b = row.querySelector('.posx-zero-badge');
+        if (b && b.parentNode) b.parentNode.removeChild(b);
+      } catch (e) {}
+    }
     function showZeroTyped(l) {
       try {
         if (!l) return false;
@@ -18252,6 +18224,7 @@ if(__pcGate())KEEP.apply('payment');
         var info = row.querySelector('.info');
         if (info) info.innerHTML = info.innerHTML.replace(/\d[\d.,]*/, '0');
         row.setAttribute(ZERO_ATTR, '1');
+        showZeroBadge(row);
         return true;
       } catch (e) { return false; }
     }
@@ -18260,6 +18233,7 @@ if(__pcGate())KEEP.apply('payment');
         var row = l ? rowOf(l) : null;
         if (!row || row.getAttribute(ZERO_ATTR) !== '1') return;
         row.removeAttribute(ZERO_ATTR);
+        hideZeroBadge(row);
         var info = row.querySelector('.info');
         if (info) info.innerHTML = info.innerHTML.replace(/\d[\d.,]*/, qtyTextOf(qtyOf(l)));
       } catch (e) {}
@@ -18675,10 +18649,13 @@ if(__pcGate())KEEP.apply('payment');
       clearSession();
       if (!ln) return;
       if (!isFinite(v) || v < 0) { try { if (was > 0) ln.set_quantity(was); } catch (e) {} return; }
-      if (v === 0) { /* 1.9.682 (طلب علاء): الصفر يبان في الخانة والسطر يفضل زي ما هو —
-         مفيش كتابة صفر على السطر ولا recalculate ولا مسح للسطر. رقم بعده (05) يبقى 5 عادي. */
+      if (v === 0) { /* 1.9.684 (طلب علاء): الصفر يبان في الخانة والسطر يفضل بكميته —
+         التل بيكتب الصفر على الموديل بنفسه، فبنرجّع الكمية القديمة والخانة تفضل معروض فيها 0.
+         رقم بعده (05) يبقى 5 عادي. */
         try { window.__posxTypingUntil = 0; window.__posxTypingBuf = ''; } catch (e) {}
-        clearZeroTyped(ln);
+        try { restoreQty(ln, was); } catch (e) {}
+        showZeroTyped(ln);
+        setTimeout(function () { try { showZeroTyped(ln); } catch (e) {} }, 250);
         return;
       }
       if (refusedLine === ln && Math.abs(refusedVal - v) < 0.0001) return;
@@ -18877,7 +18854,10 @@ if(__pcGate())KEEP.apply('payment');
          number and the till's write is overwritten at once instead of raising a lot dialog. */
       var ln = liveLine();
       var vNow = parseFloat(buf);
-      if (vNow === 0) showZeroTyped(ln);   /* 1.9.682: الصفر يتشاف في الخانة من غير ما يتحط على السطر */
+      if (vNow === 0) {                    /* 1.9.684: التل بيكتب 0 على الموديل — بنرجّع الكمية فورًا والعرض يفضل 0 */
+        try { restoreQty(ln, startQty); } catch (e) {}
+        showZeroTyped(ln);
+      }
       /* 1.9.655: مع lots.merge الكتابة عرض بس لحد التأكيد: مفيش كتابة موديل
          ولا reselect ولا توزيع مع كل رقم، فكتابة 4-5 أرقام (1320) ما تقطعش.
          التأكيد (وقفة/Enter/دفع) بيكتب الرقم الكلي مرة واحدة ويتوزع. */
