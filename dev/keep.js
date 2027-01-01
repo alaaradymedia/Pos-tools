@@ -154,7 +154,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.654';
+  var NEWVER = '1.9.655';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -552,7 +552,7 @@
       "print": "بيمنع نافذة الطباعة اللي بتطلع لوحدها بعد الحفظ.",
       "print.auto": "الإيصال بيطبع لوحده بعد حفظ الفاتورة من غير ما تدوس طباعة.",
       "version": "رقم نسخة الأدوات بيظهر فوق جنب اللوجو، وجنبه زرار الترس.",
-      "shift": "إجمالي مبيعات الشيفت في الشريط العلوي: كاش وبنك وفودافون كاش وإنستاباي، الكاش والإجمالي باينين دايمًا، وبنك وفودافون كاش وإنستاباي بيظهروا بس لو فيهم رصيد وبيختفوا لو صفر، والإجمالي مجموع الأربعة تحتها، وبيتحدث مع كل فاتورة وتغيير طريقة دفع.",
+      "shift": "إجمالي مبيعات الشيفت في الشريط العلوي: كاش وبنك وفودافون كاش وإنستاباي، الكاش باين دايمًا، وبنك وفودافون كاش وإنستاباي بيظهروا بس لو فيهم رصيد وبيختفوا لو صفر، والإجمالي يظهر بس لو أكتر من خانة، ولو مفيش مبيعات شرطة فاضية، وبيتحدث مع كل فاتورة وتغيير طريقة دفع.",
       "refresh": "زرار تحديث في الشريط العلوي يجيب كل تعديلات الباك إند: الاسم والسعر والباركود والمرجع والكمية والتشغيلات وتواريخها ومتغيرات المنتجات وقيمها وأسعارها.",
       "refresh.defer": "تحديث الأصناف بيستنى الشاشة اللي بتحمّل تخلص قبل ما يبدأ.",
       "loyalty.guard": "بيمنع رسالة خطأ المكافآت اللي كانت بتطلع عند فتح شاشة البيع.",
@@ -2244,7 +2244,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.654';
+    var VERSION = '1.9.655';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -2524,7 +2524,9 @@
           segs.push({ label: label, value: money(v) });
         });
       }
-      var single = false; /* الإجمالي باين دايمًا حتى لو الكاش لوحده */
+      /* 1.9.655: الإجمالي يظهر بس لو أكتر من خانة، ومفيش مبيعات = شرطة فاضية */
+      if (state.sessionId && segs.length === 1 && Math.round(state.total * 100) === 0) segs[0].value = '—';
+      var single = segs.length <= 1;
       var totalTxt = state.sessionId ? money(state.total) : '—';
       var sig = segs.map(function (x) { return x.label + '=' + x.value; }).join(',') + '#' + (single ? 'one' : totalTxt);
       if (state.text === sig) return;
@@ -13227,7 +13229,17 @@ if(__pcGate())KEEP.apply('payment');
           if (ev.stopPropagation) ev.stopPropagation();
           try { if (window.__posxKeepCancelSwitch) window.__posxKeepCancelSwitch(); } catch (e) {}
           try { if (window.__posxKeepDisarm) window.__posxKeepDisarm(); } catch (e) {}
-          o.remove_orderline(line);
+          /* 1.9.655: كارت الدفعات المدمج (بيع أو سلة استرداد) يتحذف كله بدوسة
+             واحدة، مش سطر دفعة واحد ويفضل الكارت باين كأنه ما اتحذفش */
+          var grpLines = [line];
+          try {
+            if (KEEP.isOn && KEEP.isOn('lots.merge') && line.product && String(line.product.tracking || '') === 'lot') {
+              grpLines = ls.filter(function (l) { return l.product && String(l.product.id) === String(line.product.id); });
+            }
+          } catch (e) {}
+          var otT = o.trigger; if (grpLines.length > 1 && otT) o.trigger = function () {};
+          grpLines.slice().forEach(function (l) { try { o.remove_orderline(l); } catch (e) {} });
+          if (grpLines.length > 1 && otT) { o.trigger = otT; try { o.trigger('change', o); } catch (e) {} }
           try { selId = null; mark(null); } catch (e) {}
         } catch (e) {}
       }
@@ -18267,6 +18279,7 @@ if(__pcGate())KEEP.apply('payment');
       /* 1.9.494 - the cap is worked out BEFORE anything is written, so the till never raises its own
          lot error: one Arabic message with the maximum, and the line is set to that number. */
       refusedLine = null; refusedVal = 0; refusedMax = 0;
+      try { window.__posxTypingUntil = 0; } catch (e) {} /* 1.9.655: التأكيد خلص، التوزيع فورًا */
       try { applyQty(ln, v); } catch (e) {}
     }
     function lotNameOf(ln) {
@@ -18443,7 +18456,21 @@ if(__pcGate())KEEP.apply('payment');
          number and the till's write is overwritten at once instead of raising a lot dialog. */
       var ln = liveLine();
       var vNow = parseFloat(buf);
-      if (ln && isFinite(vNow) && vNow > 0) {
+      /* 1.9.655: مع lots.merge الكتابة عرض بس لحد التأكيد: مفيش كتابة موديل
+         ولا reselect ولا توزيع مع كل رقم، فكتابة 4-5 أرقام (1320) ما تقطعش.
+         التأكيد (وقفة/Enter/دفع) بيكتب الرقم الكلي مرة واحدة ويتوزع. */
+      try { window.__posxTypingUntil = Date.now() + 1600; } catch (e) {}
+      var lmTyping = false;
+      try {
+        var prodLm = ln && (ln.get_product ? ln.get_product() : ln.product);
+        lmTyping = !!(ln && KEEP.isOn && KEEP.isOn('lots.merge') && prodLm && String(prodLm.tracking || '') === 'lot');
+        if (lmTyping) {
+          var rowLm = rowOf(ln);
+          var infoLm = rowLm && rowLm.querySelector('.info em');
+          if (infoLm) infoLm.textContent = buf;
+        }
+      } catch (e) { lmTyping = false; }
+      if (!lmTyping && ln && isFinite(vNow) && vNow > 0) {
         /* 1.9.643 root: intermediate typed qty never exceeds its lot momentarily
            (that transient write is what generated the delayed lot message).
            buf keeps the full number; commit/distribution decides the final qty. */
@@ -26045,7 +26072,9 @@ if(__pcGate())KEEP.apply('payment');
           var res = orig.call(self, safe);
           distJob = { pid: prod.id, total: want, order: order() };
           if (distTimer) clearTimeout(distTimer);
-          distTimer = setTimeout(function () { distTimer = null; runDist(); }, 300); /* 1.9.654: التوزيع يبان على طول بعد الكتابة */
+          /* 1.9.655: طول ما الكاشير لسه بيكتب أرقام، التوزيع ما يبدأش في النص */
+          var distDelay = (window.__posxTypingUntil && Date.now() < window.__posxTypingUntil) ? 1600 : 300;
+          distTimer = setTimeout(function () { distTimer = null; runDist(); }, distDelay);
           return res;
         } catch (e) {}
         return orig.apply(this, arguments);
@@ -26535,6 +26564,13 @@ if(__pcGate())KEEP.apply('payment');
       });
     }
 
+    function onPayClick(ev) {
+      /* 1.9.655: دوسة الدفع/التأكيد تخلّص التوزيع في نفس اللحظة، مش تستنى tick */
+      try {
+        var t = ev && ev.target;
+        if (t && t.closest && t.closest('.payment-screen .button.next, .payment-screen .button.highlight, .payment-screen .validation, .product-screen .pay, .product-screen .button.pay')) flushDist();
+      } catch (e) {}
+    }
     function tick() {
       if (!on) return;
       /* الدفع قبل ما التوزيع يخلص = فاتورة بكمية ناقصة: نخلّصه فورًا على شاشة الدفع */
@@ -26554,7 +26590,8 @@ if(__pcGate())KEEP.apply('payment');
         var sel = o.get_selected_orderline(); if (!sel) return;
         var gs = groups();
         for (var i = 0; i < gs.length; i++) {
-          if (gs[i].lines.length > 1 && gs[i].lines.indexOf(sel) >= 0 && qtyOf(sel) !== 0) {
+          /* 1.9.655: سلة الاسترداد (كمية سالبة) الحذف يشتغل حتى لو سطر واحد */
+          if ((gs[i].lines.length > 1 || qtyOf(sel) < 0) && gs[i].lines.indexOf(sel) >= 0 && qtyOf(sel) !== 0) {
             ev.preventDefault(); ev.stopImmediatePropagation();
             if (distJob && String(distJob.pid) === String(gs[i].pid)) { distJob = null; if (distTimer) { clearTimeout(distTimer); distTimer = null; } }
             distBusy = true; window.__posxSwitchBusy = true;
@@ -26666,15 +26703,16 @@ if(__pcGate())KEEP.apply('payment');
       if (!mergeMo && window.MutationObserver) {
         mergeMo = new MutationObserver(function () {
           if (!on || mergeBusy) return;
+          /* 1.9.655: الدمج متزامن في microtask المراقب، قبل أي رسم للشاشة.
+             requestAnimationFrame كان بيسيب فريم واحد بسطور الدفعات منفصلة
+             (رمشة) في البيع والاسترداد وتاريخ الطلب. */
           mergeBusy = true;
-          requestAnimationFrame(function () {
-            try {
-              apply();
-              if (document.querySelector('.receipt-screen')) mergeReceipt();
-              mergeHistory(); fixCounter();
-            } catch (e) {}
-            mergeBusy = false;
-          });
+          try {
+            apply();
+            if (document.querySelector('.receipt-screen')) mergeReceipt();
+            mergeHistory(); fixCounter();
+          } catch (e) {}
+          mergeBusy = false;
         });
         try { mergeMo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
       }
@@ -26695,6 +26733,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       killLotPopupDom();
       window.addEventListener('keydown', onDeleteKey, true);
+      document.addEventListener('click', onPayClick, true);
       wrapDeleteLine();
       wrapAddOptions();
       document.addEventListener('mouseover', onOver, true);
@@ -26713,6 +26752,7 @@ if(__pcGate())KEEP.apply('payment');
       try { delete window.__posxLotGuard; } catch (e) {}
       if (msgEl) msgEl.style.display = 'none';
       window.removeEventListener('keydown', onDeleteKey, true);
+      document.removeEventListener('click', onPayClick, true);
       unwrapDeleteLine();
       unwrapAddOptions();
       document.removeEventListener('mouseover', onOver, true);
