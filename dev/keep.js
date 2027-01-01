@@ -18158,8 +18158,14 @@ if(__pcGate())KEEP.apply('payment');
     function writeQty(l, q) {
       try {
         if (!l || !(q > 0)) return false;
-        try { l.set_quantity(q); } catch (e) { return false; }
+        try { l.set_quantity(q); } catch (e) {}
         var after = qtyOf(l);
+        if (after > 0 && Math.abs(after - q) <= 0.0001) return true;
+        /* 1.9.687 (طلب علاء): التل بيرجع 0 لما الكتابة تعدي من غير لوط جاهز،
+           فالرقم كان يغيب. بنكتب الكمية على السطر مباشرة والرقم يفضل زي ما هو. */
+        try { l.quantity = q; } catch (e2) {}
+        try { if (typeof l.trigger === 'function') l.trigger('change', l); } catch (e3) {}
+        after = qtyOf(l);
         return (after > 0 && Math.abs(after - q) <= 0.0001);
       } catch (e) { return false; }
     }
