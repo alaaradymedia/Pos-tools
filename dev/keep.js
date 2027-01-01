@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.688';
+  var NEWVER = '1.9.689';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.688';
+    var VERSION = '1.9.689';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -18549,6 +18549,18 @@ if(__pcGate())KEEP.apply('payment');
         var rpc = pp && pp.env && pp.env.services && pp.env.services.rpc;
         if (!rpc) { cb(false); return; }
         prod.__posxLotsBusy = true;
+        /* 1.9.689: التل بيقيس المتاح من quant_by_product مش من stock.lot.
+           بنملّيها من نفس RPC اللي التل بيستخدمه قبل ما نكتب الكمية. */
+        try {
+          var sid = (pp.pos_session && pp.pos_session.id) || (window.odoo && window.odoo.pos_session_id);
+          var locId = pp.config && pp.config.location_id && pp.config.location_id[0];
+          if (sid && locId) {
+            rpc({ model: 'pos.session', method: 'get_pos_ui_stock_quant_by_params',
+                  args: [sid, { domain: [['product_id', '=', prod.id], ['location_id', '=', locId]] }] }, { silent: true })
+              .then(function (qrows) { try { if (pp.db) pp.db.quant_by_product[prod.id] = qrows || []; } catch (e0) {} })
+              .catch(function () {});
+          }
+        } catch (eQ) {}
         rpc({ model: 'stock.lot', method: 'search_read',
               args: [[['product_id', '=', prod.id], ['product_qty', '>', 0]], ['name', 'product_qty', 'product_id', 'expiration_date']] }, { silent: true })
           .then(function (rows) {
