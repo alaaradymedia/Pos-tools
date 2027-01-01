@@ -18497,14 +18497,26 @@ if(__pcGate())KEEP.apply('payment');
     }
     /* 1.9.687 (طلب علاء): الكمية ما تتكتبش غير لما السطر يكون ماسك تشغيلة.
        لو التل مش لاقي لوط للسطر بيرجّع 0 والرقم كان يغيب والسعر ما يتحسبش. */
+    /* أقرب انتهاء الأول، وبعدها الأكبر رصيدًا — عشان التل يقبل الكمية */
+    function pickLots(list) {
+      try {
+        var arr = (list || []).filter(function (x) { return x && Number(x.quantity) > 0; }).slice();
+        arr.sort(function (a, b) {
+          var ea = a.expiration_date || '9999-12-31', eb = b.expiration_date || '9999-12-31';
+          if (ea !== eb) return ea < eb ? -1 : 1;
+          return (Number(b.quantity) || 0) - (Number(a.quantity) || 0);
+        });
+        return arr;
+      } catch (e) { return list || []; }
+    }
     function ensureLotFor(ln, prod, cb) {
       try {
         if (!ln || !prod || String(prod.tracking || '') !== 'lot') { cb(true); return; }
         var hasLot = false;
         try { hasLot = !!(ln.pack_lot_lines && ln.pack_lot_lines[0] && ln.pack_lot_lines[0].get_lot_name()); } catch (e0) {}
         if (hasLot) { cb(true); return; }
-        var lots = lotsNow(prod);
-        if (lots && lots.length && lots[0] && lots[0].id) {
+        var lots = pickLots(lotsNow(prod));
+        if (lots.length && lots[0] && lots[0].id) {
           try { ln.set_product_lot(lots[0]); } catch (e1) {}
           cb(true); return;
         }
@@ -18514,13 +18526,14 @@ if(__pcGate())KEEP.apply('payment');
         if (!rpc) { cb(false); return; }
         prod.__posxLotsBusy = true;
         rpc({ model: 'stock.lot', method: 'search_read',
-              args: [[['product_id', '=', prod.id], ['product_qty', '>', 0]], ['name', 'product_qty', 'product_id']] }, { silent: true })
+              args: [[['product_id', '=', prod.id], ['product_qty', '>', 0]], ['name', 'product_qty', 'product_id', 'expiration_date']] }, { silent: true })
           .then(function (rows) {
             prod.lots = (rows || []).map(function (r) {
-              return { id: r.id, name: r.name, quantity: r.product_qty, product_qty: r.product_qty, product_id: r.product_id };
+              return { id: r.id, name: r.name, quantity: r.product_qty, product_qty: r.product_qty, product_id: r.product_id, expiration_date: r.expiration_date };
             });
             prod.__posxLotsBusy = false;
-            if (prod.lots.length) { try { ln.set_product_lot(prod.lots[0]); } catch (e2) {} }
+            var pl = pickLots(prod.lots);
+            if (pl.length) { try { ln.set_product_lot(pl[0]); } catch (e2) {} }
             cb(true);
           })
           .catch(function () { prod.__posxLotsBusy = false; cb(false); });
