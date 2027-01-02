@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.699';
+  var NEWVER = '1.9.700';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.699';
+    var VERSION = '1.9.700';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -27855,9 +27855,12 @@ if(__pcGate())KEEP.apply('payment');
     };
     var __killCart = function () {
       try {
-        for (var i = 0; i < KEEP.entries.length; i++) {
-          var n = KEEP.entries[i].name;
-          if (__nativeRe.test(n)) { try { KEEP.remove(n); } catch (e) {} }
+        for (var i = KEEP.entries.length - 1; i >= 0; i--) {
+          var en = KEEP.entries[i];
+          if (!en || !__nativeRe.test(String(en.name || ''))) continue;
+          try { if (en.on) KEEP.remove(en.name); } catch (e) {}
+          /* 1.9.700: القسم بيتشال من السجل خالص، فمفيش أي مسار يقدر يشغّله تاني */
+          KEEP.entries.splice(i, 1);
         }
       } catch (e) {}
     };
