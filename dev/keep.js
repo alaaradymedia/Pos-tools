@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.701';
+  var NEWVER = '1.9.702';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.701';
+    var VERSION = '1.9.702';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -27842,36 +27842,38 @@ if(__pcGate())KEEP.apply('payment');
     setInterval(paint, 2000);
   } catch (e) {}
 
-  /* 1.9.698 (طلب علاء): السلة والكتابة بتتصرف ١٠٠٪ بمنطق التل الأصلي.
-     كل أقسامنا اللي بتكتب في السلة أو بترسم عليها مقفولة من هنا. */
+})();
+
+/* 1.9.702 (طلب علاء): السلة والكتابة ١٠٠٪ بمنطق التل الأصلي.
+   بلوك مستقل في آخر الملف، بيتنفّذ بعد كل الأقسام، وبيقفل أقسام السلة نهائيًا. */
+;(function () {
   try {
-    /* 1.9.699: قفل دائم لأقسام السلة — أي محاولة تشغيل بترجع مرفوضة، وأي قسم لسه شغال بيتقفل
-       في التحميل وبعده كمان، عشان applyDefaults ما يرجعش يشغّلها. */
-    var __nativeRe = /^(cart\.|lots\.merge$|lot\.|basket\.|keys\.(plus|minus)$)/;
-    /* 1.9.701: أقسام السلة ما تتسجلش خالص، فأي تسجيل متأخر بعد التحميل برضه مرفوض */
-    var __origRegister = KEEP.register;
-    KEEP.register = function (entry) {
-      if (entry && __nativeRe.test(String(entry.name || ''))) return entry;
-      return __origRegister.apply(KEEP, arguments);
+    var K = window.__posxKeep;
+    if (!K) return;
+    var re = /^(cart\.|lots\.merge$|lot\.|basket\.|keys\.(plus|minus)$)/;
+    var origReg = K.register;
+    K.register = function (entry) {
+      if (entry && re.test(String(entry.name || ''))) return entry;
+      return origReg.apply(K, arguments);
     };
-    var __origInstall = KEEP.install;
-    KEEP.install = function (name) {
-      if (__nativeRe.test(String(name || ''))) { try { KEEP.remove(name); } catch (e) {} return false; }
-      return __origInstall.apply(KEEP, arguments);
+    var origInst = K.install;
+    K.install = function (name) {
+      if (re.test(String(name || ''))) { try { K.remove(name); } catch (e) {} return false; }
+      return origInst.apply(K, arguments);
     };
-    var __killCart = function () {
+    var kill = function () {
       try {
-        for (var i = KEEP.entries.length - 1; i >= 0; i--) {
-          var en = KEEP.entries[i];
-          if (!en || !__nativeRe.test(String(en.name || ''))) continue;
-          try { if (en.on) KEEP.remove(en.name); } catch (e) {}
-          /* 1.9.700: القسم بيتشال من السجل خالص، فمفيش أي مسار يقدر يشغّله تاني */
-          KEEP.entries.splice(i, 1);
+        for (var i = K.entries.length - 1; i >= 0; i--) {
+          var en = K.entries[i];
+          if (!en || !re.test(String(en.name || ''))) continue;
+          try { if (en.on) K.remove(en.name); } catch (e) {}
+          K.entries.splice(i, 1);
         }
       } catch (e) {}
     };
-    __killCart();
-    try { setTimeout(__killCart, 800); setTimeout(__killCart, 2500); setTimeout(__killCart, 6000); } catch (e) {}
-    try { document.addEventListener('DOMContentLoaded', __killCart); window.addEventListener('load', __killCart); } catch (e) {}
+    kill();
+    setTimeout(kill, 500); setTimeout(kill, 2000); setTimeout(kill, 5000); setTimeout(kill, 10000);
+    document.addEventListener('DOMContentLoaded', kill);
+    window.addEventListener('load', kill);
   } catch (e) {}
 })();
