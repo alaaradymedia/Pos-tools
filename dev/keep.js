@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.697';
+  var NEWVER = '1.9.698';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.697';
+    var VERSION = '1.9.698';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -17282,7 +17282,7 @@ if(__pcGate())KEEP.apply('payment');
       if (rows.length < 2) return;
       var sig = rows.map(function (r) { var nm2=r.querySelector('.product-name'); return (nm2?nm2.textContent.replace('!','').trim():'')+'|'+(r.getAttribute('data-posx-lm-oq')||'')+'|'+(r.getAttribute('data-posx-lm-op')||''); }).join('#'); /* 1.9.667: تحديد سطر بيغير info، ما يعيدش فك الدمج */
       if (scr.getAttribute('data-posx-lm-refund') === sig &&
-          scr.querySelector('.posx-lm-hidden, .posx-lm-badge')) return; /* إعادة رسم بعد الرجوع: الدمج يتعاد */
+          scr.querySelector('.posx-lm-hidden')) return; /* إعادة رسم بعد الرجوع: الدمج يتعاد */
       scr.setAttribute('data-posx-lm-refund', sig);
       var map = {}, order = [];
       rows.forEach(function (r) {
@@ -17319,12 +17319,7 @@ if(__pcGate())KEEP.apply('payment');
         }
         var pEl = g.row.querySelector('.price'); if (pEl) pEl.textContent = money(g.pr);
         var nm = g.row.querySelector('.product-name');
-        if (false && nm && !nm.querySelector('.posx-lm-badge')) {
-          var b = document.createElement('span');
-          b.className = 'posx-lm-badge'; b.textContent = '!';
-          b.setAttribute('data-posx-lm-rows', encodeURIComponent(JSON.stringify(g.lots)));
-          nm.appendChild(b);
-        }
+
       });
     }
     function tick() {
@@ -18787,9 +18782,9 @@ if(__pcGate())KEEP.apply('payment');
          مفيش recalculate ومفيش مسح للسطر ومفيش أي علامة من عندنا — علامة السيستم هي اللي تظهر. */
         try { window.__posxTypingUntil = 0; window.__posxTypingBuf = ''; } catch (e) {}
         try {
+          /* 1.9.698 (طلب علاء): الصفر يتكتب على السطر ومايتندهش set_quantity خالص */
           ln.quantity = 0;
           try { ln.trigger('change', ln); } catch (e1) {}
-          try { if (typeof ln.set_quantity === 'function' && Math.abs(Number(ln.get_quantity ? ln.get_quantity() : 0)) > 1e-9) ln.set_quantity(0); } catch (e2) {}
         } catch (e) {}
         try { repaintFromModel(); } catch (e3) {}
         return;
@@ -26855,8 +26850,9 @@ if(__pcGate())KEEP.apply('payment');
     /* تفصيل الدفعات بيتحفظ على البادج، والتلميح بيترسم على body عشان مايتقصّش جوّه
        قائمة السلّة (اللي عندها overflow) */
     function badge(grp) {
+      /* 1.9.698: علامة التعجب بتاعتنا اتشالت نهائيًا */
+      return null;
       var box = document.createElement('span');
-      box.className = 'posx-lm-badge';
       box.setAttribute('aria-hidden', 'true');
       box.textContent = '!';
       var rows = [];
@@ -26877,9 +26873,8 @@ if(__pcGate())KEEP.apply('payment');
 
     /* رقم الدفعة تحت السطر بيتشال من الكارت؛ التفصيل كله في هوفر علامة التعجب */
     function putBadge(nameEl, grp) {
-      var b = badge(grp);
-      var icon = nameEl.querySelector('i, img');
-      if (icon) nameEl.insertBefore(b, icon); else nameEl.appendChild(b);
+      /* 1.9.698: مفيش أي span من عندنا على السطر */
+      return;
     }
     function hideLotText(row, grp) {
       var names = [];
@@ -26899,7 +26894,7 @@ if(__pcGate())KEEP.apply('payment');
 
     function clearMarks() {
       hideTip();
-      var all = document.querySelectorAll('.posx-lm-hidden, .posx-lm-badge, .posx-lm-lothide');
+      var all = document.querySelectorAll('.posx-lm-hidden, .posx-lm-lothide');
       for (var i = 0; i < all.length; i++) {
         var el = all[i];
         if (el.classList.contains('posx-lm-lothide')) { el.classList.remove('posx-lm-lothide'); el.style.display = ''; }
@@ -27043,11 +27038,10 @@ if(__pcGate())KEEP.apply('payment');
       var _ds = (window.posmodel && window.posmodel.toRefundLines) || {};
       var sig = rows.map(function (r, i) { var nm2=r.querySelector('.product-name'); var _d = synced[i] && _ds[synced[i].id]; return (nm2?nm2.textContent.replace('!','').trim():'')+'|'+(r.getAttribute('data-posx-lm-oq')||'')+'|'+(r.getAttribute('data-posx-lm-op')||'')+'|'+syncedLotName(synced[i])+'|'+((_d && !_d.destinationOrderUid && _d.qty) || 0)+'|'+((r.querySelector('.refund-note')||{}).textContent||''); }).join('#'); /* 1.9.674: الكمية المختارة في البصمة، وإلا الكارت يفضل بكمية أول دفعة (101 بدل 500) */
       if (scr.getAttribute('data-posx-lm-refund') === sig &&
-          scr.querySelector('.posx-lm-hidden, .posx-lm-badge')) {
+          scr.querySelector('.posx-lm-hidden')) {
         /* 1.9.672: لو تاريخ دفعة لسه شرط (جلب فشل/اتأخر) ما نقفش عند
            البصمة الثابتة للأبد: إعادة الدمج كل 4 ثواني تعيد الجلب لحد ما يوصل */
-        var b0 = scr.querySelector('.posx-lm-badge');
-        var rows0 = b0 ? decodeURIComponent(b0.getAttribute('data-posx-lm-rows') || '') : '';
+        var rows0 = '';
         var lastTry = Number(scr.getAttribute('data-posx-lm-date-try')) || 0;
         if (rows0.indexOf('"date":"—"') < 0 || Date.now() - lastTry < 4000) return;
         scr.setAttribute('data-posx-lm-date-try', String(Date.now()));
@@ -27097,17 +27091,7 @@ if(__pcGate())KEEP.apply('payment');
           note.children[1].textContent = '-' + g.ca.toFixed(2) + ' جنيه';
         }
         var pEl = g.row.querySelector('.price'); if (pEl) pEl.textContent = money(g.pr);
-        var nm = g.row.querySelector('.product-name');
-        if (nm) {
-          var b = null; /* 1.9.687: شيلنا علامتنا نهائيًا — علامة السيستم بس */
-          if (!b) {
-            b = document.createElement('span');
-            b.className = 'posx-lm-badge'; b.textContent = '!';
-            nm.appendChild(b);
-          }
-          b.setAttribute('data-posx-lm-rows', encodeURIComponent(JSON.stringify(g.lots)));
-          g.pending.forEach(function (pend) { fetchRefundLot(pend.sl, pend.entry, g.lots, b); });
-        }
+        /* 1.9.698: مفيش علامة ومفيش span من عندنا على السطر */
       });
     }
 
@@ -27150,7 +27134,7 @@ if(__pcGate())KEEP.apply('payment');
             grp.lines.forEach(function (l) { var i = ls.indexOf(l); if (i >= 0) idx.push(i); });
             if (!idx.length) return;
             var rep = rows[idx[0]];
-            if (!rep || !rep.querySelector('.posx-lm-badge')) intact = false;
+            if (!rep) intact = false;
             for (var j = 1; j < idx.length; j++) {
               if (!rows[idx[j]] || !rows[idx[j]].classList.contains('posx-lm-hidden')) intact = false;
             }
@@ -27334,7 +27318,7 @@ if(__pcGate())KEEP.apply('payment');
       positionTip(ev);
     }
     function badgeOf(ev) {
-      return (ev.target && ev.target.closest) ? ev.target.closest('.posx-lm-badge') : null;
+      return null;
     }
     function inTip(ev) {
       return !!(tipEl && ev.target && tipEl.contains(ev.target));
@@ -27357,8 +27341,7 @@ if(__pcGate())KEEP.apply('payment');
     }
     function onOut(ev) {
       var to = ev.relatedTarget;
-      if (to && ((tipEl && tipEl.contains(to)) ||
-          (to.closest && to.closest('.posx-lm-badge')))) return;
+      if (to && (tipEl && tipEl.contains(to))) return;
       if (badgeOf(ev) || inTip(ev)) hideTip();
     }
     function onWheel(ev) {
@@ -27543,21 +27526,7 @@ if(__pcGate())KEEP.apply('payment');
         if (g.cells[1].innerText !== qTxt) g.cells[1].innerText = qTxt;
         if (g.cells[4].innerText !== tTxt) g.cells[4].innerText = tTxt;
         if (g.q) { var uTxt = (Math.abs(g.t / g.q)).toFixed(2) + ' EGP'; if (g.cells[3].innerText !== uTxt) g.cells[3].innerText = uTxt; }
-        var b = g.cells[0].querySelector('.posx-lm-badge');
-        if (!b) {
-          b = document.createElement('span');
-          b.className = 'posx-lm-badge'; b.textContent = '!';
-          b.setAttribute('data-posx-lm-rows', encodeURIComponent('...'));
-          g.cells[0].appendChild(b);
-        }
-        /* 1.9.668: لو الهوفر لسه فاضي/«...» نعيد الجلب كل دورة (بتهدئة 4 ثواني) */
-        var raw = '';
-        try { raw = decodeURIComponent(b.getAttribute('data-posx-lm-rows') || ''); } catch (e) {}
-        var href = g.tr.getAttribute('data-posx-lm-ref') || histRefFor(g.tr);
-        if (href) g.tr.setAttribute('data-posx-lm-ref', href);
-        b.setAttribute('data-posx-lm-ref', href || '');
-        b.setAttribute('data-posx-lm-name', g.name || '');
-        if ((!raw || raw === '...' || raw === '—' || raw.indexOf('"date":"—"') >= 0)) fetchHistLots(href, b, g.name);
+        /* 1.9.698: مفيش علامة تعجب في جدول الطلبات */
       });
     }
     function onPayClick(ev) {
@@ -27617,11 +27586,7 @@ if(__pcGate())KEEP.apply('payment');
       st.id = 'posx-lm-css';
       st.textContent =
         '.posx-lm-hidden{display:none!important}' +
-        '.posx-lm-badge{position:relative;display:inline-flex;align-items:center;justify-content:center;' +
-        'flex:0 0 auto;width:18px;height:18px;margin-inline:8px 2px;vertical-align:middle;' +
-        'border-radius:50%;background:#1e8e5a;color:#fff;font-size:12px;font-weight:800;line-height:1;' +
-        'cursor:default;box-shadow:0 0 0 2px rgba(30,142,90,.25)}' +
-        '.orderline .product-name .posx-lm-badge{margin-inline:6px 4px}' +
+
         '#posx-lm-tip{position:fixed;z-index:99999;padding:6px;border-radius:10px;' +
         'box-sizing:border-box;max-height:min(72vh,calc(100vh - 16px));overflow-y:auto;overscroll-behavior:contain;' +
         'background:#1f2b33;color:#fff;font-size:13px;white-space:pre;' +
@@ -27875,5 +27840,14 @@ if(__pcGate())KEEP.apply('payment');
     }
     paint();
     setInterval(paint, 2000);
+  } catch (e) {}
+
+  /* 1.9.698 (طلب علاء): السلة والكتابة بتتصرف ١٠٠٪ بمنطق التل الأصلي.
+     كل أقسامنا اللي بتكتب في السلة أو بترسم عليها مقفولة من هنا. */
+  try {
+    var __nativeOff = ['lots.merge', 'cart.qty_typed', 'cart.unit', 'cart.qty_down', 'cart.partnerqty',
+      'cart.units_all', 'lot.pick', 'lot.guard', 'lot.qty', 'cart.totals', 'cart.disc_total',
+      'basket.del', 'basket.del.mouse', 'keys.plus', 'keys.minus', 'cart.rowh', 'basket.back.select'];
+    for (var __i = 0; __i < __nativeOff.length; __i++) { try { KEEP.remove(__nativeOff[__i]); } catch (e) {} }
   } catch (e) {}
 })();
