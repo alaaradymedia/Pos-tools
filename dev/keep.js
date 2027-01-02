@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.690';
+  var NEWVER = '1.9.691';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.690';
+    var VERSION = '1.9.691';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -19003,23 +19003,37 @@ if(__pcGate())KEEP.apply('payment');
         });
         if (window.__posxKeyTrace.length > 40) window.__posxKeyTrace.splice(0, window.__posxKeyTrace.length - 40);
       } catch (eT) {}
-      /* 1.9.687 (طلب علاء): التأكيد فوري مع كل رقم، والرقم ما يغيبش من السطر.
-         بنكتب الموديل على طول وبنسيب العرض على الرقم المكتوب لحد التأكيد النهائي. */
-      var lmTyping = false;
+      /* 1.9.691: الكتابة المتزامنة — زي السيستم الأصلي. مفيش RPC هنا ومفيش رسم من عندنا
+         إلا لو الكتابة ما ثبتتش (ساعتها بنعرض الرقم عندنا بدل ما يغيب). */
       try {
         if (ln && isFinite(vNow)) {
           if (vNow === 0) {
+            /* الصفر: كمية صفر والسطر يفضل — مفيش set_quantity(0) لأنها بتحذف السطر */
             try { ln.quantity = 0; } catch (e01) {}
-            try { if (ln.get_quantity && Math.abs(Number(ln.get_quantity())) > 1e-9) ln.set_quantity(0); } catch (e02) {}
+            try { if (typeof ln.trigger === 'function') ln.trigger('change', ln); } catch (e02) {}
           } else {
-            try { applyQty(ln, vNow); } catch (e03) {}
+            var totL = lotTotal(lotsNow(ln.get_product ? ln.get_product() : ln.product));
+            if (totL > 0 && vNow > totL) {
+              try { posxToast('\u0627\u0644\u0643\u0645\u064a\u0629 \u0641\u0648\u0642 \u0627\u0644\u0645\u062e\u0632\u0648\u0646 \u0627\u0644\u0645\u062a\u0627\u062d (' + totL + ')'); } catch (eT1) {}
+              try { repaintFromModel(); } catch (eT2) {}
+              try { var _rq = rowOf(ln), _iq = _rq && _rq.querySelector('.info em'); if (_iq) _iq.textContent = String(qtyOf(ln)); } catch (eT3) {}
+              clearSession();
+              stop(ev);
+              return;
+            }
+            var ok = false;
+            try { ln.set_quantity(vNow); } catch (e04) {}
+            ok = Math.abs(Number(qtyOf(ln)) - vNow) <= 0.0001;
+            if (!ok) {
+              try { ln.quantity = vNow; } catch (e05) {}
+              ok = Math.abs(Number(qtyOf(ln)) - vNow) <= 0.0001;
+            }
+            if (!ok) {
+              try { var rowN = rowOf(ln); var infoN = rowN && rowN.querySelector('.info em'); if (infoN) infoN.textContent = buf; paintTyped(ln, vNow); } catch (e06) {}
+            }
           }
-          var rowNow = rowOf(ln);
-          var infoNow = rowNow && rowNow.querySelector('.info em');
-          if (infoNow) infoNow.textContent = buf;
-          paintTyped(ln, vNow);
         }
-      } catch (e) { lmTyping = false; }
+      } catch (e) {}
       if (false) {
         /* 1.9.643 root: intermediate typed qty never exceeds its lot momentarily
            (that transient write is what generated the delayed lot message).
@@ -19136,8 +19150,62 @@ if(__pcGate())KEEP.apply('payment');
         stop(ev); zeroToast();
       } catch (e) {}
     }
+    /* 1.9.691: اللوط يتثبت على السطر أول ما الصنف ينزل السلة، واللوطات تتكاش لكل صنف.
+       بعد كده الكتابة على الكمية متزامنة زي السيستم الأصلي — مفيش RPC ولا repaint من عندنا. */
+    var lotCache = {}, lotBusy = {};
+    function preloadLots(prod) {
+      try {
+        if (!prod || String(prod.tracking || '') !== 'lot') return;
+        if (lotCache[prod.id] || lotBusy[prod.id]) return;
+        lotBusy[prod.id] = true;
+        var pp = pos();
+        var rpc = pp && pp.env && pp.env.services && pp.env.services.rpc;
+        if (!rpc) { lotBusy[prod.id] = false; return; }
+        rpc({ model: 'stock.lot', method: 'search_read',
+              args: [[['product_id', '=', prod.id], ['product_qty', '>', 0]], ['name', 'product_qty', 'expiration_date']] }, { silent: true })
+          .then(function (rows) {
+            lotCache[prod.id] = (rows || []).map(function (r) {
+              return { id: r.id, name: r.name, quantity: r.product_qty, product_qty: r.product_qty, expiration_date: r.expiration_date };
+            });
+            try { prod.lots = lotCache[prod.id]; } catch (e0) {}
+            lotBusy[prod.id] = false;
+          })
+          .catch(function () { lotBusy[prod.id] = false; });
+      } catch (e) {}
+    }
+    function assignLotNow(ln) {
+      try {
+        if (!ln) return false;
+        var prod = ln.get_product ? ln.get_product() : ln.product;
+        if (!prod || String(prod.tracking || '') !== 'lot') return true;
+        var has = false;
+        try { has = !!(ln.pack_lot_lines && ln.pack_lot_lines[0] && ln.pack_lot_lines[0].get_lot_name()); } catch (e0) {}
+        if (has) return true;
+        var list = lotCache[prod.id] || lotsNow(prod);
+        var pl = pickLots(list, 1);
+        if (!pl.length) { preloadLots(prod); return false; }
+        try { ln.set_product_lot(pl[0]); } catch (e1) {}
+        return true;
+      } catch (e) { return false; }
+    }
+    function watchLines() {
+      try {
+        if (window.__posxLineWatch) return;
+        window.__posxLineWatch = setInterval(function () {
+          try {
+            var ls = lines();
+            for (var i = 0; i < ls.length; i++) {
+              var prod = ls[i].get_product ? ls[i].get_product() : ls[i].product;
+              if (prod) preloadLots(prod);
+              assignLotNow(ls[i]);
+            }
+          } catch (e) {}
+        }, 600);
+      } catch (e) {}
+    }
     function start() {
       on = true;
+      try { watchLines(); } catch (eW0) {}
       if (!zeroClickFn) { zeroClickFn = zeroGuardClick; document.addEventListener('click', zeroClickFn, true); }
       if (!zeroKeyFn) { zeroKeyFn = zeroGuardKey; window.addEventListener('keydown', zeroKeyFn, true); }
       if (!padFn) { padFn = onPadClick; document.addEventListener('click', padFn, true); }
