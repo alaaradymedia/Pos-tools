@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.690';
+  var NEWVER = '1.9.696';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -2279,7 +2279,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.690';
+    var VERSION = '1.9.696';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16830,8 +16830,10 @@ if(__pcGate())KEEP.apply('payment');
             try { other = self.lines_with_used_quantities_by_lots ? self.lines_with_used_quantities_by_lots(prod.id, lotName) : 0; } catch (e) {}
             var localAvail = Number(prod.get_product_quantity(lotName)) || 0;
             if (localAvail - Number(q) - other >= -0.0001) return orig.apply(self, args);
+            /* 1.9.696 (طلب علاء): مفيش أي كتابة مؤجلة. الكتابة بتحصل في نفس الحدث،
+               وتحديث الكوانت من السيرفر بيمشي في الخلفية للكتابة الجاية بس. */
             var key = String(prod.id);
-            if (lotSyncBusy[key]) { lotSyncBusy[key].push(function () { try { orig.apply(self, args); } catch (e) {} try { reselect(self); } catch (e) {} }); return undefined; }
+            if (lotSyncBusy[key]) { return orig.apply(self, args); }
             lotSyncBusy[key] = [];
             var pp = self.pos || pos();
             var rpc = pp && pp.env && pp.env.services && pp.env.services.rpc;
@@ -16844,14 +16846,12 @@ if(__pcGate())KEEP.apply('payment');
                 try { if (pp.db) pp.db.quant_by_product[prod.id] = rows || []; } catch (e) {}
                 var fresh = 0;
                 try { fresh = Number(prod.get_product_quantity(lotName)) || 0; } catch (e) {}
-                try { (window.__posxLotSyncLog = window.__posxLotSyncLog || []).push({ at: Date.now(), lot: lotName, q: Number(q), other: other, localAvail: localAvail, freshAvail: fresh }); } catch (e) {}
-                var queued = lotSyncBusy[key] || []; lotSyncBusy[key] = false;
-                try { orig.apply(self, args); } catch (e) {}
-                try { reselect(self); } catch (e) {}
-                queued.forEach(function (fn) { fn(); });
+                try { (window.__posxLotSyncLog = window.__posxLotSyncLog || []).push({ at: Date.now(), lot: lotName, q: Number(q), other: other, localAvail: localAvail, freshAvail: fresh, mode: 'bg' }); } catch (e) {}
+                lotSyncBusy[key] = false;
               })
-              .catch(function () { var queued = lotSyncBusy[key] || []; lotSyncBusy[key] = false; try { orig.apply(self, args); } catch (e) {} queued.forEach(function (fn) { fn(); }); });
-            return undefined;
+              .catch(function () { lotSyncBusy[key] = false; });
+            /* 1.9.696: الرقم بيتكتب دلوقتي حالًا، والكوانت الطازج بيوصل للكتابة اللي بعده */
+            return orig.apply(self, args);
           } catch (e) { return orig.apply(self, args); }
         };
         proto.__posxLotSyncWrapped = true;
@@ -19005,21 +19005,18 @@ if(__pcGate())KEEP.apply('payment');
       } catch (eT) {}
       /* 1.9.687 (طلب علاء): التأكيد فوري مع كل رقم، والرقم ما يغيبش من السطر.
          بنكتب الموديل على طول وبنسيب العرض على الرقم المكتوب لحد التأكيد النهائي. */
-      var lmTyping = false;
+      /* 1.9.696 (طلب علاء): الكتابة في نفس الحدث، مرة واحدة، وبعدها التل هو اللي يرسم.
+         مفيش مؤقت تأكيد ومفيش كتابة متأخرة ومفيش كتابة من عندنا على الشاشة. */
       try {
         if (ln && isFinite(vNow)) {
           if (vNow === 0) {
             try { ln.quantity = 0; } catch (e01) {}
-            try { if (ln.get_quantity && Math.abs(Number(ln.get_quantity())) > 1e-9) ln.set_quantity(0); } catch (e02) {}
+            try { if (typeof ln.trigger === 'function') ln.trigger('change', ln); } catch (e02) {}
           } else {
             try { applyQty(ln, vNow); } catch (e03) {}
           }
-          var rowNow = rowOf(ln);
-          var infoNow = rowNow && rowNow.querySelector('.info em');
-          if (infoNow) infoNow.textContent = buf;
-          paintTyped(ln, vNow);
         }
-      } catch (e) { lmTyping = false; }
+      } catch (e) {}
       if (false) {
         /* 1.9.643 root: intermediate typed qty never exceeds its lot momentarily
            (that transient write is what generated the delayed lot message).
@@ -19036,8 +19033,7 @@ if(__pcGate())KEEP.apply('payment');
       }
       /* the till's own numpad writes the digit too and raises its lot dialog when that number
          does not fit, even though this section's number does. the dialog is closed either way. */
-      if (timer) { try { clearTimeout(timer); } catch (e) {} }
-      timer = setTimeout(commit, 2000);
+      if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; }
     }
     /* 1.9.533 - بطلب علاء: لو الرقم اللي جاي ده أول رقم بعد وقفة أكتر من 1.2 ثانية، بنصفّر
        بافر النمباد بتاع التل بنفس الحدث اللي التل بيستخدمه لما يدوس على السطر بالماوس (select-line)،
@@ -19082,11 +19078,14 @@ if(__pcGate())KEEP.apply('payment');
         buf += d; if (buf.length > 6) buf = buf.slice(-6);
         lastAt = now;
         try { window.__posxTypingUntil = Date.now() + 2000; window.__posxTypingBuf = buf; } catch (e) {}
-        try { paintTyped(ln, parseFloat(buf)); } catch (e0) {}
-        var row = rowOf(ln); var info = row && row.querySelector('.info em');
-        if (info) info.textContent = buf;
-        if (timer) { try { clearTimeout(timer); } catch (e) {} }
-        timer = setTimeout(commit, 2000);
+        var vPad = parseFloat(buf);
+        try {
+          if (isFinite(vPad)) {
+            if (vPad === 0) { try { ln.quantity = 0; } catch (eP1) {} try { if (typeof ln.trigger === 'function') ln.trigger('change', ln); } catch (eP2) {} }
+            else { applyQty(ln, vPad); }
+          }
+        } catch (eP3) {}
+        if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; }
         try { (window.__posxPadLog = window.__posxPadLog || []).push({ d: d, buf: buf, mq: qtyOf(ln) }); } catch (e) {}
       } catch (e) {}
     }
