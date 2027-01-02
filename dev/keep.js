@@ -165,7 +165,7 @@
        \u0623\u062d\u062f\u062b   \u21d2 \u0646\u0634\u064a\u0644 \u0627\u0644\u0642\u062f\u064a\u0645\u0629 \u0645\u0646 \u0627\u0644\u0635\u0641\u062d\u0629 \u0648\u0646\u0631\u0643\u0651\u0628 \u0627\u0644\u062c\u062f\u064a\u062f\u0629
        \u0646\u0641\u0633\u0647\u0627  \u21d2 \u0646\u0641\u0633 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0642\u062f\u064a\u0645: \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629
        \u0623\u0642\u062f\u0645   \u21d2 \u0645\u0641\u064a\u0634 \u062d\u0627\u062c\u0629 (\u0645\u0627\u0646\u0631\u062c\u0639\u0634 \u0644\u0648\u0631\u0627) */
-  var NEWVER = '1.9.702';
+  var NEWVER = '1.9.703';
   function _vnum(v) {
     var p = String(v || '').replace(/[^0-9.]/g, '').split('.');
     var n = 0;
@@ -198,7 +198,6 @@
     KEEP.installed = false;
     /* 1.9.688: تنظيف أي بقايا من نسخة قديمة شغالة في نفس التاب */
     try { if (window.__posxQtyWatch) { clearInterval(window.__posxQtyWatch); window.__posxQtyWatch = null; } } catch (e9) {}
-    try { window.__posxTypingBuf = ''; window.__posxTypingUntil = 0; } catch (e9) {}
   }
   if (KEEP.installed) {
     var RUNVER = '';
@@ -2279,7 +2278,7 @@
      \u0645\u0641\u064a\u0634 \u062a\u062e\u0632\u064a\u0646 \u0648\u0645\u0641\u064a\u0634 \u0627\u062e\u062a\u0635\u0627\u0631\u0627\u062a. \u0644\u0648 \u0634\u0644\u062a \u0627\u0644\u0642\u0633\u0645 \u062f\u0647\u060c \u0627\u0644\u0631\u0642\u0645 \u0645\u0634 \u0628\u064a\u0638\u0647\u0631 \u062e\u0644\u0627\u0635.
      ===================================================================================== */
   (function versionLabel() {
-    var VERSION = '1.9.702';
+    var VERSION = '1.9.703';
     try { window.__posxKeepVer = VERSION; } catch (e) {}
     var label = null, timer = null;
 
@@ -16346,7 +16345,6 @@ if(__pcGate())KEEP.apply('payment');
             try {
               if (!line.product || line.product.id !== next.id) return;
               if (Number(line.get_quantity()) !== 0) return;
-              if (window.__posxTypingBuf && window.__posxTypingUntil && Date.now() < window.__posxTypingUntil) return;
               var arrZ = order.get_orderlines ? order.get_orderlines() : [];
               var iz = arrZ.indexOf(line);
               var rowsZ = document.querySelectorAll('.order-container .orderline');
@@ -18728,26 +18726,6 @@ if(__pcGate())KEEP.apply('payment');
         return u;
       } catch (e) { return 0; }
     }
-    function paintTyped(ln, q) {
-      try {
-        if (!ln || !isFinite(q)) return;
-        var o = order();
-        if (!o) return;
-        var row = rowOf(ln);
-        var pe = row && row.querySelector('span.price');
-        var curQ = qtyOf(ln) || 0;
-        var curTot = 0;
-        try { curTot = Number(ln.get_display_price ? ln.get_display_price() : 0) || 0; } catch (e1) { curTot = 0; }
-        var newTot = q * unitPriceOf(ln, curQ, curTot);
-        if (pe) pe.textContent = fmtLike(pe, newTot);
-        var te = document.querySelector('.summary .entry.total .value');
-        if (te) {
-          var ordTot = 0;
-          try { ordTot = Number(o.get_total_with_tax ? o.get_total_with_tax() : 0) || 0; } catch (e2) { ordTot = 0; }
-          te.textContent = fmtLike(te, ordTot - curTot + newTot);
-        }
-      } catch (e) {}
-    }
     function repaintFromModel() {
       try {
         var o = order(); if (!o) return;
@@ -18769,7 +18747,6 @@ if(__pcGate())KEEP.apply('payment');
         /* ما نكتبش تحت نافذة مفتوحة ولا نأجل الرقم لبعد قفلها: الرقم اتكتب
            والنافذة هي اللي قدام الكاشير، فبيتلغي وبيتكتب من جديد بعد قفلها. */
         clearSession();
-        try { window.__posxTypingUntil = 0; window.__posxTypingBuf = ''; } catch (e) {}
         return;
       }
       var v = parseFloat(buf);
@@ -18780,7 +18757,6 @@ if(__pcGate())KEEP.apply('payment');
       if (!isFinite(v) || v < 0) { try { if (was > 0) ln.set_quantity(was); } catch (e) {} return; }
       if (v === 0) { /* 1.9.685 (طلب علاء): الصفر يتكتب ويبان، والسطر يفضل في السلة.
          مفيش recalculate ومفيش مسح للسطر ومفيش أي علامة من عندنا — علامة السيستم هي اللي تظهر. */
-        try { window.__posxTypingUntil = 0; window.__posxTypingBuf = ''; } catch (e) {}
         try {
           /* 1.9.698 (طلب علاء): الصفر يتكتب على السطر ومايتندهش set_quantity خالص */
           ln.quantity = 0;
@@ -18793,7 +18769,6 @@ if(__pcGate())KEEP.apply('payment');
       /* 1.9.494 - the cap is worked out BEFORE anything is written, so the till never raises its own
          lot error: one Arabic message with the maximum, and the line is set to that number. */
       refusedLine = null; refusedVal = 0; refusedMax = 0;
-      try { window.__posxTypingUntil = 0; window.__posxTypingBuf = ''; } catch (e) {} /* 1.9.655 */
       try { applyQty(ln, v); } catch (e) {}
       try { repaintFromModel(); } catch (e4) {}
     }
@@ -18944,100 +18919,12 @@ if(__pcGate())KEEP.apply('payment');
     function stop(ev) {
       try { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); } catch (e) {}
     }
-    function onKey(ev) {if(window.posxScanGuard&&window.posxScanGuard(ev))return;
-      if (!on) return;
-      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      var k = ev.key || '';
-      if (k === 'Enter') {
-        if (lotErrorUp()) { dismissLotError(); fallbackMax(); stop(ev); return; }
-        if (popupOpenQty()) { clearSession(); return; } /* Enter بتاع النافذة */
-        if (buf) { commit(); stop(ev); }
-        return;
-      }
-      if (/^[\u0660-\u0669]$/.test(k)) k = String(k.charCodeAt(0) - 1632);
-      else if (/^[\u06f0-\u06f9]$/.test(k)) k = String(k.charCodeAt(0) - 1776);
-      if (!/^[0-9]$/.test(k)) { return; }
-      if (popupOpenQty()) {
-        var __owns = false;
-        try {
-          var __pe = window.__posxPopEl, __ae = document.activeElement;
-          __owns = !!(__pe && __ae && __pe.contains && __pe.contains(__ae));
-        } catch (e0) {}
-        clearSession();
-        try { window.__posxTypingUntil = 0; window.__posxTypingBuf = ''; } catch (e) {}
-        /* 1.9.686: لو التركيز مش جوه النافذة، الرقم ما يوصلش لهاندلر التل — كان بيكتبه
-           على سطر غلط أو يصفّر الكمية. بنبلعه بدل ما نسيبه يخرب السلة. */
-        if (!__owns) { stop(ev); return; }
-        return; /* الرقم يروح للنافذة زي الأصل، من غير stop */
-      }
-      /* 1.9.526 - \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0633\u0631\u064a\u0639\u0629 = \u0628\u0627\u0631\u0643\u0648\u062f: \u0645\u0627\u0646\u0627\u062e\u062f\u0647\u0627\u0634 \u0643\u0645\u064a\u0629 \u0648\u0645\u0627\u0646\u0648\u0642\u0641\u0634 \u0627\u0644\u062d\u062f\u062b\u060c \u0627\u0644\u062a\u0644 \u0646\u0641\u0633\u0647 \u0628\u064a\u0645\u0633\u0643\u0647\u0627 \u0648\u064a\u0636\u064a\u0641
-         \u0627\u0644\u0635\u0646\u0641 (\u0632\u064a \u0627\u0644\u0623\u0635\u0644 \u0628\u0627\u0644\u0638\u0628\u0637). \u0627\u0644\u0643\u062a\u0627\u0628\u0629 \u0627\u0644\u064a\u062f\u0648\u064a\u0629 (\u0641\u0627\u0635\u0644 \u0623\u0643\u0628\u0631 \u0645\u0646 250 \u0645\u0644\u0644\u064a) \u0628\u062a\u0641\u0636\u0644 \u0639\u0644\u0649 \u0645\u0633\u0627\u0631\u0646\u0627 \u0632\u064a \u0645\u0627 \u0647\u0648. */
-      if (Date.now() - (window.__posxBcBurst || 0) < 250) return;
-      if (!saleScreen()) return;
-      var box = prodBox();
-      var t = ev.target;
-      var isInput = !!(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable));
-      var inProd = !!(box && t === box);
-      var empty = !!(box && String(box.value || '') === '');
-      var ls = lines();
-      if (isInput && !inProd) { clearSession(); return; }
-      var take = (ls.length > 0) && (inProd ? (empty || (KEEP.isOn && KEEP.isOn('lots.merge') && /[^0-9]/.test(String(box.value||'')))) : !isInput);
-      if (!take) { if (insertInto(box, k)) stop(ev); return; }
-      var now = Date.now();
-      if (!buf || now - lastAt > 2000) { startQty = qtyOf(liveLine()); buf = ''; try { window.__posxSessionStartQ = startQty; } catch (eSQ) {} }
-      buf += k;
-      decSeq++;
-      if (buf.length > 6) buf = buf.slice(-6);
-      lastAt = now;
-      stop(ev);
-      /* the number goes on the line as it is typed, so the line never shows the till's own
-         number and the till's write is overwritten at once instead of raising a lot dialog. */
-      var ln = liveLine();
-      var vNow = parseFloat(buf);
-      /* 1.9.655: مع lots.merge الكتابة عرض بس لحد التأكيد: مفيش كتابة موديل
-         ولا reselect ولا توزيع مع كل رقم، فكتابة 4-5 أرقام (1320) ما تقطعش.
-         التأكيد (وقفة/Enter/دفع) بيكتب الرقم الكلي مرة واحدة ويتوزع. */
-      try { window.__posxTypingUntil = Date.now() + 2000; window.__posxTypingBuf = buf; } catch (e) {}
-      try { paintTyped(ln, parseFloat(buf)); } catch (e0) {}
-      try {
-        (window.__posxKeyTrace = window.__posxKeyTrace || []).push({
-          at: Date.now(), k: k, buf: buf, v: parseFloat(buf), qty: qtyOf(ln),
-          popup: !!window.__posxPopEl,
-          price: (function () { try { var r = rowOf(ln); var pe = r && r.querySelector('span.price'); return pe ? String(pe.textContent).trim() : null; } catch (e) { return null; } })()
-        });
-        if (window.__posxKeyTrace.length > 40) window.__posxKeyTrace.splice(0, window.__posxKeyTrace.length - 40);
-      } catch (eT) {}
-      /* 1.9.687 (طلب علاء): التأكيد فوري مع كل رقم، والرقم ما يغيبش من السطر.
-         بنكتب الموديل على طول وبنسيب العرض على الرقم المكتوب لحد التأكيد النهائي. */
-      /* 1.9.696 (طلب علاء): الكتابة في نفس الحدث، مرة واحدة، وبعدها التل هو اللي يرسم.
-         مفيش مؤقت تأكيد ومفيش كتابة متأخرة ومفيش كتابة من عندنا على الشاشة. */
-      try {
-        if (ln && isFinite(vNow)) {
-          if (vNow === 0) {
-            try { ln.quantity = 0; } catch (e01) {}
-            try { if (typeof ln.trigger === 'function') ln.trigger('change', ln); } catch (e02) {}
-          } else {
-            try { applyQty(ln, vNow); } catch (e03) {}
-          }
-        }
-      } catch (e) {}
-      if (false) {
-        /* 1.9.643 root: intermediate typed qty never exceeds its lot momentarily
-           (that transient write is what generated the delayed lot message).
-           buf keeps the full number; commit/distribution decides the final qty. */
-        var vSafe = vNow;
-        try {
-          var prodT = ln.get_product ? ln.get_product() : ln.product;
-          if (prodT && String(prodT.tracking || '') === 'lot') {
-            var avT = lotAvail(ln, prodT);
-            if (avT > 0 && vSafe > avT) vSafe = avT;
-          }
-        } catch (e) {}
-        if (writeQty(ln, vSafe)) { reselect(ln); }
-      }
-      /* the till's own numpad writes the digit too and raises its lot dialog when that number
-         does not fit, even though this section's number does. the dialog is closed either way. */
-      if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; }
+    function onKey(ev) {
+      /* 1.9.703 (طلب علاء): مسار الكتابة بتاعنا اتفصل عن keydown خالص.
+         مفيش بافر أرقام، مفيش رسم من عندنا، مفيش منع للحدث، ومفيش كتابة في الموديل.
+         الأرقام بتروح للتل الأصلي زي ما هو. سايبين حارس الباركود بس (ومش بيمسك الكتابة اليدوية). */
+      if (window.posxScanGuard && window.posxScanGuard(ev)) return;
+      return;
     }
     /* 1.9.533 - بطلب علاء: لو الرقم اللي جاي ده أول رقم بعد وقفة أكتر من 1.2 ثانية، بنصفّر
        بافر النمباد بتاع التل بنفس الحدث اللي التل بيستخدمه لما يدوس على السطر بالماوس (select-line)،
@@ -19065,33 +18952,8 @@ if(__pcGate())KEEP.apply('payment');
        بنجمع الرقم عرض بس زي الكيبورد والتأكيد يكتب مرة واحدة. */
     var padFn = null;
     function onPadClick(ev) {
-      try {
-        if (!on) return;
-        var b = ev.target && ev.target.closest ? ev.target.closest('.input-button.number-char') : null;
-        if (!b || !saleScreen() || popupOpenQty()) return; /* 1.9.679: نمباد تحت نافذة مفتوحة ما يكتبش كمية */
-        var d = String(b.innerText || '').trim();
-        if (!/^[0-9]$/.test(d)) return;
-        if (d !== '0' && (!KEEP.isOn || !KEEP.isOn('lots.merge'))) return; /* 1.9.678: صفر النمباد ما يحذفش */
-        var ln = liveLine(); if (!ln) return;
-        var prod = ln.get_product ? ln.get_product() : ln.product;
-        if (d !== '0' && (!prod || String(prod.tracking || '') !== 'lot')) return;
-        try { var pm = pos(); if (pm && pm.numpadMode && pm.numpadMode !== 'quantity') return; } catch (e) {}
-        stop(ev);
-        var now = Date.now();
-        if (!buf || now - lastAt > 2000) { startQty = qtyOf(ln); buf = ''; try { window.__posxSessionStartQ = startQty; } catch (eSQ2) {} }
-        buf += d; if (buf.length > 6) buf = buf.slice(-6);
-        lastAt = now;
-        try { window.__posxTypingUntil = Date.now() + 2000; window.__posxTypingBuf = buf; } catch (e) {}
-        var vPad = parseFloat(buf);
-        try {
-          if (isFinite(vPad)) {
-            if (vPad === 0) { try { ln.quantity = 0; } catch (eP1) {} try { if (typeof ln.trigger === 'function') ln.trigger('change', ln); } catch (eP2) {} }
-            else { applyQty(ln, vPad); }
-          }
-        } catch (eP3) {}
-        if (timer) { try { clearTimeout(timer); } catch (e) {} timer = null; }
-        try { (window.__posxPadLog = window.__posxPadLog || []).push({ d: d, buf: buf, mq: qtyOf(ln) }); } catch (e) {}
-      } catch (e) {}
+      /* 1.9.703: النمباد كمان بيمشي بمنطق التل الأصلي — مفيش كتابة من عندنا */
+      return;
     }
     /* 1.9.677: سطر كميته صفر (تبديل لوحدة مخزونها صفر) ما يتدفعش:
        الدفع واقف لحد ما الكمية تتصلح أو السطر يتحذف. */
@@ -20441,8 +20303,7 @@ if(__pcGate())KEEP.apply('payment');
           if (zeroLines.length) {
             var syncZeroAll = function () {
               try {
-                if (window.__posxTypingBuf && window.__posxTypingUntil && Date.now() < window.__posxTypingUntil) return;
-                var arrF = o.get_orderlines ? o.get_orderlines() : [];
+                  var arrF = o.get_orderlines ? o.get_orderlines() : [];
                 var rowsF = document.querySelectorAll('.order-container .orderline');
                 zeroLines.forEach(function (zl) {
                   if (Number(zl.get_quantity()) !== 0) return;
@@ -27107,21 +26968,6 @@ if(__pcGate())KEEP.apply('payment');
         }
         var ls = lines(), rows = cartRows();
         if (!rows.length || rows.length !== ls.length) return;   /* رسم غير متسق: نستنى الدورة اللي بعده */
-        /* 1.9.656: أثناء كتابة الرقم العرض = اللي بيتكتب بس، الدمج ما يرجعش الرقم القديم */
-        if (window.__posxTypingBuf && window.__posxTypingUntil && Date.now() < window.__posxTypingUntil) {
-          var sel = null; try { sel = order() && order().get_selected_orderline(); } catch (e) {}
-          /* 1.9.672: السطر المحدد ممكن يكون سطر دفعة مخفي، فالرقم المكتوب
-             (500) كان بيتحط عليه والكارت الظاهر يفضل بكمية أول دفعة (101).
-             الرقم بيتحط على سطر الكارت الظاهر نفسه. */
-          var sgrp = null;
-          gs.forEach(function (g) { if (sel && g.lines.indexOf(sel) >= 0) sgrp = g; });
-          if (!sgrp) sgrp = gs[0];
-          var sidx = sgrp ? ls.indexOf(sgrp.lines[0]) : -1;
-          var srow = sidx >= 0 ? rows[sidx] : rows[0];
-          var sinfo = srow && srow.querySelector('.info em');
-          if (sinfo && sinfo.textContent !== String(window.__posxTypingBuf)) sinfo.textContent = String(window.__posxTypingBuf);
-          return;
-        }
         var sig = signature(gs);
         if (sig === lastSig) {
           /* 1.9.667: الخروج للاسترداد/البحث والرجوع بيعيد رسم سطور السلة
